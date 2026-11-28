@@ -29,6 +29,7 @@ import AttackTray from './combat/AttackTray.tsx';
 import RevealPrompt from './matrix/RevealPrompt.tsx';
 import SocialModalHost from './social/SocialModal.tsx';
 import SocialPrompt from './social/SocialPrompt.tsx';
+import StealthPrompt from './map/StealthPrompt.tsx';
 import Dice3D from './sheet/Dice3D.tsx';
 import { unreadHandouts } from './campaign/common.tsx';
 import { tk } from '../lib/i18n.ts';
@@ -83,7 +84,7 @@ export const dockTabs: TabEntry[] = [
 export const SheetView: ComponentType<GameProps & { actorId: string }> = SheetViewImpl;
 
 /** Mounted once for every user, outside the tabs (audio playback, overlays…). */
-export const globalComponents: ComponentType<GameProps>[] = [AudioEngine, BookViewer, AttackTray, Dice3D, RevealPrompt, SocialModalHost, SocialPrompt]; // BookViewer: rulebook drawer (openBook() from anywhere); AttackTray: defend / soak prompts; Dice3D: 3D dice overlay; RevealPrompt: GM picks what a Matrix Perception reveals; SocialModalHost: social test dialog (openSocial()); SocialPrompt: GM settles the players' social tests
+export const globalComponents: ComponentType<GameProps>[] = [AudioEngine, BookViewer, AttackTray, Dice3D, RevealPrompt, SocialModalHost, SocialPrompt, StealthPrompt]; // BookViewer: rulebook drawer (openBook() from anywhere); AttackTray: defend / soak prompts; Dice3D: 3D dice overlay; RevealPrompt: GM picks what a Matrix Perception reveals; SocialModalHost: social test dialog (openSocial()); SocialPrompt: GM settles the players' social tests; StealthPrompt: GM rolls the observers of a Sneaking check
 
 /** Mounted in pop-out windows (?pane=<tab>): the same minus the audio player (the main window plays the ambience). */
 export const popoutGlobalComponents: ComponentType<GameProps>[] = globalComponents.filter((C) => C !== AudioEngine);

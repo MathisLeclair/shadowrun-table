@@ -302,6 +302,8 @@ export interface RollRecord extends RollResult {
   contactRoll?: ContactRollInfo;
   /** Social test rolls (37-social). */
   social?: SocialLogInfo;
+  /** Sneaking / Perception rolls of a stealth check (26-stealth). */
+  stealth?: StealthLogInfo;
   avail?: AvailRollInfo;
   /** Attack rolls (33-attacks). */
   attackId?: string;
@@ -3234,6 +3236,8 @@ export interface TableState {
   magic: MagicState;
   /** Social tests, NPC attitudes (37-social). */
   social: SocialState;
+  /** Sneaking checks on the map (26-stealth). */
+  stealth?: StealthState;
   chargen: ChargenState;
   foundry: FoundryState;
   chummer: ChummerState;
@@ -3280,6 +3284,8 @@ export interface GameView {
   matrix: MatrixView;
   magic: MagicView;
   social: SocialView;
+  /** Players: checks of their own tokens, without candidates, results or spotters. */
+  stealth?: StealthState;
   chargen: ChargenState;
   /** GM only. */
   foundry?: FoundryState;
@@ -3394,6 +3400,67 @@ export interface SocialView {
 export interface SocialLogInfo {
   testId: string;
   side: 'speaker' | 'target';
+}
+
+// =====================================================================================================================
+// Sneaking vs Perception on the map — owner: 26-stealth.ts, pure rules in shared/perception.ts
+// =====================================================================================================================
+
+export type StealthStatus = 'gm' | 'rolled' | 'done' | 'dropped';
+/** An NPC token that could notice the sneaker (GM only). */
+export interface StealthCandidate {
+  tokenId: string;
+  actorId: ActorId | null;
+  name: string;
+  meters: number;
+  /** The sneaker's cell is in this token's line of sight and light (shared/vision.ts computeVisibility). */
+  sees: boolean;
+  /** Visual environment modifier (Visibility and Light, SR5 p. 175) after the token's vision. */
+  env: number;
+}
+/** One observer's Perception roll (GM only). */
+export interface StealthResult {
+  tokenId: string;
+  name: string;
+  hits: number;
+  spotted: boolean;
+  sense: 'visual' | 'hearing';
+  leader?: boolean;
+  /** Teamwork assistant: its hits went to the leader. */
+  assist?: boolean;
+  glitch?: boolean;
+  critGlitch?: boolean;
+  logId: string;
+}
+/** One Sneaking check, from the sneaker's roll to the GM's decision. */
+export interface StealthCheck {
+  id: string;
+  ts: Timestamp;
+  userId: UserId;
+  mapId: MapId;
+  tokenId: string;
+  actorId: ActorId;
+  status: StealthStatus;
+  /** The Sneaking roll. */
+  hits: number;
+  glitch: boolean;
+  critGlitch: boolean;
+  logId: string;
+  candidates?: StealthCandidate[];
+  results?: StealthResult[];
+  outcome?: 'hidden' | 'spotted';
+  /** Token ids of the observers who spotted the sneaker. */
+  spottedBy?: string[];
+}
+/** state.stealth (26-stealth). */
+export interface StealthState {
+  /** Newest first, at most 30. */
+  checks: StealthCheck[];
+}
+/** `roll.stealth` of a Sneaking or Perception roll. */
+export interface StealthLogInfo {
+  checkId: string;
+  side?: 'sneaker' | 'observer';
 }
 
 // =====================================================================================================================
