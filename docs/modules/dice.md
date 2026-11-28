@@ -52,3 +52,28 @@ up, random yaw), so the die rolls straight into it — no snap at the end. Per-b
 = `'off'` | `'mine'` (own rolls + rolls on own characters) | `'all'` (default: every roll the user can see), set with
 `Dice3dPicker` (🎲 button in the Journal & dés bar). Entries present at load are never replayed; a burst keeps the
 last 3, the queue at most 4. The banner shows `total` when there are no hits (contact reach rolls).
+Dice3D tells the roll drama when an entry's throw starts and lands (`emitThrowing` / `emitLanded` of `roll-drama.ts`).
+
+## Roll drama
+
+`client/modules/sheet/RollDrama.tsx` + `rolldrama.css` (classes `rd-*`), detection in `roll-drama.ts` (pure, tested by
+`tools/test-roll-drama.ts`), mounted in `globalComponents` after `Dice3D`. Client only and driven by the log, so a
+player only sees what the log already lets them see (no `gmOnly` entries, no others' whispers):
+- new roll entry: `roll.explode` (Push the Limit, SR5 p. 56) plays the Edge sting first, then `critGlitch` (a glitch
+  with no hits) or `glitch` (more than half the dice show 1, SR5 p. 45-46);
+- an existing entry whose `roll.secondChance` appears (`dice/secondChance` mutates it in place) plays the Second Chance
+  sting; the glitch is not replayed (Second Chance cannot negate a glitch);
+- a system entry with `edgeSpend: { actorId }` (written by `edge/spend`, NPCs stay `gmOnly`) plays the Edge sting.
+
+`DramaTracker` keeps a snapshot of each entry between views: entries present at load are never played, a burst keeps
+the dramas of the last 2 entries and the queue holds at most 3. When Dice3D is throwing that entry, the effect waits for
+the dice to land (4 s fallback). Effects (CSS keyframes only): glitch ~1 s (amber RGB-split text, scanlines, static
+bands), critical glitch ~1.8 s (red flicker, shake of the overlay layer only, broken-terminal text with the roller's
+name, vignette), Edge ~0.8 s (gold sweep tinted with the roller's colour `--pc`). `prefers-reduced-motion`: a static
+banner that fades in and out. An `aria-live="polite"` text announces each one. Sound: `glitch`, `crit-glitch`, `edge`
+through `playSfx()` (per-device mute and volume), never in a pop-out window (no AudioEngine there); the visual plays in
+pop-outs too.
+
+Per-browser choice `localStorage['sr.rolldrama']` = `'all'` (default) | `'mine'` (same rule as the 3D dice) | `'off'`, and
+`localStorage['sr.rolldrama.sound']` = `'on'` | `'off'`, mirrored in the UI store (`rollDrama`, `rollDramaSound`). ⚡
+button (`RollDramaPicker`) next to the 🎲 one: click cycles the mode, right-click toggles the sound.

@@ -1,6 +1,7 @@
 // .chum5 (Chummer5a save file) → Actor (see ARCHITECTURE.md « Actors »).
 // Every imported list item keeps `chummerGuid` (the <guid> of its node) and `catalogId` (= Chummer <sourceid>),
 // which lets export.js patch the original file and the 3-way merge (merge.js) match items across versions.
+import { addHistory } from '../history.ts';
 import crypto from 'node:crypto';
 import { parseXml, XmlError, type Element, type XmlDocument } from './xml.ts';
 import { i18nError, errorParam, warningList } from './messages.ts';
@@ -648,7 +649,8 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   const mugshot = (mugshots[mainIdx] || mugshots[0])?.text?.trim() || null;
 
   const imported = fileName ? { key: tk('Chummer5 import ({file})'), params: { file: fileName } } : { key: tk('Chummer5 import') };
-  a.history = [{ ts: now, chummer: true, text: translate(SOURCE_LANG, imported.key, imported.params), i18n: imported, karma: a.karma, nuyen: a.nuyen }];
+  a.history = [];
+  addHistory(a, { chummer: true, text: translate(SOURCE_LANG, imported.key, imported.params), i18n: imported, karma: a.karma, nuyen: a.nuyen }, now);
   const meta = metatypeData(metaEn);
   if (!meta && METATYPE_FROM_EN[metaEn]) warn.add({ t: 'Chummer metatype data not found.' });
   if (keepXml) {

@@ -5,6 +5,7 @@ import { movementRate, vehicleStats } from '../../shared/vehicles.ts';
 import path from 'node:path';
 import { uid, deepClone } from '../../shared/util.ts';
 import { derive } from '../../shared/sr5.ts';
+import { IN_COVER_STATUS } from '../../shared/combat.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { displayEyes } from '../../shared/display.ts';
 import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
@@ -498,6 +499,8 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
     }
     token.moveBudget = { key, meters: Math.round((used + meters) * 100) / 100 };
   }
+  // Leaving the cell leaves the cover a Take Cover action gave (SR5 p. 166).
+  if ((to.x !== token.x || to.y !== token.y) && token.status?.includes(IN_COVER_STATUS)) token.status = token.status.filter((x) => x !== IN_COVER_STATUS);
   token.x = to.x;
   token.y = to.y;
   token.lastMove = { path: compactPath(pathCells), ts: ctx.now };

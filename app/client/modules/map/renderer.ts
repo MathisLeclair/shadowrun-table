@@ -94,6 +94,8 @@ export interface CombatMarks {
   aimLabel?: string | null;
   /** Metres. */
   aimReach?: number;
+  /** Line of sight / cover of the target: the cells (or wall midpoints) that obscure it, tinted lightly. */
+  cover?: { color: string; blockers: Point[] } | null;
 }
 /** Everything the renderer draws (MapRenderer.setScene). */
 export interface MapScene {
@@ -2040,6 +2042,16 @@ export class MapRenderer {
         this.drawLabel(ctx, this.toWorld(p.x, p.y - p.r - 14), `${h.dv}${b.type}`, col);
       }
       if (b.label) this.drawLabel(ctx, { x: b.x + 0.5, y: b.y + 0.5 + Math.max(0.9, reach * 0.15 + 0.9) }, b.label, col);
+    }
+    if (cm.cover?.blockers.length) {
+      ctx.fillStyle = rgba(cm.cover.color, 0.22);
+      ctx.strokeStyle = rgba(cm.cover.color, 0.6);
+      ctx.lineWidth = 1;
+      for (const b of cm.cover.blockers) {
+        const p = this.toScreen(Math.floor(b.x), Math.floor(b.y));
+        ctx.fillRect(p.x + 1, p.y + 1, scale - 2, scale - 2);
+        ctx.strokeRect(p.x + 1.5, p.y + 1.5, scale - 3, scale - 3);
+      }
     }
     for (const l of cm.lines || []) {
       const a = tokPos(l.from);

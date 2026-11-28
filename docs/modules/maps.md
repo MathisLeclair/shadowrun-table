@@ -110,6 +110,17 @@ A tile door (`MapDoor`) or a segment door (`WallDoor`) may carry `lock?: DoorLoc
 - **GM door editor** (`editor.tsx`, tile and segment doors) and `LockFields`: lock kind (or none), rating,
   anti-tamper, « Case open », the progress under way, « Reset the alarm ».
 
+## Line of sight and cover
+
+`shared/vision.ts coverBetween(map, from, to, { grid?, targetProne?, metersPerCell? })` → `{ los, obscured: 0..5,
+level: 'none'|'partial'|'good', blockers, reason: 'clear'|'obstacle'|'wall'|'prone'|'noLos' }` (rules:
+[rules/combat.md](../rules/combat.md#defense-sr5-p-188)). On the live map, between the attacker token (players: their
+own; GM: the selected one) and the target (`ui.targetTokenId`): the target banner adds « · partial cover » / « · good
+cover » / « · no line of sight », a line attacker → target is drawn green (clear), amber (partial), orange (good) or
+dashed grey (no LOS) and the `blockers` cells are tinted (`CombatMarks.cover`, `renderer.drawCombatMarks`). The ruler
+panel adds the same line when a measure goes from one token to another. Players compute it on their masked map (a
+visible target's surroundings are visible); the server's `atk.cover` is the one the attack uses.
+
 ## Ruler
 
 « 📏 » in the GM and player toolbars (next to « ⌖ »), or key `M` (ignored in inputs and modals); `Esc` or a second

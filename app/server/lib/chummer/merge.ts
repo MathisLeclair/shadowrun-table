@@ -5,6 +5,7 @@
 // nuyens merge as deltas (ours + theirs − base) so rewards given in the app while the player edited the
 // file in Chummer are not lost. Items are matched by `chummerGuid`; items added in the app since the last
 // sync (no guid yet) are kept. Without a base (first import into an app-made actor) the file wins.
+import { addHistory } from '../history.ts';
 import { ITEM_LISTS, SUB_LISTS } from '../../../client/modules/sheet/sheet-data.ts';
 import { ATTR_LABELS } from '../../../shared/sr5.ts';
 import { formatSource } from '../../../client/i18n/format.ts';
@@ -199,7 +200,8 @@ export function mergeActor(currentActor: Actor, theirsActor: ParsedActor, baseAc
   const dk = m.karma - (current.karma || 0);
   const dn = m.nuyen - (current.nuyen || 0);
   const i18n: I18nEntry = fileName ? { key: tk('Updated from Chummer ({file})'), params: { file: fileName } } : { key: tk('Updated from Chummer') };
-  m.history = [...(current.history || []), { ts: now, chummer: true, text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }];
+  m.history = [...(current.history || [])];
+  addHistory(m, { chummer: true, text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, now);
   return m as Actor;
 }
 

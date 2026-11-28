@@ -10,7 +10,7 @@ export const MAX_SPENT = 12;
 
 /** Who took the action: an actor (first entry of that actor still in the fight) or an entry (Matrix entries have no actor). */
 export type ActionTaker = { actorId?: ActorId | null; entryId?: string | null; matrixKey?: string | null };
-export type ActionSpec = { type: PhaseActionType; label: string | I18nMessage; attack?: boolean; auto?: boolean; cost?: number };
+export type ActionSpec = { type: PhaseActionType; label: string | I18nMessage; attack?: boolean; auto?: boolean; cost?: number; actionId?: string };
 
 /** The tracker entry of an actor / entry in the running combat (null outside combat, or not rolled yet). */
 export function trackerEntry(ctx: ActionContext, who: ActionTaker): CombatEntry | null {
@@ -38,6 +38,7 @@ export function recordAction(ctx: ActionContext, who: ActionTaker, spec: ActionS
     ...(spec.attack ? { attack: true } : {}),
     ...(spec.auto ? { auto: true } : {}),
     ...(spec.cost ? { cost: spec.cost } : {}),
+    ...(spec.actionId ? { actionId: spec.actionId } : {}),
     ...(reason ? { over: true } : {}),
   };
   list.push(action);

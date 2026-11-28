@@ -7,10 +7,10 @@ import {
   ACTION_BY_ID, isUnlocked, rangeFor, rangeClass, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, pruneExpired, areaEffectOf,
   LASTING_EFFECTS, TOXIN_BY_ID, toxinFromText, toxinOutcome, toxinProtection, untilFor, AFFLICTIONS,
   cellDistance, isAreaWeapon, scatterDice, rollScatter, blastOf, blastDvAt, blastReach, defenseLines,
-  finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType,
+  finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType, coverSituation, PRONE_STATUS,
 } from '../../shared/combat.ts';
 import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo } from '../../client/modules/sheet/inventory.ts';
-import { createVisionContext, tokenVision } from '../../shared/vision.ts';
+import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '../../shared/vision.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { performRoll, applyDamage } from './10-characters.ts';
 import { ELEMENTS, elementLabel, hasEnergyAura, type CombatSpellProfile, type SpellElement } from '../../shared/magic.ts';
@@ -446,6 +446,14 @@ export function addAstralAttack(ctx: ActionContext, o: { attacker: Actor; target
   }, MAX_ATTACKS);
 }
 
+/** Defense situations ticked by default (the GM's auto defense; the defender's prompt preselects the same): the cover the map gives. */
+function defaultSituations(ctx: ActionContext, atk: Attack): string[] {
+  const map = atk.mapId ? ctx.state.maps?.[atk.mapId] || null : null;
+  const tok = atk.targetTokenId ? (map?.tokens || []).find((t) => t.id === atk.targetTokenId) || null : null;
+  const id = coverSituation(atk.cover, tok?.status);
+  return id ? [id] : [];
+}
+
 /** Defense test of the target (REA + INT + options), then the attack moves to soak / missed / done. Returns the roll. */
 function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = [], modifier = 0, explode = false }: ResolveOpts = {}): PerformedRoll {
   if (atk.status !== 'defense') ctx.fail('This attack is not waiting for a defense');
@@ -478,6 +486,10 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
     atk.status = 'missed';
     atk.resolvedTs = ctx.now;
     logAttack(ctx, tk('{target} avoids {attacker}\'s attack.'), { target: atk.targetName, attacker: atk.attackerName }, gmOnly);
+    // A tie against a target in cover: the shot hits the cover (barrier damage, SR5 p. 197, is the GM's).
+    if (atk.net === 0 && situations.some((id) => id === 'cover-partial' || id === 'cover-good')) {
+      logAttack(ctx, tk('{attacker}’s shot hits the cover of {target} (barrier, SR5 p. 197).'), { attacker: atk.attackerName, target: atk.targetName }, gmOnly);
+    }
   } else if (atk.noDamage || atk.dv === null) {
     atk.status = 'done';
     atk.resolvedTs = ctx.now;
@@ -762,6 +774,12 @@ const mod: ServerModule = {
         let range: Loose | null = null;
         let env: Loose | null = null;
         const aimAt = point || (targetToken ? { x: targetToken.x, y: targetToken.y } : null);
+        // Line of sight and cover of the target (SR5 p. 189-190, shared/vision.ts coverBetween): a ranged attack at a character's token,
+        // both tokens on the map (not blasts, not vehicles, not a test action). No line of sight = Blind Fire (SR5 p. 178).
+        let cover: CoverInfo | null = null;
+        if (weapon && weapon.kind !== 'melee' && !area && action?.kind !== 'test' && attackerToken && targetToken && !targetVehicle && map) {
+          cover = coverBetween(map, attackerToken, targetToken, { targetProne: (targetToken.status || []).includes(PRONE_STATUS), metersPerCell: mpc });
+        }
         if (weapon && weapon.kind !== 'melee' && attackerToken && aimAt) {
           range = rangeFor(weapon, actor, cellDistance(attackerToken, aimAt, mpc));
           env = environmentFor({
@@ -770,13 +788,14 @@ const mod: ServerModule = {
             litRatio: (map!.lighting || 'bright') !== 'bright' ? createVisionContext(map!).litRatio : null,
             blasts: activeBlasts(slice(ctx.state).blasts.filter((b) => b.mapId === map!.id), ctx.state.combat, ctx.now),
             senses: attackSenses(actor, tokenVision(attackerToken, actor, effectsLookup()), weapon),
+            blind: !!cover && !cover.los,
           });
           if (env.rangeOnly) {
             if (range?.mod) bonus.push({ label: `${range.label} (${range.meters} m)`, value: range.mod });
           } else if (env.value) {
             // Short label (roll lines are cut at 40 characters): the columns that count, « env. (range, light) −6 ».
-            const cols = ['range', 'visibility', 'light', 'wind'].filter((k) => env!.levels[k] > 0);
-            bonus.push({ label: `env. (${cols.join(', ')})`, value: env.value });
+            const cols = ['range', 'visibility', 'light', 'wind'].filter((k) => env!.levels[k] > 0).map((k) => (k === 'light' && env!.blind ? 'blind fire' : k));
+            bonus.push({ label: cols.length === 1 && cols[0] === 'blind fire' ? 'blind fire' : `env. (${cols.join(', ')})`, value: env.value });
           }
         }
         if (action?.dice) bonus.push({ label: action.name, value: action.dice });
@@ -928,6 +947,7 @@ const mod: ServerModule = {
           defenseMod: (fireDef || 0) - (lock?.net || 0), ...(fireDef || lock ? { defenseLabel: lock ? (fireDef ? tk('fire mode, target lock') : tk('target lock')) : tk('fire mode') } : {}), actionDefense: action?.defense || 0,
           ...(calledShot ? { calledShot: calledShot.id } : {}),
           ...(action?.noDamage ? { noDamage: true } : {}), ...(range ? { range: { band: range.id, meters: range.meters } } : {}),
+          ...(cover ? { cover: { level: cover.level, los: cover.los, obscured: cover.obscured, reason: cover.reason } } : {}),
           ...(weapon?.natural ? { natural: { power: weapon.natural.power, element: weapon.natural.element ?? null } } : {}),
           ...(targetVehicle ? { vehicle: { vehicleId: targetVehicle.id, name: targetVehicle.name }, ...(/\(e\)|elec/i.test(String(source?.damage || '')) ? { electric: true } : {}) } : {}),
           status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }),
@@ -965,7 +985,7 @@ const mod: ServerModule = {
     'attack/auto': {
       handler(ctx: ActionContext, p: AttackIdPayload = {}) {
         const atk = getAttack(ctx, str(p.attackId, 60));
-        if (atk.status === 'defense') doDefend(ctx, atk, {});
+        if (atk.status === 'defense') doDefend(ctx, atk, { situations: defaultSituations(ctx, atk) });
         if (atk.status === 'soak') doSoak(ctx, atk, {});
         return { attack: atk };
       },
