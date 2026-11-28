@@ -581,5 +581,14 @@
   "You have no token on this map": "Tu n’as pas de pion sur cette carte",
   "empty body": "corps vide",
   "Create the security host of this map: its cameras, lights and doors become Matrix devices": "Créer l’hôte de sécurité de cette carte : ses caméras, lumières et portes deviennent des appareils matriciels",
-  "Matrix host…": "Hôte matriciel…"
+  "Matrix host…": "Hôte matriciel…",
+  "{m} m": "{m} m",
+  "Ruler on — drag to measure (M or Esc: off)": "Règle active — glisser pour mesurer (M ou Échap : désactiver)",
+  "Ruler: measure a distance and your weapons’ range (M)": "Règle : mesurer une distance et la portée de vos armes (M)",
+  "{name} → {m} m": "{name} → {m} m",
+  "{weapon} — out of range (max {m} m)": "{weapon} — hors de portée (max {m} m)",
+  "{weapon} — too close (min {m} m)": "{weapon} — trop près (min {m} m)",
+  "{weapon} — {band} {mod}": "{weapon} — {band} {mod}",
+  "No ready ranged weapon": "Aucune arme à distance prête",
+  "+ environment at the roll": "+ environnement au moment du jet"
 }

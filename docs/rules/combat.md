@@ -52,6 +52,8 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
 ## Range and environment
 
 - Range (SR5 p. 185): ranged weapon + attacker token on the map → range modifier line « portée moyenne (18 m) −1 ».
+- The map ruler ([maps.md](../modules/maps.md#ruler)) uses the same distance (`cellDistance`) and bands
+  (`rangeReport` → `rangeFor`), so what it shows is what the roll applies (environment columns aside).
 - Environmental modifier (SR5 p. 175, `environmentFor`): columns visibility (map `weather.visibility`, heavy through a
   smoke cloud on the line of fire), light (target cell: `lightLevelAt` from `createVisionContext` litRatio — lit 0,
   light edge 1, dim map 2, dark 3; flash-pak glare 3 when the attacker or target is in it), wind (`weather.wind`), range

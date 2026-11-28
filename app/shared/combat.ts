@@ -319,6 +319,51 @@ export function rangeFor(w: WeaponLike | null | undefined, actor: ActorLike | nu
   return { ...RANGE_BANDS[i], meters: m, ...(r.min && m < r.min ? { tooClose: true, min: r.min } : {}) };
 }
 
+/** One line of rangeReport(): a ready ranged weapon and its band at a distance. */
+export interface RangeReportLine {
+  weaponId: string;
+  /** Stored name (the client shows its label in the UI language by weaponId). */
+  name: string;
+  /** null only when the distance is unknown. */
+  band: RangeBandId | null;
+  /** Dice pool modifier of the band (SR5 p. 185). */
+  mod: number;
+  /** Band label (dictionary key): « medium range »… */
+  label: string;
+  /** Past the extreme range (max = its upper bound): out of range. */
+  beyond?: boolean;
+  /** Under the launcher's minimum range (SR5 p. 182). */
+  tooClose?: boolean;
+  min?: number;
+  max?: number;
+}
+
+/**
+ * Range bands of an actor's ready ranged weapons at a distance in meters (the map ruler). Ready = `equipped !== false` (the rule of
+ * isReady in the sheet's combat tab, repeated here: a shared file can't import it); melee, unknown range classes and vehicle-mounted
+ * weapons are skipped. At
+ * most `limit` lines, the longest-range weapon first (extreme bound, then long…).
+ */
+export function rangeReport(weapons: WeaponLike[] | null | undefined, actor: ActorLike | null | undefined, meters: number, limit = 4): RangeReportLine[] {
+  const rows: Array<{ line: RangeReportLine; bands: number[] }> = [];
+  for (const w of weapons || []) {
+    // Vehicle-mounted weapons fire from the vehicle (its own token), not from the character.
+    if (!w || w.equipped === false || w.vehicleId || !rangeClass(w)) continue;
+    const r = weaponRanges(w, actor);
+    const info = rangeFor(w, actor, meters);
+    if (!r || !info) continue;
+    const line: RangeReportLine = { weaponId: String(w.id || ''), name: String(w.name || ''), band: info.id, mod: info.mod, label: info.label };
+    if (info.beyond) Object.assign(line, { beyond: true, max: info.max });
+    if (info.tooClose) Object.assign(line, { tooClose: true, min: info.min });
+    rows.push({ line, bands: r.bands });
+  }
+  rows.sort((a, b) => {
+    for (let i = 3; i >= 0; i--) if (b.bands[i] !== a.bands[i]) return b.bands[i] - a.bands[i];
+    return 0;
+  });
+  return rows.slice(0, Math.max(0, limit)).map((x) => x.line);
+}
+
 /** Meters between two cells (token top-left cells; centre to centre), map scale = metersPerCell. */
 export function cellDistance(a: Partial<Point>, b: Partial<Point>, metersPerCell?: unknown): number;
 export function cellDistance(a: Partial<Point> | null | undefined, b: Partial<Point> | null | undefined, metersPerCell?: unknown): number | null;
