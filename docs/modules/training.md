@@ -29,7 +29,10 @@ actor.magic = { initiation: grade, submersion: grade, metamagics: [string], echo
 ## Actions and behaviour
 
 - Actions: `training/request`, `training/resolve`, `training/cancel`, `training/advanceDays`, `training/addDays`, `training/complete`,
-  `training/updateSettings`, `training/clearHistory`. `'training/advanceDays'` (GM) moves downtime forward. `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
+  `training/updateSettings`, `training/clearHistory`. `'training/advanceDays'` (GM, `{ days, actorIds?, recover? }`) moves downtime forward, then runs the downtime hooks
+  (`server/lib/downtime.ts` `downtimeHooks: (ctx, days, actorIds | null, { recover }) => void`, errors logged like
+  `combatHooks`): natural recovery ([healing](healing.md); `recover: false` = « Rest and recover » unticked), later drugs
+  wearing off (#60). `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
   without moving the calendar (the « + days » button on a job).
 - `martialArt` requests: `{ catalogId: styleId, techniques: [{ id }] }`. The server replaces the style name, karma and
   technique names with `data/catalog/martialarts.json` (unknown style / technique → refused) and drops techniques the

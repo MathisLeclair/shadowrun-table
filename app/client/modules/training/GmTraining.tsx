@@ -142,6 +142,7 @@ function Downtime({ game }: GameProps) {
   const [custom, setCustom] = useState(3);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<AdvanceResult | null>(null);
+  const [recover, setRecover] = useState(true);
   const elapsed = Number(game.training?.daysElapsed) || 0;
   const running: Array<{ actor: Actor; job: TrainingJob; left: number }> = [];
   for (const a of actorsOf(game)) for (const j of jobsOf(a)) running.push({ actor: a, job: j, left: Math.max(0, (j.daysTotal || 0) - (j.daysDone || 0)) });
@@ -151,7 +152,7 @@ function Downtime({ game }: GameProps) {
     if (busy) return;
     setBusy(true);
     try {
-      const res = await send<AdvanceResult>('training/advanceDays', { days });
+      const res = await send<AdvanceResult>('training/advanceDays', { days, recover });
       setLast(res);
       const time = fmtDays(days);
       toast(
@@ -181,6 +182,7 @@ function Downtime({ game }: GameProps) {
         <Button disabled={busy} onClick={() => advance(30)}>
           {t('+1 month')}
         </Button>
+        <Toggle value={recover} onChange={setRecover} label={t('Rest and recover')} title={t('The wounded heal naturally while the days pass (SR5 p. 207)')} />
         <span className="row gap-s">
           <NumberInput small value={custom} min={1} max={365} onChange={setCustom} />
           <Button variant="primary" disabled={busy} onClick={() => advance(custom)}>

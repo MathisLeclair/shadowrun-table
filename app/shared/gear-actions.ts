@@ -2,7 +2,8 @@
 // server (server/modules/35-gear.ts, the authority) and the sheet (client/modules/sheet/gear-actions.tsx). Pure: no Node / DOM APIs.
 // An item is matched to a definition by catalog id, then by its English / French name (also without a trailing « (…) » or
 // « R4 », like the modifiers lookup for Foundry imports), then by category (drugs and toxins without a definition: « use one »).
-// The healing, patch, drug, device and lock rows come with their rules (#59-#62); this file ships the medkits and the generic use.
+// The patch, drug, device and lock rows come with their rules (#60-#62); this file ships the medkits (with their healing actions,
+// handled by 34-heal) and the generic use.
 import type { Gear, PhaseActionType } from './types.ts';
 
 /** Marker for the i18n checker: English keys stored as data, translated by the client. */
@@ -57,6 +58,18 @@ export const CONSUME_ACTION: GearActionDef = {
   id: 'consume', label: tk('Use one'), kind: 'consume', cost: 'simple', phaseId: 'simple-device', target: 'self', consume: 'qty', source: 'SR5', page: 166,
 };
 
+/** Medkit actions (34-heal): First Aid (SR5 p. 205), stabilization (p. 209), Medicine (pp. 207-208, not in combat). Usable empty: −3. */
+export const FIRST_AID_ACTION: GearActionDef = {
+  id: 'firstAid', label: tk('First Aid'), kind: 'firstAid', cost: 'complex', phaseId: 'use-skill', target: 'selfOrTouch', consume: 'uses', allowEmpty: true, source: 'SR5', page: 205,
+};
+export const STABILIZE_ACTION: GearActionDef = {
+  id: 'stabilize', label: tk('Stabilize'), kind: 'stabilize', cost: 'complex', phaseId: 'use-skill', target: 'selfOrTouch', consume: 'uses', allowEmpty: true, source: 'SR5', page: 209,
+};
+export const MEDICINE_ACTION: GearActionDef = {
+  id: 'medicine', label: tk('Medicine'), kind: 'medicine', cost: 'complex', phaseId: 'use-skill', target: 'selfOrTouch', consume: 'uses', allowEmpty: true, inCombat: false, source: 'SR5', page: 207,
+};
+const HEAL_ACTIONS = [FIRST_AID_ACTION, STABILIZE_ACTION, MEDICINE_ACTION];
+
 const MEDKIT_SUPPLIES = ['76aca45d-0d4f-45a3-a532-c47ac0b26b89'];
 const MEDKIT_SUPPLY_NAMES = /^(medkit supplies|recharge de m[ée]dikit|fournitures? (de|pour) m[ée]dikit)$/i;
 const ratingUses = (rating: number): number => Math.max(1, Math.min(99, Math.round(rating) || 1));
@@ -72,7 +85,7 @@ export const GEAR_USES: GearUseDef[] = [
     supplyIds: ['4f4f8801-dfe6-4847-add3-4afa66ec547f'],
     supplyNames: /^(savior medkit supplies|recharge pour m[ée]dikit [àa] nanites)$/i,
     supplyLabel: tk('Savior Medkit Supplies'),
-    actions: [],
+    actions: HEAL_ACTIONS,
     source: 'CF', page: 154,
   },
   {
@@ -84,7 +97,7 @@ export const GEAR_USES: GearUseDef[] = [
     supplyIds: MEDKIT_SUPPLIES,
     supplyNames: MEDKIT_SUPPLY_NAMES,
     supplyLabel: tk('Medkit Supplies'),
-    actions: [],
+    actions: HEAL_ACTIONS,
     source: 'SR5', page: 450,
   },
 ];
@@ -160,3 +173,9 @@ export function isSupplyFor(supply: GearLike | null | undefined, def: GearUseDef
 
 /** Units of a stack (absent = 1). */
 export const qtyOfGear = (g: GearLike | null | undefined): number => Math.max(0, Math.round(Number(g?.qty ?? 1) || 0));
+
+/** Is this item a medkit (Medkit, Medkit (Bullets & Bandages), Savior Medkit)? */
+export const isMedkit = (item: GearLike | null | undefined): boolean => {
+  const k = gearUseDef(item)?.key;
+  return k === 'medkit' || k === 'saviorMedkit';
+};

@@ -44,6 +44,8 @@ const prejudiced = (pen: number): EffectOverride => ({
 /** Vision granted by the entry: read by shared/vision.ts tokenVision() (map fog, light modifiers of attacks). */
 const LOW_LIGHT: HandEffect = { type: 'flag', target: 'lowLightVision', value: 1 };
 const THERMO: HandEffect = { type: 'flag', target: 'thermographicVision', value: 1 };
+/** A medkit's wireless dice (SR5 p. 450): + value on First Aid and Medicine tests. */
+const MEDKIT_DICE = (value: number | string): HandEffect[] => ['first_aid', 'medicine'].map((s) => ({ type: 'skill', target: s, value, wireless: true }));
 const WITHDRAWAL = 'withdrawal penalties on Mental or Physical tests (depends on the dependency)';
 
 export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = {
@@ -171,6 +173,14 @@ export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = 
     'Real World Naiveté': { gm: 'GM-set penalties in the physical world' },
     Fragmentation: { partial: 'mental defects chosen by the GM' },
     'Inherent Program': { gm: 'one program always running (load it in the cockpit)' },
+  },
+  gear: {
+    // Medkit wireless bonus (SR5 pp. 208, 450): + Rating dice on First Aid and Medicine. Chummer already adds + Rating to the Mental
+    // limit of both (the book says First Aid only: follow Chummer, docs/rules/healing.md).
+    Medkit: { effects: MEDKIT_DICE('Rating') },
+    'Medkit (Bullets & Bandages)': { effects: MEDKIT_DICE('Rating') },
+    // Savior Medkit (CF p. 154): « acts as a Rating 6 medkit »: the medkit's limit and wireless dice at a fixed 6.
+    'Savior Medkit': { effects: [{ type: 'limit', target: 'mental', value: 6, condition: 'skills-active-first-aid-medicine' }, ...MEDKIT_DICE(6)] },
   },
   cyberware: {
     // Core rulebook (SR5 p. 453): eye implants (stand-alone, or a cybereye enhancement)

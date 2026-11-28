@@ -21,6 +21,8 @@ Known places where the app departs from Chummer or from the book (on purpose):
 - Moving to another home layout costs one month of rent (house rule, SR5 has none) — [lifestyles](../modules/lifestyles.md#homes).
 - The wireless smartgun bonus is a note, not added automatically — [characters](../modules/characters.md#nested-items-accessories-mods-options-techniques).
 - House rules of karma advancement are flagged in `shared/advancement.ts` — [advancement.md](advancement.md).
+- The medkit's limit bonus counts on Medicine too (Chummer; the book says First Aid only), and Physical natural recovery
+  has no −1 die per roll (the SR5 p. 207 example) — [healing.md](healing.md).
 
 ## Pages
 
@@ -35,6 +37,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [availability-and-shop.md](availability-and-shop.md) | availability test, delivery, overpay, legality, upgrades availability, lifestyle cost, martial arts |
 | [advancement.md](advancement.md) | karma costs, training time |
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
+| [healing.md](healing.md) | Healing Modifiers, First Aid, medkits, Medicine, stabilization and bleeding out, natural recovery, Heal / Stabilize spells |
 | [social.md](social.md) | opposed social tests, Social Modifiers table, attitudes, crowd, Etiquette outcomes, Kinesics / Guts, the Street Cred reading |
 
 Rules documented with their feature: SIN verification (SR5 p. 364) and contacts (SR5 p. 387-389) in

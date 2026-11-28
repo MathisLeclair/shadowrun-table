@@ -27,7 +27,7 @@ app/
   shared/*.ts            other pure modules usable by server AND browser (no Node/DOM APIs):
                          vision.ts (maps), advancement.ts (training), matrix.ts (Matrix rules), magic.ts (magic rules), chargen.ts (priority creation),
                          npcgen.ts (enemy generator), combat.ts (attacks), vehicles.ts (vehicles, chases), modifiers.ts, lifestyle.ts, home.ts, sins.ts,
-                         contacts.ts, bookrefs.ts, maplib.ts, display.ts (table displays), gear-actions.ts (what items do), social.ts (social tests)
+                         contacts.ts, bookrefs.ts, maplib.ts, display.ts (table displays), gear-actions.ts (what items do), social.ts (social tests), healing.ts (healing rules)
   client/index.html      page shell, loads app.tsx (Vite)                               (core-owned)
   client/app.tsx         shell: login, top tabs, right dock, sheet modal, toasts, pop-out window (?pane=)  (core-owned)
   client/modules/core/Workspace.tsx  multi-view: split pane, floating panels, tab menu, dock grip — see modules/workspace.md (core-owned)
@@ -74,6 +74,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `22-maplib.ts` | `map/`, `admin/MaplibAdmin.tsx` | [modules/map-library.md](modules/map-library.md) |
 | `30-combat.ts` | `combat/` | [modules/combat.md](modules/combat.md) |
 | `33-attacks.ts` | `combat/AttackTray.tsx` | [modules/attacks.md](modules/attacks.md) |
+| `34-heal.ts` | `sheet/HealDialog.tsx`, `sheet/HealBadges.tsx` | [modules/healing.md](modules/healing.md), [rules/healing.md](rules/healing.md) |
 | `34-vehicles.ts` | `sheet/vehicles.tsx`, `combat/ChasePanel.tsx` | [modules/vehicles.md](modules/vehicles.md) |
 | `35-gear.ts` | `sheet/gear-actions.tsx` | [modules/gear-actions.md](modules/gear-actions.md) |
 | `37-social.ts` | `social/` | [modules/social.md](modules/social.md), [rules/social.md](rules/social.md) |
