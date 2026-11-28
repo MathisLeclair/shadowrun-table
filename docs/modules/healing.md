@@ -43,14 +43,18 @@ test takes nothing. Without a medkit the same target / cost checks are done in `
 
 | action | payload → result |
 |---|---|
-| `heal/firstAid` | `{ actorId, targetActorId, gearId, type?: 'P'\|'S', conditions, improvised?, remote?, uncooperative?, fullBodyArmor?, modifier?, explode?, rollConditions?, force? (GM) }` → `{ actionId, result: { hits, net, boxes, glitch, message }, spent? }` |
+| `heal/firstAid` | `{ actorId, targetActorId, gearId, type?: 'P'\|'S', conditions, improvised?, remote?, uncooperative?, fullBodyArmor?, modifier?, explode?, rollConditions?, force? (GM), unattended? }` → `{ actionId, result: { hits, net, boxes, glitch, message }, spent? }` |
 | `heal/medicine` | `{ actorId, targetActorId, gearId?, conditions, …, unattended? }` → `{ result: { hits, dice, message } }`; refused in combat |
-| `heal/stabilize` | `{ actorId, targetActorId, gearId?, skill: 'first_aid'\|'medicine', conditions, … }` → `{ result: { hits, stabilized, message } }` |
+| `heal/stabilize` | `{ actorId, targetActorId, gearId?, skill: 'first_aid'\|'medicine', conditions, …, unattended? }` → `{ result: { hits, stabilized, message } }` |
 | `heal/bleed` (GM) | `{ actorId }`: one bleeding box now (outside combat there is no clock) |
 | `heal/rest` (GM) | `{ actorId, days }` → `HealLogInfo`: natural recovery for one actor without moving the calendar |
 | `heal/clearMedicine` (GM) | `{ actorId }`: the doctor stopped tending the patient |
 | `heal/settings` (GM) | `{ npcRecovery? }` |
 | `heal/testDice` | test hook (`SR_HEAL_TEST=1`): `{ faces: number[] }` loads every healing die, cycled |
+
+`unattended` (First Aid, stabilization, Medicine): a wireless medkit with uses left runs the test alone, `medkitAloneRoll` =
+Rating × 2 [Rating] as a base pool (no healer skill, modifiers or wounds; `remote` ignored), checked by `aloneCheck` before
+the use is taken ([rules](../rules/healing.md#medkit-sr5-pp-208-450)).
 
 `conditions` is the healing condition (`good` · `average` · `poor` · `bad` · `terrible`; default `poor`, `bad` in a
 fight). The roll's modifier switches go in `rollConditions` (`gear/use`: `conditions`). The medkit used is switched on

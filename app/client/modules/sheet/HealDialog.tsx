@@ -10,7 +10,7 @@ import { Overlay, itemLabel } from './common.tsx';
 import { targetOptions, usesInfo } from './gear-actions.tsx';
 import { attackMap } from '../combat/attack-common.ts';
 import { BookRef } from '../books/BookRef.tsx';
-import { FIRST_AID_ACTION, MEDICINE_ACTION, STABILIZE_ACTION, isMedkit, usesLeft } from '/shared/gear-actions.ts';
+import { FIRST_AID_ACTION, MEDICINE_ACTION, STABILIZE_ACTION, gearRating, isMedkit, usesLeft } from '/shared/gear-actions.ts';
 import {
   HEAL_CONDITIONS, HEAL_CONDITION_LABELS, FULL_BODY_ARMOR, firstAidRefusal, healingLines, isBleedingOut, medicineRefusal, stabilizeRefusal,
   type HealCondition,
@@ -78,9 +78,13 @@ export function HealDialog({ game, actor, item: given, test: initial, onClose }:
   const def = TESTS.find((x) => x.id === test)!;
   const uses = item ? usesInfo(item) : null;
   const empty = !item || (usesLeft(item) ?? 1) < 1;
+  // A wireless medkit with supplies can run the test alone (SR5 p. 450): Rating × 2 [Rating], no healer skill or wounds.
+  const canAlone = !!item && !item.wirelessOff && !empty;
+  const alone = canAlone && unattended;
+  const kitRating = item ? gearRating(item) : 0;
   const fullBody = !!patient && 'armor' in patient && (patient.armor || []).some((a) => a?.equipped && FULL_BODY_ARMOR.test(String(a.name || '')));
   const lines = healingLines({
-    conditions, supplies: !empty ? 'kit' : improvised ? 'improvised' : 'none', remote, uncooperative,
+    conditions, supplies: !empty ? 'kit' : improvised ? 'improvised' : 'none', remote: remote && !alone, uncooperative,
     patient: patient && 'attributes' in patient ? { MAG: Number(patient.attributes?.MAG) || 0, RES: Number(patient.attributes?.RES) || 0, ESS: patient.attributes?.ESS } : {},
   });
   const tr = patient && 'treatment' in patient ? patient.treatment : undefined;
@@ -94,7 +98,7 @@ export function HealDialog({ game, actor, item: given, test: initial, onClose }:
         mapId: attackMap(game)?.id || null, conditions, improvised, remote, uncooperative, modifier, explode: edge,
         ...(test === 'firstAid' ? { type, ...(gm && force ? { force: true } : {}) } : {}),
         ...(test === 'stabilize' ? { skill } : {}),
-        ...(test === 'medicine' && unattended ? { unattended: true } : {}),
+        ...(alone ? { unattended: true } : {}),
       });
       setReply(r);
       if (r.spent?.over) toast(t('Over what an Action Phase allows (1 Free + 2 Simple or 1 Complex, one attack)'), 'warn');
@@ -133,7 +137,7 @@ export function HealDialog({ game, actor, item: given, test: initial, onClose }:
             <option value="S">{t('Stun')}</option>
           </select>
         </Field>}
-        {test === 'stabilize' && <Field label={t('Skill')}>
+        {test === 'stabilize' && !alone && <Field label={t('Skill')}>
           <select className="input" value={skill} onChange={(e) => setSkill(e.target.value === 'medicine' ? 'medicine' : 'first_aid')} disabled={!!reply}>
             <option value="first_aid">{t('First Aid')}</option>
             <option value="medicine">{t('Medicine')}</option>
@@ -143,16 +147,18 @@ export function HealDialog({ game, actor, item: given, test: initial, onClose }:
       {uses && <div className={'small mono' + (uses.left < 1 ? ' red' : '')}>{uses.left < 1 ? t('{uses} — empty: no supplies (−3)', { uses: uses.text }) : uses.text}</div>}
       {!reply && <div className="row wrap gap-s">
         {empty && <Toggle value={improvised} onChange={setImprovised} label={t('Improvised supplies')} />}
-        <Toggle value={remote} onChange={setRemote} label={t('Remote treatment')} />
+        {!alone && <Toggle value={remote} onChange={setRemote} label={t('Remote treatment')} />}
         <Toggle value={uncooperative} onChange={setUncooperative} label={t('Uncooperative patient')} />
-        {test === 'medicine' && item && !item.wirelessOff && <Toggle value={unattended} onChange={setUnattended} label={t('Unattended (the medkit alone)')} />}
+        {canAlone && <Toggle value={unattended} onChange={setUnattended} label={t('Unattended (the medkit alone)')} />}
         {test === 'firstAid' && gm && <Toggle value={force} onChange={setForce} label={t('Ignore the one-hour window (GM)')} />}
       </div>}
       <div className="heal-lines small">
         {lines.map((l) => <div key={l.label} className="row heal-line"><span>{t(LINE_LABELS[l.label] || l.label)}</span><span className="mono">{l.value}</span></div>)}
         {tries > 0 && <div className="row heal-line"><span>{t('Earlier attempts')}</span><span className="mono">{-2 * tries}</span></div>}
         {test === 'firstAid' && fullBody && <div className="row heal-line"><span>{t('Full-body armor: boxes halved')}</span><span className="mono">½</span></div>}
-        <div className="faint">{t('Your wound modifiers apply. Assistance is a teamwork test.')}</div>
+        {alone
+          ? <div className="faint">{t('The medkit rolls alone: {pool} dice [{limit}], without your skill or wound modifiers.', { pool: kitRating * 2, limit: kitRating })}</div>
+          : <div className="faint">{t('Your wound modifiers apply. Assistance is a teamwork test.')}</div>}
       </div>
       {!reply && <div className="row wrap gap-s">
         <Field label={t('Modifier')}><NumberInput value={modifier} onChange={setModifier} min={-30} max={30} small /></Field>

@@ -137,6 +137,26 @@ function suppliesOf(u: HealUse, o: HealOptions): HealSupplies {
 function linesOf(u: HealUse, o: HealOptions): HealLine[] {
   return healingLines({ conditions: o.conditions, supplies: suppliesOf(u, o), remote: o.remote, uncooperative: o.uncooperative, patient: patientInfo(u.patient) });
 }
+/** Lines of a test the medkit runs alone: it sits on the patient, so the remote penalty does not apply. */
+function aloneLinesOf(u: HealUse, o: HealOptions): HealLine[] {
+  return linesOf(u, { ...o, remote: false });
+}
+/** Can the medkit operate itself? A wireless medkit with supplies left (SR5 p. 450). */
+function aloneCheck(u: HealUse, o: HealOptions): void {
+  if (!o.unattended) return;
+  if (!u.item || u.item.wirelessOff || !isMedkit(u.item)) u.ctx.fail('Unattended care needs a wireless medkit');
+  if ((usesLeft(u.item, u.def) ?? 1) < 1) u.ctx.fail('{item} is empty: restock it', { item: biName(u.item) });
+}
+/**
+ * A wireless medkit operating itself (SR5 p. 450): Rating × 2 [Rating]. No healer skill, attributes, modifiers or wound
+ * modifiers (a base pool skips them); the Healing Modifiers lines still apply.
+ */
+function medkitAloneRoll(u: HealUse, lines: HealLine[], labelKey: string) {
+  const r = rating(u);
+  return performRoll(u.ctx, { actorId: u.healer.id, limit: r, explode: u.roll.explode, modifier: u.roll.modifier, ...(secretOf(u.healer) ? { secret: true } : {}) }, {
+    basePool: { pool: r * 2, parts: [`medkit ${r} × 2`] }, bonus: lines, rng: loadedRng(), logExtra: { labelI18n: { key: labelKey, params: { patient: u.patient.name } } },
+  });
+}
 /** Damage boxes of a track (Physical counts the overflow). */
 const damageOf = (a: Actor, type: 'P' | 'S'): number => (type === 'S' ? a.condition.stun : a.condition.physical + a.condition.overflow);
 
@@ -182,6 +202,7 @@ function firstAidCheck(u: HealUse): void {
   const refusal = firstAidRefusal(patient.treatment, { daysNow: daysNow(ctx.state), bleeding: bleeding(patient), force: o.force });
   if (refusal) ctx.fail(refusal);
   if (!damageOf(patient, o.type)) ctx.fail(o.type === 'S' ? tk('{name} has no Stun damage') : tk('{name} has no Physical damage'), { name: patient.name });
+  aloneCheck(u, o);
 }
 
 /** First Aid (SR5 pp. 205-206): First Aid + LOG [Mental] (2), net hits heal boxes of the chosen track. */
@@ -197,8 +218,10 @@ function firstAid(u: HealUse): GearUseResult {
     if (r.stabilized) delete t.saviorTurns;
     return { stabilized: r.stabilized, hits: r.hits, message: r.stabilized ? { t: tk('nanites: {name} is stabilized'), params: { name: patient.name } } : { t: tk('nanites: not stabilized yet, they try again every minute for 5 minutes') } };
   }
-  const lines = linesOf(u, o);
-  const { roll, skillRating, trained } = healRoll(u, 'first_aid', lines, tk('First Aid — {patient}'));
+  // Unattended: the medkit runs the test alone, Rating × 2 [Rating]; its Rating caps the boxes, as for an untrained healer.
+  const { roll, skillRating, trained } = o.unattended
+    ? { roll: medkitAloneRoll(u, aloneLinesOf(u, o), tk('First Aid (the medkit alone) — {patient}')), skillRating: 0, trained: false }
+    : healRoll(u, 'first_aid', linesOf(u, o), tk('First Aid — {patient}'));
   const net = Math.max(0, roll.hits - FIRST_AID_THRESHOLD);
   const boxes = firstAidBoxes(net, { skill: trained ? skillRating : rating(u), fullBodyArmor: o.fullBodyArmor, damage: damageOf(patient, o.type) });
   const t = treatmentOf(ctx, patient);
@@ -225,7 +248,7 @@ function medicineCheck(u: HealUse): void {
   const refusal = medicineRefusal(patient.treatment, { inCombat: u.inFight });
   if (refusal) ctx.fail(refusal);
   if (!patient.condition.physical && !patient.condition.stun && !patient.condition.overflow) ctx.fail('{name} is not wounded', { name: patient.name });
-  if (o.unattended && (!u.item || u.item.wirelessOff || !isMedkit(u.item))) ctx.fail('Unattended care needs a wireless medkit');
+  aloneCheck(u, o);
 }
 
 /** Medicine (SR5 pp. 207-208): Medicine + LOG [Mental]; the hits add dice to the healing tests of this wound set. */
@@ -233,22 +256,12 @@ function medicine(u: HealUse): GearUseResult {
   const { ctx, healer, patient } = u;
   const o = healOptions(u);
   applyMedkit(u);
-  const lines = linesOf(u, o);
-  let hits: number;
-  let rollLogId: string;
-  if (o.unattended) {
-    // The medkit tends the patient alone: its own pool, Rating × 2 [Rating], no healer skill (SR5 pp. 208, 450).
-    const r = rating(u);
-    const roll = performRoll(ctx, { actorId: healer.id, limit: r, explode: u.roll.explode, ...(secretOf(healer) ? { secret: true } : {}) }, {
-      basePool: { pool: r * 2, parts: [`medkit ${r} × 2`] }, bonus: lines, rng: loadedRng(), logExtra: { labelI18n: { key: tk('Medicine (unattended medkit) — {patient}'), params: { patient: patient.name } } },
-    });
-    hits = roll.hits;
-    rollLogId = roll.logId;
-  } else {
-    const { roll } = healRoll(u, 'medicine', lines, tk('Medicine — {patient}'));
-    hits = roll.hits;
-    rollLogId = roll.logId;
-  }
+  // Unattended: the medkit tends the patient alone, Rating × 2 [Rating], no healer skill (SR5 pp. 208, 450).
+  const roll = o.unattended
+    ? medkitAloneRoll(u, aloneLinesOf(u, o), tk('Medicine (unattended medkit) — {patient}'))
+    : healRoll(u, 'medicine', linesOf(u, o), tk('Medicine — {patient}')).roll;
+  const hits = roll.hits;
+  const rollLogId = roll.logId;
   const t = treatmentOf(ctx, patient);
   t.medicine = o.unattended ? { dice: hits, byName: u.item!.name, unattended: true } : { dice: hits, byName: healer.name, byActorId: healer.id };
   return { hits, dice: hits, rollLogId, message: { t: tk('{hits} hit(s): +{hits} dice to the healing tests of these wounds'), params: { hits } } };
@@ -258,6 +271,7 @@ function medicine(u: HealUse): GearUseResult {
 function stabilizeCheck(u: HealUse): void {
   const refusal = stabilizeRefusal(u.patient.condition, u.patient.treatment);
   if (refusal) u.ctx.fail(refusal);
+  aloneCheck(u, healOptions(u));
 }
 
 /** Bookkeeping of a stabilization test: one more try, stabilized on 3 hits. */
@@ -277,9 +291,19 @@ function stabilizeByHealer(u: HealUse): GearUseResult {
   const o = healOptions(u);
   applyMedkit(u);
   const tries = Number(patient.treatment?.stabilizeTries) || 0;
-  const lines = [...linesOf(u, o), ...(tries ? [{ label: 'earlier attempts', value: -2 * tries }] : [])];
+  const earlier = tries ? [{ label: 'earlier attempts', value: -2 * tries }] : [];
+  // Unattended: the medkit stabilizes the patient alone, Rating × 2 [Rating] (SR5 pp. 209, 450).
+  if (o.unattended) {
+    const roll = medkitAloneRoll(u, [...aloneLinesOf(u, o), ...earlier], tk('Stabilization (the medkit alone) — {patient}'));
+    return stabilizeResult(ctx, patient, roll);
+  }
   if (o.skill === 'medicine' && skillPool(u.healer, 'medicine').defaulting && !u.item) ctx.fail('Medicine cannot be used untrained');
-  const { roll } = healRoll(u, o.skill, lines, tk('Stabilization — {patient}'));
+  const { roll } = healRoll(u, o.skill, [...linesOf(u, o), ...earlier], tk('Stabilization — {patient}'));
+  return stabilizeResult(ctx, patient, roll);
+}
+
+/** Result of a stabilization test (threshold 3). */
+function stabilizeResult(ctx: ActionContext, patient: Actor, roll: { hits: number; logId: string }): GearUseResult {
   const ok = afterStabilize(ctx, patient, roll.hits);
   const message: I18nMessage = ok ? { t: tk('{hits} hit(s): {name} is stabilized'), params: { hits: roll.hits, name: patient.name } } : { t: tk('{hits} hit(s): not stabilized (threshold 3)'), params: { hits: roll.hits } };
   return { hits: roll.hits, stabilized: ok, rollLogId: roll.logId, message };
