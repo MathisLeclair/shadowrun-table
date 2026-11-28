@@ -83,13 +83,36 @@ differ: the whole party (every PC in play, every player's explored cells) or one
 ## Actions
 
 Player actions: move own tokens (only to cells reachable without passing walls/closed doors; not while
-`movementLocked`), open/close unlocked doors within 1 cell (Chebyshev) of one of their tokens, ping. GM: everything.
+`movementLocked`), open/close unlocked doors within 1 cell (Chebyshev) of one of their tokens, bypass door locks
+(below), ping. GM: everything.
 
 All actions: `maps/create|update|paint|setTiles|resize|duplicate|delete|import|setActive|resetFog`, tokens
 `maps/addToken|updateToken|removeToken|moveToken|moveTokens|placePCs`, doors `maps/toggleDoor|setDoor|addDoor|
 removeDoor`, walls `maps/addWall|updateWall|removeWall|setWalls`, lights `maps/addLight|updateLight|removeLight|
 toggleLight`, `maps/addRegion|updateRegion|removeRegion`, `maps/addNote|updateNote|removeNote`. Library actions
 (`maps/fromLibrary`…): [map-library.md](map-library.md).
+
+## Door locks
+
+A tile door (`MapDoor`) or a segment door (`WallDoor`) may carry `lock?: DoorLock` (`shared/types.ts`, `shared/locks.ts`):
+`{ kind: 'key'|'keypad'|'cardreader'|'biometric', rating: 1-6, antiTamper?: 1-4, caseOpen?, progress?, alarm? }`.
+- A `locked` door without `lock` behaves as before: only the GM opens it. With a lock, `gear/lock` (35-gear,
+  [gear-actions.md](gear-actions.md#locks-gearlock), rules in [rules/locks.md](../rules/locks.md)) bypasses it: the door
+  becomes `closed` through `setDoorState(ctx, mapId, ref, state)` (exported by `20-maps`, the code behind
+  `maps/setDoor`), then opens as usual. The lock stays, so the GM can lock the door again.
+- `cleanDoorLock` sanitizes it (add / import / `maps/update`); `maps/setDoor { lock }` merges a patch (`null` removes
+  it; a new kind or rating drops the progress), `{ resetAlarm: true }` clears the alarm. Segment doors: the `door`
+  patch of `maps/updateWall`.
+- **Player view**: `lock` is `{ kind, caseOpen? }` only (`playerLock`): `rating`, `antiTamper`, `progress` and `alarm`
+  are stripped. A locked door still shows as closed.
+- **Door menu** (right-click the door, `MapView.tsx`): « Bypass the lock… » for a door with a lock, for the GM or a player
+  with a token within reach (`tokenNearDoor`, the rule of `maps/toggleDoor`). It opens `LockDialog`
+  (`client/modules/map/locks.tsx`): the character (the user's tokens on the map, nearest first), the lock kind (the
+  GM also sees the rating, anti-tamper and alarm), the steps with why one is unavailable (« Needs a lockpick set or an
+  autopicker », « Open the case first »), the gear to use when several fit, modifier, Edge, the wireless switch, the
+  progress bar of an extended test in combat, the result (dice, Combat Turns, glitch losses).
+- **GM door editor** (`editor.tsx`, tile and segment doors) and `LockFields`: lock kind (or none), rating,
+  anti-tamper, « Case open », the progress under way, « Reset the alarm ».
 
 ## Line of sight and cover
 
@@ -137,7 +160,7 @@ map.background = { url, opacity: 1, mode: 'image' | 'underlay', x: 0, y: 0, w: w
   is blocked if the segment crosses the line between their centres; LOS to a cell is blocked if every sample ray
   crosses a blocking segment).
 - Segment doors are toggled with `maps/toggleDoor {mapId, doorId}` where `doorId` is the wall id; players must have a
-  token within 1.5 cells of the door segment's midpoint. Same sfx and rules as tile doors.
+  token within 1.5 cells of the door segment's midpoint. Same sfx and rules as tile doors, locks included.
 - Lights from Foundry: `radius` in cells (= Foundry dim radius in grid units ÷ grid distance).
 - Deviation: closed secret wall-doors (`door.kind === 'secret'` and not open) are sent to players as anonymous plain
   walls (no door, no name), so vision/movement stay consistent client-side.

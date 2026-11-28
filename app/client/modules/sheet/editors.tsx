@@ -46,7 +46,7 @@ export const LIST_FIELDS: Record<string, FieldDef[]> = {
     { k: 'seats', label: tk('Seats'), type: 'num' }, { k: 'notes', label: tk('Notes'), w: 180 },
   ],
   contacts: [{ k: 'name', label: tk('Name'), w: 180 }, { k: 'role', label: tk('Role'), w: 140 }, { k: 'connection', label: tk('contact::Connection'), type: 'num' }, { k: 'loyalty', label: tk('Loyalty'), type: 'num' }, { k: 'notes', label: tk('Notes'), w: 220 }],
-  sins: [{ k: 'name', label: tk('Identity'), w: 200 }, { k: 'rating', label: tk('Rating'), type: 'num' }, { k: 'licenses', label: tk('Licenses (comma-separated)'), type: 'tags', w: 240 }, { k: 'real', label: tk('Real SIN'), type: 'bool' }, { k: 'burned', label: tk('Burned'), type: 'bool' }, { k: 'notes', label: tk('Notes'), w: 160 }],
+  sins: [{ k: 'name', label: tk('Identity'), w: 200 }, { k: 'rating', label: tk('Rating'), type: 'num' }, { k: 'licenses', label: tk('Licenses (comma-separated)'), type: 'tags', w: 240 }, { k: 'real', label: tk('Real SIN'), type: 'bool' }, { k: 'burned', label: tk('Burned'), type: 'bool' }, { k: 'bank', label: tk('Bank'), w: 160 }, { k: 'notes', label: tk('Notes'), w: 160 }],
   qualities: [
     { k: 'name', label: tk('Name'), w: 200 }, { k: 'karma', label: tk('Karma'), type: 'num' }, { k: 'positive', label: tk('Positive'), type: 'bool' },
     { k: 'choice', label: tk('Choice (effect)'), w: 110 }, { k: 'notes', label: tk('Notes'), w: 260 },

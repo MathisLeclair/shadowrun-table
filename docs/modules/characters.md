@@ -26,9 +26,11 @@ Related pages: [dice](dice.md) (`dice/roll`), [inventory](inventory.md) (weapons
 - `vision` (`lowLight`, `thermo`, `darkRange` in cells) is used by the map; `npc` (professional rating, grunt, tactics,
   loot) for NPCs only.
 - `training` is owned by the training module, `magic` is written by training ([training.md](training.md)).
-- `history: [{ id, ts, text, i18n?, karma?: delta, nuyen?: delta }]` = money/karma ledger, appended by shop/training/GM.
-  Every line goes through `server/lib/history.ts addHistory(actor, entry, now)`, which gives it a stable `id` (`h_…`)
-  and keeps the last 500 lines; `normalizeActor` gives an id to older lines at boot. The Chummer export ignores `id`.
+- `history: [{ id, ts, text, i18n?, karma?: delta, nuyen?: delta, account?, chummer? }]` = money/karma ledger,
+  appended only through `server/lib/history.ts addHistory(actor, entry, now, { account })`: a stable `id` (`h_…`),
+  the last 500 lines kept, and on nuyen lines the `account` they went through; `normalizeActor` gives an id to older
+  lines at boot. The Chummer export ignores `id` and `account`. `bankPrimary?` = default payment account. Both:
+  [contacts-sins.md](contacts-sins.md#bank-accounts). A GM direct edit of `nuyen` writes a « GM correction » line.
 - `runs: RunStamp[]` = the runner's « passport » of completed runs (app-only, never written to the `.chum5`), see
   [Run stamps](#run-stamps).
 - Extra fields: `realName?`, `metavariant?` (Chummer), `chummer?` ([chummer.md](chummer.md)), items may carry
@@ -55,14 +57,14 @@ restock, is lowered by players only through these actions; the GM edits it, see 
 notes, portrait, bio, color, contacts notes. Attributes/skills/karma/nuyen/
 qualities change only via GM edit, shop, or training.
 
-Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot, run stamps without `questId` / `sessionId`; other PCs also without `notes`; visible NPCs
+Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot, run stamps without `questId` / `sessionId`; other PCs also without `notes`, `history` (empty) and `bankPrimary`; visible NPCs
 as `NpcStub` (`{ id, type, name, portrait, color, metatype, templateId, status }`); hidden NPCs removed.
 
 ## Actions
 
 Sheet: `actor/create { type, name, ...fields } → id`, `actor/update { actorId, patch }`, `actor/delete { actorId } |
-{ actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/adjust { actorId | actorIds, karma?, nuyen?, reason }`
-(end-of-session rewards), `actor/heal { actorId, amount, type: 'P'|'S'|'all' }`, `edge/spend { actorId }` → remaining
+{ actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/adjust { actorId | actorIds, karma?, nuyen?, reason, account? }`
+(end-of-session rewards), `actor/setPrimaryAccount { actorId, account }`, `actor/heal { actorId, amount, type: 'P'|'S'|'all' }`, `edge/spend { actorId }` → remaining
 Edge, `edge/refresh { actorId } | { all: true }`. Items: `actor/addItem|updateItem|removeItem` and the sub-item actions
 below. Rolls: [dice.md](dice.md); `weapon/*`, `inventory/*`: [inventory.md](inventory.md); `actor/sinCheck|sinBurn|
 contactRoll`: [contacts-sins.md](contacts-sins.md).

@@ -2,8 +2,9 @@
 // server (server/modules/35-gear.ts, the authority) and the sheet (client/modules/sheet/gear-actions.tsx). Pure: no Node / DOM APIs.
 // An item is matched to a definition by catalog id, then by its English / French name (also without a trailing « (…) » or
 // « R4 », like the modifiers lookup for Foundry imports), then by category (drugs and toxins without a definition: « use one »).
-// The healing, patch, drug and lock rows come with their rules (#59-#62). Devices (#61): jammers, white noise generator, biomonitor,
-// with the zones they put on the map (state.gear.zones, owned by server/modules/35-gear.ts) and the white noise modifier.
+// The healing, patch and drug rows come with their rules (#59-#60); locks (#62): the keycard copier (door locks: shared/locks.ts).
+// Devices (#61): jammers, white noise generator, biomonitor, with the zones they put on the map (state.gear.zones, owned by
+// server/modules/35-gear.ts) and the white noise modifier.
 import type { ActorId, Gear, GearZone, GameMap, Modifier, PhaseActionType, Token } from './types.ts';
 
 /** Marker for the i18n checker: English keys stored as data, translated by the client. */
@@ -150,6 +151,15 @@ export const GEAR_USES: GearUseDef[] = [
     actions: [{ ...DEVICE_ACTION, label: tk('Wireless on / off'), source: 'SR5', page: 450 }],
     device: { kind: 'biomonitor' },
     source: 'SR5', page: 450,
+  },
+  {
+    // Keycard Copier (SR5 p. 447): copy a keycard, then forge one with a Hardware kit, about ten minutes, Hardware + LOG [Mental] (2).
+    // The forged keycard (Rating = the copier's) is used on cardreaders by gear/lock (shared/locks.ts).
+    key: 'keycardCopier',
+    catalogIds: ['dcab11fa-b31a-49bd-ba43-3a9009072e4e'],
+    names: /^(keycard copier|copieur de cartes?( magn[ée]tiques?)?)$/i,
+    actions: [{ id: 'forgeKeycard', label: tk('Forge a keycard'), kind: 'lock', cost: 'complex', phaseId: 'use-skill', target: 'none', inCombat: false, source: 'SR5', page: 447 }],
+    source: 'SR5', page: 447,
   },
 ];
 

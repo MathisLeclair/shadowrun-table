@@ -59,6 +59,10 @@ No fee or Availability cap: the GM adds a price by hand if wanted. Contact dossi
 - Buying adds the item to the actor (weapons → `actor.weapons`, armor → `actor.armor`, cyber/bio → `actor.augmentations`
   (and reduces ESS), vehicles → `actor.vehicles`, everything else → `actor.gear`) and deducts nuyen, appends
   `actor.history` and a `kind:'shop'` log entry.
+- Accounts ([contacts-sins.md](contacts-sins.md#bank-accounts)): `shop/buy`, `shop/sell`, `shop/payLifestyle` and
+  `shop/move` take an optional `account` (a SIN id or `'cash'`, default account when absent). A buy / sell order stores
+  it (`ShopOrder.account`); if that SIN burned before the GM approves, `applyOrder` pays from the default account, adds
+  a note to the purchase line and the flag `sinBurned`.
 - `'shop/cancel'` (owner or GM) cancels a pending order. Transient event `'shop:resolved'` `{ orderId, status, note }`
   is sent to the actor's owners when the GM approves/denies.
 - Selling: gear can only be sold up to its current `qty` (≥ 1); implant weapons (`augId`) are not sellable (sell the

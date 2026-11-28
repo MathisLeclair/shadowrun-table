@@ -1,14 +1,14 @@
-// Player dossiers: the party, received handouts (unread tracking), and « L'histoire jusqu'ici ».
+// Player dossiers: the party, received handouts (unread tracking), the in-world newsfeed, and « L'histoire jusqu'ici ».
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, Markdown, Empty, Badge } from '../../lib/ui.tsx';
 import { useServerEvent, type GameProps } from '../../lib/net.ts';
 import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tn, metatypeLabel } from '../../lib/i18n.ts';
-import { HandoutCard, cx, usePersistent, handoutReadKey } from './common.tsx';
-import type { Actor, PlayerHandout } from '../../../shared/types.ts';
+import { HandoutCard, NewsCard, cx, usePersistent, handoutReadKey, newsReadKey } from './common.tsx';
+import type { Actor, GameView, PlayerHandout, PlayerNewsItem } from '../../../shared/types.ts';
 
-function useReadSet(userId: string) {
-  const [ids, setIdsRaw] = usePersistent<string[]>(handoutReadKey(userId), []);
+function useReadSet(key: string) {
+  const [ids, setIdsRaw] = usePersistent<string[]>(key, []);
   const list = Array.isArray(ids) ? ids : [];
   // Nudge the shell so the « Dossiers » tab badge (read from localStorage) updates at once.
   const setIds = (v: string[]) => {
@@ -79,10 +79,63 @@ function Party({ game }: GameProps) {
   );
 }
 
+/** Newsfeed: revealed news items, newest first; unread ones highlighted (separate read set). */
+function Newsfeed({ game }: { game: GameView }) {
+  const news = [...((game.campaign?.news || []) as PlayerNewsItem[])].sort((a, b) => (b.revealedAt || b.ts || 0) - (a.revealedAt || a.ts || 0));
+  const read = useReadSet(newsReadKey(game.me.id));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string[]>(() => news.filter((n) => !read.has(n.id)).map((n) => n.id));
+  const isNew = (n: PlayerNewsItem) => !read.has(n.id) || fresh.includes(n.id);
+  const dName = (id: string) => (id ? game.city?.districts?.find((d) => d.id === id)?.name || '' : '');
+  const names = (ids: string[]) => (ids || []).map((id) => game.actors?.[id]?.name).filter((n): n is string => !!n);
+  useServerEvent('campaign/news', (d: { headline?: string } | null) => d?.headline && toast(t('In the news: {headline}', { headline: d.headline }), 'info', 5000), []);
+  return (
+    <section className="dos-section dos-news-feed">
+      <div className="row spread">
+        <h3 className="dos-h">
+          {t('Newsfeed')} <span className="faint small">{news.length || ''}</span>
+        </h3>
+        {news.some(isNew) && (
+          <Button
+            small
+            variant="ghost"
+            onClick={() => {
+              read.markAll(news.map((n) => n.id));
+              setFresh([]);
+            }}
+          >
+            {t('Mark all as read')}
+          </Button>
+        )}
+      </div>
+      {news.length ? (
+        <div className="dos-news-list">
+          {news.map((n) => (
+            <NewsCard
+              key={n.id}
+              item={n}
+              unread={isNew(n)}
+              open={openId === n.id}
+              district={dName(n.district)}
+              actors={names(n.actorIds)}
+              onToggle={() => {
+                read.mark(n.id);
+                setOpenId(openId === n.id ? null : n.id);
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="dos-empty">{t('Nothing on the feeds about you… yet.')}</div>
+      )}
+    </section>
+  );
+}
+
 export default function DossiersPage({ game }: GameProps) {
   const handouts = [...((game.campaign?.handouts || []) as PlayerHandout[])].sort((a, b) => (b.revealedAt || b.ts || 0) - (a.revealedAt || a.ts || 0));
   const recap = game.campaign?.playerRecap || '';
-  const read = useReadSet(game.me.id);
+  const read = useReadSet(handoutReadKey(game.me.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const unread = handouts.filter((h) => !read.has(h.id));
   // Documents unread when the page opened keep their highlight until the player leaves the page.
@@ -144,16 +197,19 @@ export default function DossiersPage({ game }: GameProps) {
             </div>
           )}
         </section>
-        <section className="dos-section dos-story">
-          <h3 className="dos-h">{t("The story so far")}</h3>
-          {recap.trim() ? (
-            <div className="dos-journal">
-              <Markdown text={recap} />
-            </div>
-          ) : (
-            <Empty>{t("The GM hasn't written a recap yet.")}</Empty>
-          )}
-        </section>
+        <div className="dos-side">
+          <Newsfeed game={game} />
+          <section className="dos-section dos-story">
+            <h3 className="dos-h">{t("The story so far")}</h3>
+            {recap.trim() ? (
+              <div className="dos-journal">
+                <Markdown text={recap} />
+              </div>
+            ) : (
+              <Empty>{t("The GM hasn't written a recap yet.")}</Empty>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

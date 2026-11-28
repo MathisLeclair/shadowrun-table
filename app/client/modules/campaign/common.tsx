@@ -4,8 +4,9 @@ import { Badge, Markdown, Modal, IconButton } from '../../lib/ui.tsx';
 import { api, send } from '../../lib/net.ts';
 import { toast, setUI, getUI } from '../../lib/ui-store.ts';
 import { t, tn, tk, locale, compare } from '../../lib/i18n.ts';
+import { outletOf, newsStyleDef } from '/shared/news.ts';
 import type { Campaign, GameView, QuestStatus, ThreadState } from '../../../shared/types.ts';
-import type { CampaignNav, DocMeta, DocsState, HandoutLike } from './types.ts';
+import type { CampaignNav, DocMeta, DocsState, HandoutLike, NewsLike } from './types.ts';
 import './campaign.css';
 
 // Labels are English UI keys (tk): render them with t(s.label) / t(s.one).
@@ -39,6 +40,7 @@ export function campaignOf(game: GameView | null | undefined): CampaignData {
     sessions: c.sessions || [],
     threads: c.threads || [],
     handouts: c.handouts || [],
+    news: c.news || [],
     playerRecap: c.playerRecap || '',
     notes: c.notes || '',
     currentActId: c.currentActId || null,
@@ -62,16 +64,35 @@ export function nextSession(c: CampaignData) {
 /** localStorage key of the handouts a player has opened (DossiersPage + the « Dossiers » tab badge). */
 export const handoutReadKey = (userId: string) => `sr.dossiers.read.${userId}`;
 
-/** Number of handouts revealed to this player that they have not opened yet (0 for the GM). */
+/** localStorage key of the news items a player has opened (same mechanism as handoutReadKey). */
+export const newsReadKey = (userId: string) => `sr.dossiers.newsread.${userId}`;
+
+function readSet(key: string): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    if (Array.isArray(v)) return new Set(v);
+  } catch {}
+  return new Set();
+}
+
+/** Mark a news item as read by this player (Seattle tab: opening an article) and refresh the « Dossiers » badge. */
+export function markNewsRead(userId: string, id: string) {
+  const seen = readSet(newsReadKey(userId));
+  if (seen.has(id)) return;
+  try {
+    localStorage.setItem(newsReadKey(userId), JSON.stringify([...seen, id].slice(-500)));
+  } catch {}
+  setUI({ handoutsReadAt: Date.now() });
+}
+
+/** Number of handouts and news items revealed to this player that they have not opened yet (0 for the GM). */
 export function unreadHandouts(game: GameView | null | undefined): number {
   if (!game || game.me?.role !== 'player') return 0;
-  let read: string[] = [];
-  try {
-    const v = JSON.parse(localStorage.getItem(handoutReadKey(game.me.id)) || '[]');
-    if (Array.isArray(v)) read = v;
-  } catch {}
-  const seen = new Set(read);
-  return (game.campaign?.handouts || []).filter((h) => h && !seen.has(h.id)).length;
+  const seen = readSet(handoutReadKey(game.me.id));
+  const seenNews = readSet(newsReadKey(game.me.id));
+  const handouts = (game.campaign?.handouts || []).filter((h) => h && !seen.has(h.id)).length;
+  const news = (game.campaign?.news || []).filter((n) => n && !seenNews.has(n.id)).length;
+  return handouts + news;
 }
 
 export type SetPersistent<T> = (next: T | ((prev: T) => T)) => void;
@@ -213,6 +234,15 @@ export async function revealHandout(handoutId: string, to: 'all' | string[]) {
     const res = await send<{ notified?: string[] }>('campaign/revealHandout', { handoutId, to });
     const n = Array.isArray(res?.notified) ? res.notified.length : 0;
     toast(to === 'all' ? t('Handout revealed to all players') : n ? t('Handout sent') : t('That player already had it'), n || to === 'all' ? 'success' : 'info');
+  } catch {}
+}
+
+/** Reveal a news item ('all' or [userId]) with a confirmation toast. */
+export async function revealNews(newsId: string, to: 'all' | string[]) {
+  try {
+    const res = await send<{ notified?: string[] }>('campaign/revealNews', { newsId, to });
+    const n = Array.isArray(res?.notified) ? res.notified.length : 0;
+    toast(to === 'all' ? t('News item revealed to all players') : n ? t('News item sent') : t('That player already had it'), n || to === 'all' ? 'success' : 'info');
   } catch {}
 }
 
@@ -482,6 +512,78 @@ export function HandoutCard({ handout, unread, open = true, onToggle, stamp }: H
           <img className="dos-zoom" src={h.image} alt={h.title} />
         </Modal>
       )}
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// News card (in-world feed) — Dossiers, the Seattle tab and the GM preview. The look depends on the style (campaign.css).
+// ---------------------------------------------------------------------------
+interface NewsCardProps {
+  item: NewsLike;
+  unread?: boolean;
+  /** false: headline only (click to open). */
+  open?: boolean;
+  onToggle?: () => void;
+  /** District name ('' = none). */
+  district?: string;
+  /** Names of the runners the story is about. */
+  actors?: string[];
+}
+const outletInitials = (s: string) =>
+  s
+    .split(/\s+/)
+    .filter((w) => /\w/.test(w))
+    .slice(0, 3)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+export function NewsCard({ item, unread, open = true, onToggle, district, actors }: NewsCardProps) {
+  const style = newsStyleDef(item.style).id;
+  const outlet = outletOf(item);
+  // In-world date only (the real reveal date would break the fiction).
+  const when = item.dateLabel || '';
+  return (
+    <article className={cx('dos-news', `dos-news-${style}`, unread && 'unread', open && 'open')}>
+      <header className="dos-news-head" onClick={onToggle} role={onToggle ? 'button' : undefined}>
+        {style === 'trid' && <span className="dos-news-live">{t('news::LIVE')}</span>}
+        {style === 'corp' && <span className="dos-news-logo">{outletInitials(outlet) || '◆'}</span>}
+        {style === 'tabloid' && <span className="dos-news-screamer">{outlet}</span>}
+        <div className="grow dos-news-titles">
+          {style === 'corp' && <div className="dos-news-release">{t('For immediate release')}</div>}
+          {style === 'bbs' && (
+            <div className="dos-news-poster">
+              <span className="dos-news-handle">{outlet}</span>
+              {when && <span> · {when}</span>}
+            </div>
+          )}
+          <h3 className="dos-news-headline">
+            {style === 'bbs' && <span className="dos-news-gt">&gt;&gt; </span>}
+            {item.headline}
+          </h3>
+          {unread && <Badge color="magenta">{t('New')}</Badge>}
+        </div>
+        {onToggle && <span className={cx('camp-chev', open && 'open')}>›</span>}
+      </header>
+      {open && (
+        <div className="dos-news-body">
+          {item.body ? <Markdown className="dos-news-md" text={item.body} /> : null}
+          {(district || actors?.length) && (
+            <div className="dos-news-tags small">
+              {district && <span>📍 {district}</span>}
+              {actors?.map((n) => (
+                <span key={n}>◉ {n}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {style !== 'bbs' && style !== 'tabloid' && (
+        <footer className="dos-news-strip">
+          <span className="dos-news-outlet">{outlet}</span>
+          {when && <span className="dos-news-date">{when}</span>}
+        </footer>
+      )}
+      {style === 'tabloid' && when && <footer className="dos-news-strip"><span className="dos-news-date">{when}</span></footer>}
     </article>
   );
 }

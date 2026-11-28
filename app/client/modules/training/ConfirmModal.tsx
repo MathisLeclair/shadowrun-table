@@ -7,6 +7,7 @@ import { toast } from '../../lib/ui-store.ts';
 import { t, fmtNuyen } from '../../lib/i18n.ts';
 import { magicProfile, powerPoints, withInstructor } from '/shared/advancement.ts';
 import { settingsOf, makeQuoter, quoteContext, kindLabel, ruleText, fmtDays, labelOf, errorOf, warningsOf } from './common.tsx';
+import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import type { Actor, GameView } from '../../../shared/types.ts';
 import type { TrainingDraft } from './types.ts';
 
@@ -25,6 +26,7 @@ export default function ConfirmModal({ game, actor, draft, isGM, onClose }: Conf
   const [req, setReq] = useState<TrainingDraft>(() => ({ ...draft }));
   const [precision, setPrecision] = useState('');
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useAccount(actor); // instructor fee
   const set = (patch: Partial<TrainingDraft>) => setReq((r) => ({ ...r, ...patch }));
 
   const settings = settingsOf(game);
@@ -54,7 +56,7 @@ export default function ConfirmModal({ game, actor, draft, isGM, onClose }: Conf
     if (qt.error || busy) return;
     setBusy(true);
     try {
-      const res = await send<{ status?: string }>('training/request', { ...effective, actorId: actor.id });
+      const res = await send<{ status?: string }>('training/request', { ...effective, actorId: actor.id, ...(req.instructor ? { account } : {}) });
       const msg = res?.status === 'pending' ? t('Request sent to the GM') : res?.status === 'done' ? t('Advancement gained!') : t('Training started');
       toast(msg, 'success');
       onClose();
@@ -126,6 +128,7 @@ export default function ConfirmModal({ game, actor, draft, isGM, onClose }: Conf
               {t('Alone: {solo} · With an instructor: {days} for {cost}', { solo: fmtDays(soloDays), days: fmtDays(insPreview.days), cost: fmtNuyen(insPreview.nuyen) })}
               <span className="faint"> {t('({rate}/week, −{pct}%)', { rate: fmtNuyen(insPreview.rate), pct: settings.instructorTimeReduction })}</span>
             </div>
+            {req.instructor && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
           </div>
         )}
 

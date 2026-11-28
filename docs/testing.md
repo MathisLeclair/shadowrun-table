@@ -38,6 +38,7 @@ run at the same time.
 | `test-assistant.ts` | 3990-3999 (uses 3991) | [assistant](modules/assistant.md) |
 | `test-attacks.ts` | 3291 — same as `test-restore-lifestyles.ts` | [attacks](modules/attacks.md) |
 | `test-audio.ts` | 3912 — same as `test-maplib.ts` | [audio](modules/audio.md) |
+| `test-bank.ts` | 3276 | [contacts-sins](modules/contacts-sins.md#bank-accounts) |
 | `test-bookrefs.ts` | 3530-3531 (inside the `test-tables.ts` range) | [book-refs](modules/book-refs.md) |
 | `test-books.ts` | 3420-3439 (3420 + pid % 10) | [books](modules/books.md) |
 | `test-campaign.ts` | 3913 | [campaign](modules/campaign.md) |
@@ -52,7 +53,7 @@ run at the same time.
 | `test-display.ts` | 3975 | [display](modules/display.md) |
 | `test-demo.ts` | 3960-3969 (uses 3960-3961; short reset timers through the `SR_DEMO_*` variables) | [demo-table](modules/demo-table.md) |
 | `test-foundry.ts` | 3272 | [foundry](modules/foundry.md) |
-| `test-gear.ts` | 3460-3464 (uses 3460, devices #61 on 3462; #60, #62 add cases on 3461-3464) | [gear-actions](modules/gear-actions.md) |
+| `test-gear.ts` | 3460-3464 (uses 3460; devices #61 on 3462; door locks 3463 with `SR_GEAR_TEST=1`; #60 adds cases on 3461, 3464) | [gear-actions](modules/gear-actions.md) |
 | `test-home.ts` | no server | [lifestyles](modules/lifestyles.md#homes) |
 | `test-i18n.ts` | 3800-3849 | [i18n](i18n.md) |
 | `test-i18n-sheet-map.ts` | 3850 | [i18n](i18n.md) |
@@ -69,6 +70,7 @@ run at the same time.
 | `test-magic.ts` | 3650 | [magic](modules/magic.md) |
 | `test-matrix.ts` | 3600 | [matrix](modules/matrix.md) |
 | `test-modifiers.ts` | 3500 (inside the `test-tables.ts` range) | [modifiers](modules/modifiers.md) |
+| `test-news.ts` | 3920 | [campaign](modules/campaign.md#news-feed) |
 | `test-notes.ts` | 3150-3199 | [notes](modules/notes.md) |
 | `test-npcgen.ts` | 3712 | [chargen](modules/chargen.md#enemy-generator) |
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |

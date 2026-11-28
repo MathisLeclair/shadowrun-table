@@ -23,10 +23,12 @@ import { archiveHomeMap, createHomeMap, ensureHomeMaps, homeMapsFor, rebuildHome
 import { monthlyCost, settleLifestyles, primaryLifestyle, lifestyleFromCatalog, qualityFromCatalog, qualityProblem, baseOf } from '../../shared/lifestyle.ts';
 import { removeBonus, weaponFromStats, bakeItemBonus } from '../lib/augment.ts';
 import { formatSource } from '../lib/i18n.ts';
+import { addHistory, resolveAccount } from '../lib/history.ts';
+import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
+import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines } from '../../client/modules/sheet/inventory.ts';
-import { addHistory } from '../lib/history.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
   ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle,
@@ -186,12 +188,15 @@ function shopLog(ctx: ActionContext, actorId: ActorId, key: string, params: I18n
 }
 
 /** Actor history entry: { text (French), i18n: { key, params } } + nuyen / karma delta. */
-function history(actor: ShopActor, key: string, params: I18nParams, delta: number, karma?: number): void {
+function history(actor: ShopActor, key: string, params: I18nParams, delta: number, karma?: number, account?: string): void {
   const h: Omit<HistoryEntry, 'id' | 'ts'> = { text: formatSource(key, params), i18n: { key, params } };
   if (delta) h.nuyen = delta;
   if (karma) h.karma = karma;
-  addHistory(actor as { history?: HistoryEntry[] }, h);
+  addHistory(actor, h, Date.now(), { account });
 }
+
+/** Payment account sent by a client (validated; absent → the actor's default account). */
+const askedAccount = (ctx: ActionContext, actor: ShopActor, account: unknown): string => resolveAccount(actor, account, (m) => ctx.fail(m));
 
 function pushOrder(shop: ShopState, order: ShopOrder): void {
   shop.orders.push(order);
@@ -730,7 +735,17 @@ function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { fr
   }
   fillActorRefs(actor); // 📖 source / page of the new items (catalog)
   thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
-  if (!free) actor.nuyen = (Number(actor.nuyen) || 0) - order.total!;
+  if (!free) {
+    actor.nuyen = (Number(actor.nuyen) || 0) - order.total!;
+    // The SIN chosen at order time burned before the GM approved: the default account pays, noted on the order.
+    if (order.account && !canPayWith(actor, order.account)) {
+      const sin = findSin(actor, order.account);
+      order.account = defaultAccount(actor);
+      notes.push({ key: tk('{sin} is burned: paid from the default account'), params: { sin: sinIdentity(sin) || '?' } });
+      order.flags = [...new Set([...(order.flags || []), 'sinBurned'])];
+    }
+    if (order.total) order.account = order.account || defaultAccount(actor);
+  }
   const items = summary(order.items);
   const np = notesParam(notes);
   if (free) {
@@ -740,10 +755,10 @@ function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { fr
   } else {
     const cost = nuyen(order.total);
     if (notes.length) {
-      history(actor, tk('Purchase: {items} ({notes})'), { items, notes: np }, -order.total!);
+      history(actor, tk('Purchase: {items} ({notes})'), { items, notes: np }, -order.total!, 0, order.account);
       shopLog(ctx, actor.id, tk('{actor} buys: {items} — {cost} · {notes}'), { actor: actor.name, items, cost, notes: np });
     } else {
-      history(actor, tk('Purchase: {items}'), { items }, -order.total!);
+      history(actor, tk('Purchase: {items}'), { items }, -order.total!, 0, order.account);
       shopLog(ctx, actor.id, tk('{actor} buys: {items} — {cost}'), { actor: actor.name, items, cost });
     }
   }
@@ -823,7 +838,8 @@ function applySell(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void
   }
   actor.nuyen = (Number(actor.nuyen) || 0) + order.total!;
   const item = line.subId ? lineText({ name: line.name, target: { name: it.name } }) : lineText({ name: line.name, qty: line.qty });
-  history(actor, tk('Resale: {item}'), { item }, order.total!);
+  if (order.account && !canPayWith(actor, order.account)) order.account = defaultAccount(actor);
+  history(actor, tk('Resale: {item}'), { item }, order.total!, 0, order.account);
   shopLog(ctx, actor.id, tk('{actor} sells {item} — {cost}'), { actor: actor.name, item, cost: nuyen(order.total) });
   notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
 }
@@ -995,6 +1011,8 @@ export function restoreUpgrades(actor: ShopActor, spec: Loose, makeId: (prefix: 
 // ---------------------------------------------------------------------------
 interface BuyPayload {
   actorId?: ActorId;
+  /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
+  account?: unknown;
   items?: CartLine[];
 }
 interface AvailTestPayload {
@@ -1013,6 +1031,8 @@ interface GivePayload extends CartLine {
 }
 interface SellPayload {
   actorId?: ActorId;
+  /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
+  account?: unknown;
   list?: string;
   itemId?: string;
   subId?: string;
@@ -1078,12 +1098,16 @@ interface IdPayload {
 }
 interface PayLifestylePayload {
   actorId?: ActorId;
+  /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
+  account?: unknown;
   /** Default: primary. */
   lifestyleId?: string;
   months?: number;
 }
 interface MovePayload {
   actorId?: ActorId;
+  /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
+  account?: unknown;
   lifestyleId?: string;
   /** HOME_LAYOUTS id (the flat). */
   layout?: string | null;
@@ -1097,7 +1121,7 @@ interface MovePayload {
  * for the first time is free; changing one that is already set is a move and costs one fee (homeMoveCost: a month of
  * the level's base rent), even when both change. The GM moves runners for free. A new spot forgets the GM's invitations.
  */
-function moveHome(ctx: ActionContext, { actorId, lifestyleId, layout, x, y }: MovePayload) {
+function moveHome(ctx: ActionContext, { actorId, lifestyleId, layout, x, y, account }: MovePayload) {
   const actor = getActor(ctx, actorId);
   const lf: Loose | undefined = (actor.lifestyles || []).find((l: Loose) => l.id === lifestyleId);
   if (!lf) return ctx.fail('Lifestyle not found');
@@ -1124,9 +1148,10 @@ function moveHome(ctx: ActionContext, { actorId, lifestyleId, layout, x, y }: Mo
   const isMove = (layoutChange && !!current) || (placeChange && !!curPlace);
   const fee = isMove && !ctx.isGM ? homeMoveCost(lf) : 0;
   if (fee > 0) {
+    askedAccount(ctx, actor, account); // a burned SIN fails before anything changes
     checkFunds(ctx, actor, fee);
     actor.nuyen = (Number(actor.nuyen) || 0) - fee;
-    history(actor, tk('Moving: {name}'), { name: lf.name }, -fee);
+    history(actor, tk('Moving: {name}'), { name: lf.name }, -fee, 0, askedAccount(ctx, actor, account));
     notifyOwners(ctx, actorId as ActorId, 'sfx', { id: 'cash' });
   }
   const moves = (Number(lf.home?.moves) || 0) + (isMove ? 1 : 0);
@@ -1207,9 +1232,10 @@ const mod: ServerModule = {
     // Player: own actor only, shop rules apply, may create a pending order. GM: immediate ("Vendre au PJ").
     'shop/buy': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, items }: BuyPayload) {
+      handler(ctx: ActionContext, { actorId, items, account }: BuyPayload) {
         const actor = getActor(ctx, actorId);
         if (!Array.isArray(items) || !items.length) return ctx.fail('Empty cart');
+        const acc = askedAccount(ctx, actor, account);
         if (items.length > 50) ctx.fail('Cart too full (50 lines max)');
         const shop = ctx.state.shop;
         const lines = resolveLines(ctx, actor, items);
@@ -1226,7 +1252,7 @@ const mod: ServerModule = {
           (shop.approval === 'always' || lines.some((l) => l.lowersRent) || (shop.approval === 'restricted' && lines.some((l) => !l.specialId && (l.legality || l.variablePrice))));
         const order: ShopOrder = {
           id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'buy',
-          items: lines, total, status: needsApproval ? 'pending' : 'done', flags,
+          items: lines, total, status: needsApproval ? 'pending' : 'done', flags, ...(total ? { account: acc } : {}),
         };
         useTests(shop, testIds, order.id);
         if (needsApproval) {
@@ -1313,8 +1339,9 @@ const mod: ServerModule = {
     //         qty?, price? (GM: total override) }
     'shop/sell': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, list, itemId, subId, qty, price }: SellPayload) {
+      handler(ctx: ActionContext, { actorId, list, itemId, subId, qty, price, account }: SellPayload) {
         const actor = getActor(ctx, actorId);
+        const acc = askedAccount(ctx, actor, account);
         const shop = ctx.state.shop;
         if (!ctx.isGM && !shop.open) ctx.fail('Cabana can’t be reached right now');
         const it = findOwned(ctx, actor, list, itemId);
@@ -1343,7 +1370,7 @@ const mod: ServerModule = {
         if (subId) Object.assign(line, { subId, target: { list, itemId, name: it.name } });
         const order: ShopOrder = {
           id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'sell',
-          items: [line], total, status: 'pending', flags: total === null ? ['price'] : [],
+          items: [line], total, status: 'pending', flags: total === null ? ['price'] : [], account: acc,
         };
         if (!ctx.isGM && (shop.approval === 'always' || total === null)) {
           pushOrder(shop, order);
@@ -1587,8 +1614,9 @@ const mod: ServerModule = {
     // Pay rent in advance: { actorId, lifestyleId? (default: primary), months } — uses the lifestyle's monthly cost (upgrades included).
     'shop/payLifestyle': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, lifestyleId, months }: PayLifestylePayload) {
+      handler(ctx: ActionContext, { actorId, lifestyleId, months, account }: PayLifestylePayload) {
         const actor = getActor(ctx, actorId);
+        const acc = askedAccount(ctx, actor, account);
         if (Array.isArray(actor.lifestyles)) settleLifestyles(actor);
         let lf: Loose | null | undefined;
         if (lifestyleId) {
@@ -1602,7 +1630,7 @@ const mod: ServerModule = {
         checkFunds(ctx, actor, total);
         actor.nuyen = (Number(actor.nuyen) || 0) - total;
         lf.monthsPaid = (Number(lf.monthsPaid) || 0) + m;
-        history(actor, tk('Rent: {name} — {n} month(s)'), { name: lf.name, n: m }, -total);
+        history(actor, tk('Rent: {name} — {n} month(s)'), { name: lf.name, n: m }, -total, 0, acc);
         shopLog(ctx, actorId as ActorId, tk('{actor} pays {n} month(s) of lifestyle ({name}) — {cost}'), { actor: actor.name, n: m, name: lf.name, cost: nuyen(total) });
         notifyOwners(ctx, actorId as ActorId, 'sfx', { id: 'cash' });
         return { monthsPaid: lf.monthsPaid, total, lifestyleId: lf.id };

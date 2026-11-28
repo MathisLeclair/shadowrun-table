@@ -157,7 +157,7 @@ try {
 
   await test('players only receive revealed handouts + playerRecap', () => {
     const c = p1.state.campaign as PlayerCampaignView;
-    assert.deepEqual(Object.keys(c).sort(), ['handouts', 'playerRecap']);
+    assert.deepEqual(Object.keys(c).sort(), ['handouts', 'news', 'playerRecap']);
     assert.equal(c.handouts.length, 0);
     assert.ok(c.playerRecap.length > 0);
   });

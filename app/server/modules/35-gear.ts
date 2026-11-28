@@ -2,17 +2,26 @@
 // combat cost, then the handler of its kind); gear/restock refills an item's uses from supplies within reach (medkits, SR5 p. 450).
 // It changes the actor's gear (qty, uses, location, active) and records the action on the tracker. Its slice, state.gear.zones,
 // holds the switched-on devices that act on the map (#61: jammers, white noise generators); the biomonitor alert is a health hook.
-// The healing kinds come with 34-heal (#59), patches / drugs with #60, locks with #62.
+// The healing kinds come with 34-heal (#59), patches / drugs with #60.
+// gear/lock bypasses the lock of a map door (SR5 p. 359-360, shared/locks.ts): pick, case, rewire, sequencer, passkey / forged
+// keycard. The Keycard Copier forges keycards through gear/use (SR5 p. 447).
 import { ON_BODY, isCarried } from '../../client/modules/sheet/inventory.ts';
 import { isAdjacent } from '../../shared/combat.ts';
 import { deviceOn, docWagonContract, gearActions, gearRating, gearUseDef, isSupplyFor, maxUsesOf, qtyOfGear, usesLeft, whiteNoiseRadius, zoneToken } from '../../shared/gear-actions.ts';
+import { forgedKeycardItem, isHardwareKit, lockToolOf, stepBlocker, stepThreshold, toolRating, LOCK_STEPS } from '../../shared/locks.ts';
+import { limitFor, rollContext } from '../../shared/modifiers.ts';
+import { rollDice } from '../../shared/sr5.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { onHealthChange, type HealthHook } from '../lib/health-hooks.ts';
-import { deriveFull } from '../lib/modifiers.ts';
-import { biName, getActor, placeName, reachOf, requireOwn, requireReach } from './10-characters.ts';
+import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
+import { biName, getActor, performRoll, placeName, reachOf, requireOwn, requireReach } from './10-characters.ts';
+import { findAnyDoor, setDoorState, tokenNearDoor } from './20-maps.ts';
+import type { LockTool } from '../../shared/locks.ts';
+import type { PerformedRoll } from './10-characters.ts';
 import type { GearActionDef, GearActionKind, GearUseDef } from '../../shared/gear-actions.ts';
 import type {
-  ActionContext, Actor, GameMap, GameView, Gear, GearState, GearZone, I18nMessage, I18nParams, LogEntry, PhaseActionType, ServerModule, TableState, Token,
+  ActionContext, ActionDef, Actor, DoorLock, GameMap, GameView, Gear, GearState, GearZone, I18nMessage, I18nParams, LockStep, LogEntry, PhaseActionType,
+  RollResult, ServerModule, TableState, Token,
 } from '../../shared/types.ts';
 
 /** Marker for the i18n checker: English keys stored as data, translated by the client. */
@@ -295,6 +304,7 @@ export const biomonitorAlert: HealthHook = (ctx, a, ch) => {
 const HANDLERS: Partial<Record<GearActionKind, GearHandler>> = {
   consume: consumeHandler,
   device: deviceHandler,
+  lock: (u) => forgeKeycard(u),
   restock: ({ ctx, actor, item, def }) => {
     const r = restock(ctx, actor, item, def);
     return { uses: r.uses, max: r.max, supplyId: r.supplyId, message: { t: tk('{uses}/{max} uses'), params: { uses: r.uses, max: r.max } } };
@@ -371,6 +381,322 @@ function filterZones(view: GameView, own: Set<string>): void {
   };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Locks (SR5 p. 359-360; gear p. 447-448). See docs/modules/gear-actions.md « Locks » and docs/rules/locks.md.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Test hook: SR_GEAR_TEST=1 enables 'gear/testDice' to load the dice: one list of faces per roll (cycled within the roll), the
+// last list is kept for the following rolls; [] = random again.
+let testRolls: number[][] = [];
+function loadedRng(): (() => number) | undefined {
+  if (!testRolls.length) return undefined;
+  const faces = testRolls.length > 1 ? testRolls.shift()! : testRolls[0];
+  let i = 0;
+  return () => (faces[i++ % faces.length] - 0.5) / 6;
+}
+const d6 = (): number => Math.floor(Math.random() * 6) + 1;
+
+export interface GearLockPayload {
+  actorId?: unknown;
+  mapId?: unknown;
+  doorId?: unknown;
+  wallId?: unknown;
+  step?: unknown;
+  gearId?: unknown;
+  modifier?: unknown;
+  explode?: unknown;
+  /** Wireless bonuses (the roll dialog's switch): autopicker dice, sequencer / passkey +1 Rating, when the item's wireless is on. Default on. */
+  wireless?: unknown;
+}
+
+const STEP_LABELS: Record<LockStep, string> = {
+  pick: tk('Pick the lock'), case: tk('Remove the case'), rewire: tk('Rewire the keypad'), sequence: tk('Use a sequencer'), passkey: tk('Use a passkey or forged keycard'),
+};
+const STEP_ROLL_LABELS: Record<LockStep, string> = {
+  pick: tk('Lockpicking — {door}'), case: tk('Maglock case — {door}'), rewire: tk('Rewiring — {door}'), sequence: tk('Sequencer — {door}'), passkey: tk('Passkey — {door}'),
+};
+
+/** The door's display name for the log (its name, else « the door »). */
+const doorName = (d: { name?: string }): string | I18nMessage => (d.name ? d.name : { t: tk('the door') });
+
+/** The lock tools of an actor within reach (carried or in a bag; GM: anywhere). */
+function lockTools(ctx: ActionContext, a: Actor): Array<{ item: Gear; tool: LockTool }> {
+  const out: Array<{ item: Gear; tool: LockTool }> = [];
+  for (const g of a.gear || []) {
+    const tool = g ? lockToolOf(g) : null;
+    if (tool && (ctx.isGM || reachOf(a, g.location) < 2)) out.push({ item: g, tool });
+  }
+  return out;
+}
+
+/** Physical limit of a Locksmith test, with the autopicker's Rating when its switch is on (catalog effect, SR5 p. 447). */
+function locksmithLimit(ctx: ActionContext, a: Actor, autopicker: boolean): number {
+  const lim = limitFor(a, 'physical', actorModifiers(a), rollContext(a, { skillId: 'locksmith' }), { conditions: autopicker ? ['gear-autopicker'] : [], isGM: ctx.isGM });
+  return Math.max(1, Number(lim.total) || 1);
+}
+
+/**
+ * One Locksmith + AGI [Physical] roll. Untrained with an autopicker: its Rating replaces the skill (SR5 p. 359), the limit stays
+ * Physical + the autopicker. `penalty` = dice lost by the rolls already made (extended test, SR5 p. 48).
+ */
+function locksmithRoll(ctx: ActionContext, a: Actor, o: LocksmithOpts & { sink?: PerformedRoll[] }): PerformedRoll {
+  const r = locksmithRoll0(ctx, a, o);
+  o.sink?.push(r);
+  return r;
+}
+type LocksmithOpts = { label: I18nMessage; autopicker: Gear | null; modifier: number; explode: boolean; penalty: number; wireless: boolean };
+function locksmithRoll0(ctx: ActionContext, a: Actor, o: LocksmithOpts): PerformedRoll {
+  const sk = (a.skills || []).find((s) => s.id === 'locksmith');
+  const trained = (Number(sk?.rating) || 0) > 0;
+  const logExtra = { labelI18n: { key: o.label.t, ...(o.label.params ? { params: o.label.params } : {}) } };
+  const label = o.label.t;
+  if (trained || !o.autopicker) {
+    return performRoll(ctx, {
+      actorId: a.id, skillId: 'locksmith', label, modifier: o.modifier - o.penalty, explode: o.explode,
+      // The autopicker's switch (limit + wireless dice) and the wireless bonuses switch of the roll dialog.
+      conditions: [...(o.autopicker ? ['gear-autopicker'] : []), ...(o.wireless ? ['wireless'] : [])],
+    }, { rng: loadedRng(), logExtra });
+  }
+  return performRoll(ctx, { actorId: a.id, attr: 'AGI', label, modifier: o.modifier - o.penalty, explode: o.explode, conditions: o.wireless ? ['wireless'] : [] }, {
+    rng: loadedRng(), logExtra,
+    bonus: [{ label: 'Autopicker', value: toolRating(o.autopicker) }],
+    limitAdjust: { replace: locksmithLimit(ctx, a, true), label: 'physical' },
+  });
+}
+
+/** Result of one lock step. */
+export interface LockResult {
+  step: LockStep;
+  success: boolean;
+  /** Extended steps: hits so far / threshold, rolls made (1 Combat Turn each). `turns`: the whole test rolled at once (out of combat). */
+  hits?: number;
+  threshold?: number;
+  rolls?: number;
+  turns?: number;
+  /** Hits lost to glitches (1D6 each). */
+  lost?: number;
+  critGlitch?: boolean;
+  /** Opposed steps: the user's net hits (GM only: the lock's roll is secret). */
+  netHits?: number;
+  caseOpen?: boolean;
+  /** Anti-tamper roll after the case came off (GM only when tripped: players only see « bypassed » or nothing). */
+  antiTamper?: 'bypassed' | 'tripped';
+  /** The anti-tamper alarm is on (GM only). */
+  alarm?: boolean;
+  opened?: boolean;
+  message?: I18nMessage;
+}
+type Spent = { type: PhaseActionType; over: boolean; reason: string | null };
+
+/** Run one step of bypassing a door lock. See the module header. */
+export function bypassLock(ctx: ActionContext, p: GearLockPayload): { result: LockResult; roll?: LogEntry['roll']; spent?: Spent } {
+  const a = getActor(ctx, p.actorId);
+  requireOwn(ctx, p.actorId);
+  const map = (ctx.state.maps || {})[str(p.mapId)];
+  if (!map) ctx.fail('Map not found');
+  const ref = str(p.doorId) || str(p.wallId);
+  const found = findAnyDoor(map, ref);
+  if (!found) ctx.fail('Door not found');
+  const door = found.door;
+  const step = str(p.step) as LockStep;
+  if (!LOCK_STEPS.includes(step)) ctx.fail('Unknown step');
+  // Reach: the actor's token within 1 cell of the door (the rule of maps/toggleDoor). The GM acts from anywhere.
+  if (!ctx.isGM) {
+    if (ctx.state.scene?.activeMapId !== map.id) ctx.fail('The GM isn\'t showing this map');
+    if (door.kind === 'secret' && door.state !== 'open') ctx.fail('Door not found');
+    const tok = tokenOf(map, a.id);
+    if (!tok) ctx.fail('{name} has no token on this map', { name: a.name });
+    if (!tokenNearDoor(tok, found)) ctx.fail('Get closer to the door to open it');
+  }
+  if (door.state !== 'locked') ctx.fail('It isn\'t locked');
+  const lock = door.lock;
+  if (!lock) ctx.fail('Only the GM can open this lock');
+  const tools = lockTools(ctx, a);
+  const blocker = stepBlocker(lock, step, tools.map((x) => x.tool));
+  if (blocker) ctx.fail(blocker);
+  // The tool used: the payload's, else the best within reach.
+  const wanted = str(p.gearId);
+  const pickTool = (kinds: LockTool[], score: (g: Gear, t: LockTool) => number): { item: Gear; tool: LockTool } | null => {
+    const ok = tools.filter((x) => kinds.includes(x.tool));
+    if (wanted) {
+      const w = ok.find((x) => x.item.id === wanted);
+      if (!w) ctx.fail('{action} cannot use that item', { action: { t: STEP_LABELS[step] } });
+      return w;
+    }
+    return ok.sort((x, y) => score(y.item, y.tool) - score(x.item, x.tool))[0] || null;
+  };
+  const tool = step === 'pick' ? pickTool(['autopicker', 'lockpick'], (g, t) => (t === 'autopicker' ? 10 + toolRating(g) : 0))
+    : step === 'sequence' ? pickTool(['sequencer'], (g) => toolRating(g))
+      : step === 'passkey' ? pickTool(['passkey', 'forgedKeycard'], (g, t) => (t === 'forgedKeycard' ? toolRating(g) * 2 : toolRating(g) + 1))
+        : null;
+  const inFight = inRunningFight(ctx, a);
+  const modifier = Math.max(-30, Math.min(30, Math.round(Number(p.modifier) || 0)));
+  const explode = !!p.explode;
+  const wireless = p.wireless !== false;
+  const gmOnly = hiddenNpc(ctx, a, map) || undefined;
+  // The tool comes out of the bag.
+  if (tool && !isCarried(a, tool.item.location) && reachOf(a, tool.item.location) === 1) tool.item.location = ON_BODY;
+  // Cost in combat: a Complex Action per roll of an extended test (Use Skill), a Simple one to apply a sequencer / passkey (Use Simple Device, SR5 p. 166).
+  let spent: Spent | undefined;
+  if (inFight) {
+    const type: PhaseActionType = step === 'sequence' || step === 'passkey' ? 'simple' : 'complex';
+    const rec = recordAction(ctx, { actorId: a.id }, { type, label: { t: tk('{action} ({door})'), params: { action: { t: STEP_LABELS[step] }, door: doorName(door) } }, auto: true });
+    if (rec) spent = { type: rec.action.type, over: !!rec.action.over, reason: rec.reason };
+  }
+  const label: I18nMessage = { t: STEP_ROLL_LABELS[step], params: { door: doorName(door) } };
+  const sink: PerformedRoll[] = [];
+  let result: LockResult;
+  if (step === 'pick' || step === 'case' || step === 'rewire') {
+    const autopicker = step === 'pick' && tool?.tool === 'autopicker' ? tool.item : null;
+    if (autopicker) autopicker.active = true; // the action switches it on (its catalog effect needs it)
+    result = extendedStep(ctx, a, lock, step, { label, autopicker, modifier, explode, inFight, sink, wireless });
+    if (result.success && step === 'case') {
+      lock.caseOpen = true;
+      result.caseOpen = true;
+      if (lock.antiTamper) {
+        // SR5 p. 359: an additional Locksmith + AGI [Physical] (anti-tamper rating) test; a failure triggers the alarm.
+        const r = locksmithRoll(ctx, a, { label: { t: tk('Anti-tamper — {door}'), params: { door: doorName(door) } }, autopicker: null, modifier, explode: false, penalty: 0, wireless });
+        if (r.hits >= lock.antiTamper) result.antiTamper = 'bypassed';
+        else {
+          result.antiTamper = 'tripped';
+          lock.alarm = true;
+          ctx.log({ kind: 'system', userId: ctx.user.id, author: a.name, gmOnly: true, i18n: { key: tk('🚨 {actor} trips the anti-tamper alarm of {door}'), params: { actor: a.name, door: doorName(door) } } });
+          ctx.emitTo('gm', 'sfx', { id: 'alarm' });
+        }
+      }
+    }
+  } else {
+    // Opposed: the device's Rating (+1 wireless) or the forged keycard's Rating × 2 against the maglock's Rating (× 2 against a
+    // forged keycard, SR5 p. 448). Ties go to the maglock.
+    const it = tool!.item;
+    const forged = tool!.tool === 'forgedKeycard';
+    const plus = !forged && wireless && !it.wirelessOff;
+    const dice = forged ? toolRating(it) * 2 : toolRating(it) + (plus ? 1 : 0);
+    const lockDice = forged ? lock.rating * 2 : lock.rating;
+    const what = forged ? 'Forged keycard' : step === 'sequence' ? 'Sequencer' : 'Maglock Passkey';
+    const r = performRoll(ctx, { actorId: a.id, label: label.t, modifier, explode }, {
+      rng: loadedRng(),
+      basePool: { pool: dice, parts: [`${what} ${toolRating(it)}${forged ? ' × 2' : ''}`, ...(plus ? ['wireless +1'] : [])] },
+      logExtra: { labelI18n: { key: label.t, params: label.params } },
+    });
+    sink.push(r);
+    const lr: RollResult = rollDice(lockDice, { rng: loadedRng() });
+    ctx.log({
+      kind: 'roll', userId: ctx.user.id, author: 'Maglock', text: `${lockDice}`, gmOnly: true,
+      roll: { ...lr, label: `${lockDice}`, labelI18n: { key: tk('Maglock (Rating {n})'), params: { n: lock.rating } }, actorId: null },
+    });
+    const net = r.hits - lr.hits;
+    result = { step, success: net > 0, ...(ctx.isGM ? { netHits: net } : {}) };
+  }
+  if (result.success && step !== 'case') {
+    delete lock.progress;
+    setDoorState(ctx, map.id, ref, 'closed');
+    result.opened = true;
+    result.message = { t: tk('the lock is open') };
+    ctx.log({ kind: inFight ? 'combat' : 'system', userId: ctx.user.id, author: a.name, gmOnly, i18n: { key: tk('🔓 {actor} opens the lock of {door}'), params: { actor: a.name, door: doorName(door) } } });
+  } else {
+    result.message = resultMessage(result);
+    ctx.log({
+      kind: inFight ? 'combat' : 'system', userId: ctx.user.id, author: a.name, gmOnly,
+      i18n: { key: tk('{actor} — {step} ({door}): {result}'), params: { actor: a.name, step: { t: STEP_LABELS[step] }, door: doorName(door), result: result.message } },
+    });
+  }
+  if (ctx.isGM) {
+    if (lock.alarm) result.alarm = true;
+  } else if (result.antiTamper === 'tripped') delete result.antiTamper;
+  const roll = sink[0]?.entry.roll;
+  return { result, ...(roll ? { roll } : {}), ...(spent ? { spent } : {}) };
+}
+
+/** The translatable outcome of a step that did not open the door. */
+function resultMessage(r: LockResult): I18nMessage {
+  if (r.critGlitch) return { t: tk('critical glitch: the attempt is ruined, start over') };
+  if (r.step === 'case' && r.success) return r.antiTamper === 'bypassed' ? { t: tk('case open, anti-tamper bypassed') } : { t: tk('case open') };
+  if (r.threshold) {
+    if (r.turns !== undefined && !r.success) return { t: tk('failed: {hits}/{threshold} hits, no dice left'), params: { hits: r.hits ?? 0, threshold: r.threshold } };
+    return { t: tk('{hits}/{threshold} hits'), params: { hits: r.hits ?? 0, threshold: r.threshold } };
+  }
+  return { t: tk('failed') };
+}
+
+/**
+ * An extended Locksmith test (SR5 p. 48): threshold from shared/locks.ts, 1 Combat Turn per roll, −1 die per roll after the first.
+ * A glitch takes 1D6 hits off, a critical glitch fails the test and loses the progress. In combat: one roll per use, the hits are kept
+ * in lock.progress (another actor or step starts over). Out of combat: rolled at once until done (or no dice left).
+ */
+function extendedStep(
+  ctx: ActionContext, a: Actor, lock: DoorLock, step: 'pick' | 'case' | 'rewire',
+  o: { label: I18nMessage; autopicker: Gear | null; modifier: number; explode: boolean; inFight: boolean; sink: PerformedRoll[]; wireless: boolean },
+): LockResult {
+  const threshold = stepThreshold(lock, step)!;
+  if (o.inFight) {
+    const prev = lock.progress && lock.progress.actorId === a.id && lock.progress.step === step ? lock.progress : null;
+    const r = locksmithRoll(ctx, a, { ...o, penalty: prev?.rolls || 0 });
+    const rolls = (prev?.rolls || 0) + 1;
+    if (r.critGlitch) {
+      delete lock.progress;
+      return { step, success: false, hits: 0, threshold, rolls, critGlitch: true };
+    }
+    let hits = (prev?.hits || 0) + r.hits;
+    let lost = 0;
+    if (r.glitch) {
+      lost = Math.min(hits, d6());
+      hits -= lost;
+    }
+    const success = hits >= threshold;
+    if (success) delete lock.progress;
+    else lock.progress = { actorId: a.id, step, hits, rolls };
+    return { step, success, hits, threshold, rolls, ...(lost ? { lost } : {}) };
+  }
+  // Out of combat: the first roll is logged with its dice (and Edge, if used); each following one loses a die.
+  delete lock.progress;
+  const first = locksmithRoll(ctx, a, { ...o, penalty: 0 });
+  const edge = o.explode ? Math.max(0, Number(a.attributes?.EDG) || 0) : 0;
+  const basePool = first.pool - edge;
+  const limit = o.explode ? locksmithLimit(ctx, a, !!o.autopicker) : first.limit;
+  let hits = 0, lost = 0, rolls = 0;
+  let r: RollResult = first;
+  for (;;) {
+    rolls++;
+    if (r.critGlitch) return { step, success: false, hits: 0, threshold, rolls, turns: rolls, critGlitch: true };
+    hits += r.hits;
+    if (r.glitch) {
+      const l = Math.min(hits, d6());
+      hits -= l;
+      lost += l;
+    }
+    if (hits >= threshold) return { step, success: true, hits, threshold, rolls, turns: rolls, ...(lost ? { lost } : {}) };
+    const pool = basePool - rolls;
+    if (pool <= 0 || rolls >= 60) return { step, success: false, hits, threshold, rolls, turns: rolls, ...(lost ? { lost } : {}) };
+    r = rollDice(pool, { limit, rng: loadedRng() });
+  }
+}
+
+/** Keycard Copier « Forge a keycard » (SR5 p. 447): a Hardware Tool Kit, Hardware + LOG [Mental] (2), about ten minutes. */
+function forgeKeycard({ ctx, actor: a, item, action }: GearUseContext): GearUseResult {
+  if (action.id !== 'forgeKeycard') ctx.fail('{item} cannot do that', { item: biName(item) });
+  const kit = (a.gear || []).find((g) => g && isHardwareKit(g) && (ctx.isGM || reachOf(a, g.location) < 2));
+  if (!kit) ctx.fail('Needs a Tool Kit (Hardware) within reach');
+  const roll = performRoll(ctx, { actorId: a.id, skillId: 'hardware', label: tk('Forge a keycard') }, { rng: loadedRng(), logExtra: { labelI18n: { key: tk('Forge a keycard') } } });
+  if (roll.hits < 2) return { forged: false, roll: roll.entry.roll, message: { t: tk('the copy does not work ({hits}/2 hits)'), params: { hits: roll.hits } } };
+  const rating = toolRating(item);
+  const card = { id: ctx.uid('itm'), ...forgedKeycardItem(rating), location: ON_BODY } as Gear;
+  a.gear.push(card);
+  return { forged: true, gearId: card.id, rating, roll: roll.entry.roll, message: { t: tk('a forged keycard (Rating {n})'), params: { n: rating } } };
+}
+
+const actions: Record<string, ActionDef> = {};
+if (process.env.SR_GEAR_TEST === '1') {
+  /** Test hook only: { rolls: faces[][] } loads the dice of the next rolls (see loadedRng). */
+  actions['gear/testDice'] = {
+    role: 'gm',
+    handler(_ctx: ActionContext, p: { rolls?: unknown } = {}) {
+      testRolls = (Array.isArray(p.rolls) ? p.rolls : []).slice(0, 60).map((r: unknown) => (Array.isArray(r) ? r : [r]).slice(0, 60).map((x) => Math.max(1, Math.min(6, Math.round(Number(x)) || 1))));
+      return testRolls.length;
+    },
+  };
+}
+
 const mod: ServerModule = {
   name: 'gear',
   init(state) {
@@ -379,6 +705,14 @@ const mod: ServerModule = {
     onHealthChange(biomonitorAlert);
   },
   actions: {
+    ...actions,
+    // Owner or GM. { actorId, mapId, doorId | wallId, step, gearId?, modifier?, explode?, wireless? } → { result, spent? }
+    'gear/lock': {
+      role: 'any',
+      handler(ctx: ActionContext, p: GearLockPayload) {
+        return bypassLock(ctx, p);
+      },
+    },
     // Owner or GM. { actorId, gearId, actionId, targetActorId?, mapId?, options?, modifier?, explode?, conditions?, ignore? }
     //   → { actionId, roll?, result, spent? }
     'gear/use': {

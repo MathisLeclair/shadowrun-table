@@ -4,6 +4,7 @@
 //             submittedTs?, resolvedTs?, actorId?, check?: { errors, warnings } }
 // Rules live in shared/chargen.js (validation, actor building) and shared/npcgen.js (enemy templates);
 // prices come from client/modules/shop/rules.js (same price authority as the shop).
+import { addHistory } from '../lib/history.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,6 @@ import combat, { sanitizeTemplate } from './30-combat.ts';
 import { formatSource } from '../lib/i18n.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { actorTradition } from '../lib/traditions.ts';
-import { addHistory } from '../lib/history.ts';
 import type {
   ActionContext, Actor, ActorId, CatalogFile, CatalogItem, ChargenDraft, ChargenState, DraftData, GameView, I18nMessage, I18nParams, MapId, ServerEvents,
   ServerModule, SessionUser, TableState, Template, UserId,
@@ -157,15 +157,16 @@ function createActor(ctx: ActionContext, data: DraftData, { type = 'pc', assignT
     t: tk('Metatype {metatype} · Attributes {attributes} · Magic {magic} · Skills {skills} · Resources {resources}'),
     params: { metatype: p.metatype, attributes: p.attributes, magic: p.magic, skills: p.skills, resources: p.resources },
   };
+  // Creation lines are opening balances (no account, shared/bank.ts lineAccount).
   addHistory(actor, source
     ? historyEntry(ctx, tk('Creation (priorities: {letters}) — {source}'), { letters, source: { t: source } }, { karma: actor.karma, nuyen: actor.nuyen })
-    : historyEntry(ctx, tk('Creation (priorities: {letters})'), { letters }, { karma: actor.karma, nuyen: actor.nuyen }), ctx.now);
+    : historyEntry(ctx, tk('Creation (priorities: {letters})'), { letters }, { karma: actor.karma, nuyen: actor.nuyen }), ctx.now, { account: null });
   let roll = null;
   if (result.data.rollStartingNuyen) {
     roll = rollStartingNuyen(result.lifestyle);
     if (roll) {
       actor.nuyen += roll.total;
-      addHistory(actor, historyEntry(ctx, tk('Starting nuyen ({lifestyle}): {dice}D6 [{rolls}] × {mult}'), { lifestyle: result.lifestyle!.name, dice: roll.dice, rolls: roll.rolls.join(' '), mult: roll.multiplier }, { nuyen: roll.total }), ctx.now);
+      addHistory(actor, historyEntry(ctx, tk('Starting nuyen ({lifestyle}): {dice}D6 [{rolls}] × {mult}'), { lifestyle: result.lifestyle!.name, dice: roll.dice, rolls: roll.rolls.join(' '), mult: roll.multiplier }, { nuyen: roll.total }), ctx.now, { account: null });
     }
   }
   normalizeActor(actor, (prefix: string) => ctx.uid(prefix));

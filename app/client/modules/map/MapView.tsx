@@ -1,14 +1,16 @@
 // Live battle map for the GM and the players: movement, doors, fog of war, pings, GM tools.
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, IconButton, Select, Toggle, Badge, SearchBox, NumberInput, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, openSheet, toast, type UIState } from '../../lib/ui-store.ts';
 import { openSocial } from '../social/common.tsx';
 import { derive } from '/shared/sr5.ts';
 import {
-  buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, coverBetween,
-  type VisionContext, type CoverInfo,
+  buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, coverBetween, wallMidpoint,
+  pointSegmentDistance, type VisionContext, type CoverInfo,
 } from '/shared/vision.ts';
+import { LockDialog, type LockDoor } from './locks.tsx';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
 import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
@@ -226,6 +228,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const dragRef = useRef<BoxDrag | TokenDrag | null>(null);
   const tipRef = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [lockDoorId, setLockDoor] = useState<string | null>(null);
   const [preview, setPreview] = useState('');
   const [tintUnseen, setTintUnseen] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -253,6 +256,29 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const selected = useMemo(() => new Set<string>(ui.selectedTokenIds || []), [ui.selectedTokenIds]);
   const own = useMemo(() => new Set(me.characterIds || []), [me.characterIds]);
   const ownsToken = (tt: Token | null | undefined) => !!tt?.actorId && own.has(tt.actorId);
+  // The door of the open lock dialog, live (the case opens, the progress grows).
+  const lockDoor: LockDoor | null = (() => {
+    if (!lockDoorId) return null;
+    const tile = (map.doors || []).find((d) => d.id === lockDoorId);
+    if (tile) return tile;
+    const w = (map.walls || []).find((x) => x.id === lockDoorId && x.door);
+    return w ? { ...w.door!, id: w.id } : null;
+  })();
+  /** A token within reach of a door (the server's rule of maps/toggleDoor and gear/lock, which check again). */
+  const tokenNearDoor = (tok: Token, doorId: string): boolean => {
+    const tile = (map.doors || []).find((d) => d.id === doorId);
+    if (tile) return Math.max(Math.abs(tok.x - tile.x), Math.abs(tok.y - tile.y)) <= 1;
+    const wall = (map.walls || []).find((w) => w.id === doorId);
+    if (!wall) return false;
+    const mid = wallMidpoint(wall);
+    const s = Math.max(1, tok.size | 0 || 1);
+    for (let dy = 0; dy < s; dy++)
+      for (let dx = 0; dx < s; dx++) {
+        const cx = tok.x + dx + 0.5, cy = tok.y + dy + 0.5;
+        if (Math.max(Math.abs(cx - mid.x), Math.abs(cy - mid.y)) <= 1.5 + 1e-9 || pointSegmentDistance(cx, cy, wall.x1, wall.y1, wall.x2, wall.y2) <= 1 + 1e-9) return true;
+      }
+    return false;
+  };
   const mapRef = useRef(map);
   mapRef.current = map;
   const gameRef = useRef(game);
@@ -744,7 +770,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         if (!tok) return;
       }
       if (isGM && tok && !selected.has(tok.id)) setUI({ selectedTokenIds: [tok.id] });
-      const wd = !tok && isGM && !view.preview ? rRef.current?.wallDoorAt(info.sx, info.sy) : null;
+      const wd = !tok && (!isGM || !view.preview) ? rRef.current?.wallDoorAt(info.sx, info.sy) : null;
       setMenu({ x: info.sx, y: info.sy, tokenId: tok?.id || null, wallDoorId: wd?.id || null, cell: { x: info.cx, y: info.cy }, fx: info.fx, fy: info.fy });
     },
     onLongPress(info) {
@@ -1051,6 +1077,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           {tip.text}
         </div>
       )}
+      {lockDoor?.lock && createPortal(<LockDialog game={game} map={map} door={lockDoor} near={(tk) => tokenNearDoor(tk, lockDoor.id)} onClose={() => setLockDoor(null)} />, document.body)}
       {menu && (
         <ContextMenu menu={menu} onClose={() => setMenu(null)}>
           {menuContent(menu)}
@@ -1233,18 +1260,25 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         ))}
       </>
     );
+    const wallDoor = menu.wallDoorId ? (map.walls || []).find((w) => w.id === menu.wallDoorId && w.door) : null;
+    const door: DoorTarget | undefined = wallDoor ? { ...wallDoor.door!, id: wallDoor.id } : doorAt(x, y);
+    // « Bypass the lock… »: a door with a lock, for a player with a token next to it (or the GM).
+    const lockItem = door?.lock && (isGM || (map.tokens || []).some((tk) => ownsToken(tk) && tokenNearDoor(tk, door.id))) ? (
+      <button className="map-menu-item" onClick={act(() => setLockDoor(door.id))}>
+        🔓 {t('Bypass the lock…')}
+      </button>
+    ) : null;
     if (!isGM || view.preview) {
       return (
         <>
           <button className="map-menu-item" onClick={act(() => ping({ fx: menu.fx, fy: menu.fy }))}>
             {t('Ping here')}
           </button>
+          {!view.preview && lockItem}
           {aimItems}
         </>
       );
     }
-    const wallDoor = menu.wallDoorId ? (map.walls || []).find((w) => w.id === menu.wallDoorId && w.door) : null;
-    const door: DoorTarget | undefined = wallDoor ? { ...wallDoor.door!, id: wallDoor.id } : doorAt(x, y);
     const lightsHere = (map.lights || []).filter((l) => l.x === x && l.y === y);
     const pcList = Object.values(actors)
       .filter((a): a is Actor => !!a && a.type === 'pc' && !('retired' in a && a.retired))
@@ -1333,6 +1367,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
                 {t('fem::Secret')}
               </button>
             </div>
+            {lockItem}
           </>
         )}
         {lightsHere.map((l) => (

@@ -158,7 +158,7 @@ const mod: ServerModule<HttpApp> = {
       p.appliedAt = Date.now();
       p.error = undefined;
       const first = results[0];
-      p.result = p.kind === 'map' ? { mapId: first } : p.kind === 'map_edits' ? { mapId: p.input.mapId } : p.kind === 'npc' ? { templateId: (first as { templateId?: string } | undefined)?.templateId } : p.kind === 'handout' ? { handoutId: first } : {};
+      p.result = p.kind === 'map' ? { mapId: first } : p.kind === 'map_edits' ? { mapId: p.input.mapId } : p.kind === 'npc' ? { templateId: (first as { templateId?: string } | undefined)?.templateId } : p.kind === 'handout' ? { handoutId: first } : p.kind === 'news' ? { newsId: first } : {};
       save(t);
       res.json({ proposal: publicProposal(p) });
     });
