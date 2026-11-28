@@ -137,7 +137,7 @@ await test('catalog: ids, unique track ids, metadata', () => {
   assert.equal(new Set(tracks.map((t) => t.id)).size, tracks.length);
   assert.equal(catalog.AMBIENT_PRESETS.length, 13);
   assert.equal(catalog.MUSIC_PRESETS.length, 8);
-  assert.deepEqual(catalog.SFX_IDS, ['dice', 'door-open', 'door-close', 'door-locked', 'gunshot-pistol', 'gunshot-rifle', 'gunshot-auto', 'explosion', 'hit-melee', 'glass-break', 'alarm', 'footsteps', 'notify', 'matrix-glitch', 'spell-cast', 'heal', 'death', 'cash', 'level-up', 'ping']);
+  assert.deepEqual(catalog.SFX_IDS, ['dice', 'door-open', 'door-close', 'door-locked', 'gunshot-pistol', 'gunshot-rifle', 'gunshot-auto', 'explosion', 'hit-melee', 'glass-break', 'alarm', 'footsteps', 'notify', 'matrix-glitch', 'spell-cast', 'heal', 'death', 'cash', 'level-up', 'ping', 'glitch', 'crit-glitch', 'edge']);
   assert.ok(tracks.every((t) => t.source === 'synth' && t.name && catalog.presetMeta(t)));
   assert.equal(catalog.trackIcon({ kind: 'music', source: 'url' }), '🎵');
 });
