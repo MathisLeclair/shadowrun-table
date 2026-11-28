@@ -799,6 +799,8 @@ export interface Sin extends ItemBase {
   real?: boolean;
   burned?: boolean;
   burnedAt?: Timestamp;
+  /** Bank name override (GM, ≤ 60), app-only (`shared/bank.ts bankName`). */
+  bank?: string;
 }
 
 export type LifestyleBase =
@@ -1047,6 +1049,8 @@ export interface Affliction {
 
 /** Money / karma ledger line (`actor.history`). */
 export interface HistoryEntry {
+  /** Stable id (`server/lib/history.ts addHistory`; old entries get one in `normalizeActor`). */
+  id?: string;
   ts: Timestamp;
   /** Text (a UI key when `i18n` is absent and the text is a known key). */
   text: string;
@@ -1056,8 +1060,8 @@ export interface HistoryEntry {
   /** Nuyen delta. */
   nuyen?: number;
   chummer?: boolean;
-  /** Stable id (`h_…`, given by `server/lib/history.ts addHistory` or at boot); run stamps link to it. */
-  id?: string;
+  /** Account the nuyen went through: a SIN id of that actor or `'cash'` (certified credsticks). App-only (`shared/bank.ts`). */
+  account?: string;
 }
 
 /** How a run ended (ink colour of the stamp). */
@@ -1227,6 +1231,8 @@ export interface Actor {
   spirit?: ActorSpirit;
   afflictions?: Affliction[];
   history: HistoryEntry[];
+  /** Default account for payments: a SIN id or `'cash'` (`shared/bank.ts defaultAccount`). App-only. */
+  bankPrimary?: string;
   /** Completed runs (stamps), app-only: never written to the .chum5. */
   runs?: RunStamp[];
   foundry?: FoundryLink;
@@ -1582,6 +1588,27 @@ export interface MapDoor {
   state: DoorState;
   kind: DoorKind;
   name?: string;
+  /** Lock bypassed with `gear/lock` (shared/locks.ts). A locked door without one opens only by the GM. Players: kind and caseOpen. */
+  lock?: DoorLock;
+}
+
+/** Kind of door lock (SR5 p. 359-360): mechanical key lock or maglock with a keypad, a cardreader, a biometric scanner. */
+export type DoorLockKind = 'key' | 'keypad' | 'cardreader' | 'biometric';
+/** A step of bypassing a lock (`gear/lock`): extended pick / case / rewire, opposed sequence / passkey. */
+export type LockStep = 'pick' | 'case' | 'rewire' | 'sequence' | 'passkey';
+/** Lock of a door (tile or segment). The view filter sends players only `kind` and `caseOpen`. */
+export interface DoorLock {
+  kind: DoorLockKind;
+  /** Lock / maglock rating 1-6 (GM only). */
+  rating: number;
+  /** Anti-tamper system 1-4 (GM only; maglocks). */
+  antiTamper?: number;
+  /** Maglock case removed (SR5 p. 359). */
+  caseOpen?: boolean;
+  /** Extended test under way in combat (GM only): another actor starting resets it. */
+  progress?: { actorId: ActorId; step: 'pick' | 'case' | 'rewire'; hits: number; rolls: number };
+  /** Anti-tamper tripped (GM only). */
+  alarm?: boolean;
 }
 
 export interface MapLight {
@@ -1626,6 +1653,8 @@ export interface WallDoor {
   state: DoorState;
   kind: 'door' | 'secret';
   name?: string;
+  /** See MapDoor.lock. */
+  lock?: DoorLock;
 }
 
 /** Thin wall between / through cells (Foundry imports, library maps). Coordinates in CELL units (floats), origin = grid top-left. */
@@ -1874,6 +1903,8 @@ export interface ShopOrder {
   flags?: string[];
   gmNote?: string;
   resolvedTs?: Timestamp;
+  /** Account paid with / credited (a SIN id or `'cash'`; `shared/bank.ts`). */
+  account?: string;
 }
 
 /** Stored availability test (max 300; players see their own actors' only). */
@@ -2032,6 +2063,8 @@ export interface TrainingRequest {
   resolvedTs?: Timestamp;
   doneTs?: Timestamp;
   jobId?: string;
+  /** Account of the instructor fee (asked, then the one charged; the refund goes back to it). `shared/bank.ts`. */
+  account?: string;
 }
 
 /** `state.training`. */
@@ -2168,6 +2201,38 @@ export interface Handout {
   gmNotes: string;
 }
 
+/** Kind of in-world outlet a news item comes from (shared/news.ts: labels, default outlet names). */
+export type NewsStyle = 'trid' | 'bbs' | 'corp' | 'tabloid';
+
+/** An in-world news item the GM publishes after a run (hidden until revealed, like a handout). */
+export interface NewsItem {
+  id: string;
+  /** ≤ 160 chars, never empty. */
+  headline: string;
+  /** Markdown, ≤ 20 000 ('' = headline only). */
+  body: string;
+  style: NewsStyle;
+  /** Display name, ≤ 60 ('' = the style's default name). */
+  outlet: string;
+  /** `state.city.districts[].id`, or ''. */
+  district: string;
+  /** Campaign quest, or ''. */
+  questId: string;
+  /** Campaign session, or ''. */
+  sessionId: string;
+  /** Downtime calendar day (`state.training.daysElapsed` when created; the GM may edit). */
+  day: number;
+  /** In-world date written by the GM (« 14 March 2080 »), ≤ 40. */
+  dateLabel: string;
+  /** Runners the story is about (PCs only, ≤ 12). */
+  actorIds: ActorId[];
+  /** Same meaning as Handout.revealedTo ([] = hidden). */
+  revealedTo: 'all' | UserId[];
+  ts: Timestamp;
+  revealedAt?: Timestamp;
+  gmNotes: string;
+}
+
 /** `state.campaign` (GM view). */
 export interface Campaign {
   acts: CampaignAct[];
@@ -2175,6 +2240,8 @@ export interface Campaign {
   sessions: CampaignSession[];
   threads: CampaignThread[];
   handouts: Handout[];
+  /** In-world news items (≤ 300). */
+  news: NewsItem[];
   /** « L'histoire jusqu'ici », markdown shown to players. */
   playerRecap: string;
   /** GM scratchpad, markdown. */
@@ -2196,9 +2263,26 @@ export interface PlayerHandout {
   toAll: boolean;
 }
 
+/** A news item as a player receives it (revealed only; no gmNotes, questId or sessionId). */
+export interface PlayerNewsItem {
+  id: string;
+  headline: string;
+  body: string;
+  style: NewsStyle;
+  outlet: string;
+  district: string;
+  day: number;
+  dateLabel: string;
+  actorIds: ActorId[];
+  ts: Timestamp;
+  revealedAt: Timestamp;
+  toAll: boolean;
+}
+
 /** `view.campaign` of a player. */
 export interface PlayerCampaignView {
   handouts: PlayerHandout[];
+  news: PlayerNewsItem[];
   playerRecap: string;
 }
 
@@ -3696,6 +3780,8 @@ export interface ServerEvents {
   'assistant:done': { conversationId: string };
   /** A handout was revealed to the player. */
   'campaign/handout': { id: string; title: string };
+  /** A news item was revealed to the player. */
+  'campaign/news': { id: string; headline: string };
   /** The GM asked the table displays to look at a spot of the map. */
   'display/focus': DisplayFocus;
   /** Foundry import: audio copy progress (GM). */

@@ -168,6 +168,15 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
 .map-ruler-line.extreme, .map-ruler-line.out { color: var(--red); }
 .map-ruler-foot { color: var(--faint); font-size: 10.5px; margin-top: 2px; }
 
+/* Door locks (locks.tsx): LockDialog and the GM lock fields. */
+.map-lock-steps { padding: 4px 0; }
+.map-lock-step { align-items: center; cursor: pointer; }
+.map-lock-step.blocked { opacity: 0.6; cursor: not-allowed; }
+.map-lock-progress { position: relative; height: 18px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.map-lock-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cyan-d); }
+.map-lock-progress span { position: relative; }
+.map-lock-fields { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+
 /* line of sight / cover of a target (coverBetween): banner, ruler panel — same colours as the attacker → target line */
 .map-cover-none { color: var(--green); }
 .map-cover-partial { color: var(--amber); }

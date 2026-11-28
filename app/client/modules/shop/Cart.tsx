@@ -10,6 +10,7 @@ import { upgradePreview, msgText } from './upgrades.ts';
 import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey } from './common.tsx';
 import { needsAvailTest, matchAvailTests, overpaySurcharge } from './rules.ts';
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
+import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import type { Actor, GameView, I18nEntry } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PricedLine, ShopCatalog, ShopEntry } from './types.ts';
 
@@ -63,6 +64,7 @@ interface CartProps {
 export default function Cart({ game, actor, catalog, lines, onClose }: CartProps) {
   const isGM = game.me.role === 'gm';
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useAccount(actor);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', k);
@@ -111,7 +113,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
     if (mode === 'buy' && isGM && !(await confirmAction(t('Charge {cost} to {name}?', { cost: nuyen(total), name: actor.name })))) return;
     setBusy(true);
     try {
-      const res = await send<CheckoutResult>(mode === 'give' ? 'shop/give' : 'shop/buy', { actorId: actor.id, items: payload() });
+      const res = await send<CheckoutResult>(mode === 'give' ? 'shop/give' : 'shop/buy', { actorId: actor.id, items: payload(), ...(mode === 'buy' ? { account } : {}) });
       setCart(actor.id, []);
       if (res?.status === 'pending') toast(t('Order sent to Cabana — awaiting GM approval'), 'info', 4500);
       else toast(mode === 'give' ? t('Delivered to {name}', { name: actor.name }) : t('Purchase done: {cost}', { cost: nuyen(res?.total ?? total) }), 'success');
@@ -207,6 +209,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
               {loss > 0 && awakened === 'MAG' && <div className="shop-ess warn small">⚠ {t('Magic −{n} after implantation.', { n: loss })}</div>}
               {loss > 0 && awakened === 'RES' && <div className="shop-ess warn small">⚠ {t('Resonance −{n} after implantation.', { n: loss })}</div>}
               {essAfter <= 0 && ess > 0 && <div className="shop-blocked small">{t('Essence at zero: implantation impossible.')}</div>}
+              {total > 0 && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
               {after < 0 && <div className="shop-blocked small">{t('Insufficient funds.')}</div>}
               {approval && <div className="shop-approval small">{t('Some items need the GM’s approval: nothing is charged until it is given.')}</div>}
               {availMissing > 0 && <div className="shop-approval small">{t('Find these items first: availability test (Negotiation + Charisma) on each marked line.')}</div>}

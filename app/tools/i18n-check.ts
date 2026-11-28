@@ -39,7 +39,7 @@ const LEGACY_REL = 'client/i18n/legacy-fr-keys.json';
 // Area → files (relative to app/). Every area also gets its client folder client/modules/<area>/.
 const AREA_EXTRA: Record<string, string[]> = {
   core: ['client/app.tsx', 'client/lib', 'client/modules/registry.ts', 'client/modules/core', 'client/modules/admin', 'server/index.ts', 'server/errors.ts', 'server/modules/00-core.ts', 'server/lib/admin.ts', 'server/lib/tables.ts', 'server/lib/zip.ts'],
-  map: ['server/modules/20-maps.ts', 'server/modules/22-maplib.ts', 'server/modules/26-stealth.ts', 'server/lib/maplib.ts', 'shared/vision.ts', 'shared/maplib.ts', 'shared/perception.ts'],
+  map: ['server/modules/20-maps.ts', 'server/modules/22-maplib.ts', 'server/modules/26-stealth.ts', 'server/lib/maplib.ts', 'shared/vision.ts', 'shared/maplib.ts', 'shared/locks.ts', 'shared/perception.ts'],
   sheet: ['server/modules/10-characters.ts', 'server/modules/35-gear.ts', 'shared/sr5.ts', 'shared/modifiers.ts', 'shared/gear-actions.ts', 'server/lib/augment.ts', 'server/lib/modifiers.ts'],
   combat: ['server/modules/30-combat.ts', 'server/modules/33-attacks.ts', 'server/modules/34-vehicles.ts', 'server/lib/vehicles.ts', 'shared/combat.ts', 'shared/vehicles.ts'],
   shop: ['server/modules/40-shop.ts'],
@@ -49,7 +49,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   chargen: ['server/modules/15-chargen.ts', 'shared/chargen.ts', 'shared/npcgen.ts'],
   training: ['server/modules/50-training.ts', 'shared/advancement.ts'],
   audio: ['server/modules/60-audio.ts'],
-  campaign: ['server/modules/70-campaign.ts'],
+  campaign: ['server/modules/70-campaign.ts', 'shared/news.ts'],
   foundry: ['server/modules/80-foundry.ts', 'server/lib/foundry'],
   chummer: ['server/modules/85-chummer.ts', 'server/lib/chummer'],
   books: ['server/modules/90-books.ts', 'server/lib/books', 'server/lib/bookrefs.ts', 'shared/bookrefs.ts', 'client/modules/admin/BooksAdmin.tsx'],

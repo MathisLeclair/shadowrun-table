@@ -11,7 +11,8 @@ import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.ts
 import { themeOptions, lightingOptions, DISPO, tileSwatch, getImage, wallKind, type MapRenderer, type MapOverlay, type MapScene, type Point, type Rect } from './renderer.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
 import { LibraryLinkModal } from './LibraryBrowser.tsx';
-import type { GameMap, GameView, MapBackground, MapDoor, MapLight, MapNote, MapRegion, MapWall, Token, DoorState, WallDoor } from '../../../shared/types.ts';
+import { LockFields } from './locks.tsx';
+import type { GameMap, GameView, MapBackground, MapDoor, MapLight, MapNote, MapRegion, MapWall, Token, DoorLock, DoorState, WallDoor } from '../../../shared/types.ts';
 
 type Opt = { value: string; label: string };
 // Labels of the module-level tables below are English UI keys (tk), translated at render time.
@@ -1178,6 +1179,22 @@ export function MapEditor({ game, map, onBack }: MapEditorProps) {
                 }
               />
             </Field>
+            {ids.length === 1 && (
+              <LockFields
+                lock={w.door.lock}
+                onChange={(lock) => patchWalls(ids, (x) => {
+                  const door = { ...x.door! };
+                  if (lock) door.lock = { ...(door.lock || {}), ...lock } as DoorLock;
+                  else delete door.lock;
+                  return { ...x, door };
+                })}
+                onResetAlarm={() => patchWalls(ids, (x) => {
+                  const door = { ...x.door! };
+                  if (door.lock) door.lock = { ...door.lock, alarm: undefined };
+                  return { ...x, door };
+                })}
+              />
+            )}
           </>
         )}
         <div className="grid-2">
@@ -1224,6 +1241,11 @@ export function MapEditor({ game, map, onBack }: MapEditorProps) {
           <Field label={t('Status')}>
             <Select value={o.state} options={tr(DOOR_STATES)} onChange={(v) => send('maps/setDoor', { mapId, doorId: o.id, state: v }).catch(quiet)} />
           </Field>
+          <LockFields
+            lock={o.lock}
+            onChange={(lock) => send('maps/setDoor', { mapId, doorId: o.id, lock }).catch(quiet)}
+            onResetAlarm={() => send('maps/setDoor', { mapId, doorId: o.id, resetAlarm: true }).catch(quiet)}
+          />
           {del}
         </div>
       );

@@ -177,6 +177,10 @@ export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = 
     'Low-Light Vision': { effects: [LOW_LIGHT] },
     'Thermographic Vision': { effects: [THERMO] },
   },
+  gear: {
+    // Core rulebook (SR5 p. 447): Chummer has the limit bonus; wireless, the Rating is also added in dice (picking a mechanical lock).
+    Autopicker: { effects: [{ type: 'skill', target: 'locksmith', value: 'Rating', condition: 'gear-autopicker', wireless: true }] },
+  },
 };
 
 /** Override of a catalog entry (file + English name), or null. */

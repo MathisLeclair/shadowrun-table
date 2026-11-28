@@ -480,5 +480,7 @@
   "{item} cannot go on that mount of {weapon}": "{item} ne peut pas aller sur cet emplacement de {weapon}",
   "{actor} moves {item} to the {mount} mount of {target}": "{actor} déplace {item} sur l’emplacement {mount} de {target}",
   "{actor} switches on {item} ({target})": "{actor} active {item} ({target})",
-  "{actor} switches off {item} ({target})": "{actor} désactive {item} ({target})"
+  "{actor} switches off {item} ({target})": "{actor} désactive {item} ({target})",
+  "Rent and resales go through this account.": "Le loyer et les reventes passent par ce compte.",
+  "{sin} is burned: paid from the default account": "{sin} est grillé : payé depuis le compte par défaut"
 }
