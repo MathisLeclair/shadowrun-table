@@ -77,6 +77,13 @@ spending with SR5 costs and training times (martial arts included), downtime adv
 A city map with zoomable districts. Each runner's lifestyle gets a real home on it, with its own table map, and players
 can invite each other over.
 
+### 📺 Table display
+For games around a real table: the GM creates a display link and opens it on a TV, a screen built into the table or a
+projector. No login. It shows a read-only, player-safe view: the map as the party sees it (or as one runner sees it),
+initiative, a revealed handout, public rolls. The GM drives it live from Settings: split panes, rotation for a flat
+screen, blank screen for a reveal, « show on the displays » to centre it on a spot. Links can be renewed or revoked at
+any time.
+
 ### 🎧 Ambience
 Synced music and ambiences for the whole table: built-in generative tracks, your own playlists, scenes and an SFX
 board.
