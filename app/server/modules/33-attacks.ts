@@ -630,7 +630,8 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
   }, internal);
   const dv = atk.modifiedDv ?? atk.dv ?? 0;
   const boxes = Math.max(0, dv - roll.hits);
-  const type = finalDamageType(atk.type, dv, internal.armorUsed ?? 0);
+  // Explosive charges: all damage is Physical, whatever the armor (Run & Gun p. 187).
+  const type = atk.physical ? 'P' : finalDamageType(atk.type, dv, internal.armorUsed ?? 0);
   atk.soakHits = roll.hits;
   atk.soakLogId = roll.logId;
   atk.damage = boxes;

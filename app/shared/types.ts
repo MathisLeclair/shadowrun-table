@@ -1478,6 +1478,10 @@ export interface Attack {
   feedback?: boolean;
   /** Combat spell (kind 'spell', 47-magic): direct = resisted with `resist`, no soak; indirect = dodge then soak. */
   spell?: { mode: 'direct' | 'indirect'; resist: AttrKey; resist2?: AttrKey | null; force: number; element?: string | null; castLogId?: string };
+  /** Explosive charge (36-demolitions): the damage stays Physical whatever the armor (Run & Gun p. 187). */
+  physical?: boolean;
+  /** Explosive charge that caused it (36-demolitions charge id). */
+  chargeId?: string;
 }
 
 /** An actor caught in a blast. */
@@ -3274,6 +3278,8 @@ export interface TableState {
   city: CityState;
   /** Chase combat (34-vehicles). */
   chase?: ChaseState;
+  /** Explosive charges (36-demolitions). */
+  demolitions?: DemolitionsState;
   /** Target locks and designations (34-vehicles). */
   rigging?: RiggingState;
   /** Table display links (96-display). */
@@ -3324,6 +3330,8 @@ export interface GameView {
   homeMaps?: Record<MapId, GameMap>;
   /** Chase combat (34-vehicles); players: without hidden vehicles. */
   chase?: ChaseState;
+  /** Players: the charges of their own characters, without the GM's secret shift. */
+  demolitions?: DemolitionsState;
   /** Players: their own locks and designations only. */
   rigging?: RiggingState;
   /** GM only: the table display links (with their tokens). */
@@ -3625,4 +3633,96 @@ export interface ServerEvents {
   'display/focus': DisplayFocus;
   /** Foundry import: audio copy progress (GM). */
   'foundry/audio': { total?: number; done?: number; bytes?: number; running: boolean; errors?: unknown[]; error?: string };
+}
+
+// =====================================================================================================================
+// Demolitions — owner: 36-demolitions.ts, pure rules in shared/demolitions.ts (Run & Gun p. 175-191)
+// =====================================================================================================================
+
+/** Complexity of a charge (Time Frame for Building Charges, Run & Gun p. 178). */
+export type ChargeComplexity = 'simple' | 'average' | 'complex';
+/** How a charge goes off (Run & Gun p. 183, 187, 190). The detonation itself is triggered by the owner or the GM. */
+export type DetonatorKind = 'radio' | 'timer' | 'wire' | 'ignition' | 'pressure' | 'optical';
+/** Barrier material row (Material Damage Value Threshold, Run & Gun p. 179). */
+export type BarrierMaterialId = 'fragile' | 'cheap' | 'average' | 'heavy' | 'reinforced' | 'structural' | 'heavyStructural' | 'armored' | 'hardened';
+/** Vehicle Damage Thresholds row (Run & Gun p. 179). */
+export type VehicleClassId = 'bike' | 'car' | 'boat' | 'limousine' | 'truck';
+export type ChargeStatus = 'building' | 'ready' | 'placed' | 'detonated';
+
+/** What a placed charge is set against. */
+export type ChargeTarget =
+  /** On the ground / in a room: a blast around the point. */
+  | { kind: 'ground' }
+  /** On a barrier: breach / cut through `thickness` meters of `material` (Run & Gun p. 179, 191). */
+  | { kind: 'barrier'; material: BarrierMaterialId; thickness: number }
+  /**
+   * In / on a vehicle of `actorId`: a car bomb (`bomb`, p. 186), an axle charge (`axle`, p. 189) or a passenger-compartment
+   * bomb (`passengers`, p. 187: `victims` with their distance to the charge).
+   */
+  | {
+    kind: 'vehicle'; actorId: ActorId; vehicleId: string; tokenId: string | null; mode: 'bomb' | 'axle' | 'passengers'; fuel: boolean;
+    /** Armor a rigger took off the chassis (p. 186). */
+    armorReduced: number;
+    /** GM raise of the destruction threshold for heavier armor (p. 179). */
+    thresholdBonus?: number;
+    /** Axle diameter in meters (p. 189). */
+    thickness?: number;
+    victims?: Array<{ actorId: ActorId; meters: number }>;
+  }
+  /** On a building's structural points: the total DV against its threshold (p. 179-183). */
+  | { kind: 'building'; structure: string; threshold: number; gasLeak?: boolean };
+
+/** An explosive charge: one or several identical devices detonated at the same time (Run & Gun p. 178). */
+export interface Charge {
+  id: string;
+  ts: Timestamp;
+  /** Character who built it (their player and the GM manage it). */
+  ownerId: ActorId;
+  name: string;
+  /** Explosive material name (catalog item or free text). */
+  explosive: string;
+  /** Base rating of the explosive (as bought / believed). */
+  rating: number;
+  /** Total kilograms. */
+  kilos: number;
+  /** Number of devices (≥ 1); each gets kilos ÷ devices. */
+  devices: number;
+  homemade: boolean;
+  /** GM only: secret change of a homemade explosive's rating (± 0-15, Run & Gun p. 175, 177). Never in a player's view. */
+  shift?: number;
+  /** Shaping hits applied (each ± 1 rating, Run & Gun p. 177, 182). */
+  shape?: number;
+  /** The shaping Demolitions Test was made: directional blast. */
+  shaped?: boolean;
+  tamped: boolean;
+  detonator: DetonatorKind;
+  antiRemoval: number;
+  complexity: ChargeComplexity;
+  /** Building Extended Test (Run & Gun p. 178). */
+  build: { hits: number; threshold: number; minutes: number; rolls: number[]; elapsed: number; forged?: boolean };
+  /** Devices that will not go off (a glitch while building, Run & Gun p. 178). */
+  duds: number;
+  status: ChargeStatus;
+  placed?: {
+    mapId: MapId | null; x: number; y: number; target: ChargeTarget;
+    /** Placement test hits (axle (3), structural points (6 / 4)), when rolled. */
+    placeHits?: number;
+    /** Axle placement glitch: the blast hits the gas tank, +20 DV (p. 189). */
+    gasTank?: boolean;
+    /** Structural point missed: that charge's DV is not doubled (p. 182). */
+    misplaced?: boolean;
+    /** Planted by a drone (−3 dice, p. 189). */
+    drone?: boolean;
+  };
+  /** Outcome summary after detonation. */
+  result?: { ts: Timestamp; dv: number; summary: I18nEntry; background?: number };
+  /** The owner is a hidden NPC: GM only. */
+  gmOnly?: boolean;
+  notes?: string;
+}
+
+/** `state.demolitions`. */
+export interface DemolitionsState {
+  /** Newest first, max 60 (detonated ones dropped first). */
+  charges: Charge[];
 }
