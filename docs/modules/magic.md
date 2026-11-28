@@ -46,6 +46,11 @@ with `entry.magic` (`MagicLogInfo`: cast / drain); a glitch / critical glitch ad
 Drain: `resistDrain()` = `dice/roll`-like WIL + tradition attribute, `test: 'drainResist'`, damage applied with
 `applyDamage`; or a `PendingDrain` when `autoDrain` is off. The effects of the spell are the next steps (design).
 
+Heal and Stabilize (34-heal, [healing](healing.md)): matched by catalog id or name; their healing rules are checked
+before the cast, then Heal heals Physical boxes = hits (`magicHeal`) and Stabilize stabilizes a patient whose overflow is
+at most the Force (`magicStabilize`). Health spells (descriptor « Essence ») get a pool line = target Essence − 6,
+rounded up (SR5 287).
+
 ## Spirit data
 
 `data/catalog/spirits.json`: Chummer `critters.xml` entries of category Spirits (29 types: the six SR5 spirits,

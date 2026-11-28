@@ -16,6 +16,7 @@ import { attackMap, tokenOfActor } from '../combat/attack-common.ts';
 import { BookRef } from '../books/BookRef.tsx';
 import type { Actor, GameView, Gear, I18nMessage, PhaseActionType, Token } from '../../../shared/types.ts';
 import type { ShownRoll } from './types.ts';
+import { HealDialog, type HealTest } from './HealDialog.tsx';
 import './gear-actions.css';
 
 /** Reply of 'gear/use'. */
@@ -30,6 +31,14 @@ interface RestockReply {
   uses: number;
   max: number;
   supplyLeft: number | null;
+}
+
+/** Healing kinds: the healing dialog (34-heal) instead of the generic one. */
+const HEAL_KINDS = new Set(['firstAid', 'stabilize', 'medicine']);
+/** The dialog of a picked action: the healing one for medkit tests, else the generic use dialog. */
+function ActionDialog({ game, actor, picked, onClose }: { game: GameView; actor: Actor; picked: Picked; onClose: () => void }) {
+  if (HEAL_KINDS.has(picked.action.kind)) return <HealDialog game={game} actor={actor} item={picked.item} test={picked.action.kind as HealTest} onClose={onClose} />;
+  return <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} reaim={picked.reaim} onClose={onClose} />;
 }
 
 /** Kinds without a test: no modifier / Edge in the dialog. */
@@ -150,7 +159,7 @@ export function GearUseButton({ game, actor, item }: { game: GameView; actor: Ac
       <option value="">{t('Use ▾')}</option>
       {opts.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
     </select>
-    {picked && <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} reaim={picked.reaim} onClose={() => setPicked(null)} />}
+    {picked && <ActionDialog game={game} actor={actor} picked={picked} onClose={() => setPicked(null)} />}
   </>;
 }
 
@@ -174,12 +183,12 @@ export function GearDockMenu({ game, actor }: { game: GameView; actor: Actor }) 
         {itemOptions(g, gm, `${g.id}|`).map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
       </optgroup>)}
     </select>
-    {picked && <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} reaim={picked.reaim} onClose={() => setPicked(null)} />}
+    {picked && <ActionDialog game={game} actor={actor} picked={picked} onClose={() => setPicked(null)} />}
   </>;
 }
 
 /** Who an action can be used on: yourself (self / selfOrTouch), the targeted token, the tokens next to yours. */
-function targetOptions(game: GameView, actor: Actor, action: GearActionDef, targetTokenId: string | null): Array<{ value: string; label: string }> {
+export function targetOptions(game: GameView, actor: Actor, action: GearActionDef, targetTokenId: string | null): Array<{ value: string; label: string }> {
   if (action.target === 'none' || action.target === 'door') return [];
   const me = { value: actor.id, label: t('{name} (yourself)', { name: actor.name }) };
   if (action.target === 'self') return [me];

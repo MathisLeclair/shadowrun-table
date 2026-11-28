@@ -2,9 +2,10 @@
 // server (server/modules/35-gear.ts, the authority) and the sheet (client/modules/sheet/gear-actions.tsx). Pure: no Node / DOM APIs.
 // An item is matched to a definition by catalog id, then by its English / French name (also without a trailing « (…) » or
 // « R4 », like the modifiers lookup for Foundry imports), then by category (drugs and toxins without a definition: « use one »).
-// The healing, patch and drug rows come with their rules (#59-#60); locks (#62): the keycard copier (door locks: shared/locks.ts).
-// Devices (#61): jammers, white noise generator, biomonitor, with the zones they put on the map (state.gear.zones, owned by
-// server/modules/35-gear.ts) and the white noise modifier.
+// The patch and drug rows come with their rules (#60); this file ships the medkits (with their healing actions, handled by
+// 34-heal), the generic use, for locks (#62) the keycard copier (door locks: shared/locks.ts) and the devices (#61): jammers,
+// white noise generator, biomonitor, with the zones they put on the map (state.gear.zones, owned by server/modules/35-gear.ts)
+// and the white noise modifier.
 import type { ActorId, Gear, GearZone, GameMap, Modifier, PhaseActionType, Token } from './types.ts';
 
 /** Marker for the i18n checker: English keys stored as data, translated by the client. */
@@ -61,6 +62,18 @@ export const CONSUME_ACTION: GearActionDef = {
   id: 'consume', label: tk('Use one'), kind: 'consume', cost: 'simple', phaseId: 'simple-device', target: 'self', consume: 'qty', source: 'SR5', page: 166,
 };
 
+/** Medkit actions (34-heal): First Aid (SR5 p. 205), stabilization (p. 209), Medicine (pp. 207-208, not in combat). Usable empty: −3. */
+export const FIRST_AID_ACTION: GearActionDef = {
+  id: 'firstAid', label: tk('First Aid'), kind: 'firstAid', cost: 'complex', phaseId: 'use-skill', target: 'selfOrTouch', consume: 'uses', allowEmpty: true, source: 'SR5', page: 205,
+};
+export const STABILIZE_ACTION: GearActionDef = {
+  id: 'stabilize', label: tk('Stabilize'), kind: 'stabilize', cost: 'complex', phaseId: 'use-skill', target: 'selfOrTouch', consume: 'uses', allowEmpty: true, source: 'SR5', page: 209,
+};
+export const MEDICINE_ACTION: GearActionDef = {
+  id: 'medicine', label: tk('Medicine'), kind: 'medicine', cost: 'complex', phaseId: 'use-skill', target: 'selfOrTouch', consume: 'uses', allowEmpty: true, inCombat: false, source: 'SR5', page: 207,
+};
+const HEAL_ACTIONS = [FIRST_AID_ACTION, STABILIZE_ACTION, MEDICINE_ACTION];
+
 /** « Switch on / off »: a device that acts while switched on (Use Simple Device, SR5 p. 166). */
 const DEVICE_ACTION: GearActionDef = {
   id: 'device', label: tk('Switch on / off'), kind: 'device', cost: 'simple', phaseId: 'simple-device', target: 'none', source: 'SR5', page: 166,
@@ -92,7 +105,7 @@ export const GEAR_USES: GearUseDef[] = [
     supplyIds: ['4f4f8801-dfe6-4847-add3-4afa66ec547f'],
     supplyNames: /^(savior medkit supplies|recharge pour m[ée]dikit [àa] nanites)$/i,
     supplyLabel: tk('Savior Medkit Supplies'),
-    actions: [],
+    actions: HEAL_ACTIONS,
     source: 'CF', page: 154,
   },
   {
@@ -104,7 +117,7 @@ export const GEAR_USES: GearUseDef[] = [
     supplyIds: MEDKIT_SUPPLIES,
     supplyNames: MEDKIT_SUPPLY_NAMES,
     supplyLabel: tk('Medkit Supplies'),
-    actions: [],
+    actions: HEAL_ACTIONS,
     source: 'SR5', page: 450,
   },
   {
@@ -234,6 +247,12 @@ export function isSupplyFor(supply: GearLike | null | undefined, def: GearUseDef
 
 /** Units of a stack (absent = 1). */
 export const qtyOfGear = (g: GearLike | null | undefined): number => Math.max(0, Math.round(Number(g?.qty ?? 1) || 0));
+
+/** Is this item a medkit (Medkit, Medkit (Bullets & Bandages), Savior Medkit)? */
+export const isMedkit = (item: GearLike | null | undefined): boolean => {
+  const k = gearUseDef(item)?.key;
+  return k === 'medkit' || k === 'saviorMedkit';
+};
 
 // ---------------------------------------------------------------------------
 // Devices (#61): zones on the map, white noise modifier, DocWagon contracts

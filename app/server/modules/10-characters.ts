@@ -83,7 +83,7 @@ function clampCondition(a: Actor): void {
   c.overflow = clampInt(c.overflow, 0, d.overflowMax + 1);
 }
 
-function statusOf(a: Actor): HealthStatus {
+export function statusOf(a: Actor): HealthStatus {
   const d = deriveFull(a);
   return healthStatus(a.condition, d.physicalMonitor, d.stunMonitor, d.overflowMax) as HealthStatus;
 }
@@ -99,7 +99,7 @@ const HEALTH_MARKERS: Partial<Record<HealthStatus, string>> = { 'hors de combat'
  * After a health change: tracker « down » flags, token markers, and the health hooks (server/lib/health-hooks.ts: the biomonitor
  * alert of 35-gear) when given the action context and the overflow before the change.
  */
-function syncHealth(state: TableState, a: Actor, wasStatus: HealthStatus | null, hook?: { ctx: ActionContext; wasOverflow: number }): HealthStatus {
+export function syncHealth(state: TableState, a: Actor, wasStatus: HealthStatus | null, hook?: { ctx: ActionContext; wasOverflow: number }): HealthStatus {
   const status = statusOf(a);
   const down = status === 'hors de combat' || status === 'mort';
   for (const e of state.combat?.entries || []) if (e.actorId === a.id) e.down = down;
@@ -755,12 +755,20 @@ function reloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, fr
 // ---------------------------------------------------------------------------
 // Module
 // ---------------------------------------------------------------------------
+/** What a damage hook gets: the tracks before and after, and why the boxes came (`cause`: bleeding out or a treatment's glitch, 34-heal). */
+export type DamageEvent = { n: number; type: DamageType; before: Actor['condition']; cause?: DamageCause };
+/** Why boxes came outside an attack: a bleeding box, or a critical glitch of a treatment (34-heal: same wound set). */
+export type DamageCause = 'bleed' | 'treatment';
+/** Called after applyDamage filled boxes (34-heal: a new wound set after a treatment, more overflow ends stabilization). */
+export const damageHooks: Array<(ctx: ActionContext, a: Actor, e: DamageEvent) => void> = [];
+
 /** Fill n boxes of damage (stun overflow rolls into physical, physical into overflow), log it. Callers check ownership. */
-export function applyDamage(ctx: ActionContext, a: Actor, n: number, type: DamageType | string): { condition: Actor['condition']; status: HealthStatus } {
+export function applyDamage(ctx: ActionContext, a: Actor, n: number, type: DamageType | string, opts: { cause?: DamageCause } = {}): { condition: Actor['condition']; status: HealthStatus } {
   const d = deriveFull(a);
   const c = a.condition;
   const wasStatus = statusOf(a);
   const wasOverflow = Number(c.overflow) || 0;
+  const before = { ...c };
   let toPhysical = 0;
   if (type === 'S') {
     c.stun += n;
@@ -797,7 +805,47 @@ export function applyDamage(ctx: ActionContext, a: Actor, n: number, type: Damag
   }
   ctx.log({ kind: 'combat', userId: ctx.user.id, author: a.name, i18n, gmOnly: a.type === 'npc' && !!a.hidden ? true : undefined });
   if (status === 'mort' && wasStatus !== 'mort') sfx(ctx, 'death');
+  if (n > 0) {
+    for (const fn of damageHooks) {
+      try {
+        fn(ctx, a, { n, type: type === 'S' ? 'S' : 'P', before, ...(opts.cause ? { cause: opts.cause } : {}) });
+      } catch (err) {
+        console.error('[characters] damage hook:', (err as Error).message);
+      }
+    }
+  }
   return { condition: { ...c }, status };
+}
+
+/**
+ * Heal n boxes (callers check ownership and the rules): Stun, or Physical with the overflow first (SR5 p. 207). Then the health
+ * markers, the `heal` sound and a log line (`source`: what healed, e.g. « First Aid »; `silent`: no log line, the caller logs the result). The treatment record goes once every track
+ * is back at 0. Returns the boxes actually healed.
+ */
+export function healDamage(ctx: ActionContext, a: Actor, n: number, type: 'P' | 'S', { source, silent }: { source?: I18nParamValue; silent?: boolean } = {}): { condition: Actor['condition']; status: HealthStatus; healed: number } {
+  const c = a.condition;
+  const wasStatus = statusOf(a);
+  let healed = 0;
+  const k = Math.max(0, Math.round(n) || 0);
+  if (type === 'S') {
+    healed = Math.min(c.stun, k);
+    c.stun -= healed;
+  } else {
+    const fromOverflow = Math.min(c.overflow, k);
+    c.overflow -= fromOverflow;
+    const fromPhysical = Math.min(c.physical, k - fromOverflow);
+    c.physical -= fromPhysical;
+    healed = fromOverflow + fromPhysical;
+  }
+  if (!c.physical && !c.stun && !c.overflow) delete a.treatment;
+  const status = syncHealth(ctx.state, a, wasStatus);
+  if (healed) sfx(ctx, 'heal', a.type === 'npc' ? 'gm' : 'all');
+  if (!silent) {
+    const boxes = { t: type === 'S' ? tk('{n} box(es) of Stun damage') : tk('{n} box(es) of Physical damage'), params: { n: healed } };
+    const params: I18nParams = { name: a.name, boxes, ...(source ? { source } : {}) };
+    ctx.log({ kind: 'combat', userId: ctx.user.id, author: a.name, i18n: { key: source ? tk('{name} heals {boxes} ({source})') : tk('{name} heals {boxes}'), params }, gmOnly: a.type === 'npc' && !!a.hidden ? true : undefined });
+  }
+  return { condition: { ...c }, status, healed };
 }
 
 /** 'dice/roll' payload (see ARCHITECTURE.md); every field is checked by performRoll. */
@@ -1681,26 +1729,21 @@ const mod: ServerModule<ExpressApp> = {
       handler(ctx: ActionContext, { actorId, amount, type }: DamagePayload) {
         const a = getActor(ctx, actorId);
         requireOwn(ctx, actorId);
-        const c = a.condition;
-        const wasStatus = statusOf(a);
-        const wasOverflow = Number(c.overflow) || 0;
         if (type === 'all') {
+          const c = a.condition;
+          const wasStatus = statusOf(a);
           c.physical = 0;
           c.stun = 0;
           c.overflow = 0;
-        } else {
-          let n = clampInt(amount, 0, 999);
-          if (!n) ctx.fail('Give a number of boxes to heal');
-          if (type === 'S') c.stun = Math.max(0, c.stun - n);
-          else if (type === 'P') {
-            const fromOverflow = Math.min(c.overflow, n);
-            c.overflow -= fromOverflow;
-            n -= fromOverflow;
-            c.physical = Math.max(0, c.physical - n);
-          } else ctx.fail('Invalid healing type');
+          delete a.treatment;
+          sfx(ctx, 'heal', a.type === 'npc' ? 'gm' : 'all');
+          return { condition: { ...c }, status: syncHealth(ctx.state, a, wasStatus) };
         }
-        sfx(ctx, 'heal', a.type === 'npc' ? 'gm' : 'all');
-        return { condition: { ...c }, status: syncHealth(ctx.state, a, wasStatus, { ctx, wasOverflow }) };
+        const n = clampInt(amount, 0, 999);
+        if (!n) ctx.fail('Give a number of boxes to heal');
+        if (type !== 'S' && type !== 'P') ctx.fail('Invalid healing type');
+        const { condition, status } = healDamage(ctx, a, n, type);
+        return { condition, status };
       },
     },
 
@@ -2101,6 +2144,7 @@ const mod: ServerModule<ExpressApp> = {
         continue;
       }
       delete a.notes;
+      delete a.treatment; // medical care: the owner and the GM only (34-heal)
       delete a.bankPrimary;
       // Teammates see SINs and run stamps, not each other's ledger (shared/bank.ts statements).
       a.history = [];

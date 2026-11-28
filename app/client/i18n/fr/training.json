@@ -383,5 +383,11 @@
   "Days of training to give {name} for « {label} » (7 = 1 week):": "Jours d’entraînement à offrir à {name} pour « {label} » (7 = 1 semaine) :",
   "{time} of training given": "{time} d’entraînement offert(s)",
   "Give training days (does not move the calendar)": "Offrir des jours d’entraînement (n’avance pas le calendrier)",
-  "+ days": "+ jours"
+  "+ days": "+ jours",
+  "Rest and recover": "Repos et guérison",
+  "The wounded heal naturally while the days pass (SR5 p. 207)": "Les blessés guérissent naturellement pendant que les jours passent (SR5 p. 207)",
+  "🩸 {name} is bleeding out and does not heal: stabilize first (SR5 p. 209).": "🩸 {name} se vide de son sang et ne guérit pas : stabilisez d’abord (SR5 p. 209).",
+  "🩹 {name} rests {days}: −{s} Stun, −{p} Physical": "🩹 {name} se repose {days} : −{s} Étourdissant, −{p} Physique",
+  "🩹 {name} rests {days}: −{s} Stun, −{p} Physical (critical glitch: +{d} box(es))": "🩹 {name} se repose {days} : −{s} Étourdissant, −{p} Physique (échec critique : +{d} case(s))",
+  "🩹 {name} rests {days}: −{s} Stun, −{p} Physical ({k} day(s) lost to glitches)": "🩹 {name} se repose {days} : −{s} Étourdissant, −{p} Physique ({k} jour(s) perdu(s) sur des complications)"
 }

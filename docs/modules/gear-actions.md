@@ -73,8 +73,10 @@ Foundry re-imports (`INVENTORY_FIELDS.gear`); the Chummer export ignores it.
 5. `inCombat: false` while the user is in the running fight → refused.
 6. **Cost** (in combat only): `recordAction(ctx, { actorId }, { type: cost, label: { t: '{action} ({item})' }, auto })`;
    over-budget actions are kept and flagged (`spent.over`), as for reloads.
-7. **Handler** by `kind` (`HANDLERS`): `consume` and `restock` live in `35-gear`; the healing kinds call `34-heal`
-   (#59), the others come with #60–#62. A handler gets `GearUseContext` and returns `{ message?, roll?, …data }`.
+7. **Handler** by `kind` (`HANDLERS`): `consume` and `restock` live in `35-gear`; the healing kinds (`firstAid`,
+   `stabilize`, `medicine` on the medkit rows) are registered by `34-heal` with `registerGearHandler(kind, handler,
+   check)` — `check` runs before the charge is taken, since a refusal does not roll the state back
+   ([healing](healing.md)); the others come with #60–#62. A handler gets `GearUseContext` and returns `{ message?, roll?, …data }`.
 8. **Log**: `kind: 'combat'` in a fight, else `'system'` (a roll keeps its own `'roll'` entry): `{actor} uses {item}`
    / `… on {target}`, with `: {result}` when the handler returns a message. Items named with `biName(item)`. `gmOnly`
    when the user is a hidden NPC (hidden sheet, token or tracker entry).

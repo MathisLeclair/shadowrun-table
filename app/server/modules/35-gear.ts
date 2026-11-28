@@ -2,7 +2,7 @@
 // combat cost, then the handler of its kind); gear/restock refills an item's uses from supplies within reach (medkits, SR5 p. 450).
 // It changes the actor's gear (qty, uses, location, active) and records the action on the tracker. Its slice, state.gear.zones,
 // holds the switched-on devices that act on the map (#61: jammers, white noise generators); the biomonitor alert is a health hook.
-// The healing kinds come with 34-heal (#59), patches / drugs with #60.
+// The healing kinds are registered by 34-heal (registerGearHandler), patches / drugs come with #60.
 // gear/lock bypasses the lock of a map door (SR5 p. 359-360, shared/locks.ts): pick, case, rewire, sequencer, passkey / forged
 // keycard. The Keycard Copier forges keycards through gear/use (SR5 p. 447).
 import { ON_BODY, isCarried } from '../../client/modules/sheet/inventory.ts';
@@ -75,28 +75,28 @@ export interface GearUseResult {
 export type GearHandler = (u: GearUseContext) => GearUseResult;
 
 /** The tokens a gear action looks at: the payload's map, else the fight's, else the shown one. */
-function mapOf(ctx: ActionContext, mapId: unknown): GameMap | null {
+export function mapOf(ctx: ActionContext, mapId: unknown): GameMap | null {
   const maps = ctx.state.maps || {};
   const id = str(mapId) || ctx.state.combat?.mapId || ctx.state.scene?.activeMapId || '';
   return (id && maps[id]) || null;
 }
-const tokenOf = (map: GameMap | null, actorId: string): Token | null => (map?.tokens || []).find((t) => t.actorId === actorId && !t.vehicleId) || null;
+export const tokenOf = (map: GameMap | null, actorId: string): Token | null => (map?.tokens || []).find((t) => t.actorId === actorId && !t.vehicleId) || null;
 
 /** The actor has an entry in the running fight. */
-function inRunningFight(ctx: ActionContext, a: Actor): boolean {
+export function inRunningFight(ctx: ActionContext, a: Actor): boolean {
   const c = ctx.state.combat;
   return !!c?.active && (c.entries || []).some((e) => e.actorId === a.id && !e.out);
 }
 
 /** An NPC the players do not see (hidden sheet, hidden token, hidden tracker entry): its gear use is logged for the GM only. */
-function hiddenNpc(ctx: ActionContext, a: Actor, map: GameMap | null): boolean {
+export function hiddenNpc(ctx: ActionContext, a: Actor, map: GameMap | null): boolean {
   if (a.type !== 'npc') return false;
   if (a.hidden || tokenOf(map, a.id)?.hidden) return true;
   return !!ctx.state.combat?.active && (ctx.state.combat.entries || []).some((e) => e.actorId === a.id && e.hidden);
 }
 
 /** Who the action is used on (null for 'none' / 'door'). Players: adjacent tokens, never a hidden NPC nor a hostile one. */
-function resolveTarget(ctx: ActionContext, a: Actor, action: GearActionDef, targetActorId: unknown, map: GameMap | null): Actor | null {
+export function resolveTarget(ctx: ActionContext, a: Actor, action: GearActionDef, targetActorId: unknown, map: GameMap | null): Actor | null {
   if (action.target === 'none' || action.target === 'door') return null;
   const id = str(targetActorId);
   if (action.target === 'self' || (action.target === 'selfOrTouch' && (!id || id === a.id))) return a;
@@ -267,11 +267,6 @@ const deviceHandler: GearHandler = (u) => {
   return { on: true, zoneId: zone.id, message };
 };
 
-/** Prechecks by kind: run before the item, the charges or the action counter change. */
-const PRECHECKS: Partial<Record<GearActionKind, (u: Pick<GearUseContext, 'ctx' | 'actor' | 'item' | 'def' | 'map' | 'options' | 'target'>) => void>> = {
-  device: checkDevice,
-};
-
 // ---------------------------------------------------------------------------
 // Biomonitor alert (SR5 p. 450): a health hook of 10-characters syncHealth
 // ---------------------------------------------------------------------------
@@ -301,6 +296,18 @@ export const biomonitorAlert: HealthHook = (ctx, a, ch) => {
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
+/** A handler's rule check, run before anything changes (no charge taken, no action recorded): throws with ctx.fail to refuse. */
+export type GearCheck = (u: GearUseContext) => void;
+const CHECKS: Partial<Record<GearActionKind, GearCheck>> = { device: checkDevice };
+/**
+ * Register the handler of an action kind (34-heal: firstAid, stabilize, medicine) and its optional rule check. Modules call it at
+ * load time. The core does not roll the state back on a refusal, so every refusal belongs in `check`.
+ */
+export function registerGearHandler(kind: GearActionKind, fn: GearHandler, check?: GearCheck): void {
+  HANDLERS[kind] = fn;
+  if (check) CHECKS[kind] = check;
+}
+
 const HANDLERS: Partial<Record<GearActionKind, GearHandler>> = {
   consume: consumeHandler,
   device: deviceHandler,
@@ -334,8 +341,12 @@ export function useGear(ctx: ActionContext, p: GearUsePayload) {
   if (action.inCombat === false && inFight) ctx.fail('{action} cannot be done in combat', { action: { t: action.label } });
   const handler = HANDLERS[action.kind];
   if (!handler) ctx.fail('{item} cannot do that', { item: biName(item) });
-  const options = isObj(p.options) ? p.options : {};
-  PRECHECKS[action.kind]?.({ ctx, actor: a, item, def, map, options, target });
+  const u: GearUseContext = {
+    ctx, actor: a, item, def, action, target, map, inFight,
+    options: isObj(p.options) ? p.options : {},
+    roll: { modifier: Math.max(-30, Math.min(30, Math.round(Number(p.modifier) || 0))), explode: !!p.explode, conditions: p.conditions, ignore: p.ignore },
+  };
+  CHECKS[action.kind]?.(u);
   // Validated: the item comes out of the bag, the charge is taken (a failed test still uses it, like a thrown grenade).
   if (!isCarried(a, item.location) && reachOf(a, item.location) === 1) item.location = ON_BODY;
   if (action.consume === 'qty') item.qty = qtyOfGear(item) - 1;
@@ -350,10 +361,7 @@ export function useGear(ctx: ActionContext, p: GearUsePayload) {
     if (rec) spent = { type: rec.action.type, over: !!rec.action.over, reason: rec.reason };
   }
   // 6. Handler.
-  const res = handler({
-    ctx, actor: a, item, def, action, target, map, inFight, options,
-    roll: { modifier: Math.max(-30, Math.min(30, Math.round(Number(p.modifier) || 0))), explode: !!p.explode, conditions: p.conditions, ignore: p.ignore },
-  });
+  const res = handler(u);
   // 7. Log (a roll keeps its own 'roll' entry).
   const other = target && target.id !== a.id;
   const params: I18nParams = { actor: a.name, item: biName(item), ...(other ? { target: target.name } : {}) };

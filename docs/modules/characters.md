@@ -64,12 +64,15 @@ as `NpcStub` (`{ id, type, name, portrait, color, metatype, templateId, status }
 
 Sheet: `actor/create { type, name, ...fields } → id`, `actor/update { actorId, patch }`, `actor/delete { actorId } |
 { actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/adjust { actorId | actorIds, karma?, nuyen?, reason, account? }`
-(end-of-session rewards), `actor/setPrimaryAccount { actorId, account }`, `actor/heal { actorId, amount, type: 'P'|'S'|'all' }`, `edge/spend { actorId }` → remaining
+(end-of-session rewards), `actor/setPrimaryAccount { actorId, account }`, `actor/heal { actorId, amount, type: 'P'|'S'|'all' }` (owner / GM manual healing through
+`healDamage()`: Physical heals overflow first, sound and log line; `all` clears the tracks and the treatment record —
+[healing](healing.md)), `edge/spend { actorId }` → remaining
 Edge, `edge/refresh { actorId } | { all: true }`. Items: `actor/addItem|updateItem|removeItem` and the sub-item actions
 below. Rolls: [dice.md](dice.md); `weapon/*`, `inventory/*`: [inventory.md](inventory.md); `actor/sinCheck|sinBurn|
 contactRoll`: [contacts-sins.md](contacts-sins.md).
 
-Damage: `'actor/damage'` `{ actorId, amount, type: 'P'|'S' }` (overflow rules: [rules/combat.md](../rules/combat.md#damage-sr5-p-169)). The combat UI calls it; the attacks module uses its body `applyDamage(ctx, actor, n, type)`.
+Damage: `'actor/damage'` `{ actorId, amount, type: 'P'|'S' }` (overflow rules: [rules/combat.md](../rules/combat.md#damage-sr5-p-169)). The combat UI calls it; the attacks module uses its body `applyDamage(ctx, actor, n, type, { cause? })`. After the
+boxes are filled, `damageHooks` run (34-heal: wound sets of `actor.treatment`, [healing](healing.md)).
 
 ## Run stamps
 
