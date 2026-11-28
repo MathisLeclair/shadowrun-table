@@ -1,5 +1,6 @@
 // GM quests: grouped by act, expandable quest editor with phases, linked NPCs/maps, rewards, notes.
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, IconButton, TextInput, SearchBox, Empty, Badge, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { openSheet } from '../../lib/ui-store.ts';
@@ -8,6 +9,7 @@ import {
   campaignOf, QUEST_STATUS, MdEditor, npcInfo, mapInfo, templateOptions, mapOptions, groupedOptions,
   spawnNpc, showMapToPlayers, openMap, useDocs, DocSelect, DocButton, cx, usePersistent, parseDocRef,
 } from './common.tsx';
+import { RewardsDialog } from '../sheet/CharactersPage.tsx';
 import type { CampaignAct, GameView, Quest, QuestPhase, QuestStatus } from '../../../shared/types.ts';
 import type { CampaignNav, DocsState, Focus } from './types.ts';
 
@@ -19,8 +21,9 @@ const FILTERS = [
   { id: 'skipped', label: tk('quests::Skipped') },
 ];
 
-function StatusSelect({ quest }: { quest: Quest }) {
-  return (
+function StatusSelect({ quest, onRewards }: { quest: Quest; onRewards: () => void }) {
+  return (<>
+    {quest.status === 'done' && <Button small onClick={(e) => { e.stopPropagation(); onRewards(); }}>{t('Hand out rewards…')}</Button>}
     <select
       className={cx('input camp-status-select', `st-${quest.status}`)}
       value={quest.status}
@@ -34,7 +37,7 @@ function StatusSelect({ quest }: { quest: Quest }) {
         </option>
       ))}
     </select>
-  );
+  </>);
 }
 
 // ---------------------------------------------------------------------------
@@ -290,6 +293,7 @@ function QuestCard({ game, quest, acts, open, onToggle, nav, docs, first, last, 
   const done = quest.phases.filter((p) => p.done).length;
   const nextPhase = quest.phases.find((p) => !p.done);
   const anchor = parseDocRef(quest.doc)?.anchor || '';
+  const [rewards, setRewards] = useState(false);
 
   return (
     <article ref={ref} className={cx('camp-quest', `st-${quest.status}`, open && 'open', highlight && 'flash')}>
@@ -312,7 +316,7 @@ function QuestCard({ game, quest, acts, open, onToggle, nav, docs, first, last, 
             ▦ {quest.maps.length}
           </span>
         )}
-        <StatusSelect quest={quest} />
+        <StatusSelect quest={quest} onRewards={() => setRewards(true)} />
       </header>
       {open && (
         <div className="camp-quest-body">
@@ -381,6 +385,7 @@ function QuestCard({ game, quest, acts, open, onToggle, nav, docs, first, last, 
           </footer>
         </div>
       )}
+      {rewards && createPortal(<RewardsDialog game={game} preset={{ questId: quest.id }} onClose={() => setRewards(false)} />, document.body)}
     </article>
   );
 }

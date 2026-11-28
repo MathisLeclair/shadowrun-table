@@ -1054,6 +1054,36 @@ export interface HistoryEntry {
   /** Nuyen delta. */
   nuyen?: number;
   chummer?: boolean;
+  /** Stable id (`h_…`, given by `server/lib/history.ts addHistory` or at boot); run stamps link to it. */
+  id?: string;
+}
+
+/** How a run ended (ink colour of the stamp). */
+export type RunOutcome = 'clean' | 'messy' | 'hot';
+/** A notable moment written on a run stamp (≤ 200 characters). */
+export interface RunMoment { id: string; text: string; by: UserId }
+/** A completed run on a runner's « passport » (`actor.runs`, app-only, owner: 10-characters). */
+export interface RunStamp {
+  id: string;
+  /** Shared by every runner stamped by the same reward call. */
+  runId: string;
+  title: string;
+  /** Campaign quest or '' (players don't receive it). */
+  questId: string;
+  /** Campaign session or '' (players don't receive it). */
+  sessionId: string;
+  /** In-world date text (≤ 40). */
+  dateLabel: string;
+  /** state.training.daysElapsed when stamped. */
+  day: number;
+  ts: Timestamp;
+  outcome: RunOutcome;
+  /** The other runners stamped with the same runId. */
+  team: ActorId[];
+  /** Linked actor.history entries: payout and karma are read from them, never stored twice. */
+  historyIds: string[];
+  /** Max 10. */
+  moments: RunMoment[];
 }
 
 /** Foundry VTT import metadata. */
@@ -1195,6 +1225,8 @@ export interface Actor {
   spirit?: ActorSpirit;
   afflictions?: Affliction[];
   history: HistoryEntry[];
+  /** Completed runs (stamps), app-only: never written to the .chum5. */
+  runs?: RunStamp[];
   foundry?: FoundryLink;
   chummer?: ChummerLink;
   /** Legacy Foundry fields on old imports. */
@@ -1253,7 +1285,7 @@ export type SubListName = 'accessories' | 'mods' | 'qualities' | 'techniques';
 
 /** NPC template (`state.bestiary[id]`): the Actor schema without runtime fields, plus a folder. GM only. */
 export interface Template
-  extends Omit<Actor, 'type' | 'templateId' | 'condition' | 'edge' | 'lifestyles' | 'martialArts' | 'contacts' | 'sins' | 'history' | 'karma' | 'karmaTotal' | 'nuyen' | 'streetCred' | 'notoriety' | 'publicAwareness'> {
+  extends Omit<Actor, 'type' | 'templateId' | 'condition' | 'edge' | 'lifestyles' | 'martialArts' | 'contacts' | 'sins' | 'history' | 'runs' | 'karma' | 'karmaTotal' | 'nuyen' | 'streetCred' | 'notoriety' | 'publicAwareness'> {
   type: 'npc';
   /** 'Project Lazarus' | 'Gangs' | 'Sécurité corpo' | 'Générés'… */
   folder: string;
