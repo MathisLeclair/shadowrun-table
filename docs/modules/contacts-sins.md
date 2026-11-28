@@ -20,6 +20,40 @@ Rules `shared/sins.ts`, UI `client/modules/sheet/sins.tsx` + `sins.css`, test `n
 - `'actor/sinBurn' { actorId, sinId, burned }` (GM: « Griller » / « Restaurer » on the card); the GM's list editor also
   has « Vrai SIN » / « Grillé ».
 
+## Bank accounts
+
+Every nuyen change goes through an account: one of the actor's SINs or `'cash'`, untraceable certified credsticks
+(SR5 p. 39). Rules `shared/bank.ts`, UI `client/modules/sheet/bank.tsx` + `bank.css`, test `node tools/test-bank.ts`
+(port 3276).
+- No second money store: `actor.nuyen` stays the only balance (Chummer has one value). A statement is a view of
+  `actor.history` filtered by `account` (`statementLines`); its footer gives the net movement and the total funds.
+  Moving money between accounts is not offered.
+- `history[].account`: written by `server/lib/history.ts addHistory` on every nuyen line, the account the payment chose,
+  else `defaultAccount(actor)` at that time. Lines without one are « Unassigned »; Chummer / Foundry imports and the
+  creation lines are « Opening balance » (`lineAccount`).
+- `defaultAccount(actor)`: `bankPrimary` if valid and not burned › the real SIN › the first non-burned SIN › `'cash'`.
+  `'actor/setPrimaryAccount' { actorId, account: SIN id | 'cash' | null }` (owner / GM) sets `actor.bankPrimary`;
+  refuses a burned SIN.
+- Payments take an optional `account` (`resolveAccount`: a burned SIN fails with « This SIN is burned », an id that is
+  not the actor's with « Unknown account »): `shop/buy`, `shop/sell`, `shop/payLifestyle`, `shop/move`,
+  `training/request` (instructor fee), `actor/adjust` (GM; with several actors only `'cash'` applies, otherwise each
+  uses their default). A GM direct edit of `nuyen` (`actor/update`) writes a « GM correction » line with the delta.
+- Burning: a SIN burned by `actor/sinCheck` or `actor/sinBurn` that was `bankPrimary` clears it and plays `alarm` to
+  the owners. A burned SIN cannot pay; it is greyed out in every « Pay with » picker; its card and statement carry the
+  red « SIN BURNED · Account frozen » stamp with `burnedAt`.
+- `Sin.bank?`: bank name override (GM list editor « Bank », ≤ 60). Else `bankName(sin)`: « Seattle Municipal Credit »
+  for a real SIN, a stable made-up name by hash of the SIN id otherwise (in-world proper names, not translated).
+  `accountNumber(sin)` = masked `•••• 4821`.
+- UI: each SIN card has « Statement » and « Default account » / « Make default »; a « Credsticks » pseudo-card holds the
+  `'cash'` account. Statement modal: letterhead (bank name, monogram), holder (`sinIdentity`), masked number, period
+  (all / 30 / 90 days back from the newest line), monospace Date · Description · Debit · Credit, print-friendly. The
+  credsticks are drawn as a receipt. Pickers (`AccountSelect` + `useAccount`, default preselected): shop cart and GM
+  one-item sale, inventory rent and resales, move dialogs (home, city), training requests with an instructor, GM
+  adjust form and rewards (default / credsticks). History tab: « Account » column.
+- Only the owner and the GM see `history` and `bankPrimary`: the characters filter drops them from teammates' sheets.
+- Chummer: `account` and `bankPrimary` are app-only; the export writes one `<expense>` per line as before (reason
+  unchanged), « GM correction » lines replace the balancing entry; re-import keeps `bankPrimary` and `sin.bank`.
+
 ## Contacts
 
 Rules + tables `shared/contacts.ts`, UI `client/modules/sheet/contacts.tsx` + `contacts.css`, test

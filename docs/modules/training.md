@@ -20,7 +20,8 @@ training: {
   daysElapsed: 0,   // downtime days advanced by the GM
   requests: [{ id, ts, actorId, userId, kind: 'attribute'|'skill'|'skillGroup'|'specialization'|'knowledge'|'quality'|'removeQuality'|'spell'|'power'|'powerPoint'|'complexForm'|'initiation'|'martialArt'|'other',
     target, from, to, label, karmaCost, nuyenCost, days, daysBase, instructor, ppCost, manual (not verified against the catalog),
-    request (normalized request, see shared/advancement.ts), status: 'pending'|'approved'|'denied'|'done'|'cancelled', note?, gmNote?, resolvedTs?, doneTs? }],
+    request (normalized request, see shared/advancement.ts), status: 'pending'|'approved'|'denied'|'done'|'cancelled', note?, gmNote?, resolvedTs?, doneTs?,
+    account? (instructor fee: asked, then the one charged) }],
 }
 actor.training: [{ id, requestId, kind, label, daysTotal, daysDone, startedTs, request }]   // in-progress (downtime)
 actor.magic = { initiation: grade, submersion: grade, metamagics: [string], echoes: [string], extraPP: n }   // written by training
@@ -34,6 +35,9 @@ actor.magic = { initiation: grade, submersion: grade, metamagics: [string], echo
   `combatHooks`): natural recovery ([healing](healing.md); `recover: false` = « Rest and recover » unticked), later drugs
   wearing off (#60). `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
   without moving the calendar (the « + days » button on a job).
+- `training/request { …, account? }`: the instructor fee's account ([contacts-sins.md](contacts-sins.md#bank-accounts)),
+  charged on approval (`charge()`, the default account if that SIN burned meanwhile) and refunded to the same account
+  by `training/cancel` with a refund.
 - `martialArt` requests: `{ catalogId: styleId, techniques: [{ id }] }`. The server replaces the style name, karma and
   technique names with `data/catalog/martialarts.json` (unknown style / technique → refused) and drops techniques the
   actor already knows. Completion adds the style to `actor.martialArts` (`{ id, catalogId, name, rating: 1, techniques:

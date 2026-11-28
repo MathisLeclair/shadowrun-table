@@ -14,6 +14,7 @@ import { BookRef } from '../books/BookRef.tsx';
 
 import type { Actor, GameMap, GameView, Lifestyle } from '../../../shared/types.ts';
 import './home.css';
+import { AccountSelect, useAccount } from './bank.tsx';
 import { MapCanvas } from '../map/MapCanvas.tsx';
 
 type HomeLayoutDef = HomeLayout;
@@ -141,6 +142,7 @@ export function HomeModal({ game, actor, lifestyle, canMove, onClose }: HomeProp
   const current = layoutOf(lifestyle);
   const [choosing, setChoosing] = useState(!current);
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useAccount(actor); // moving fee
   const built = useMemo(() => (current ? build(lifestyle, current.id, { tr: t }) : null), [lifestyle, current?.id]);
   // The flat's table map (created by the server when the flat was picked): GM in `maps`, players in `homeMaps`.
   const mapId = lifestyle.home?.mapId;
@@ -158,7 +160,7 @@ export function HomeModal({ game, actor, lifestyle, canMove, onClose }: HomeProp
     } else if (!(await confirmAction(t('Move into “{name}”? Changing homes later will be a paid move.', { name: t(lay.name) })))) return;
     setBusy(true);
     try {
-      await send('shop/move', { actorId: actor.id, lifestyleId: lifestyle.id, layout: lay.id });
+      await send('shop/move', { actorId: actor.id, lifestyleId: lifestyle.id, layout: lay.id, ...(fee ? { account } : {}) });
       setChoosing(false);
     } catch {
       // error toast shown by send()
@@ -187,6 +189,7 @@ export function HomeModal({ game, actor, lifestyle, canMove, onClose }: HomeProp
 
   const title = <>🏠 {lifestyle.name || lifestyleBaseLabel(lifestyle.base)}{' '}<span className="muted small">{lifestyleBaseLabel(lifestyle.base)}</span></>;
   const actions = <>
+    {choosing && current && !gm && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
     {current && canMove && <Button small variant={choosing ? 'ghost' : 'default'} disabled={busy} onClick={() => setChoosing(!choosing)}>
       {choosing ? t('Back to the plan') : t('Move…')}
     </Button>}

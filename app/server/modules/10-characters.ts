@@ -13,10 +13,11 @@ import { normalizeLifestyle } from '../../shared/lifestyle.ts';
 import { sanitizeHome } from '../../shared/home.ts';
 import { sanitizePlace } from '../../shared/city.ts';
 import { contactSheet, connectionOf, loyaltyOf, bribeCost, MAX_CONNECTION, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
+import { addHistory, resolveAccount } from '../lib/history.ts';
+import { CASH } from '../../shared/bank.ts';
 import { isRealSin, sinRating, sinIdentity, sinLicenses, sinCheckOutcome, verificationPool, MAX_DEVICE_RATING } from '../../shared/sins.ts';
 import { removeBonus, weaponFromStats, wareCatalogItem, detachAugmentation, bakeItemBonus, itemBonusSpec } from '../lib/augment.ts';
 import { errorBody, formatSource } from '../lib/i18n.ts';
-import { addHistory } from '../lib/history.ts';
 import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts';
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
@@ -167,6 +168,7 @@ function sanitizeTop(key: string, value: unknown, actor: Actor, ctx: ActionConte
 
 function applyPatch(ctx: ActionContext, a: Actor, patch: unknown): void {
   if (!isObj(patch)) ctx.fail('Invalid change');
+  const nuyenBefore = Number(a.nuyen) || 0;
   if (!ctx.isGM) {
     const bad = Object.keys(patch).filter((k) => !PLAYER_ACTOR_KEYS.includes(k));
     if (bad.length) ctx.fail('You can\'t change that yourself ({fields}) — ask the GM, or use the shop or training.', { fields: bad.join(', ') });
@@ -197,6 +199,9 @@ function applyPatch(ctx: ActionContext, a: Actor, patch: unknown): void {
   }
   normalizeActor(a, uid);
   clampCondition(a);
+  // A direct nuyen edit (GM) leaves a named ledger line, so statements and the Chummer export show it.
+  const dn = (Number(a.nuyen) || 0) - nuyenBefore;
+  if (dn && 'nuyen' in patch) addHistory(a, { text: tk('GM correction'), nuyen: dn }, ctx.now);
 }
 
 /** Remove an actor and everything pointing at it (tokens, combat entries, user assignments). Also used by 47-magic (spirits). */
@@ -368,6 +373,7 @@ function sanitizeItem(list: string, item: unknown, ctx?: ActionContext): Loose {
   }
   if (out.choice !== undefined && out.choice !== null) out.choice = str(out.choice, 120); // Chummer <extra> / GM pick of a « select… » effect
   if (out.itemRating !== undefined && out.itemRating !== null) out.itemRating = clampInt(out.itemRating, 0, 99); // armor: Chummer item rating (≠ armor value)
+  if (list === 'sins' && out.bank !== undefined) out.bank = str(out.bank, 60).trim() || null; // bank name override (shared/bank.ts)
   if (list === 'sins' && typeof out.licenses === 'string') out.licenses = out.licenses.split(',').map((s) => s.trim()).filter(Boolean);
   if (list === 'martialArts' && out.rating !== undefined) out.rating = clampInt(out.rating, 1, 20, 1);
   return out;
@@ -403,6 +409,14 @@ function playerBonus(actor: Actor, label: string, { skillId, test, A1, A2 }: { s
 const MATRIX_LIMIT_LABEL: Record<string, string> = { attack: 'Attack', sleaze: 'Sleaze', dataProcessing: 'Data Processing', firewall: 'Firewall' };
 /** Upper-case status shown in PC damage logs (French keys). */
 const STATUS_UPPER: Partial<Record<HealthStatus, string>> = { 'hors de combat': tk('OUT OF ACTION'), mort: tk('DEAD') };
+
+/** A burned SIN that was the default account: forget it (the next default pays) and sound the alarm for the owners. */
+function freezePrimary(ctx: ActionContext, a: Actor, sinId: string): void {
+  if (a.bankPrimary !== sinId) return;
+  delete a.bankPrimary;
+  const owners = Object.values(ctx.state.users || {}).filter((u) => (u.characterIds || []).includes(a.id)).map((u) => u.id);
+  if (owners.length) sfx(ctx, 'alarm', owners);
+}
 
 function sfx(ctx: ActionContext, id: SfxId, target: EmitTarget = 'all'): void {
   ctx.emitTo(target, 'sfx', { id });
@@ -1158,7 +1172,8 @@ type FirePayload = { actorId: ActorId; weaponId?: unknown; mode?: unknown; overr
 type ReloadPayload = { actorId: ActorId; weaponId?: unknown; sourceItemId?: unknown; free?: unknown };
 type MagazinePayload = { actorId: ActorId; weaponId?: unknown; slot?: unknown };
 type DamagePayload = { actorId: ActorId; amount?: unknown; type?: string };
-type AdjustPayload = { actorId?: ActorId; actorIds?: unknown; karma?: unknown; nuyen?: unknown; reason?: unknown; run?: unknown };
+type AdjustPayload = { actorId?: ActorId; actorIds?: unknown; karma?: unknown; nuyen?: unknown; reason?: unknown; run?: unknown; account?: unknown };
+type PrimaryAccountPayload = { actorId?: ActorId; account?: unknown };
 type AddRunPayload = { actorIds?: unknown; run?: unknown; historyIds?: unknown };
 type UpdateRunPayload = { runId?: unknown; patch?: unknown };
 type RemoveRunPayload = { runId?: unknown; actorId?: unknown };
@@ -1345,6 +1360,7 @@ const mod: ServerModule<ExpressApp> = {
         a.id = ctx.uid(a.type);
         a.name = String(name || ctx.t(tk('{name} (copy)'), { name: src.name })).slice(0, 80); // stored in the table language
         for (const k of ITEM_LISTS) if (Array.isArray(loose(a)[k]) && k !== 'skills') for (const it of loose(a)[k]) it.id = ctx.uid('itm');
+        a.history = (a.history || []).map((h) => ({ ...h, id: uid('h') }));
         a.runs = []; // stamps belong to the original runner
         addHistory(a, { text: `Copy of ${src.name}`, i18n: { key: 'Copy of {name}', params: { name: src.name } } }, ctx.now);
         normalizeActor(a, uid);
@@ -1722,10 +1738,10 @@ const mod: ServerModule<ExpressApp> = {
       },
     },
 
-    // { actorId | actorIds, karma?, nuyen?, reason }
+    // { actorId | actorIds, karma?, nuyen?, reason, account? } — with several actors `account` only applies when 'cash'.
     'actor/adjust': {
       role: 'gm',
-      handler(ctx: ActionContext, { actorId, actorIds, karma, nuyen, reason, run }: AdjustPayload) {
+      handler(ctx: ActionContext, { actorId, actorIds, karma, nuyen, reason, run, account }: AdjustPayload) {
         const ids: unknown[] = Array.isArray(actorIds) ? actorIds : actorId ? [actorId] : [];
         if (!ids.length) ctx.fail('Choose at least one character');
         const dk = clampInt(karma, -10000, 10000);
@@ -1736,6 +1752,11 @@ const mod: ServerModule<ExpressApp> = {
         const typed = str(reason, 300).trim();
         const why = typed || (dk > 0 || dn > 0 ? tk('Reward') : tk('GM adjustment'));
         const actors = [...new Set(ids)].map((id) => getActor(ctx, id));
+        const accounts = new Map<Actor, string>();
+        for (const a of actors) {
+          const acc = actors.length > 1 && account !== CASH ? undefined : account;
+          if (dn) accounts.set(a, resolveAccount(a, acc, (m) => ctx.fail(m)));
+        }
         for (const a of actors) {
           if (a.karma + dk < 0) ctx.fail('{name} doesn\'t have enough karma ({karma})', { name: a.name, karma: a.karma });
           if (a.nuyen + dn < 0) ctx.fail('{name} doesn\'t have enough nuyen ({nuyen})', { name: a.name, nuyen: fmtNuyen(a.nuyen) });
@@ -1749,7 +1770,7 @@ const mod: ServerModule<ExpressApp> = {
           const line: Omit<HistoryEntry, 'id' | 'ts'> = r && !typed
             ? { text: formatSource(tk('Run: {title}'), { title: r.title }), i18n: { key: tk('Run: {title}'), params: { title: r.title } } }
             : { text: why };
-          linked[a.id] = [addHistory(a, { ...line, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, ctx.now).id!];
+          linked[a.id] = [addHistory(a, { ...line, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, ctx.now, { account: accounts.get(a) }).id!];
         }
         if (r) stampRun(ctx, actors.filter(stampable), r, linked);
         const parts: Array<string | I18nMessage> = [];
@@ -1962,10 +1983,26 @@ const mod: ServerModule<ExpressApp> = {
           sin.burned = true;
           sin.burnedAt = Date.now();
           roll.sinCheck.burnedNow = true;
+          freezePrimary(ctx, a, sin.id);
         }
         const entry = ctx.log({ kind: 'roll', userId: ctx.user.id, author: a.name, text: label, roll, ...(hidden ? { gmOnly: true } : {}) });
         sfx(ctx, 'dice', hidden ? 'gm' : 'all');
         return { ...roll, logId: entry.id };
+      },
+    },
+
+    // Default payment account (shared/bank.ts). Owner or GM. { actorId, account: SIN id | 'cash' | null (= automatic) }
+    'actor/setPrimaryAccount': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, account }: PrimaryAccountPayload) {
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, actorId);
+        if (account === null || account === '') delete a.bankPrimary;
+        else {
+          if (account === undefined) ctx.fail('Unknown account');
+          a.bankPrimary = resolveAccount(a, account, (m) => ctx.fail(m));
+        }
+        return a.bankPrimary || null;
       },
     },
 
@@ -2065,6 +2102,7 @@ const mod: ServerModule<ExpressApp> = {
         if (burned) {
           sin.burned = true;
           sin.burnedAt = Date.now();
+          freezePrimary(ctx, a, sin.id);
         } else {
           delete sin.burned;
           delete sin.burnedAt;
@@ -2098,6 +2136,9 @@ const mod: ServerModule<ExpressApp> = {
       }
       delete a.notes;
       delete a.treatment; // medical care: the owner and the GM only (34-heal)
+      delete a.bankPrimary;
+      // Teammates see SINs and run stamps, not each other's ledger (shared/bank.ts statements).
+      a.history = [];
     }
   },
 

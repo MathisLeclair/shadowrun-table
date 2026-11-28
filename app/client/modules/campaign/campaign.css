@@ -284,3 +284,61 @@ mark.camp-hit.current { background: var(--amber); color: #000; box-shadow: 0 0 0
   .dos-journal { padding: 14px 14px; }
   .dos-party { grid-template-columns: 1fr; }
 }
+
+/* ---------- news (GM « News » view + player newsfeed + Seattle ticker articles) ---------- */
+.camp-news-hidden { opacity: .55; }
+.camp-news-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; margin: 10px 0; }
+.camp-news-runners { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.camp-news-warn { color: var(--amber); margin: 2px 0 0 26px; }
+.camp-news-warn::before { content: '⚠ '; }
+.dos-news-feed .dos-news-list, .dos-news-list { display: flex; flex-direction: column; gap: 10px; }
+.dos-news { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--line2); background: var(--panel); box-shadow: 0 6px 18px #0006; }
+.dos-news.unread { box-shadow: 0 0 0 1px var(--magenta), 0 0 22px #e0468f26; }
+.dos-news-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.dos-news-head:not([role]) { cursor: default; }
+.dos-news-titles { min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.dos-news-headline { margin: 0; font: 700 15px var(--sans); overflow-wrap: anywhere; }
+.dos-news-body { padding: 2px 14px 12px; }
+.dos-news-md { padding-top: 4px; }
+.dos-news-tags { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--dim); }
+.dos-news-strip { display: flex; justify-content: space-between; gap: 10px; padding: 4px 12px; font: 700 11px var(--mono); letter-spacing: 1px; text-transform: uppercase; }
+
+/* trid: red LIVE bug, condensed uppercase headline, lower-third strip */
+.dos-news-trid { background: linear-gradient(180deg, #121a26, #0b1018); border-color: #2c3d57; }
+.dos-news-live { flex: none; align-self: flex-start; background: #d61f2c; color: #fff; font: 800 10px var(--sans); letter-spacing: 1.5px; padding: 2px 6px; border-radius: 2px; }
+.dos-news-live::before { content: '●'; margin-right: 4px; animation: dos-news-blink 1.6s ease-in-out infinite; }
+.dos-news-trid .dos-news-headline { font-family: 'Arial Narrow', 'Roboto Condensed', var(--sans); font-stretch: condensed; text-transform: uppercase; letter-spacing: .3px; font-size: 16px; color: #fff; }
+.dos-news-trid .dos-news-strip { background: linear-gradient(90deg, #d61f2c 0 34%, #1d3c6e 34%); color: #fff; }
+@keyframes dos-news-blink { 50% { opacity: .2; } }
+
+/* bbs: green on black, monospace, >> thread prefix, outlet = poster handle */
+.dos-news-bbs { background: #020703; border-color: #1d4a26; font-family: var(--mono); color: #6dff8a; }
+.dos-news-bbs .dos-news-headline { font: 700 14px var(--mono); color: #8dffa4; }
+.dos-news-gt { color: #3aa552; }
+.dos-news-poster { font: 12px var(--mono); color: #3aa552; }
+.dos-news-handle { color: #b6ffc4; }
+.dos-news-handle::before { content: '@'; color: #3aa552; }
+.dos-news-bbs .dos-news-md, .dos-news-bbs .dos-news-md * { font-family: var(--mono); color: #7fe993; }
+.dos-news-bbs .dos-news-tags { color: #3aa552; }
+
+/* corp: clean white card, logo initials, FOR IMMEDIATE RELEASE */
+.dos-news-corp { background: #f4f6f8; border-color: #cfd6de; color: #1c2430; }
+.dos-news-corp .dos-news-headline { color: #0f2340; font-weight: 600; }
+.dos-news-logo { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #0f2340; color: #fff; font: 700 13px var(--sans); letter-spacing: .5px; }
+.dos-news-release { font: 700 10px var(--sans); letter-spacing: 1.5px; text-transform: uppercase; color: #6a7686; }
+.dos-news-corp .dos-news-md, .dos-news-corp .dos-news-md * { color: #2a3442; }
+.dos-news-corp .dos-news-tags { color: #6a7686; }
+.dos-news-corp .dos-news-strip { background: #e3e8ee; color: #49566a; border-top: 1px solid #cfd6de; }
+.dos-news-corp .camp-chev { color: #49566a; }
+
+/* tabloid: yellow screamer bar, oversized exclamation headline */
+.dos-news-tabloid { background: #faf6e8; border-color: #e3c800; color: #1a1a1a; }
+.dos-news-tabloid .dos-news-head { flex-wrap: wrap; padding-top: 0; }
+.dos-news-screamer { flex: 0 0 calc(100% + 24px); margin: 0 -12px 4px; background: #ffe100; color: #c00; font: 900 13px var(--sans); text-transform: uppercase; letter-spacing: 2px; padding: 3px 12px; }
+.dos-news-tabloid .dos-news-headline { font: 900 22px/1.05 Impact, 'Arial Black', var(--sans); text-transform: uppercase; color: #111; }
+.dos-news-tabloid .dos-news-headline::after { content: '!'; color: #c00; }
+.dos-news-tabloid .dos-news-md, .dos-news-tabloid .dos-news-md * { color: #222; }
+.dos-news-tabloid .dos-news-tags { color: #6b5d00; }
+.dos-news-tabloid .dos-news-strip { color: #6b5d00; justify-content: flex-end; }
+.dos-news-tabloid .camp-chev { color: #6b5d00; }
+@media (prefers-reduced-motion: reduce) { .dos-news-live::before { animation: none; } }

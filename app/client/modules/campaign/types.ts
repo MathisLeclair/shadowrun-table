@@ -1,7 +1,7 @@
 // Campaign module — client-side types (navigation between the GM sub-tabs, documents list).
-import type { Handout } from '../../../shared/types.ts';
+import type { Handout, NewsItem } from '../../../shared/types.ts';
 
-export type FocusKind = 'quest' | 'session' | 'handout' | 'thread';
+export type FocusKind = 'quest' | 'session' | 'handout' | 'thread' | 'news';
 
 /** Item to bring into view when a sub-tab opens (nonce: re-trigger on the same id). */
 export interface Focus {
@@ -39,3 +39,6 @@ export interface DocsState {
 
 /** What HandoutCard needs: a GM handout or a handout as a player received it. */
 export type HandoutLike = Pick<Handout, 'id' | 'title' | 'body' | 'image'> & { revealedAt?: number };
+
+/** What NewsCard needs: a GM news item or a news item as a player received it. */
+export type NewsLike = Pick<NewsItem, 'id' | 'headline' | 'body' | 'style' | 'outlet' | 'district' | 'day' | 'dateLabel' | 'actorIds'> & { revealedAt?: number };

@@ -11,6 +11,7 @@ import { ownedValue, subValue, nuyen, gradeLabel, timeAgo } from './common.tsx';
 import type { Actor, GameView, HistoryEntry, Lifestyle } from '../../../shared/types.ts';
 import type { OwnedItem, ShopCatalog } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 
 const MOUNTS = MOUNT_LABELS as Record<string, string>;
 
@@ -72,6 +73,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
   const isGM = game.me.role === 'gm';
   const [months, setMonths] = useState<Record<string, number>>({});
   const [qtys, setQtys] = useState<Record<string, number>>({});
+  const [account, setAccount] = useAccount(actor); // rent paid from / resales credited to
   if (!actor) return <Empty>{t('No character selected.')}</Empty>;
   const rate = Number(shop.sellRate) || 0;
   const pendingSales = new Set(
@@ -102,7 +104,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
       if (!(await confirmAction(msg))) return;
     }
     try {
-      const res = await send<{ status?: string; total?: number }>('shop/sell', { actorId: actor.id, list, itemId: it.id, ...(sub ? { subId: sub.id } : { qty: n }), ...(isGM ? { price } : {}) });
+      const res = await send<{ status?: string; total?: number }>('shop/sell', { actorId: actor.id, list, itemId: it.id, ...(sub ? { subId: sub.id } : { qty: n }), ...(isGM ? { price } : {}), account });
       if (res?.status === 'pending') toast(t('Resale offer sent to the GM'), 'info');
       else toast(t('Sold: +{cost}', { cost: nuyen(res?.total) }), 'success');
     } catch {}
@@ -121,7 +123,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
     const cost = (Number(lf.monthlyCost) || 0) * m;
     if (!(await confirmAction(t('Pay {n} month(s) of {name} for {cost}?', { n: m, name: lf.name, cost: nuyen(cost) })))) return;
     try {
-      await send('shop/payLifestyle', { actorId: actor.id, lifestyleId: lf.id, months: m });
+      await send('shop/payLifestyle', { actorId: actor.id, lifestyleId: lf.id, months: m, account });
       toast(t('Rent paid'), 'success');
     } catch {}
   };
@@ -254,6 +256,8 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
               <strong>{t('{n}%', { n: rate })}</strong>
             </div>
           </div>
+          <AccountSelect actor={actor} value={account} onChange={setAccount} />
+          <div className="faint small">{t('Rent and resales go through this account.')}</div>
           <Button small variant="ghost" onClick={() => openSheet(actor.id)}>
             {t('Open the sheet')}
           </Button>

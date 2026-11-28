@@ -1,4 +1,4 @@
-// GM campaign page: dashboard, quests, sessions, threads, docs, handouts, notes, player recap.
+// GM campaign page: dashboard, quests, sessions, threads, docs, handouts, news, notes, player recap.
 import { useState, type ReactNode } from 'react';
 import { Tabs, Empty, Badge, type TabDef } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
@@ -10,6 +10,7 @@ import SessionsView from './SessionsView.tsx';
 import ThreadsView from './ThreadsView.tsx';
 import DocsView from './DocsView.tsx';
 import HandoutsView from './HandoutsView.tsx';
+import NewsView, { pendingNews } from './NewsView.tsx';
 import type { CampaignNav, DocTarget, Focus, FocusKind } from './types.ts';
 
 export default function CampaignPage({ game }: GameProps) {
@@ -36,7 +37,7 @@ export default function CampaignPage({ game }: GameProps) {
     },
     open(kind, id) {
       setFocus({ kind, id, nonce: Date.now() });
-      setTab({ quest: 'quests', session: 'sessions', handout: 'handouts', thread: 'threads' }[kind] || 'dash');
+      setTab({ quest: 'quests', session: 'sessions', handout: 'handouts', thread: 'threads', news: 'news' }[kind] || 'dash');
     },
   };
 
@@ -50,6 +51,7 @@ export default function CampaignPage({ game }: GameProps) {
     { id: 'threads', label: t('Plot threads'), badge: openThreads || null },
     { id: 'docs', label: t('Documents') },
     { id: 'handouts', label: t('Player handouts'), badge: pendingHandouts || null },
+    { id: 'news', label: t('News'), badge: pendingNews(c) || null },
     { id: 'notes', label: t('GM notes') },
     { id: 'recap', label: t('Player recap') },
   ];
@@ -73,6 +75,9 @@ export default function CampaignPage({ game }: GameProps) {
       break;
     case 'handouts':
       body = <HandoutsView game={game} focus={focusFor('handout')} />;
+      break;
+    case 'news':
+      body = <NewsView game={game} focus={focusFor('news')} />;
       break;
     case 'notes':
       body = (

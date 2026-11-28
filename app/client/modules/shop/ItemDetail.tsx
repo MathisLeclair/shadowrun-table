@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import type { Actor, GameView } from '../../../shared/types.ts';
 import type { CartLine, LooseStats, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 
 // Labels of armor-mod / vehicle-mod bonuses (UI keys, render with t()).
 const BONUS_LABEL: Record<string, string> = {
@@ -173,6 +174,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const [mount, setMount] = useState<string | null>(presetMount ?? null);
   const [lsName, setLsName] = useState('');
   const [primary, setPrimary] = useState(false);
+  const [account, setAccount] = useAccount(actor);
 
   useEffect(() => {
     setRating(item?.rating?.min ?? null);
@@ -242,7 +244,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
     if (!(await confirmAction(t('Sell {item} to {name} for {cost}?', { item: qty > 1 ? `${entry.name} ×${qty}` : entry.name, name: actor.name, cost: nuyen(total) })))) return;
     setBusy(true);
     try {
-      await send('shop/buy', { actorId: actor.id, items: [strip(line())] });
+      await send('shop/buy', { actorId: actor.id, items: [strip(line())], account });
       toast(t('{name} paid {cost}', { name: actor.name, cost: nuyen(total) }), 'success');
     } catch {}
     setBusy(false);
@@ -443,6 +445,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
             <Button variant="accent" disabled={busy || !actor || stockOut || (upgrade && !!pv?.problem)} onClick={gmSell} title={t('Charges the PC immediately')}>
               {t('Sell to the PC')}
             </Button>
+            {actor && total > 0 && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
             <Button disabled={busy || !actor || stockOut || (upgrade && !!pv?.problem)} onClick={gmGive} title={t('Free, no checks')}>
               {t('Give')}
             </Button>

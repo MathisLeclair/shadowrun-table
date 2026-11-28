@@ -181,6 +181,8 @@ export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = 
     'Medkit (Bullets & Bandages)': { effects: MEDKIT_DICE('Rating') },
     // Savior Medkit (CF p. 154): « acts as a Rating 6 medkit »: the medkit's limit and wireless dice at a fixed 6.
     'Savior Medkit': { effects: [{ type: 'limit', target: 'mental', value: 6, condition: 'skills-active-first-aid-medicine' }, ...MEDKIT_DICE(6)] },
+    // Core rulebook (SR5 p. 447): Chummer has the limit bonus; wireless, the Rating is also added in dice (picking a mechanical lock).
+    Autopicker: { effects: [{ type: 'skill', target: 'locksmith', value: 'Rating', condition: 'gear-autopicker', wireless: true }] },
   },
   cyberware: {
     // Core rulebook (SR5 p. 453): eye implants (stand-alone, or a cybereye enhancement)

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useCallback, type KeyboardEvent } from 'react';
 import { Button, IconButton, Markdown, Badge, Modal, Select, confirmAction } from '../../lib/ui.tsx';
 import { api, useServerEvent, type GameProps, type ServerError } from '../../lib/net.ts';
-import { toast, goTab, setUI } from '../../lib/ui-store.ts';
+import { toast, goTab, setUI, useUI } from '../../lib/ui-store.ts';
 import { t, tk, fmtNumber, getLang } from '../../lib/i18n.ts';
 import { renderThumbnail } from '../map/renderer.ts';
 import type { GameMap, ServerEvents } from '../../../shared/types.ts';
@@ -36,6 +36,7 @@ const KIND_LABEL: Record<string, string> = {
   map_edits: tk('Map changes'),
   npc: tk('NPC (bestiary)'),
   handout: tk('Player handout (not revealed)'),
+  news: tk('News item (hidden)'),
   act: tk('Act'),
   quest: tk('Quest'),
   phase: tk('Quest phase'),
@@ -52,6 +53,7 @@ const EDIT_LABEL: Record<string, string> = {
   session: tk('Session change'),
   thread: tk('Plot thread change'),
   handout: tk('Handout change'),
+  news: tk('News item change'),
   gm_notes: tk('GM notes change'),
   player_recap: tk('Player recap change'),
 };
@@ -75,6 +77,9 @@ const FIELD_LABEL: Record<string, string> = {
   played: tk('Played'),
   notes: tk('Notes'),
   body: tk('Text'),
+  headline: tk('Headline'),
+  outlet: tk('Outlet'),
+  dateLabel: tk('In-world date'),
 };
 
 function kindLabel(p: Proposal): string {
@@ -282,6 +287,14 @@ export default function AssistantDock({ game }: GameProps) {
   const [phase, setPhase] = useState('');
   const [text, setText] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const ui = useUI();
+  // Another view asked a question (UI key assistantPrompt, e.g. the campaign « News » view): prefill it once.
+  useEffect(() => {
+    const prompt = ui.assistantPrompt;
+    if (typeof prompt !== 'string' || !prompt) return;
+    setUI({ assistantPrompt: null });
+    setText(prompt);
+  }, [ui.assistantPrompt]);
   const convRef = useRef(convId);
   convRef.current = convId;
 
@@ -435,7 +448,7 @@ export default function AssistantDock({ game }: GameProps) {
         {!conv || !conv.items.length ? (
           <div className="assistant-intro muted small">
             <p>{t('Ask about the campaign, the rules or the current game. The assistant reads the campaign documents, character sheets, maps and the log.')}</p>
-            <p>{t('It can propose maps, NPCs, handouts and campaign entries: nothing changes until you click « Apply ». It never shows anything to the players.')}</p>
+            <p>{t('It can propose maps, NPCs, handouts, news items and campaign entries: nothing changes until you click « Apply ». It never shows anything to the players.')}</p>
             <p className="assistant-examples">
               {[
                 t('Summarize what happened in the last session.'),

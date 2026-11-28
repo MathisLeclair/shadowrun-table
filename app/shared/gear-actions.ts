@@ -2,8 +2,8 @@
 // server (server/modules/35-gear.ts, the authority) and the sheet (client/modules/sheet/gear-actions.tsx). Pure: no Node / DOM APIs.
 // An item is matched to a definition by catalog id, then by its English / French name (also without a trailing « (…) » or
 // « R4 », like the modifiers lookup for Foundry imports), then by category (drugs and toxins without a definition: « use one »).
-// The patch, drug, device and lock rows come with their rules (#60-#62); this file ships the medkits (with their healing actions,
-// handled by 34-heal) and the generic use.
+// The patch, drug and device rows come with their rules (#60-#61); this file ships the medkits (with their healing actions,
+// handled by 34-heal), the generic use and, for locks (#62), the keycard copier (door locks: shared/locks.ts).
 import type { Gear, PhaseActionType } from './types.ts';
 
 /** Marker for the i18n checker: English keys stored as data, translated by the client. */
@@ -99,6 +99,15 @@ export const GEAR_USES: GearUseDef[] = [
     supplyLabel: tk('Medkit Supplies'),
     actions: HEAL_ACTIONS,
     source: 'SR5', page: 450,
+  },
+  {
+    // Keycard Copier (SR5 p. 447): copy a keycard, then forge one with a Hardware kit, about ten minutes, Hardware + LOG [Mental] (2).
+    // The forged keycard (Rating = the copier's) is used on cardreaders by gear/lock (shared/locks.ts).
+    key: 'keycardCopier',
+    catalogIds: ['dcab11fa-b31a-49bd-ba43-3a9009072e4e'],
+    names: /^(keycard copier|copieur de cartes?( magn[ée]tiques?)?)$/i,
+    actions: [{ id: 'forgeKeycard', label: tk('Forge a keycard'), kind: 'lock', cost: 'complex', phaseId: 'use-skill', target: 'none', inCombat: false, source: 'SR5', page: 447 }],
+    source: 'SR5', page: 447,
   },
 ];
 

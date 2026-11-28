@@ -38,7 +38,9 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [advancement.md](advancement.md) | karma costs, training time |
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
 | [healing.md](healing.md) | Healing Modifiers, First Aid, medkits, Medicine, stabilization and bleeding out, natural recovery, Heal / Stabilize spells |
+| [locks.md](locks.md) | door locks: picking, maglock case and anti-tamper, rewiring, sequencer, passkey and forged keycard, extended tests |
 | [social.md](social.md) | opposed social tests, Social Modifiers table, attitudes, crowd, Etiquette outcomes, Kinesics / Guts, the Street Cred reading |
+| [demolitions.md](demolitions.md) | Run & Gun demolitions: charge DV, shaping, building charges, breaching, buildings, car bombs, disabling vehicles, background count |
 
 Rules documented with their feature: SIN verification (SR5 p. 364) and contacts (SR5 p. 387-389) in
 [contacts-sins](../modules/contacts-sins.md); the rule page of each skill / test (`SKILL_PAGES`, `RULE_REFS`) in

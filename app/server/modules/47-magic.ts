@@ -1,6 +1,7 @@
 // Magic module: owner of state.magic (settings, sustained spells, astral presences) and of `actor.magic.tradition`.
 // Design and the features still to come (cast flow, sustaining, spirits, astral, foci…): docs/design/magic.md.
 // Feature page: docs/modules/magic.md. Rules data: shared/magic.ts; traditions: server/lib/traditions.ts.
+import { addHistory } from '../lib/history.ts';
 import { attr, rollDice } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import { blankActor, normalizeActor } from '../../client/modules/sheet/sheet-data.ts';
@@ -22,7 +23,6 @@ import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
 import { performRoll, applyDamage, removeActor } from './10-characters.ts';
-import { addHistory } from '../lib/history.ts';
 import type { PerformedRoll } from './10-characters.ts';
 import type {
   ActionContext, ActionDef, Actor, ActorId, ActorSpirit, AdeptPower, AttrKey, BiName, GameMap, I18nParams, MagicLogInfo, MagicSettings, MagicState, PendingDrain,
