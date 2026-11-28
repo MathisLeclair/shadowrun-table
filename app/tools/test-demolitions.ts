@@ -17,6 +17,9 @@ function ok(cond: unknown, msg: string) {
     console.error('  ✗ ' + msg);
   }
 }
+// Views as loose objects (the test reads deep, optional slices).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const st = (c: { state: unknown }): any => c.state;
 async function expectFail(p: Promise<unknown>, re: RegExp, msg: string) {
   try {
     await p;
@@ -114,14 +117,14 @@ try {
   await gm.send('maps/addToken', { mapId, token: { actorId: 'pc_anthony', x: 10, y: 5 } });
   await gm.send('maps/addToken', { mapId, token: { actorId: 'pc_jane', x: 25, y: 18 } });
   await settle();
-  ok(gm.state.demolitions && Array.isArray(gm.state.demolitions.charges), 'state.demolitions created');
+  ok(st(gm).demolitions && Array.isArray(st(gm).demolitions.charges), 'state.demolitions created');
 
   // Create from the inventory: rating from the item, kilos consumed.
   await expectFail(gm.send('demolitions/create', { actorId: boom, gearId: 'g_c4', kilos: 5 }), /Not enough explosive/, 'more kilos than owned refused');
   const { charge: c1 } = await gm.send<{ charge: Charge }>('demolitions/create', { actorId: boom, gearId: 'g_c4', kilos: 1, detonator: 'radio' });
   await settle();
   ok(c1.rating === 12 && c1.kilos === 1 && c1.complexity === 'simple' && c1.build.threshold === 6 && c1.status === 'building', 'charge from the inventory: rating 12, simple, threshold 6');
-  ok(gm.state.actors[boom].gear.find((g: { id: string }) => g.id === 'g_c4')?.qty === 2, '1 kg consumed (2 left)');
+  ok(st(gm).actors[boom].gear.find((g: { id: string }) => g.id === 'g_c4')?.qty === 2, '1 kg consumed (2 left)');
   await expectFail(pa.send('demolitions/create', { actorId: boom, rating: 5, kilos: 1 }), /not yours/, 'player cannot make a charge for an NPC');
   await expectFail(gm.send('demolitions/place', { chargeId: c1.id, kind: 'ground', x: 10, y: 6 }), /Build the charge first/, 'cannot place before building');
 
@@ -133,37 +136,37 @@ try {
   const b1 = await gm.send<{ done: boolean; rolls: number[] }>('demolitions/build', { chargeId: c1.id });
   ok(b1.done && b1.rolls.length === 1 && b1.rolls[0] === 6, `built in 1 roll (10 dice, Mental limit 6) (got ${JSON.stringify(b1.rolls)})`);
   await settle();
-  ok(gm.state.demolitions.charges.find((c: Charge) => c.id === c1.id).build.elapsed === 10, 'one 10-minute interval');
+  ok(st(gm).demolitions.charges.find((c: Charge) => c.id === c1.id).build.elapsed === 10, 'one 10-minute interval');
 
   // Ground: R14 1 kg = 14P, directional −1/m; Anthony at 8.5 m from (10, 13)… placed at (10, 6): 1 m.
   await gm.send('demolitions/place', { chargeId: c1.id, kind: 'ground', x: 10, y: 6 });
   await gm.send('demolitions/detonate', { chargeId: c1.id });
   await settle();
-  const atk = gm.state.attacks.list.find((a: Attack) => a.chargeId === c1.id && a.targetId === 'pc_anthony');
+  const atk = st(gm).attacks.list.find((a: Attack) => a.chargeId === c1.id && a.targetId === 'pc_anthony');
   ok(atk && atk.dv === 13 && atk.ap === -2 && atk.physical && atk.status === 'soak', `Anthony 1 m away: 13P, AP −2, Physical (got ${atk && atk.dv})`);
-  ok(gm.state.attacks.blasts.some((b: { weaponName: { en: string }; falloff: number }) => b.falloff === 1), 'blast marker on the map (directional falloff 1)');
+  ok(st(gm).attacks.blasts.some((b: { weaponName: { en: string }; falloff: number }) => b.falloff === 1), 'blast marker on the map (directional falloff 1)');
   await expectFail(gm.send('demolitions/detonate', { chargeId: c1.id }), /Place the charge first/, 'a charge goes off once');
   // The blast soak stays Physical even when the DV is under the armor.
   await gm.send('demolitions/testDice', { faces: [1] });
   await pa.send('attack/soak', { attackId: atk.id });
   await settle();
-  ok(gm.state.attacks.list.find((a: Attack) => a.id === atk.id).damageType === 'P', 'soaked as Physical');
+  ok(st(gm).attacks.list.find((a: Attack) => a.id === atk.id).damageType === 'P', 'soaked as Physical');
 
   // Homemade shift: hidden from the player, applied by the server.
   const { charge: jc } = await pj.send<{ charge: Charge }>('demolitions/create', { actorId: 'pc_jane', rating: 6, kilos: 1, homemade: true, name: 'Pétard' });
   await gm.send('demolitions/gm', { chargeId: jc.id, shift: -6 });
   await settle();
-  ok(gm.state.demolitions.charges.find((c: Charge) => c.id === jc.id).shift === -6, 'GM sees the shift');
-  const jv = pj.state.demolitions.charges.find((c: Charge) => c.id === jc.id);
+  ok(st(gm).demolitions.charges.find((c: Charge) => c.id === jc.id).shift === -6, 'GM sees the shift');
+  const jv = st(pj).demolitions.charges.find((c: Charge) => c.id === jc.id);
   ok(jv && jv.shift === undefined, 'player view: no shift');
-  ok(!pa.state.demolitions.charges.some((c: Charge) => c.id === jc.id) && !pj.state.demolitions.charges.some((c: Charge) => c.ownerId === boom), 'players see only their own charges');
+  ok(!st(pa).demolitions.charges.some((c: Charge) => c.id === jc.id) && !st(pj).demolitions.charges.some((c: Charge) => c.ownerId === boom), 'players see only their own charges');
   await expectFail(pj.send('demolitions/gm', { chargeId: jc.id, shift: 3 }), /GM|MJ/, 'shift: GM only');
   await gm.send('demolitions/testDice', { faces: [5] });
   await pj.send('demolitions/build', { chargeId: jc.id });
   await pj.send('demolitions/place', { chargeId: jc.id, kind: 'ground', x: 30, y: 15 });
   await pj.send('demolitions/detonate', { chargeId: jc.id });
   await settle();
-  ok(gm.state.log.some((e: LogEntry) => e.i18n?.key === '{charge} does not go off.' && e.i18n.params?.charge === 'Pétard'), 'homemade shifted to 0: a dud');
+  ok(st(gm).log.some((e: LogEntry) => e.i18n?.key === '{charge} does not go off.' && e.i18n.params?.charge === 'Pétard'), 'homemade shifted to 0: a dud');
 
   // Barrier: 1 kg R1 (breaching) on a 25 cm reinforced door → 2P, S2 A2, no hits → 2 boxes = breached, 1 m.
   const { charge: c2 } = await gm.send<{ charge: Charge }>('demolitions/create', { actorId: boom, rating: 1, kilos: 1, name: 'Breach' });
@@ -176,10 +179,10 @@ try {
 
   // Car bomb: Jane's SAAB on the map, 10 kg R10 = 32P ≥ threshold → destroyed, blast around it.
   await gm.send('demolitions/testDice', { faces: [] });
-  const SAAB = gm.state.actors.pc_jane.vehicles.find((v: { name: string }) => /SAAB/.test(v.name)).id;
+  const SAAB = st(gm).actors.pc_jane.vehicles.find((v: { name: string }) => /SAAB/.test(v.name)).id;
   await pj.send('vehicle/place', { actorId: 'pc_jane', vehicleId: SAAB });
   await settle();
-  const saabTok = gm.state.maps[mapId].tokens.find((t: { vehicleId?: string }) => t.vehicleId === SAAB);
+  const saabTok = st(gm).maps[mapId].tokens.find((t: { vehicleId?: string }) => t.vehicleId === SAAB);
   const { charge: c3 } = await gm.send<{ charge: Charge }>('demolitions/create', { actorId: boom, rating: 10, kilos: 10, name: 'Car bomb', detonator: 'radio' });
   ok(c3.complexity === 'average' && c3.build.threshold === 12, '10 kg: average, threshold 12');
   await gm.send('demolitions/testDice', { faces: [5] });
@@ -189,10 +192,10 @@ try {
   await gm.send('demolitions/testDice', { faces: [1] });
   const d3 = await gm.send<{ charge: Charge }>('demolitions/detonate', { chargeId: c3.id });
   await settle();
-  const saab = gm.state.actors.pc_jane.vehicles.find((v: { id: string }) => v.id === SAAB);
+  const saab = st(gm).actors.pc_jane.vehicles.find((v: { id: string }) => v.id === SAAB);
   ok(d3.charge.result?.summary.key.startsWith('{charge} destroys {vehicle}'), `car destroyed (got ${d3.charge.result?.summary.key})`);
-  ok(gm.state.maps[mapId].tokens.find((t: { id: string }) => t.id === saabTok.id).status?.includes('détruit') && saab.damage > 0, 'vehicle condition monitor filled, token marked destroyed');
-  ok(!gm.state.attacks.list.some((a: Attack) => a.chargeId === c3.id && a.targetTokenId === saabTok.id), 'the bombed vehicle does not soak its own blast');
+  ok(st(gm).maps[mapId].tokens.find((t: { id: string }) => t.id === saabTok.id).status?.includes('détruit') && saab.damage > 0, 'vehicle condition monitor filled, token marked destroyed');
+  ok(!st(gm).attacks.list.some((a: Attack) => a.chargeId === c3.id && a.targetTokenId === saabTok.id), 'the bombed vehicle does not soak its own blast');
 
   // Axle: charge on a car's axle, placement glitch → gas tank (+20).
   await gm.send('vehicle/damage', { actorId: 'pc_jane', vehicleId: SAAB, damage: 0 });
@@ -204,7 +207,7 @@ try {
   ok(pl4.threshold === 3 && pl4.charge.placed?.gasTank, 'axle test (3): a glitch hits the gas tank');
   const d4 = await gm.send<{ charge: Charge }>('demolitions/detonate', { chargeId: c4.id });
   await settle();
-  ok(/cuts the axle/.test(d4.charge.result?.summary.key || '') && gm.state.actors.pc_jane.vehicles.find((v: { id: string }) => v.id === SAAB).breakdowns?.axle, 'axle cut: breakdown set');
+  ok(/cuts the axle/.test(d4.charge.result?.summary.key || '') && st(gm).actors.pc_jane.vehicles.find((v: { id: string }) => v.id === SAAB).breakdowns?.axle, 'axle cut: breakdown set');
 
   // Building: 4 devices of 1 kg R11 on structural points, ×2 → 88P vs apartment 75P.
   const { charge: c5 } = await gm.send<{ charge: Charge }>('demolitions/create', { actorId: boom, rating: 11, kilos: 4, devices: 4, detonator: 'timer', name: 'Floor 5' });
@@ -220,7 +223,7 @@ try {
   await gm.send('demolitions/testDice', { faces: [1] });
   const b6 = await gm.send<{ exploded: boolean }>('demolitions/build', { chargeId: c6.id });
   await settle();
-  ok(b6.exploded && gm.state.attacks.list.some((a: Attack) => a.chargeId === c6.id && a.targetId === boom), 'critical glitch: explodes on the builder');
+  ok(b6.exploded && st(gm).attacks.list.some((a: Attack) => a.chargeId === c6.id && a.targetId === boom), 'critical glitch: explodes on the builder');
 } catch (e) {
   failures++;
   console.error(e);

@@ -20,6 +20,7 @@ import { drainAttr, usesTradition } from '/shared/magic.ts';
 import { ruleRef, skillRef } from '/shared/bookrefs.ts';
 import { SinCards } from './sins.tsx';
 import { VehicleCard } from './vehicles.tsx';
+import { ChargesSection, showCharges } from './charges.tsx';
 import { ContactCards } from './contacts.tsx';
 import { HomeButton, CityPlaceButton } from './home.tsx';
 import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
@@ -350,6 +351,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
         {vehicles.map((v) => <VehicleCard key={v.id} s={s} v={v} />)}
       </div>
     </>}
+    {showCharges(s) && <ChargesSection s={s} />}
   </div>;
 }
 

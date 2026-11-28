@@ -14,7 +14,7 @@ import {
   AXLE_THRESHOLD, BUILDING_BY_ID, BUILDING_RESULT_LABEL, DETONATOR_IDS, DRONE_PLANT_MOD, GAS_LEAK_DV, MATERIAL_BY_ID, NEAR_AP, backgroundCount, blastFalloff,
   breachOutcome, buildTest, buildingOutcome, carBomb, carBombPool, chargeSummary, complexityRank, disableOutcome, dronePayload, isArmoredVehicle,
   isElectricVehicle, isMaterial, kilosPerDevice, materialAt, minComplexity, passengerDv, placedMultiplier, structuralThreshold, vehicleThreshold, weakenedArmor,
-  COMPLEXITIES,
+  COMPLEXITIES, COMPLEXITY_LABEL,
 } from '../../shared/demolitions.ts';
 import type {
   ActionContext, ActionDef, ActorId, Blast, BlastHit, Charge, ChargeComplexity, ChargeTarget, DemolitionsState, DetonatorKind, GameMap, GameView,
@@ -295,7 +295,7 @@ const actions: Record<string, ActionDef> = {
         duds: 0, status: 'building', ...(actor.type === 'npc' && actor.hidden ? { gmOnly: true } : {}), ...(str(p.notes, 500) ? { notes: str(p.notes, 500) } : {}),
       };
       addCharge(slice(ctx.state), c);
-      logDemo(ctx, c, tk('{name} prepares {charge} ({kg} kg, {n} device(s), {complexity}).'), { name: actor.name, kg: kilos, n: devices, complexity: { t: complexity } });
+      logDemo(ctx, c, tk('{name} prepares {charge} ({kg} kg, {n} device(s), {complexity}).'), { name: actor.name, kg: kilos, n: devices, complexity: { t: COMPLEXITY_LABEL[complexity] } });
       return { charge: c };
     },
   },

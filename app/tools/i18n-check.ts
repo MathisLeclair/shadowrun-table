@@ -57,6 +57,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   assistant: ['server/modules/95-assistant.ts', 'server/lib/assistant', 'client/modules/admin/AssistantAdmin.tsx'],
   display: ['server/modules/96-display.ts', 'shared/display.ts'],
   social: ['server/modules/37-social.ts', 'shared/social.ts'],
+  demolitions: ['server/modules/36-demolitions.ts', 'shared/demolitions.ts', 'client/modules/sheet/charges.tsx'],
 };
 const DEFAULT_ROOTS = ['client', 'shared', 'server'];
 const SKIP = [/[\\/]node_modules[\\/]/, /[\\/]client[\\/]i18n[\\/]/, /[\\/]client[\\/]vendor[\\/]/, /[\\/]server[\\/]lib[\\/]foundry[\\/]dump-child\.ts$/];
