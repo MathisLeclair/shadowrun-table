@@ -53,6 +53,9 @@ formulas: Rating, Capacity, Body…, `FixedValues`, `div`, `mod`, `number()`).
 - Re-import (merge.ts): nested lists are merged entry by entry by `chummerGuid` like the parent lists (app ids kept;
   entries added in the app since the last sync survive an upload that did not touch them); `sameItem` ignores nested
   ids. Quality `<basemultiplier>` ↔ `baseOnly`. `lifestyle.home` is app-only and kept ([lifestyles.md](lifestyles.md#homes)).
+- `runs` (run stamps, [characters.md](characters.md#run-stamps)) and the history line `id`s are app-only: never written
+  to the `.chum5`, kept by the merge (`mergeActor` starts from the current actor) and by a Foundry re-import. A run
+  reward's history line still becomes exactly one `<expense>` per currency with its « Run: … » text.
 
 ## Migrating a Foundry PC onto its Chummer file
 
