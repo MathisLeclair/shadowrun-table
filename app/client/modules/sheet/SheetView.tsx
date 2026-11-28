@@ -14,6 +14,7 @@ import { SummaryTab } from './tab-summary.tsx';
 import { SkillsTab } from './tab-skills.tsx';
 import { CombatTab } from './tab-combat.tsx';
 import { MagicTab, MatrixTab, GearTab, ContactsTab, QualitiesTab, NotesTab, HistoryTab, NpcTab } from './tab-misc.tsx';
+import { RunsTab } from './tab-runs.tsx';
 import { InventoryTab } from './tab-inventory.tsx';
 import { slugify } from './sheet-data.ts';
 import { ChummerSheetBar } from '../chummer/ChummerActions.tsx';
@@ -232,6 +233,7 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
     { id: 'qualities', label: t('Qualities') },
     { id: 'notes', label: t('Notes') },
     { id: 'history', label: t('History') },
+    (gm || (actor.runs || []).length > 0) && { id: 'runs', label: t('Runs') },
     gm && actor.type === 'npc' && { id: 'npc', label: t('NPC') },
   ] as Array<{ id: string; label: string } | false>).filter((x): x is { id: string; label: string } => !!x);
   const current = tabs.find((x) => x.id === tab) ? tab : 'summary';
@@ -247,6 +249,7 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
     qualities: () => <QualitiesTab s={s} />,
     notes: () => <NotesTab s={s} />,
     history: () => <HistoryTab s={s} />,
+    runs: () => <RunsTab s={s} />,
     npc: () => <NpcTab s={s} game={game} />,
   } as Record<string, () => ReactNode>)[current];
 

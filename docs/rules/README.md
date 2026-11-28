@@ -37,6 +37,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
 | [perception-and-stealth.md](perception-and-stealth.md) | Sneaking vs Perception on the map: opposed test, Perception Test Modifiers, visibility and light, teamwork of observers |
 | [social.md](social.md) | opposed social tests, Social Modifiers table, attitudes, crowd, Etiquette outcomes, Kinesics / Guts, the Street Cred reading |
+| [demolitions.md](demolitions.md) | Run & Gun demolitions: charge DV, shaping, building charges, breaching, buildings, car bombs, disabling vehicles, background count |
 
 Rules documented with their feature: SIN verification (SR5 p. 364) and contacts (SR5 p. 387-389) in
 [contacts-sins](../modules/contacts-sins.md); the rule page of each skill / test (`SKILL_PAGES`, `RULE_REFS`) in
