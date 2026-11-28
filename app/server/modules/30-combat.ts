@@ -206,7 +206,7 @@ function actorFromTemplate(tpl: Template, { id, name, hidden }: { id: string; na
 /** Runtime actor → template (used by bestiary/fromActor). */
 function templateFromActor(actor: Actor): Loose {
   const t: Loose = deepClone(actor);
-  for (const k of ['id', 'type', 'templateId', 'condition', 'edge', 'history', 'training', 'player', 'retired', 'hidden', 'karma', 'karmaTotal', 'nuyen', 'streetCred', 'notoriety', 'publicAwareness', 'contacts', 'sins', 'lifestyle', 'lifestyles']) delete t[k];
+  for (const k of ['id', 'type', 'templateId', 'condition', 'edge', 'history', 'runs', 'training', 'player', 'retired', 'hidden', 'karma', 'karmaTotal', 'nuyen', 'streetCred', 'notoriety', 'publicAwareness', 'contacts', 'sins', 'lifestyle', 'lifestyles']) delete t[k];
   if (actor.gmNotes) t.description = actor.gmNotes;
   delete t.gmNotes;
   return t;
