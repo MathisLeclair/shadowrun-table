@@ -504,12 +504,12 @@ export function buildPc(
     const dn = (a.nuyen || 0) - (existing.nuyen || 0);
     if (dk || dn) {
       const i18n: I18nEntry = { key: tk('Foundry sync ({world}): {karma} karma, {nuyen}'), params: { world: worldId, karma: a.karma, nuyen: fmtNuyen(a.nuyen) } };
-      addHistory(a, { text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, now);
+      addHistory(a, { text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, now, { account: null }); // opening balance (shared/bank.ts)
     }
   } else if (a.karma || a.nuyen) {
     const i18n: I18nEntry = { key: tk('Values imported from Foundry ({world}): {karma} karma, {nuyen}'), params: { world: worldId, karma: a.karma, nuyen: fmtNuyen(a.nuyen) } };
     a.history = [];
-    addHistory(a, { text: formatSource(i18n.key, i18n.params), i18n, karma: a.karma, nuyen: a.nuyen }, now);
+    addHistory(a, { text: formatSource(i18n.key, i18n.params), i18n, karma: a.karma, nuyen: a.nuyen }, now, { account: null }); // opening balance (shared/bank.ts)
   }
   a.foundry = { id: pc.fid, world: worldId, importedAt: now, hash, snapshot: snap, snapshotVersion: SNAPSHOT_VERSION, ...(pc.owner ? { user: pc.owner.name } : {}) };
   normalizeActor(a, uid);

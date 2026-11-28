@@ -797,6 +797,8 @@ export interface Sin extends ItemBase {
   real?: boolean;
   burned?: boolean;
   burnedAt?: Timestamp;
+  /** Bank name override (GM, ≤ 60), app-only (`shared/bank.ts bankName`). */
+  bank?: string;
 }
 
 export type LifestyleBase =
@@ -1045,6 +1047,8 @@ export interface Affliction {
 
 /** Money / karma ledger line (`actor.history`). */
 export interface HistoryEntry {
+  /** Stable id (`server/lib/history.ts addHistory`; old entries get one in `normalizeActor`). */
+  id?: string;
   ts: Timestamp;
   /** Text (a UI key when `i18n` is absent and the text is a known key). */
   text: string;
@@ -1054,8 +1058,8 @@ export interface HistoryEntry {
   /** Nuyen delta. */
   nuyen?: number;
   chummer?: boolean;
-  /** Stable id (`h_…`, given by `server/lib/history.ts addHistory` or at boot); run stamps link to it. */
-  id?: string;
+  /** Account the nuyen went through: a SIN id of that actor or `'cash'` (certified credsticks). App-only (`shared/bank.ts`). */
+  account?: string;
 }
 
 /** How a run ended (ink colour of the stamp). */
@@ -1225,6 +1229,8 @@ export interface Actor {
   spirit?: ActorSpirit;
   afflictions?: Affliction[];
   history: HistoryEntry[];
+  /** Default account for payments: a SIN id or `'cash'` (`shared/bank.ts defaultAccount`). App-only. */
+  bankPrimary?: string;
   /** Completed runs (stamps), app-only: never written to the .chum5. */
   runs?: RunStamp[];
   foundry?: FoundryLink;
@@ -1895,6 +1901,8 @@ export interface ShopOrder {
   flags?: string[];
   gmNote?: string;
   resolvedTs?: Timestamp;
+  /** Account paid with / credited (a SIN id or `'cash'`; `shared/bank.ts`). */
+  account?: string;
 }
 
 /** Stored availability test (max 300; players see their own actors' only). */
@@ -2053,6 +2061,8 @@ export interface TrainingRequest {
   resolvedTs?: Timestamp;
   doneTs?: Timestamp;
   jobId?: string;
+  /** Account of the instructor fee (asked, then the one charged; the refund goes back to it). `shared/bank.ts`. */
+  account?: string;
 }
 
 /** `state.training`. */

@@ -9,7 +9,7 @@ import { addHistory } from '../history.ts';
 import { ITEM_LISTS, SUB_LISTS } from '../../../client/modules/sheet/sheet-data.ts';
 import { ATTR_LABELS } from '../../../shared/sr5.ts';
 import { formatSource } from '../../../client/i18n/format.ts';
-import { nuyen as fmtNuyen } from '../../../shared/util.ts';
+import { nuyen as fmtNuyen, uid } from '../../../shared/util.ts';
 import type { Actor, I18nEntry, Skill } from '../../../shared/types.ts';
 import type { ParsedActor } from './parse.ts';
 

@@ -21,6 +21,7 @@ import { districtAt, districtBBox, guessDistrict, HTR_RESPONSE } from '/shared/c
 import { homeLayout, homeMoveCost } from '/shared/home.ts';
 import type { Actor, CityDistrict, CityPin, GameMap, GameView, Lifestyle, NewsItem, PlayerNewsItem } from '../../../shared/types.ts';
 import './city.css';
+import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 
 const PIN_R = 13;
 
@@ -404,6 +405,7 @@ function HomesList({ game, onPlace, onOpen, onInvite, onShow }: { game: GameView
 function SpotModal({ game, spot, actor, lifestyle, onClose, onDone }: { game: GameView; spot: Spot; actor: Actor; lifestyle: Lifestyle; onClose: () => void; onDone: () => void }) {
   const gm = game.me.role === 'gm';
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useAccount(actor); // moving fee
   const current = homeLayout(lifestyle);
   const cost = gm ? 0 : homeMoveCost(lifestyle);
   const dName = spot.district ? game.city.districts.find((d) => d.id === spot.district)?.name || spot.district : t('Outside the districts');
@@ -419,7 +421,7 @@ function SpotModal({ game, spot, actor, lifestyle, onClose, onDone }: { game: Ga
     if (!(await confirmAction(msg))) return;
     setBusy(true);
     try {
-      await send('shop/move', { actorId: actor.id, lifestyleId: lifestyle.id, x: spot.x, y: spot.y, ...(layout ? { layout } : {}) });
+      await send('shop/move', { actorId: actor.id, lifestyleId: lifestyle.id, x: spot.x, y: spot.y, ...(layout ? { layout } : {}), ...(fee ? { account } : {}) });
       onDone();
     } catch {
       setBusy(false);
@@ -437,6 +439,7 @@ function SpotModal({ game, spot, actor, lifestyle, onClose, onDone }: { game: Ga
 
   return <Modal title={<>📍 {dName} <span className="muted small">{lifestyle.name}</span></>} onClose={onClose} width={hasHomes(lifestyle) ? 1100 : 520}>
     <PlaceInfo game={game} lifestyle={{ ...lifestyle, place: { x: spot.x, y: spot.y, district: spot.district, at: 0 } }} />
+    {(feeKeep > 0 || feeChange > 0) && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
     {hasHomes(lifestyle)
       ? <Chooser lifestyle={lifestyle} current={current} canMove={!busy} gm={gm} fee={feeChange} extra={keep} onPick={(lay) => go(lay.id, feeChange, t(lay.name))} />
       : keep}
