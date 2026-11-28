@@ -18,6 +18,8 @@ Maps, sheets, dice, the Matrix, the shop and the soundtrack stay in sync for eve
 **[▶ Try the live demo table](http://152.228.134.90:8095/t/demo/)** — no account, no password: enter as GM or as a player.
 <br><sub>A public sandbox, wiped every night and 30 minutes after the last visitor leaves. Plain HTTP for now.</sub>
 
+**[📖 Read the wiki](https://github.com/MathisLeclair/shadowrun-table/wiki)** — every feature explained for GMs and players, with screenshots.
+
 </div>
 
 ---
@@ -91,6 +93,8 @@ references that open the right PDF page.
 sub-inventories · Foundry VTT world import (scenes, actors, journals, playlists) · multi-table hosting with an `/admin`
 panel · a public demo table mode · per-user French/English UI · zip backup and restore · an optional Claude-powered
 GM assistant that can edit the campaign.
+
+Each feature is explained in detail, with screenshots, in the **[wiki](https://github.com/MathisLeclair/shadowrun-table/wiki)**.
 
 ## Try it
 
