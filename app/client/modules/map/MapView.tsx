@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { Button, IconButton, Select, Toggle, Badge, SearchBox, NumberInput, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, openSheet, toast, type UIState } from '../../lib/ui-store.ts';
+import { openSocial } from '../social/common.tsx';
 import { derive } from '/shared/sr5.ts';
 import {
   buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, type VisionContext,
@@ -890,6 +891,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
                   {t('Open the sheet')}
                 </button>
               )}
+              {tok.actorId && actors[tok.actorId] && !tok.vehicleId && (
+                <button className="map-menu-item" onClick={act(() => openSocial({ targetTokenId: tok.id }))}>
+                  💬 {t('Social test')}
+                </button>
+              )}
               <button className="map-menu-item" onClick={act(() => setAimPoint(mapId, tok.x, tok.y))}>
                 💣 {t('Aim at this point (grenade)')}
               </button>
@@ -936,6 +942,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           {!multi && tok.actorId && actors[tok.actorId] && (
             <button className="map-menu-item" onClick={act(() => openSheet(tok.actorId))}>
               {t('Open the sheet')}
+            </button>
+          )}
+          {!multi && tok.actorId && actors[tok.actorId] && !tok.vehicleId && (
+            <button className="map-menu-item" onClick={act(() => openSocial({ targetActorId: tok.actorId }))}>
+              💬 {t('Social test')}
             </button>
           )}
           {!multi && tok.actorId && (

@@ -39,5 +39,6 @@ Rules + tables `shared/contacts.ts`, UI `client/modules/sheet/contacts.tsx` + `c
     (contact's Etiquette + CHA + Connection [Social] vs `threshold` = target's Connection, `success`) need the contact's
     sheet, are logged under the contact's name with `actorId: null` (no Edge).
 - `roll.contactRoll = { kind, contactId, contact, connection, loyalty, total?, available?, bribe?, bribeCost?,
-  threshold?, success?, via? }` → LogDock `ContactRollLine`. `dice/secondChance` refuses rolls without hits; the 3D
+  threshold?, success?, via? }` → LogDock `ContactRollLine`. An opposed social test with an NPC (attitude, Social
+  Modifiers table, net hits) is the [social flow](social.md); contacts keep `actor/contactRoll`. `dice/secondChance` refuses rolls without hits; the 3D
   dice banner shows `total` when there are no hits.

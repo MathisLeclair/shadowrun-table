@@ -34,8 +34,9 @@ Stored texts are English: `label` (SR5 skill → its English name with `labelI18
 them in the viewer's language, older French entries (« Pistolets 4 + spé. +2 », `limitLabel: 'sociale'`) included.
 
 The characters module exports the body of `dice/roll` as `performRoll(ctx, payload, internal)` (same modifiers, log
-entry, Edge — `internal` = trusted named dice lines, fewer rounds, AP on soak, extra log fields), used by
-[attacks](attacks.md), the shop availability test and contact rolls.
+entry, Edge — `internal` = trusted named dice lines, fewer rounds, AP on soak, extra log fields, `limitName` (the
+limit to use instead of the skill's own) and `limitBonus` (named lines added to the computed limit)), used by
+[attacks](attacks.md), the shop availability test, contact rolls and [social tests](social.md).
 
 `dice/secondChance { logId }` = Edge « Seconde chance »: reroll every die that is not a hit (refused on SIN checks and
 on rolls without hits, e.g. contact reach rolls).
