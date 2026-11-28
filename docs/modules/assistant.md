@@ -25,7 +25,9 @@ server-wide settings, spend ledger and signing key in `<runtime>/assistant/` (`S
   `spent + 0.50 > cap`, re-checked before each tool-loop step. The Console workspace spend limit is the hard stop.
 - **Request** (`run.ts`, `context.ts`): streamed `client.beta.messages.stream` with adaptive thinking,
   `output_config.effort`, server-side refusal fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`,
-  Opus/Sonnet), `max_tokens` 32000, at most `MAX_STEPS` = 8 API calls per question. Cached prefix (1-hour TTL): tool
+  Opus/Sonnet), thinking `block_binding.prefix_mismatch_behavior: "drop_block"` (beta
+  `thinking-binding-controls-2026-08-01`: the system prompt is rebuilt from the docs each question and tools change
+  between versions, so stale thinking in an older conversation is dropped instead of a 400), `max_tokens` 32000, at most `MAX_STEPS` = 8 API calls per question. Cached prefix (1-hour TTL): tool
   definitions + instructions + core docs (GM bible, recap, outline, latest `session-N-plan`, ≤ 160 K chars) + the list
   of every doc. Live state is NOT in the prefix: tools read it, and each question carries one « [État de la table …] »
   line. Text deltas → `emitTo('gm', 'assistant:delta', { conversationId, text })`, then `assistant:step { phase }` and
