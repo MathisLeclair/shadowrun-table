@@ -49,6 +49,7 @@ const tk = (s: string): string => s;
 export const MAX_STEPS = 8; // API calls per question
 const MAX_TOKENS = 32000;
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+const BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 
 const running = new Map<string, AbortController>(); // table id -> AbortController
 
@@ -130,12 +131,16 @@ export async function runTurn({ table, conversation, text, lang, simulate, emit 
         system,
         tools: TOOL_DEFS,
         messages: conversation.messages,
-        thinking: { type: 'adaptive' },
+        // The system prompt is rebuilt from the campaign docs on every question, and the tool list can change between
+        // app versions: either one invalidates the thinking blocks stored in an older conversation (preserved
+        // thinking, 400 "bound to a different conversation"). Drop those blocks instead of failing the turn.
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
         output_config: { effort: settings.effort },
         cache_control: { type: 'ephemeral', ttl: '1h' },
+        betas: [BINDING_BETA],
       };
       if (info?.fallbacks) {
-        params.betas = [FALLBACK_BETA];
+        params.betas = [BINDING_BETA, FALLBACK_BETA];
         params.fallbacks = 'default';
       }
       emit('assistant:step', { conversationId: convId, phase: 'thinking' });

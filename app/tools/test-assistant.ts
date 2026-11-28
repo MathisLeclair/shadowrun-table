@@ -302,7 +302,9 @@ try {
     assert.equal(requests.length - before, 3);
     const first = requests[before].body;
     assert.equal(first.model, 'claude-opus-5-5');
-    assert.deepEqual(first.thinking, { type: 'adaptive' });
+    // Older conversations whose thinking no longer matches (docs or tools changed) drop it instead of a 400.
+    assert.deepEqual(first.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } });
+    assert.ok(String(requests[before].headers['anthropic-beta'] || '').includes('thinking-binding-controls-2026-08-01'));
     assert.equal(first.output_config.effort, 'medium');
     assert.equal(first.fallbacks, 'default');
     assert.ok(String(requests[before].headers['anthropic-beta'] || '').includes('server-side-fallback-2026-07-01'));
