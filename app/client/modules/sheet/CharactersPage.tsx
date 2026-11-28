@@ -7,9 +7,10 @@ import { derive } from '/shared/sr5.ts';
 import { t, tIfKnown, metatypeLabel, fmtNuyen, compare, getLang } from '../../lib/i18n.ts';
 import { Avatar, MiniBar, Overlay, ownerOf, actorStatus, statusColor, statusLabel, EdgePips, cssVars } from './common.tsx';
 import { ChummerGmPanel } from '../chummer/ChummerActions.tsx';
+import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
 
 import type { GameProps } from '../../lib/net.ts';
-import type { Actor, GameView } from '../../../shared/types.ts';
+import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
 
 function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
@@ -81,12 +82,17 @@ function NpcRow({ actor }: { actor: Actor }) {
   </div>;
 }
 
-function RewardsDialog({ game, onClose }: { game: GameView; onClose: () => void }) {
+/** Preset of the rewards dialog: a quest (from the Quests view) fills the run section. */
+export interface RewardsPreset { questId?: string }
+
+export function RewardsDialog({ game, onClose, preset }: { game: GameView; onClose: () => void; preset?: RewardsPreset }) {
   const pcs = (Object.values(game.actors) as Actor[]).filter((a) => a.type === 'pc' && !a.retired && a.attributes);
+  const presetQuest = preset?.questId ? (game.campaign as Campaign | undefined)?.quests?.find((q) => q.id === preset.questId) : undefined;
   const [sel, setSel] = useState(() => new Set(pcs.map((a) => a.id)));
   const [karma, setKarma] = useState(5);
   const [ny, setNy] = useState(0);
-  const [reason, setReason] = useState(() => t('End of session'));
+  const [reason, setReason] = useState(() => (presetQuest ? '' : t('End of session')));
+  const [run, setRun] = useState<RunDraft>(() => emptyRunDraft(presetQuest?.id || '', presetQuest?.title || ''));
   const [cash, setCash] = useState(false); // paid in certified credsticks; else each runner's default account
   const [busy, setBusy] = useState(false);
   const toggle = (id: string) => {
@@ -97,7 +103,7 @@ function RewardsDialog({ game, onClose }: { game: GameView; onClose: () => void 
   const go = async () => {
     setBusy(true);
     try {
-      await send('actor/adjust', { actorIds: [...sel], karma, nuyen: ny, reason, ...(cash ? { account: 'cash' } : {}) });
+      await send('actor/adjust', { actorIds: [...sel], karma, nuyen: ny, reason, run: runPayload(run), ...(cash ? { account: 'cash' } : {}) });
       toast(t('Rewards handed out'), 'success');
       onClose();
     } catch {
@@ -137,11 +143,12 @@ function RewardsDialog({ game, onClose }: { game: GameView; onClose: () => void 
       <div className="muted small">
         {t('Positive karma is also added to career karma. Each runner gets a line in their history.')}
       </div>
+      <RunFields game={game} value={run} onChange={setRun} />
       <div className="row spread">
         <span className="muted small">{t('{n} runner(s)', { n: sel.size })}</span>
         <div className="row">
           <Button variant="ghost" onClick={onClose}>{t('Cancel')}</Button>
-          <Button variant="primary" disabled={busy || !sel.size || (!karma && !ny)} onClick={go}>{t('Hand out')}</Button>
+          <Button variant="primary" disabled={busy || !sel.size || (!karma && !ny && !run.on) || !runDraftOk(run)} onClick={go}>{t('Hand out')}</Button>
         </div>
       </div>
     </div>

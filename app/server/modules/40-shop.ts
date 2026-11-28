@@ -189,7 +189,7 @@ function shopLog(ctx: ActionContext, actorId: ActorId, key: string, params: I18n
 
 /** Actor history entry: { text (French), i18n: { key, params } } + nuyen / karma delta. */
 function history(actor: ShopActor, key: string, params: I18nParams, delta: number, karma?: number, account?: string): void {
-  const h: Omit<HistoryEntry, 'ts'> = { text: formatSource(key, params), i18n: { key, params } };
+  const h: Omit<HistoryEntry, 'id' | 'ts'> = { text: formatSource(key, params), i18n: { key, params } };
   if (delta) h.nuyen = delta;
   if (karma) h.karma = karma;
   addHistory(actor, h, Date.now(), { account });

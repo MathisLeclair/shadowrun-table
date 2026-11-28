@@ -309,6 +309,25 @@ await test('bank accounts (#70): accounts and « GM correction » lines export l
   const first = mergeActor(app as Actor, theirs, null, { now: 4000 }); // no merge base
   assert.equal(first.sins.find((x) => x.name === sin.name)?.bank, 'Zurich-Orbital', 'kept without a merge base too');
 });
+await test('run stamps: export → re-import keeps runs and history ids; one expense per reward', () => {
+  const file = exportChum5(clone(seeds.find((a) => a.id === 'pc_jane')!)).xml;
+  const ours = parseChum5(file, { now: 1000 }).actor as Actor;
+  assert.ok(ours.history.every((h) => h.id), 'import lines get ids');
+  ours.karma += 6;
+  ours.karmaTotal += 6;
+  ours.nuyen += 12000;
+  ours.history.push({ id: 'h_run1', ts: 2000, text: 'Run: Renraku', i18n: { key: 'Run: {title}', params: { title: 'Renraku' } }, karma: 6, nuyen: 12000 });
+  ours.runs = [{ id: 'rs_1', runId: 'run_1', title: 'Renraku', questId: '', sessionId: '', dateLabel: '', day: 0, ts: 2000, outcome: 'clean', team: [], historyIds: ['h_run1'], moments: [] }];
+  const out = exportChum5(clone(ours), { now: 4000 });
+  assert.ok(!out.xml.includes('rs_1') && !out.xml.includes('h_run1'), 'runs and ids are app-only');
+  assert.equal(out.xml.split('<reason>Run: Renraku</reason>').length - 1, 2, 'one expense per currency (karma + nuyen)');
+  const theirs = parseChum5(out.xml, { now: 5000 }).actor;
+  const m = mergeActor(ours, theirs, parseChum5(out.xml, { keepXml: false }).actor, { now: 5000 });
+  assert.deepEqual(m.runs, ours.runs, 'merge keeps runs');
+  assert.ok(m.history.some((h) => h.id === 'h_run1'), 'merge keeps history ids');
+  assert.ok(m.history.every((h) => h.id), 'the merge line gets an id');
+  assert.equal(m.nuyen, ours.nuyen, 'no duplicate money');
+});
 await test('first import into an app-made actor: the file wins, app-only data kept', () => {
   const ours = clone(seeds.find((a) => a.id === 'pc_bricks')!);
   const m = mergeActor(ours, clone(fx), null, { now: 1 });

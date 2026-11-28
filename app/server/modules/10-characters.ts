@@ -17,7 +17,8 @@ import { addHistory, resolveAccount } from '../lib/history.ts';
 import { CASH } from '../../shared/bank.ts';
 import { isRealSin, sinRating, sinIdentity, sinLicenses, sinCheckOutcome, verificationPool, MAX_DEVICE_RATING } from '../../shared/sins.ts';
 import { removeBonus, weaponFromStats, wareCatalogItem, detachAugmentation, bakeItemBonus, itemBonusSpec } from '../lib/augment.ts';
-import { errorBody } from '../lib/i18n.ts';
+import { errorBody, formatSource } from '../lib/i18n.ts';
+import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts';
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { recordAction } from '../lib/combat-actions.ts';
@@ -35,7 +36,7 @@ import type {
   ActionContext, Actor, ActorId, AttrKey, Container, ContainerKind, DamageType, FireInfo, HealthStatus, I18nEntry, I18nMessage,
   I18nParams, I18nParamValue, ItemListName, LogEntry, RollModLine, RollRecord, ServerModule, SessionUser, SfxId, EmitTarget,
   TableState, GameView, InitOptions, Weapon, AmmoKind, Template, GameMap, User, BiName, Gear, ActorMatrix, SinCheckInfo, ContactRollInfo,
-  GearStats, WareStats,
+  GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry,
 } from '../../shared/types.ts';
 
 /**
@@ -1123,8 +1124,75 @@ type FirePayload = { actorId: ActorId; weaponId?: unknown; mode?: unknown; overr
 type ReloadPayload = { actorId: ActorId; weaponId?: unknown; sourceItemId?: unknown; free?: unknown };
 type MagazinePayload = { actorId: ActorId; weaponId?: unknown; slot?: unknown };
 type DamagePayload = { actorId: ActorId; amount?: unknown; type?: string };
-type AdjustPayload = { actorId?: ActorId; actorIds?: unknown; karma?: unknown; nuyen?: unknown; reason?: unknown; account?: unknown };
+type AdjustPayload = { actorId?: ActorId; actorIds?: unknown; karma?: unknown; nuyen?: unknown; reason?: unknown; run?: unknown; account?: unknown };
 type PrimaryAccountPayload = { actorId?: ActorId; account?: unknown };
+type AddRunPayload = { actorIds?: unknown; run?: unknown; historyIds?: unknown };
+type UpdateRunPayload = { runId?: unknown; patch?: unknown };
+type RemoveRunPayload = { runId?: unknown; actorId?: unknown };
+type RunMomentPayload = { actorId?: unknown; runId?: unknown; text?: unknown; remove?: unknown };
+
+/** A validated run description (actor/adjust `run`, actor/addRun). */
+interface RunInput { title: string; questId: string; sessionId: string; dateLabel: string; outcome: RunOutcome; moments: string[] }
+
+/** Validate the run fields of a payload. `partial` (actor/updateRun): only the given fields, no moments. */
+function cleanRunFields(ctx: ActionContext, raw: unknown, partial = false): Partial<RunInput> {
+  if (!isObj(raw)) ctx.fail('Invalid run');
+  const r = raw as Loose;
+  const out: Partial<RunInput> = {};
+  const has = (k: string): boolean => !partial || r[k] !== undefined;
+  if (has('title')) {
+    out.title = str(r.title, RUN_LIMITS.title).trim();
+    if (!out.title) ctx.fail('The run needs a title');
+  }
+  const campaign = ctx.state.campaign;
+  if (has('questId')) {
+    out.questId = str(r.questId, 80);
+    if (out.questId && !(campaign?.quests || []).some((q) => q.id === out.questId)) ctx.fail('Quest not found');
+  }
+  if (has('sessionId')) {
+    out.sessionId = str(r.sessionId, 80);
+    if (out.sessionId && !(campaign?.sessions || []).some((x) => x.id === out.sessionId)) ctx.fail('Session not found');
+  }
+  if (has('dateLabel')) out.dateLabel = str(r.dateLabel, RUN_LIMITS.dateLabel).trim();
+  if (has('outcome')) {
+    const o = r.outcome === undefined || r.outcome === null || r.outcome === '' ? 'clean' : r.outcome;
+    if (!listed(RUN_OUTCOMES, o)) ctx.fail('Invalid run outcome');
+    out.outcome = o as RunOutcome;
+  }
+  if (!partial) {
+    const list = Array.isArray(r.moments) ? r.moments : [];
+    out.moments = list.map((m: unknown) => str(m, 1000).trim()).filter(Boolean).slice(0, MAX_RUN_MOMENTS).map((m: string) => m.slice(0, RUN_LIMITS.moment));
+  }
+  return out;
+}
+
+/** Every stamp of a run, across actors. */
+function stampsOf(state: TableState, runId: string): Array<{ actor: Actor; stamp: RunStamp }> {
+  const out: Array<{ actor: Actor; stamp: RunStamp }> = [];
+  for (const a of Object.values(state.actors || {})) {
+    for (const st of Array.isArray(a?.runs) ? a.runs : []) if (st.runId === runId) out.push({ actor: a, stamp: st });
+  }
+  return out;
+}
+
+/** Stamp one run on several actors (same runId, teams filled). `linked[actorId]` = history ids for that actor. */
+function stampRun(ctx: ActionContext, actors: Actor[], run: RunInput, linked: Record<string, string[]>): string {
+  const runId = ctx.uid('run');
+  const day = Math.max(0, Math.floor(Number(ctx.state.training?.daysElapsed) || 0));
+  const ids = actors.map((a) => a.id);
+  for (const a of actors) {
+    if (!Array.isArray(a.runs)) a.runs = [];
+    const moments: RunMoment[] = run.moments.map((text) => ({ id: ctx.uid('rm'), text, by: ctx.user.id }));
+    a.runs.push({
+      id: ctx.uid('rs'), runId, title: run.title, questId: run.questId, sessionId: run.sessionId, dateLabel: run.dateLabel,
+      day, ts: ctx.now, outcome: run.outcome, team: ids.filter((x) => x !== a.id), historyIds: linked[a.id] || [], moments,
+    });
+  }
+  return runId;
+}
+
+/** Hidden NPCs never get stamps. */
+const stampable = (a: Actor): boolean => !(a.type === 'npc' && a.hidden);
 type EdgeSpendPayload = { actorId: ActorId; reason?: unknown };
 type EdgeRefreshPayload = { actorId?: ActorId; all?: boolean };
 type SecondChancePayload = { logId?: string };
@@ -1245,6 +1313,7 @@ const mod: ServerModule<ExpressApp> = {
         a.name = String(name || ctx.t(tk('{name} (copy)'), { name: src.name })).slice(0, 80); // stored in the table language
         for (const k of ITEM_LISTS) if (Array.isArray(loose(a)[k]) && k !== 'skills') for (const it of loose(a)[k]) it.id = ctx.uid('itm');
         a.history = (a.history || []).map((h) => ({ ...h, id: uid('h') }));
+        a.runs = []; // stamps belong to the original runner
         addHistory(a, { text: `Copy of ${src.name}`, i18n: { key: 'Copy of {name}', params: { name: src.name } } }, ctx.now);
         normalizeActor(a, uid);
         ctx.state.actors[a.id] = a;
@@ -1628,15 +1697,17 @@ const mod: ServerModule<ExpressApp> = {
     // { actorId | actorIds, karma?, nuyen?, reason, account? } — with several actors `account` only applies when 'cash'.
     'actor/adjust': {
       role: 'gm',
-      handler(ctx: ActionContext, { actorId, actorIds, karma, nuyen, reason, account }: AdjustPayload) {
+      handler(ctx: ActionContext, { actorId, actorIds, karma, nuyen, reason, run, account }: AdjustPayload) {
         const ids: unknown[] = Array.isArray(actorIds) ? actorIds : actorId ? [actorId] : [];
         if (!ids.length) ctx.fail('Choose at least one character');
         const dk = clampInt(karma, -10000, 10000);
         const dn = clampInt(nuyen, -1e8, 1e8);
-        if (!dk && !dn) ctx.fail('Nothing to adjust (karma and nuyen at 0)');
+        // With a run, a stamp without pay is allowed (no history line then).
+        const r = run === undefined || run === null ? null : (cleanRunFields(ctx, run) as RunInput);
+        if (!dk && !dn && !r) ctx.fail('Nothing to adjust (karma and nuyen at 0)');
         const typed = str(reason, 300).trim();
         const why = typed || (dk > 0 || dn > 0 ? tk('Reward') : tk('GM adjustment'));
-        const actors = ids.map((id) => getActor(ctx, id));
+        const actors = [...new Set(ids)].map((id) => getActor(ctx, id));
         const accounts = new Map<Actor, string>();
         for (const a of actors) {
           const acc = actors.length > 1 && account !== CASH ? undefined : account;
@@ -1646,23 +1717,108 @@ const mod: ServerModule<ExpressApp> = {
           if (a.karma + dk < 0) ctx.fail('{name} doesn\'t have enough karma ({karma})', { name: a.name, karma: a.karma });
           if (a.nuyen + dn < 0) ctx.fail('{name} doesn\'t have enough nuyen ({nuyen})', { name: a.name, nuyen: fmtNuyen(a.nuyen) });
         }
+        const linked: Record<string, string[]> = {};
         for (const a of actors) {
+          if (!dk && !dn) continue;
           a.karma += dk;
           if (dk > 0) a.karmaTotal += dk;
           a.nuyen += dn;
-          addHistory(a, { text: why, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, ctx.now, { account: accounts.get(a) });
+          const line: Omit<HistoryEntry, 'id' | 'ts'> = r && !typed
+            ? { text: formatSource(tk('Run: {title}'), { title: r.title }), i18n: { key: tk('Run: {title}'), params: { title: r.title } } }
+            : { text: why };
+          linked[a.id] = [addHistory(a, { ...line, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }, ctx.now, { account: accounts.get(a) }).id!];
         }
+        if (r) stampRun(ctx, actors.filter(stampable), r, linked);
         const parts: Array<string | I18nMessage> = [];
         if (dk) parts.push({ t: '{v} karma', params: { v: `${dk > 0 ? '+' : ''}${dk}` } });
         if (dn) parts.push(`${dn > 0 ? '+' : '−'}${fmtNuyen(Math.abs(dn))}`);
         const pcs = actors.filter((a) => !(a.type === 'npc' && a.hidden));
         ctx.log({
           kind: 'system', author: 'MJ', gmOnly: pcs.length ? undefined : true,
-          i18n: { key: '{reason}: {changes} for {names}.', params: { reason: typed || { t: why }, changes: parts, names: names(actors.map((a) => a.name)) } },
+          i18n: r && !parts.length
+            ? { key: 'Run « {title} » recorded for {names}.', params: { title: r.title, names: names(actors.map((a) => a.name)) } }
+            : { key: '{reason}: {changes} for {names}.', params: { reason: typed || (r ? { t: tk('Run: {title}'), params: { title: r.title } } : { t: why }), changes: parts, names: names(actors.map((a) => a.name)) } },
         });
         if (dk > 0) sfx(ctx, 'level-up');
         else if (dn > 0) sfx(ctx, 'cash');
         return true;
+      },
+    },
+
+    // { actorIds, run, historyIds?: { [actorId]: string[] } } → runId: a retroactive stamp (links existing ledger lines).
+    'actor/addRun': {
+      role: 'gm',
+      handler(ctx: ActionContext, { actorIds, run, historyIds }: AddRunPayload) {
+        const ids: unknown[] = Array.isArray(actorIds) ? [...new Set(actorIds)] : [];
+        if (!ids.length) ctx.fail('Choose at least one character');
+        const r = cleanRunFields(ctx, run) as RunInput;
+        const actors = ids.map((id) => getActor(ctx, id)).filter(stampable);
+        if (!actors.length) ctx.fail('Choose at least one character');
+        const raw = isObj(historyIds) ? historyIds : {};
+        const linked: Record<string, string[]> = {};
+        for (const a of actors) {
+          const want: unknown[] = Array.isArray(raw[a.id]) ? [...new Set(raw[a.id] as unknown[])] : [];
+          const taken = new Set((a.runs || []).flatMap((st) => st.historyIds || []));
+          for (const h of want) {
+            if (typeof h !== 'string' || !a.history.some((x) => x.id === h)) ctx.fail('Ledger line not found for {name}', { name: a.name });
+            if (taken.has(h as string)) ctx.fail('That ledger line is already linked to another run');
+          }
+          linked[a.id] = want as string[];
+        }
+        const runId = stampRun(ctx, actors, r, linked);
+        ctx.log({ kind: 'system', author: 'MJ', i18n: { key: 'Run « {title} » recorded for {names}.', params: { title: r.title, names: names(actors.map((a) => a.name)) } } });
+        return runId;
+      },
+    },
+
+    // { runId, patch: { title?, questId?, sessionId?, dateLabel?, outcome? } }: every stamp of that run.
+    'actor/updateRun': {
+      role: 'gm',
+      handler(ctx: ActionContext, { runId, patch }: UpdateRunPayload) {
+        const found = stampsOf(ctx.state, str(runId, 80));
+        if (!found.length) ctx.fail('Run not found');
+        const p = cleanRunFields(ctx, patch, true);
+        for (const { stamp } of found) Object.assign(stamp, p);
+        return found.length;
+      },
+    },
+
+    // { runId, actorId? }: removes the stamps (all, or one actor's). The history is untouched.
+    'actor/removeRun': {
+      role: 'gm',
+      handler(ctx: ActionContext, { runId, actorId }: RemoveRunPayload) {
+        const id = str(runId, 80);
+        const found = stampsOf(ctx.state, id).filter(({ actor }) => !actorId || actor.id === actorId);
+        if (!found.length) ctx.fail('Run not found');
+        const gone = new Set(found.map(({ actor }) => actor.id));
+        for (const { actor, stamp } of found) actor.runs = (actor.runs || []).filter((x) => x !== stamp);
+        for (const { stamp } of stampsOf(ctx.state, id)) stamp.team = stamp.team.filter((x) => !gone.has(x));
+        return found.length;
+      },
+    },
+
+    // { actorId, runId, text } adds a moment; { actorId, runId, remove: momentId } removes one (players: their own only).
+    'actor/runMoment': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, runId, text, remove }: RunMomentPayload) {
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, a.id);
+        const stamp = (a.runs || []).find((x) => x.runId === runId);
+        if (!stamp) ctx.fail('Run not found');
+        if (remove !== undefined) {
+          const m = stamp.moments.find((x) => x.id === remove);
+          if (!m) ctx.fail('Moment not found');
+          if (!ctx.isGM && m.by !== ctx.user.id) ctx.fail('You can only remove your own moments');
+          stamp.moments = stamp.moments.filter((x) => x !== m);
+          return true;
+        }
+        const t = str(text, 1000).trim();
+        if (!t) ctx.fail('Write the moment first');
+        if (t.length > RUN_LIMITS.moment) ctx.fail('A moment is {n} characters at most', { n: RUN_LIMITS.moment });
+        if (stamp.moments.length >= MAX_RUN_MOMENTS) ctx.fail('At most {n} moments per run', { n: MAX_RUN_MOMENTS });
+        const m: RunMoment = { id: ctx.uid('rm'), text: t, by: ctx.user.id };
+        stamp.moments.push(m);
+        return m.id;
       },
     },
 
@@ -1918,6 +2074,8 @@ const mod: ServerModule<ExpressApp> = {
     for (const [id, a] of Object.entries(view.actors || {}) as Array<[ActorId, Actor]>) {
       if (!a) continue;
       delete a.gmNotes;
+      // Players have no quests: the run stamps' campaign links are GM-only.
+      if (Array.isArray(a.runs)) a.runs = a.runs.map((st) => ({ ...st, questId: '', sessionId: '' }));
       if (a.npc) {
         delete a.npc.tactics;
         delete a.npc.loot;
