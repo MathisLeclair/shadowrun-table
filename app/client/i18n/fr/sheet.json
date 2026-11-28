@@ -1279,5 +1279,14 @@
   "Unknown account": "Compte inconnu",
   "This SIN is burned": "Ce SIN est grillé",
   "Opening balance": "Solde d’ouverture",
-  "account::Unassigned": "Non attribué"
+  "account::Unassigned": "Non attribué",
+  "Glitch & Edge effects: all rolls": "Effets complication & Chance : tous les jets",
+  "Glitch & Edge effects: my rolls": "Effets complication & Chance : mes jets",
+  "Glitch & Edge effects: off": "Effets complication & Chance : désactivés",
+  "Sound on": "Son activé",
+  "Sound off": "Son coupé",
+  "right-click to toggle the sound": "clic droit pour couper / rétablir le son",
+  "drama::off": "non",
+  "drama::me": "moi",
+  "drama::all": "tous"
 }

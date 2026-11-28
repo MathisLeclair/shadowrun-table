@@ -183,6 +183,8 @@ export interface LogEntry {
   matrix?: MatrixLogInfo;
   /** Magic entries (kind 'magic'). */
   magic?: MagicLogInfo;
+  /** A system entry of `edge/spend` (client roll drama plays the Edge sting). */
+  edgeSpend?: { actorId: ActorId };
 }
 
 /** Result of `rollDice()` (shared/sr5.js). */
@@ -3580,6 +3582,7 @@ export interface ServerModule<App = unknown, Middleware = unknown> {
 export type SfxId =
   | 'dice' | 'door-open' | 'door-close' | 'door-locked' | 'gunshot-pistol' | 'gunshot-rifle' | 'gunshot-auto' | 'explosion' | 'hit-melee'
   | 'glass-break' | 'alarm' | 'footsteps' | 'notify' | 'matrix-glitch' | 'spell-cast' | 'heal' | 'death' | 'cash' | 'level-up' | 'ping'
+  | 'glitch' | 'crit-glitch' | 'edge'
   | (string & {});
 
 export interface ServerEvents {
