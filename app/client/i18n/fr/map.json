@@ -590,5 +590,9 @@
   "{weapon} — too close (min {m} m)": "{weapon} — trop près (min {m} m)",
   "{weapon} — {band} {mod}": "{weapon} — {band} {mod}",
   "No ready ranged weapon": "Aucune arme à distance prête",
-  "+ environment at the roll": "+ environnement au moment du jet"
+  "+ environment at the roll": "+ environnement au moment du jet",
+  "good cover": "bon couvert",
+  "partial cover": "couvert partiel",
+  "{name}: {cover}": "{name} : {cover}",
+  "no cover": "pas de couvert"
 }

@@ -93,6 +93,22 @@ REA + INT + `defenseLines()`: one active defense ('dodge'|'parry'|'block'|'full'
 SR5 p. 189), fire mode, action, area −2, reach difference, −1 per defense already made this Combat Turn. Net hits ≤ 0
 → missed. Dodge also works against ranged attacks (SR5 p. 191; Chummer's data lists it for melee only).
 
+**Cover read from the map** (SR5 p. 189-190, `shared/vision.ts coverBetween`, a suggestion: the chips stay editable):
+- 5 rays from the attacker's cell centre to the target's centre and 4 inset corners (the rays of vision). A ray is
+  opaque through a sight-blocking cell (`# o m t`, closed door, void) or sight segment (end cells excluded); low when
+  it crosses a low-cover cell (`= T c v b W`) or a move-only segment (window) in the 8 cells around the target —
+  obstacles next to the attacker don't count (he leans over them). 3-5 obscured rays: good cover (+4, > 50 %), 2:
+  partial (+2, > 25 %), 0-1: none (20 % is below 25 %). Foliage counts as cover (core p. 190, not R&G p. 95).
+- A prone target (token status « à terre ») at 20 m or more: at least good cover, no Take Cover needed (p. 190).
+- Cover counts only after a **Take Cover** Simple Action (p. 166): `combat/spend take-cover` sets the token status « à
+  couvert » (`combat/unspend` and any move of the token clear it; players may also toggle it on their tokens). With it,
+  the defense prompt and the GM's `attack/auto` tick the cover chip by default; without it the prompt shows « Cover
+  nearby: … — needs Take Cover ».
+- 5 opaque rays = no line of sight: **Blind Fire** −6 (p. 178) through the environment's light column (at 3 whatever
+  the shooter's vision, not cumulative with Total Darkness): « blind fire −6 » / « env. (range, blind fire) −6 ». It
+  does not cancel the defender's cover (p. 190).
+- A tie (net 0) with a cover chip ticked logs « the shot hits the cover » (barrier damage, p. 197, stays with the GM).
+
 ## Soak (SR5 p. 173)
 
 BOD + max(0, armor + AP) against the modified DV (DV + the attack's net hits); damage = modified DV − hits, Stun when

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { t, tn, tk, logText } from '../../lib/i18n.ts';
 import { RollBadges, rollLabel, cssVars } from './common.tsx';
+import { emitThrowing, emitLanded } from './roll-drama.ts';
 
 import type { GameProps } from '../../lib/net.ts';
 import type { GameView, LogEntry } from '../../../shared/types.ts';
@@ -412,27 +413,36 @@ export default function Dice3D({ game }: GameProps) {
     const rolls = fresh.filter((e) => wanted(game, e, m)).slice(-3);
     if (!rolls.length) return;
     queue.current.push(...rolls.map((e) => e.id));
-    if (queue.current.length > 4) queue.current = queue.current.slice(-4);
+    rolls.forEach((e) => emitThrowing(e.id)); // RollDrama waits for these dice to land
+    if (queue.current.length > 4) queue.current.splice(0, queue.current.length - 4).forEach(emitLanded);
     if (!cur) next();
   }, [log]);
 
   useEffect(() => {
     if (m === 'off') {
+      queue.current.forEach(emitLanded);
       queue.current = [];
+      if (cur) emitLanded(cur.id);
       setCur(null);
     }
   }, [m]);
 
+  // Roll drama (RollDrama.tsx) plays a glitch once the dice are down.
+  useEffect(() => {
+    if (cur && phase === 'landed') emitLanded(cur.id);
+  }, [cur, phase]);
+
   function next() {
     const g = gameRef.current;
     while (queue.current.length) {
-      const id = queue.current.shift();
+      const id = queue.current.shift() as string;
       const e = (g.log || []).find((x) => x.id === id);
       if (e?.roll?.dice) {
         setPhase('roll');
         setCur(buildThrow(e, rollColor(g, e)));
         return;
       }
+      emitLanded(id);
     }
     setCur(null);
   }
