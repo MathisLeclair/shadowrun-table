@@ -49,7 +49,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   chargen: ['server/modules/15-chargen.ts', 'shared/chargen.ts', 'shared/npcgen.ts'],
   training: ['server/modules/50-training.ts', 'shared/advancement.ts'],
   audio: ['server/modules/60-audio.ts'],
-  campaign: ['server/modules/70-campaign.ts'],
+  campaign: ['server/modules/70-campaign.ts', 'shared/news.ts'],
   foundry: ['server/modules/80-foundry.ts', 'server/lib/foundry'],
   chummer: ['server/modules/85-chummer.ts', 'server/lib/chummer'],
   books: ['server/modules/90-books.ts', 'server/lib/books', 'server/lib/bookrefs.ts', 'shared/bookrefs.ts', 'client/modules/admin/BooksAdmin.tsx'],

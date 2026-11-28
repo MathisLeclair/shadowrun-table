@@ -35,20 +35,22 @@ server-wide settings, spend ledger and signing key in `<runtime>/assistant/` (`S
   `list_maps`, `get_map`, `get_bestiary`, `get_combat`, `get_log`, `search_catalog`. Propose — `propose_map` (full
   tile map + doors/regions/GM notes/lights → `maps/import`), `propose_map_edits`
   (`maps/paint|addDoor|addRegion|addNote|addLight`), `propose_npc` (`bestiary/create`), `propose_handout`
-  (`campaign/addHandout`, unrevealed), `propose_campaign_entry` (new act, quest, phase, session, thread; text appended
+  (`campaign/addHandout`, unrevealed), `propose_news` (`campaign/addNews`, hidden: an in-world news item in the voice
+  of the outlet, runners named only as Public Awareness allows; district, quest and runners may be given by name),
+  `propose_campaign_entry` (new act, quest, phase, session, thread; text appended
   to a session plan or the GM notes), `propose_campaign_edit`, `propose_doc_edit`. A proposal is validated by running
   its actions on a deep copy of the state (`simulateAction`, core) and stored with a preview; nothing changes until
   `POST /api/assistant/proposals/:id/apply`, which rebuilds the ops from the current state and runs them with
   `runAction` (core: the same path as socket actions — save, broadcast). No tool reveals anything to players, touches
   PCs, deletes, rolls or posts in the chat.
 - **Campaign edits** (`propose_campaign_edit`): any existing act, quest, quest phase, session, plot thread, handout,
-  the GM notes or the player recap (`TARGETS` in `tools.ts` lists the editable fields and the `campaign/update*`
+  news item (headline, body, outlet, dateLabel, gmNotes), the GM notes or the player recap (`TARGETS` in `tools.ts` lists the editable fields and the `campaign/update*`
   action of each). `set` gives fields a new value; `edits` are exact find/replace steps inside text fields
   (`diff.ts` `applyEdits`: the passage must appear once unless `all`). The ops are rebuilt at apply time, so edits
   land on the text as it is then and the GM's changes in between are kept; a passage no longer there fails the
   proposal. A long text replaced whole by `set` is guarded: the proposal stores a hash of the old text (`guard`,
   never sent to the client) and apply refuses when it changed. An entry named by title is pinned to its id when
-  proposed. Edits to the player recap or to a revealed handout are flagged on the card (`preview.playersSee`).
+  proposed. Edits to the player recap or to a revealed handout or news item are flagged on the card (`preview.playersSee`).
 - **Document edits** (`propose_doc_edit`, kind `doc`): `edits` (exact find/replace) on an existing doc of the table's
   docs folder, or `content` for a new doc (one folder level at most, `context.ts` `docName`) or a whole rewrite of a
   doc under 40 K chars (guarded like `set`). Line endings of the file are kept. Apply writes a temp file then renames
@@ -64,7 +66,7 @@ server-wide settings, spend ledger and signing key in `<runtime>/assistant/` (`S
 - Demo tables refuse the assistant ([demo-table.md](demo-table.md)).
 - Tests: `node tools/test-assistant.ts` (ports 3990-3999) — a local fake Claude API (`ANTHROPIC_BASE_URL`) replays
   scripted streamed responses: JWT signature/claims, pricing and ledger, gating (admin/GM/player/disabled table), tool
-  loop and step limit, proposals (map, invalid map → tool error, NPC, unrevealed handout, quest) applied through the
+  loop and step limit, proposals (map, invalid map → tool error, NPC, unrevealed handout, hidden news item, quest) applied through the
   normal actions, campaign edits (exact edits re-applied after a GM change, `set` refused when the text changed,
   player recap flagged), document edits and new documents (line endings kept, backup written), nothing leaks to
   players, cap → 402. i18n: `node tools/i18n-check.ts --area assistant --strict`.

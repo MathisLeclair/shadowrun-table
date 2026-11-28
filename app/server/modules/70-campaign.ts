@@ -1,13 +1,14 @@
-// Campaign module: acts, quests, sessions, narrative threads, handouts, GM notes, player recap.
+// Campaign module: acts, quests, sessions, narrative threads, handouts, in-world news, GM notes, player recap.
 // Seeds: data/seed/campaign.json, then every data/seed/campaign/*.json (sorted, later files override
 // fields of the same id). Seed items are only added when missing; an item the GM never touched is
 // refreshed when its seed changes (tracked with hashes in campaign._seed), GM edits are never overwritten.
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
-  ActionContext, Campaign, CampaignAct, CampaignSession, CampaignThread, Handout, InitOptions, PlayerCampaignView, Quest, QuestPhase,
-  QuestStatus, ServerEvents, ServerModule, TableState, ThreadState, UserId,
+  ActionContext, Campaign, CampaignAct, CampaignSession, CampaignThread, Handout, InitOptions, NewsItem, PlayerCampaignView, PlayerNewsItem,
+  Quest, QuestPhase, QuestStatus, ServerEvents, ServerModule, TableState, ThreadState, UserId,
 } from '../../shared/types.ts';
+import { isNewsStyle, NEWS_STYLES } from '../../shared/news.ts';
 
 /** Raw item of a seed file or of a client payload: every field is sanitized by the normalizers. */
 type Raw = Record<string, unknown>;
@@ -20,6 +21,7 @@ interface CollectionItems {
   sessions: CampaignSession;
   threads: CampaignThread;
   handouts: Handout;
+  news: NewsItem;
 }
 type CollectionKey = keyof CollectionItems;
 type TextKey = 'playerRecap' | 'notes';
@@ -28,7 +30,7 @@ type CampaignSeed = { [K in CollectionKey]: Raw[] } & Partial<Record<TextKey, st
 
 export const QUEST_STATUS: QuestStatus[] = ['upcoming', 'active', 'done', 'skipped'];
 export const THREAD_STATES: ThreadState[] = ['open', 'dormant', 'resolved', 'dead'];
-const COLLECTIONS: CollectionKey[] = ['acts', 'quests', 'sessions', 'threads', 'handouts'];
+const COLLECTIONS: CollectionKey[] = ['acts', 'quests', 'sessions', 'threads', 'handouts', 'news'];
 const TEXTS: TextKey[] = ['playerRecap', 'notes'];
 /** `list.includes(v)` for a value of unknown type (narrows it). */
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
@@ -36,6 +38,11 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (lis
 const MAX_TITLE = 200;
 const MAX_MD = 200000;
 const MAX_IDS = 60;
+const MAX_NEWS = 300;
+const MAX_HEADLINE = 160;
+const MAX_NEWS_BODY = 20000;
+const MAX_DAY = 100000;
+const MAX_NEWS_ACTORS = 12;
 
 // ---------------------------------------------------------------------------
 // Sanitizers (used for seeds and for every payload coming from the client)
@@ -128,7 +135,31 @@ function normHandout(h: Raw = {}, uid: Uid, now = Date.now()): Handout {
   if (Number(h.revealedAt)) out.revealedAt = Number(h.revealedAt);
   return out;
 }
-const NORMALIZERS: { [K in CollectionKey]: (raw: Raw, uid: Uid) => CollectionItems[K] } = { acts: normAct, quests: normQuest, sessions: normSession, threads: normThread, handouts: normHandout };
+function newsDay(v: unknown): number {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(MAX_DAY, Math.max(0, n)) : 0;
+}
+function normNews(h: Raw = {}, uid: Uid, now = Date.now()): NewsItem {
+  const out: NewsItem = {
+    id: cleanId(h.id) || uid('news'),
+    headline: str(h.headline, MAX_HEADLINE).trim() || 'News',
+    body: str(h.body, MAX_NEWS_BODY),
+    style: isNewsStyle(h.style) ? h.style : 'trid',
+    outlet: str(h.outlet, 60).trim(),
+    district: cleanId(h.district),
+    questId: cleanId(h.questId),
+    sessionId: cleanId(h.sessionId),
+    day: newsDay(h.day),
+    dateLabel: str(h.dateLabel, 40).trim(),
+    actorIds: idList(h.actorIds).slice(0, MAX_NEWS_ACTORS),
+    revealedTo: revealList(h.revealedTo),
+    ts: Number(h.ts) || now,
+    gmNotes: md(h.gmNotes),
+  };
+  if (Number(h.revealedAt)) out.revealedAt = Number(h.revealedAt);
+  return out;
+}
+const NORMALIZERS: { [K in CollectionKey]: (raw: Raw, uid: Uid) => CollectionItems[K] } = { acts: normAct, quests: normQuest, sessions: normSession, threads: normThread, handouts: normHandout, news: normNews };
 
 // ---------------------------------------------------------------------------
 // Seeds
@@ -170,7 +201,7 @@ export function readCampaignSeeds(seedDir: string): unknown[] {
 
 /** Merge seed documents in order: collections by id (later files override fields), texts replaced. */
 export function mergeSeeds(seeds: unknown[]): CampaignSeed {
-  const merged: CampaignSeed = { acts: [], quests: [], sessions: [], threads: [], handouts: [] };
+  const merged: CampaignSeed = { acts: [], quests: [], sessions: [], threads: [], handouts: [], news: [] };
   for (const rawSeed of seeds) {
     if (!rawSeed || typeof rawSeed !== 'object') continue;
     const seed = rawSeed as Raw;
@@ -201,7 +232,7 @@ export function applySeed(campaign: Campaign, seed: Partial<CampaignSeed>, uid: 
   for (const key of COLLECTIONS) {
     const list = campaign[key] as Array<{ id: string }>;
     for (const raw of seed[key] || []) {
-      const item: { id: string } = key === 'handouts' ? normHandout(raw, uid, seedTs) : NORMALIZERS[key](raw, uid);
+      const item: { id: string } = key === 'handouts' ? normHandout(raw, uid, seedTs) : key === 'news' ? normNews(raw, uid, seedTs) : NORMALIZERS[key](raw, uid);
       const hk = `${key}:${item.id}`;
       if (meta.deleted.includes(hk)) continue;
       const h = hash(item);
@@ -263,6 +294,7 @@ const NOT_FOUND: Record<CollectionKey, string> = {
   sessions: tk('Session not found'),
   threads: tk('Plot thread not found'),
   handouts: tk('Document not found'),
+  news: tk('News item not found'),
 };
 function notFound(ctx: ActionContext, key: CollectionKey): never {
   return ctx.fail(NOT_FOUND[key] || tk('Item not found'));
@@ -302,11 +334,98 @@ function patchItem<K extends CollectionKey>(ctx: ActionContext, key: K, item: Co
   if (key === 'threads' && !oneOf(THREAD_STATES, next.state)) next.state = prev.state;
   const norm: { id: string; revealedAt?: number } = NORMALIZERS[key](next, ctx.uid);
   norm.id = item.id;
-  if (key === 'handouts' && prev.revealedAt) norm.revealedAt = prev.revealedAt as number;
+  if ((key === 'handouts' || key === 'news') && prev.revealedAt) norm.revealedAt = prev.revealedAt as number;
   Object.assign(item, norm);
   return item;
 }
 const playerIds = (state: TableState): UserId[] => Object.keys(state.users || {});
+
+/** Something revealed to players like a handout ('all' or user ids; [] = hidden). */
+interface Revealable {
+  revealedTo: 'all' | UserId[];
+  revealedAt?: number;
+}
+/**
+ * Reveal an item to 'all' or to some players; only the players who did not have it yet are notified (sfx + onNotify:
+ * 'players' when revealed to all, else the new recipients). Shared by handouts and news.
+ */
+function reveal(ctx: ActionContext, item: Revealable, to: unknown, onNotify: (to: 'players' | UserId[]) => void): { notified: UserId[] } {
+  const users = playerIds(ctx.state);
+  const before = item.revealedTo === 'all' ? users : item.revealedTo;
+  let recipients: UserId[];
+  if (to === 'all') {
+    recipients = users.filter((id) => !before.includes(id));
+    const wasAll = item.revealedTo === 'all';
+    item.revealedTo = 'all';
+    if (wasAll) return { notified: [] };
+  } else {
+    const ids = idList(Array.isArray(to) ? to : [to]).filter((id) => users.includes(id));
+    if (!ids.length) ctx.fail('Choose at least one player');
+    if (item.revealedTo === 'all') return { notified: [] };
+    const revealed = item.revealedTo;
+    recipients = ids.filter((id) => !revealed.includes(id));
+    item.revealedTo = [...item.revealedTo, ...recipients];
+  }
+  item.revealedAt = ctx.now;
+  if (to === 'all') {
+    ctx.emitTo('players', 'sfx', { id: 'notify' });
+    onNotify('players');
+  } else if (recipients.length) {
+    ctx.emitTo(recipients, 'sfx', { id: 'notify' });
+    onNotify(recipients);
+  }
+  return { notified: recipients };
+}
+/** userId given: hide from that player only; otherwise hide from everyone. */
+function hide(ctx: ActionContext, item: Revealable, userId: unknown): void {
+  if (!userId) {
+    item.revealedTo = [];
+    return;
+  }
+  const base = item.revealedTo === 'all' ? playerIds(ctx.state) : item.revealedTo;
+  item.revealedTo = base.filter((id) => id !== userId);
+}
+/** Log line of a reveal: public when revealed to all, else only the recipients and the GM. */
+const logTo = (to: 'players' | UserId[]) => (to === 'players' ? {} : { to: [...to, 'gm'] });
+
+/** News fields the GM may set (addNews / updateNews). */
+const NEWS_FIELDS = ['headline', 'body', 'style', 'outlet', 'district', 'questId', 'sessionId', 'day', 'dateLabel', 'actorIds', 'gmNotes'];
+/**
+ * Check the news fields present in `raw` (a payload or a patch): refuses an empty headline, a bad style, district,
+ * quest, session or day; keeps only PC ids in actorIds. Returns the fields to apply.
+ */
+function checkNews(ctx: ActionContext, raw: Raw): Raw {
+  const out = pick(raw, NEWS_FIELDS);
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(out, k);
+  if (has('headline') && !str(out.headline, MAX_HEADLINE).trim()) ctx.fail('The headline cannot be empty');
+  if (has('style') && !isNewsStyle(out.style)) ctx.fail('Unknown news style (use {styles})', { styles: NEWS_STYLES.join(', ') });
+  if (has('district')) {
+    const d = cleanId(out.district);
+    if (d && !(ctx.state.city?.districts || []).some((x) => x.id === d)) ctx.fail('Unknown district: {id}', { id: d });
+  }
+  if (has('questId')) {
+    const q = cleanId(out.questId);
+    if (q && !camp(ctx).quests.some((x) => x.id === q)) ctx.fail(NOT_FOUND.quests);
+  }
+  if (has('sessionId')) {
+    const id = cleanId(out.sessionId);
+    if (id && !camp(ctx).sessions.some((x) => x.id === id)) ctx.fail(NOT_FOUND.sessions);
+  }
+  if (has('day')) {
+    const n = Number(out.day);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_DAY) ctx.fail('The day must be a whole number from 0 to {max}', { max: MAX_DAY });
+  }
+  if (has('actorIds')) out.actorIds = idList(out.actorIds).filter((id) => ctx.state.actors?.[id]?.type === 'pc').slice(0, MAX_NEWS_ACTORS);
+  return out;
+}
+
+/** A news item as a player receives it (no gmNotes, questId or sessionId). */
+function playerNews(n: NewsItem): PlayerNewsItem {
+  return {
+    id: n.id, headline: n.headline, body: n.body, style: n.style, outlet: n.outlet, district: n.district, day: n.day, dateLabel: n.dateLabel,
+    actorIds: n.actorIds || [], ts: n.ts, revealedAt: n.revealedAt || n.ts, toAll: n.revealedTo === 'all',
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Module
@@ -341,6 +460,13 @@ interface ThreadPayload {
 }
 interface HandoutPayload {
   handoutId?: string;
+  /** 'all' or user id(s). */
+  to?: 'all' | UserId | UserId[];
+  userId?: UserId;
+  patch?: Raw;
+}
+interface NewsPayload {
+  newsId?: string;
   /** 'all' or user id(s). */
   to?: 'all' | UserId | UserId[];
   userId?: UserId;
@@ -567,46 +693,59 @@ const mod: ServerModule = {
     'campaign/revealHandout': {
       handler(ctx: ActionContext, { handoutId, to }: HandoutPayload = {}) {
         const h = find(ctx, 'handouts', handoutId);
-        const users = playerIds(ctx.state);
-        const before = h.revealedTo === 'all' ? users : h.revealedTo;
-        let recipients: UserId[];
-        if (to === 'all') {
-          recipients = users.filter((id) => !before.includes(id));
-          const wasAll = h.revealedTo === 'all';
-          h.revealedTo = 'all';
-          if (wasAll) return { notified: [] };
-        } else {
-          const ids = idList(Array.isArray(to) ? to : [to]).filter((id) => users.includes(id));
-          if (!ids.length) ctx.fail('Choose at least one player');
-          if (h.revealedTo === 'all') return { notified: [] };
-          const revealed = h.revealedTo;
-          recipients = ids.filter((id) => !revealed.includes(id));
-          h.revealedTo = [...h.revealedTo, ...recipients];
-        }
-        h.revealedAt = ctx.now;
-        const i18n = { key: 'New handout: {title}', params: { title: h.title } };
-        if (to === 'all') {
-          ctx.log({ kind: 'system', author: 'MJ', i18n });
-          ctx.emitTo('players', 'sfx', { id: 'notify' });
-          emitHandout(ctx, 'players', { id: h.id, title: h.title });
-        } else if (recipients.length) {
-          ctx.log({ kind: 'system', author: 'MJ', i18n, to: [...recipients, 'gm'] });
-          ctx.emitTo(recipients, 'sfx', { id: 'notify' });
-          emitHandout(ctx, recipients, { id: h.id, title: h.title });
-        }
-        return { notified: recipients };
+        return reveal(ctx, h, to, (target) => {
+          ctx.log({ kind: 'system', author: 'MJ', i18n: { key: 'New handout: {title}', params: { title: h.title } }, ...logTo(target) });
+          emitHandout(ctx, target, { id: h.id, title: h.title });
+        });
       },
     },
     // userId given: hide from that player only; otherwise hide from everyone.
     'campaign/hideHandout': {
       handler(ctx: ActionContext, { handoutId, userId }: HandoutPayload = {}) {
-        const h = find(ctx, 'handouts', handoutId);
-        if (!userId) {
-          h.revealedTo = [];
-          return;
-        }
-        const base = h.revealedTo === 'all' ? playerIds(ctx.state) : h.revealedTo;
-        h.revealedTo = base.filter((id) => id !== userId);
+        hide(ctx, find(ctx, 'handouts', handoutId), userId);
+      },
+    },
+
+    // ----- news (in-world feed, hidden until revealed) -----
+    'campaign/addNews': {
+      handler(ctx: ActionContext, payload: Raw = {}) {
+        const c = camp(ctx);
+        if (c.news.length >= MAX_NEWS) ctx.fail('Too many news items ({max})', { max: MAX_NEWS });
+        const raw = payload && typeof payload === 'object' ? payload : {};
+        if (!str(raw.headline, MAX_HEADLINE).trim()) ctx.fail('The headline cannot be empty');
+        const fields = checkNews(ctx, raw);
+        if (!Object.prototype.hasOwnProperty.call(fields, 'day')) fields.day = ctx.state.training?.daysElapsed || 0;
+        const n = normNews({ ...fields, id: undefined, revealedTo: [], revealedAt: undefined }, ctx.uid, ctx.now);
+        n.id = ctx.uid('news');
+        c.news.push(n);
+        return n.id;
+      },
+    },
+    'campaign/updateNews': {
+      handler(ctx: ActionContext, { newsId, patch }: NewsPayload = {}) {
+        const n = find(ctx, 'news', newsId);
+        if (!patch || typeof patch !== 'object') ctx.fail('Invalid change');
+        patchItem(ctx, 'news', n, checkNews(ctx, patch), NEWS_FIELDS);
+      },
+    },
+    'campaign/deleteNews': {
+      handler(ctx: ActionContext, { newsId }: NewsPayload = {}) {
+        remove(ctx, 'news', newsId);
+      },
+    },
+    // to: 'all' | [userId]. Notifies only the players who did not have it yet.
+    'campaign/revealNews': {
+      handler(ctx: ActionContext, { newsId, to }: NewsPayload = {}) {
+        const n = find(ctx, 'news', newsId);
+        return reveal(ctx, n, to, (target) => {
+          ctx.log({ kind: 'system', author: 'MJ', i18n: { key: 'In the news: {headline}', params: { headline: n.headline } }, ...logTo(target) });
+          ctx.emitTo(target, 'campaign/news', { id: n.id, headline: n.headline });
+        });
+      },
+    },
+    'campaign/hideNews': {
+      handler(ctx: ActionContext, { newsId, userId }: NewsPayload = {}) {
+        hide(ctx, find(ctx, 'news', newsId), userId);
       },
     },
 
@@ -628,7 +767,8 @@ const mod: ServerModule = {
     const handouts = (c.handouts || [])
       .filter((h) => h.revealedTo === 'all' || (Array.isArray(h.revealedTo) && h.revealedTo.includes(user.id)))
       .map((h) => ({ id: h.id, title: h.title, body: h.body, image: h.image || '', ts: h.ts, revealedAt: h.revealedAt || h.ts, toAll: h.revealedTo === 'all' }));
-    view.campaign = { handouts, playerRecap: c.playerRecap || '' } satisfies PlayerCampaignView;
+    const news = (c.news || []).filter((n) => n.revealedTo === 'all' || (Array.isArray(n.revealedTo) && n.revealedTo.includes(user.id))).map(playerNews);
+    view.campaign = { handouts, news, playerRecap: c.playerRecap || '' } satisfies PlayerCampaignView;
   },
 };
 

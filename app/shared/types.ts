@@ -2113,6 +2113,38 @@ export interface Handout {
   gmNotes: string;
 }
 
+/** Kind of in-world outlet a news item comes from (shared/news.ts: labels, default outlet names). */
+export type NewsStyle = 'trid' | 'bbs' | 'corp' | 'tabloid';
+
+/** An in-world news item the GM publishes after a run (hidden until revealed, like a handout). */
+export interface NewsItem {
+  id: string;
+  /** ≤ 160 chars, never empty. */
+  headline: string;
+  /** Markdown, ≤ 20 000 ('' = headline only). */
+  body: string;
+  style: NewsStyle;
+  /** Display name, ≤ 60 ('' = the style's default name). */
+  outlet: string;
+  /** `state.city.districts[].id`, or ''. */
+  district: string;
+  /** Campaign quest, or ''. */
+  questId: string;
+  /** Campaign session, or ''. */
+  sessionId: string;
+  /** Downtime calendar day (`state.training.daysElapsed` when created; the GM may edit). */
+  day: number;
+  /** In-world date written by the GM (« 14 March 2080 »), ≤ 40. */
+  dateLabel: string;
+  /** Runners the story is about (PCs only, ≤ 12). */
+  actorIds: ActorId[];
+  /** Same meaning as Handout.revealedTo ([] = hidden). */
+  revealedTo: 'all' | UserId[];
+  ts: Timestamp;
+  revealedAt?: Timestamp;
+  gmNotes: string;
+}
+
 /** `state.campaign` (GM view). */
 export interface Campaign {
   acts: CampaignAct[];
@@ -2120,6 +2152,8 @@ export interface Campaign {
   sessions: CampaignSession[];
   threads: CampaignThread[];
   handouts: Handout[];
+  /** In-world news items (≤ 300). */
+  news: NewsItem[];
   /** « L'histoire jusqu'ici », markdown shown to players. */
   playerRecap: string;
   /** GM scratchpad, markdown. */
@@ -2141,9 +2175,26 @@ export interface PlayerHandout {
   toAll: boolean;
 }
 
+/** A news item as a player receives it (revealed only; no gmNotes, questId or sessionId). */
+export interface PlayerNewsItem {
+  id: string;
+  headline: string;
+  body: string;
+  style: NewsStyle;
+  outlet: string;
+  district: string;
+  day: number;
+  dateLabel: string;
+  actorIds: ActorId[];
+  ts: Timestamp;
+  revealedAt: Timestamp;
+  toAll: boolean;
+}
+
 /** `view.campaign` of a player. */
 export interface PlayerCampaignView {
   handouts: PlayerHandout[];
+  news: PlayerNewsItem[];
   playerRecap: string;
 }
 
@@ -3571,6 +3622,8 @@ export interface ServerEvents {
   'assistant:done': { conversationId: string };
   /** A handout was revealed to the player. */
   'campaign/handout': { id: string; title: string };
+  /** A news item was revealed to the player. */
+  'campaign/news': { id: string; headline: string };
   /** The GM asked the table displays to look at a spot of the map. */
   'display/focus': DisplayFocus;
   /** Foundry import: audio copy progress (GM). */

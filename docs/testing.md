@@ -69,6 +69,7 @@ run at the same time.
 | `test-magic.ts` | 3650 | [magic](modules/magic.md) |
 | `test-matrix.ts` | 3600 | [matrix](modules/matrix.md) |
 | `test-modifiers.ts` | 3500 (inside the `test-tables.ts` range) | [modifiers](modules/modifiers.md) |
+| `test-news.ts` | 3920 | [campaign](modules/campaign.md#news-feed) |
 | `test-notes.ts` | 3150-3199 | [notes](modules/notes.md) |
 | `test-npcgen.ts` | 3712 | [chargen](modules/chargen.md#enemy-generator) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |

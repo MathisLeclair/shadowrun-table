@@ -71,4 +71,12 @@ spot, then keep the current flat or pick one (`Chooser` from `sheet/home.tsx`, o
 placing, then leaves the district. The sheet's lifestyle card has « 📍 district » (or « Placer sur la carte »), which
 opens the tab on that home.
 
+## News ticker
+
+When the campaign has revealed news items ([campaign.md](campaign.md#news-feed)), a strip at the top of the map scrolls
+the latest 8 (CSS marquee, `city-news-*`, paused on hover or focus; the GM sees the revealed ones). Clicking an item
+focuses its district (the district zoom) and opens the article (`NewsCard`) in the side panel; a player's open marks it
+read. Each district panel lists its items under « In the news ». With `prefers-reduced-motion: reduce` the ticker is a
+static list of 3. Without a city map, players still read the feed in Dossiers.
+
 Later (decided): GM-only places (safehouses, run targets, contacts), dragging pins, sub-districts from the white lines.
