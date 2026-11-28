@@ -1,0 +1,41 @@
+/* Social tests: dialog, GM prompt, modifier rows, result card, NPC attitude panel. */
+.social-modal { display: flex; flex-direction: column; gap: 10px; }
+.social-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px 12px; align-items: end; }
+.social-oppose { margin-top: -4px; }
+.social-attitude { align-items: center; }
+
+.social-rows { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.social-row { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
+.social-row-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.social-row-main > span { overflow-wrap: anywhere; }
+.social-row.on .social-row-main > span { color: var(--text); }
+.social-row:not(.on) .social-row-main > span { color: var(--dim); }
+.social-row.target .social-row-main > span::after { content: ' †'; color: var(--faint); }
+.social-row.locked { opacity: .55; }
+.social-row.locked .social-row-main { cursor: default; }
+.social-row-val { flex: none; min-width: 52px; text-align: right; }
+select.social-row-val { width: auto; min-width: 0; padding: 2px 6px; font-size: 12px; }
+.social-row-side { flex: none; width: 78px; text-align: right; }
+select.social-row-side { padding: 2px 6px; font-size: 12px; }
+
+.social-target-preview { padding: 6px 10px; border-left: 3px solid var(--magenta); background: var(--panel2); border-radius: 6px; }
+.social-waiting { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.social-intent { margin: 0; padding: 6px 10px; border-left: 3px solid var(--cyan); background: var(--panel2); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.social-result { margin-top: 4px; padding: 6px 10px; border: 1px solid var(--line2); border-left: 3px solid var(--dim); border-radius: 8px; background: var(--panel2); display: flex; flex-direction: column; gap: 4px; }
+.social-result.success { border-left-color: var(--green); }
+.social-result.failure { border-left-color: var(--red); }
+.social-result-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.social-result-head > .small { flex: 1; min-width: 0; }
+.social-result-score { color: var(--dim); }
+.social-result.success .social-result-net { color: var(--green); }
+.social-result.failure .social-result-net { color: var(--red); }
+.social-hints { margin: 0; padding-left: 18px; color: var(--dim); }
+
+.social-npc { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.social-npc .input { width: auto; max-width: 260px; }
+.social-npc-pcs { display: flex; flex-direction: column; gap: 4px; }
+.social-npc-pcs > summary { cursor: pointer; }
+.social-npc-pcs > .row { align-items: center; margin-top: 4px; }
+.sh-social-btn { flex: none; padding: 0 6px; border: 1px solid var(--line2); border-radius: 6px; background: var(--panel); color: var(--cyan); font-size: 12px; line-height: 20px; cursor: pointer; }
+.sh-social-btn:hover, .sh-social-btn:focus-visible { border-color: var(--cyan); }

@@ -35,6 +35,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [availability-and-shop.md](availability-and-shop.md) | availability test, delivery, overpay, legality, upgrades availability, lifestyle cost, martial arts |
 | [advancement.md](advancement.md) | karma costs, training time |
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
+| [social.md](social.md) | opposed social tests, Social Modifiers table, attitudes, crowd, Etiquette outcomes, Kinesics / Guts, the Street Cred reading |
 
 Rules documented with their feature: SIN verification (SR5 p. 364) and contacts (SR5 p. 387-389) in
 [contacts-sins](../modules/contacts-sins.md); the rule page of each skill / test (`SKILL_PAGES`, `RULE_REFS`) in

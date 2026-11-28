@@ -15,7 +15,8 @@ import { t, tk, tn, tIfKnown, attrShort, attrLabel, limitLabel } from '../../lib
 import { Overlay, DiceFaces, RollBadges, isGM, ownsActor, skillName, rollLabel } from './common.tsx';
 import { knowledgeAttr } from './sheet-data.ts';
 import { ruleRef } from '/shared/bookrefs.ts';
-import { useModifiers, useEffectsLookup, ModChip, effectText, toggleText, sourceName, loadRollToggles as loadToggles, saveRollToggles as saveToggles, poolModsOf, limitOf, accuracyOf, type ModLine } from './modifiers-ui.tsx';
+import { useModifiers, useEffectsLookup, effectText, sourceName, loadRollToggles as loadToggles, saveRollToggles as saveToggles, poolModsOf, limitOf, accuracyOf, type ModLine } from './modifiers-ui.tsx';
+import { RollModifiersPanel, switchesOf, type PanelLine } from './RollModifiersPanel.tsx';
 import { Select } from '../../lib/ui.tsx';
 import { itemLabel } from './common.tsx';
 import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
@@ -299,9 +300,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const attackRoll = canTarget && (!!targetId || !!point || !!actionId);
 
   // Modifier lines of this test (dice pool + limit) and the switches that would change something.
-  const lines = [...pm.lines.map((l) => ({ ...l, kind: 'pool' })), ...(lim?.lines || []).map((l) => ({ ...l, kind: 'limit' }))];
-  const switches: Record<string, ModLine[]> = {};
-  for (const l of lines) if (!l.mod.baked && !l.mod.info && l.value !== null) for (const k of l.toggles || []) if (!personaRules || !PERSONA_SWITCHES.includes(k)) (switches[k] ||= []).push(l);
+  const lines: PanelLine[] = [...pm.lines.map((l) => ({ ...l, kind: 'pool' as const })), ...(lim?.lines || []).map((l) => ({ ...l, kind: 'limit' as const }))];
+  const switches = switchesOf(lines, (k) => personaRules && PERSONA_SWITCHES.includes(k));
   const setToggle = (k: string, on: boolean) => {
     const next = new Set(toggles);
     if (on) next.add(k);
@@ -443,22 +443,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>}
         {!myToken && (targetId || point) && weapon?.kind !== 'melee' && <div className="faint small">{t('This character has no token on the map: range not computed.')}</div>}
       </div>}
-      {lines.length > 0 && <div className="sh-rd-mods">
-        <div className="field-label">{t('Modifiers (gear, qualities, powers, implants)')}</div>
-        {lines.map((l) => {
-          const canDrop = (l.state === 'applied' || l.state === 'ignored') && (gm || (l.value ?? 0) > 0);
-          return <div className="sh-rd-mod" key={l.kind + l.mod.id}>
-            {canDrop
-              ? <input type="checkbox" checked={l.state === 'applied'} onChange={(e) => setIgnore(l.mod.id, !e.target.checked)} title={t('Count this modifier')} />
-              : <span className="sh-rd-mod-dot" aria-hidden="true">{l.state === 'applied' ? '●' : '○'}</span>}
-            <ModChip m={l.mod} state={l.state} />
-            {l.kind === 'limit' ? <span className="faint small">{t('limit')}</span> : null}{l.state === 'off' ? <span className="faint small">{t('inactive')}</span> : null}
-          </div>;
-        })}
-      </div>}
-      {Object.keys(switches).length > 0 && <div className="col gap-s sh-rd-switches">
-        {Object.entries(switches).map(([k, ls]) => <Toggle key={k} value={toggles.has(k)} onChange={(v) => setToggle(k, v)} label={t('{switch} ({effects})', { switch: toggleText(k), effects: [...new Set(ls.map((l) => effectText(l.mod)))].join(', ') })} />)}
-      </div>}
+      <RollModifiersPanel lines={lines} switches={switches} toggles={toggles} onToggle={setToggle} onIgnore={setIgnore} gm={gm} />
       <div className="sh-rd-grid">
         <div className="field">
           <span className="field-label">{t('Edit')}</span>

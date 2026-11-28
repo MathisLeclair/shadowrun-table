@@ -56,6 +56,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   city: ['server/modules/72-city.ts', 'server/lib/city.ts', 'shared/city.ts'],
   assistant: ['server/modules/95-assistant.ts', 'server/lib/assistant', 'client/modules/admin/AssistantAdmin.tsx'],
   display: ['server/modules/96-display.ts', 'shared/display.ts'],
+  social: ['server/modules/37-social.ts', 'shared/social.ts'],
 };
 const DEFAULT_ROOTS = ['client', 'shared', 'server'];
 const SKIP = [/[\\/]node_modules[\\/]/, /[\\/]client[\\/]i18n[\\/]/, /[\\/]client[\\/]vendor[\\/]/, /[\\/]server[\\/]lib[\\/]foundry[\\/]dump-child\.ts$/];

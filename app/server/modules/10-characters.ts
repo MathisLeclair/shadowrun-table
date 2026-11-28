@@ -821,7 +821,13 @@ export type RollInternal = {
   limitAdjust?: { replace?: number | null; add?: number; max?: number | null; label?: string; breakdown?: string };
   /** Log author instead of the actor's name (« Drone (Jane) »). */
   author?: string;
+  /** The skill test's limit instead of the skill's default one (Perception + CHA [Social], 37-social). */
+  limitName?: 'physical' | 'mental' | 'social' | 'astral';
+  /** Named lines added to the computed limit (a crowd backing its leader, 37-social); nothing when the test has no limit. */
+  limitBonus?: RollBonusLine[];
 };
+/** Called after a Second Chance rerolled a logged roll (37-social: a social test's net hits follow its rolls). */
+export const secondChanceHooks: Array<(ctx: ActionContext, entry: LogEntry) => void> = [];
 /** performRoll result: the stored roll plus its log entry. */
 export type PerformedRoll = RollRecord & { logId: string; entry: LogEntry };
 
@@ -894,7 +900,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
         label = def ? skillEn(skillId) : sk?.name || skillId;
         if (def) defaultLabelI18n = { key: skillKey(skillId) };
       }
-      defaultLimit = skillDefaultLimit(def, at);
+      defaultLimit = internal.limitName || skillDefaultLimit(def, at);
     }
   } else if (A1 && actor) {
     pool = attr(actor, A1);
@@ -1043,6 +1049,13 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
       if (auto !== null && adj.max) auto = Math.max(1, Math.min(auto, Math.round(adj.max)));
       if (adj.label) limitLabel = adj.label;
       if (adj.breakdown) limitBreakdown = adj.breakdown;
+    }
+    // Trusted extra limit lines (37-social: a crowd backing its leader adds its size to the limit, SR5 p. 139).
+    const extraLimit = (internal.limitBonus || []).map((b) => ({ label: str(b?.label, 40) || 'bonus', value: clampInt(b?.value, -50, 50) })).filter((b) => b.value);
+    if (auto !== null && extraLimit.length) {
+      const base = limitBreakdown || `${limitLabel ? LIMIT_LABEL[limitLabel] || limitLabel : 'limit'} ${auto}`;
+      auto = Math.max(1, auto + extraLimit.reduce((n, b) => n + b.value, 0));
+      limitBreakdown = [base, ...extraLimit.map((b) => `${b.label} ${b.value >= 0 ? '+' : '−'}${Math.abs(b.value)}`)].join(' + ');
     }
     // limit: number → that limit; null/0/'' → explicitly no limit; absent → computed. Players can neither raise nor remove a
     // computed limit (null / 0 / a higher number → the computed one).
@@ -1700,6 +1713,7 @@ const mod: ServerModule<ExpressApp> = {
         r.hits = r.limit ? Math.min(raw, r.limit) : raw;
         r.limited = !!r.limit && raw > r.limit;
         r.edge = true;
+        for (const hook of secondChanceHooks) hook(ctx, e);
         sfx(ctx, 'dice', e.gmOnly ? 'gm' : 'all');
         return { ...r };
       },

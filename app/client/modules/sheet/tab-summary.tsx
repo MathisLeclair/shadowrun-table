@@ -11,6 +11,8 @@ import type { ReactNode } from 'react';
 import type { SheetCtx } from './types.ts';
 import type { SourceLine } from './modifiers-ui.tsx';
 import { BookRef, RuleRef } from '../books/BookRef.tsx';
+import { openSocial } from '../social/common.tsx';
+import { NpcAttitude } from '../social/NpcAttitude.tsx';
 
 const BASE_ATTRS: string[] = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'EDG'];
 
@@ -23,18 +25,20 @@ interface RollStatProps {
   sub?: ReactNode;
   /** { source, page } of the rule. */
   book?: { source: string; page?: number | null } | null;
+  /** A small button in the box's bottom corner (outside the stat button). */
+  extra?: ReactNode;
 }
 /**
  * Clickable stat box that opens a roll. `book` = rulebook reference of the rule ({ source, page }: ruleRef('limits'),
  * skillRef('hacking')…): a 📖 chip in the box's corner (outside the button: no nested buttons).
  */
-export function RollStat({ label, value, onClick, title, accent, sub, book }: RollStatProps) {
+export function RollStat({ label, value, onClick, title, accent, sub, book, extra }: RollStatProps) {
   const cls = 'stat sh-stat' + (accent ? ` stat-${accent}` : '') + (onClick ? ' sh-clickable' : '') + (book ? ' sh-has-book' : '');
   const inner = <><span className="stat-value">{value}</span><span className="stat-label">{label}</span>{sub ? <span className="sh-stat-sub">{sub}</span> : null}</>;
   const box = onClick
     ? <button type="button" className={cls} title={title || t('Roll: {label}', { label })} onClick={onClick}>{inner}</button>
     : <div className={cls} title={title}>{inner}</div>;
-  return book ? <div className="sh-stat-wrap">{box}<BookRef source={book.source} page={book.page} className="sh-stat-book" /></div> : box;
+  return book || extra ? <div className="sh-stat-wrap">{box}{book ? <BookRef source={book.source} page={book.page} className="sh-stat-book" /> : null}{extra ? <span className="sh-stat-extra">{extra}</span> : null}</div> : box;
 }
 
 function AttrCell({ s, k }: { s: SheetCtx; k: string }) {
@@ -95,6 +99,10 @@ export function SummaryTab({ s }: { s: SheetCtx }) {
   const setCond = (k: string) => (v: number) => s.update({ condition: { [k]: v } });
   const vision = actor.vision || {};
   return <div className="sh-summary">
+    {s.gm && actor.type === 'npc' && !edit && <section>
+      <h4 className="section-title">{t('Social tests')}</h4>
+      <NpcAttitude game={s.game} npcId={actor.id} />
+    </section>}
     <section>
       <div className="sh-sec-head">
         <h4 className="section-title">{t('Attributes')}</h4>
@@ -125,7 +133,8 @@ export function SummaryTab({ s }: { s: SheetCtx }) {
         <RollStat label={t('Soak')} value={dm.soak} sub={t('{attr} + armor', { attr: attrShort('BOD') })} book={ruleRef('soak')} title={sourcesTitle([...(dm.sources.armor || []), ...(dm.sources.soak || [])])} onClick={() => s.roll({ attr: 'BOD', label: tk('Soak'), applyWounds: false, limit: null, test: 'soak' })} />
         <RollStat label={t('Armor')} value={dm.armor} book={ruleRef('armor')} title={sourcesTitle(dm.sources.armor, t('Worn armor: {n}', { n: d.armor }))} />
         <RollStat label={t('Composure')} value={dm.composure} book={ruleRef('attributeTests')} sub={`${attrShort('CHA')} + ${attrShort('WIL')}`} title={sourcesTitle(dm.sources.composure)} onClick={() => s.roll({ attr: 'CHA', attr2: 'WIL', label: tk('Composure'), test: 'composure' })} />
-        <RollStat label={t('Judge Intentions')} value={dm.judgeIntentions} book={ruleRef('attributeTests')} sub={`${attrShort('CHA')} + ${attrShort('INT')}`} title={sourcesTitle(dm.sources.judgeIntentions)} onClick={() => s.roll({ attr: 'CHA', attr2: 'INT', label: tk('Judge Intentions'), test: 'judgeIntentions' })} />
+        <RollStat label={t('Judge Intentions')} value={dm.judgeIntentions} book={ruleRef('attributeTests')} sub={`${attrShort('CHA')} + ${attrShort('INT')}`} title={sourcesTitle(dm.sources.judgeIntentions)} onClick={() => s.roll({ attr: 'CHA', attr2: 'INT', label: tk('Judge Intentions'), test: 'judgeIntentions' })}
+          extra={own || s.gm ? <button type="button" className="sh-social-btn" title={t('Opposed Judge Intentions against a target (WIL + CHA)')} onClick={() => openSocial({ speakerId: actor.id, skill: 'judgeIntentions' })}>💬</button> : null} />
         <RollStat label={t('Memory')} value={dm.memory} book={ruleRef('attributeTests')} sub={`${attrShort('LOG')} + ${attrShort('WIL')}`} title={sourcesTitle(dm.sources.memory)} onClick={() => s.roll({ attr: 'LOG', attr2: 'WIL', label: tk('Memory'), test: 'memory' })} />
         <RollStat label={t('Lift / Carry')} value={dm.liftCarry} book={ruleRef('attributeTests')} sub={`${attrShort('BOD')} + ${attrShort('STR')}`} title={sourcesTitle(dm.sources.liftCarry)} onClick={() => s.roll({ attr: 'BOD', attr2: 'STR', label: tk('Lift / Carry'), test: 'liftCarry' })} />
         <RollStat label={t('Movement')} value={`${d.movement.walk}/${d.movement.run} m`} title={t('Walk / run per turn')} book={ruleRef('movement')} />

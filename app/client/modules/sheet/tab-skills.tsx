@@ -10,6 +10,8 @@ import { skillName } from './common.tsx';
 import type { AttrKey, KnowledgeSkill, Skill } from '../../../shared/types.ts';
 import type { SheetCtx, SkillDef } from './types.ts';
 import { SkillRef, RuleRef } from '../books/BookRef.tsx';
+import { openSocial, isSocialSkillId } from '../social/common.tsx';
+import type { SocialSkillId } from '../../../shared/types.ts';
 
 const attrOptions = () => ['AGI', 'BOD', 'REA', 'STR', 'CHA', 'INT', 'LOG', 'WIL', 'MAG', 'RES'].map((k) => ({ value: k, label: attrShort(k) }));
 
@@ -40,6 +42,8 @@ function SkillRow({ s, sk, def, ghost }: SkillRowProps) {
     </tr>;
   }
   const disabled = res.impossible;
+  // Social skills open the opposed social test (owner or GM; Perception is the target's side, not a social test).
+  const social = !disabled && (s.own || s.gm) && skillId !== 'perception' && isSocialSkillId(skillId);
   return <tr className={'sh-skill' + (ghost ? ' ghost' : '') + (disabled ? ' disabled' : '')} onClick={disabled ? undefined : () => s.roll({ skillId })} title={disabled ? t('Cannot be used untrained') : t('Roll {name}', { name })}>
     <td>
       <span className="sh-skill-name">{name}</span>
@@ -51,7 +55,9 @@ function SkillRow({ s, sk, def, ghost }: SkillRowProps) {
     <td className="num-cell">{ghost ? '—' : sk?.rating}</td>
     <td className="small">{sk?.spec ? <span className="badge badge-cyan" title={t('+2 dice with the specialization')}>{sk.spec}</span> : null}</td>
     <td className="num-cell sh-pool">{disabled ? '—' : res.pool}{sk?.spec && !ghost ? <span className="faint"> ({res.pool + 2})</span> : null}</td>
-    <td className="sh-roll-cell">{disabled ? null : <span className="sh-die-btn" aria-hidden="true">⚄</span>}</td>
+    <td className="sh-roll-cell">
+      {social && <button type="button" className="sh-social-btn" title={t('Social test… (opposed, with the Social Modifiers table)')} onClick={(e) => { e.stopPropagation(); openSocial({ speakerId: actor.id, skill: skillId as SocialSkillId }); }}>💬</button>}{disabled ? null : <span className="sh-die-btn" aria-hidden="true">⚄</span>}
+    </td>
   </tr>;
 }
 

@@ -300,6 +300,8 @@ export interface RollRecord extends RollResult {
   secondChance?: { before: number[] };
   sinCheck?: SinCheckInfo;
   contactRoll?: ContactRollInfo;
+  /** Social test rolls (37-social). */
+  social?: SocialLogInfo;
   avail?: AvailRollInfo;
   /** Attack rolls (33-attacks). */
   attackId?: string;
@@ -3215,6 +3217,8 @@ export interface TableState {
   notes: NotesState;
   matrix: MatrixState;
   magic: MagicState;
+  /** Social tests, NPC attitudes (37-social). */
+  social: SocialState;
   chargen: ChargenState;
   foundry: FoundryState;
   chummer: ChummerState;
@@ -3260,6 +3264,7 @@ export interface GameView {
   notes: NotesView;
   matrix: MatrixView;
   magic: MagicView;
+  social: SocialView;
   chargen: ChargenState;
   /** GM only. */
   foundry?: FoundryState;
@@ -3278,6 +3283,102 @@ export interface GameView {
   displaysOnline?: string[];
   /** A table display only: its settings, as the GM set them (no token). */
   display?: DisplayView;
+}
+
+// =====================================================================================================================
+// Social tests — owner: 37-social.ts, pure rules in shared/social.ts
+// =====================================================================================================================
+
+/** NPC attitude toward a character (Social Modifiers table, SR5 p. 140), best to worst. */
+export type Attitude = 'friendly' | 'neutral' | 'suspicious' | 'prejudiced' | 'hostile' | 'enemy';
+/** The eight opposed tests of the social flow (Social Skill Tests table, SR5 p. 141; Judge Intentions p. 152). */
+export type SocialSkillId = 'con' | 'etiquette' | 'impersonation' | 'intimidation' | 'leadership' | 'negotiation' | 'performance' | 'judgeIntentions';
+/** Desired result row of the Social Modifiers table. */
+export type DesiredId = 'advantageous' | 'noValue' | 'annoying' | 'harmful' | 'disastrous';
+
+/** An NPC's attitude: toward everyone (`base`) and per speaking character. Missing entry = neutral. */
+export interface SocialAttitudeEntry {
+  base: Attitude;
+  byActor?: Record<ActorId, Attitude>;
+}
+
+/** A claimed row of SOCIAL_MODIFIERS. `side` only for rows that apply to either side (§), default 'speaker'. */
+export interface SocialModClaim {
+  id: string;
+  value: number;
+  side?: 'speaker' | 'target';
+}
+
+/** Who the speaker talks to: an actor, or (GM only) a manual pool. */
+export type SocialTarget = { actorId: ActorId } | { name: string; pool?: number; limit?: number | null };
+
+/** Outcome of a resolved social test. */
+export interface SocialResult {
+  speakerHits: number;
+  targetHits: number;
+  /** Speaker hits − target hits (≤ 0: the speaker fails). */
+  net: number;
+  glitch: boolean;
+  critGlitch: boolean;
+  speakerLogId: string;
+  /** GM only (stripped from players' views). */
+  targetLogId?: string;
+  /** Etiquette: attitude before / after (GM only). */
+  attitudeBefore?: Attitude;
+  attitudeAfter?: Attitude;
+  /** The speaker glitched on Etiquette: −2 dice on their next social test. */
+  blunder?: boolean;
+}
+
+/** One social test, from the player's request to the GM's roll. */
+export interface SocialTest {
+  id: string;
+  ts: Timestamp;
+  userId: UserId;
+  status: 'gm' | 'done' | 'dropped';
+  speakerId: ActorId;
+  target: SocialTarget;
+  skill: SocialSkillId;
+  /** What the speaker wants (≤ 200 characters). */
+  intent: string;
+  desired: DesiredId;
+  /** Stripped from players' views. */
+  attitude?: Attitude;
+  /** SOCIAL_MODIFIERS rows, both sides (players: speaker-side rows only). */
+  mods: SocialModClaim[];
+  /** People backing the target (crowd's leader, SR5 p. 139). Stripped from players' views. */
+  crowd?: number;
+  /** The speaker's own free modifier. */
+  modifier: number;
+  /** GM's free modifier on the target's pool. Stripped from players' views. */
+  targetModifier?: number;
+  useSpec?: boolean;
+  explode?: boolean;
+  conditions?: string[];
+  ignore?: string[];
+  result?: SocialResult;
+}
+
+/** state.social (37-social). */
+export interface SocialState {
+  attitudes: Record<ActorId, SocialAttitudeEntry>;
+  /** Etiquette glitch: −2 dice on the actor's next social test, then cleared. */
+  blunders: Record<ActorId, Timestamp>;
+  /** Newest first, max 40. */
+  tests: SocialTest[];
+}
+
+/** Players: tests of their characters (stripped), their own blunders, no attitudes. */
+export interface SocialView {
+  attitudes?: Record<ActorId, SocialAttitudeEntry>;
+  blunders: Record<ActorId, Timestamp>;
+  tests: SocialTest[];
+}
+
+/** `roll.social` of a social test roll. */
+export interface SocialLogInfo {
+  testId: string;
+  side: 'speaker' | 'target';
 }
 
 // =====================================================================================================================
