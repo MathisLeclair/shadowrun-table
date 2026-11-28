@@ -1,7 +1,7 @@
 # Gear actions: what items do
 
-What an inventory item can DO: restock a medkit, take one dose of a drug, and (with #59–#62) First Aid with a medkit,
-patches, drugs, devices and locks. Definitions in `shared/gear-actions.ts` (pure, shared by the server and the sheet);
+What an inventory item can DO: restock a medkit, take one dose of a drug, bypass door locks (`gear/lock`), forge a
+keycard, and (with #59–#61) First Aid with a medkit, patches, drugs and devices. Definitions in `shared/gear-actions.ts` (pure, shared by the server and the sheet);
 server `server/modules/35-gear.ts` (`name: 'gear'`, no state slice of its own); UI `client/modules/sheet/gear-actions.tsx`
 (+ `gear-actions.css`), used by `tab-inventory.tsx` and `combat/CombatDock.tsx`. Tests: `node tools/test-gear.ts`
 (ports 3460-3464).
@@ -35,6 +35,7 @@ Rows shipped:
 |---|---|---|---|
 | Medkit, Medkit (Bullets & Bandages) | `ae9c37df…`, `2efb1c56…` | `maxUses = rating` (SR5 p. 450: « restocked after every (Rating) uses ») | Medkit Supplies `76aca45d…` |
 | Savior Medkit | `4752d8ab…` | works as Rating 6, `maxUses = 1` (CF p. 154) | Savior Medkit Supplies `4f4f8801…` |
+| Keycard Copier | `dcab11fa…` | action « Forge a keycard » (`kind: 'lock'`, Complex, `inCombat: false`, SR5 p. 447) | — |
 
 Helpers: `gearRating`, `maxUsesOf`, `usesLeft` (absent = full, clamped), `isSupplyFor`, `qtyOfGear`.
 
@@ -76,6 +77,35 @@ Generic `consume`: `qty − 1` and « {n} left — 📖 {ref} » with the item's
 be within reach and not full. Takes one `qty` from a matching supply carried or in a bag (GM: anywhere; `supplyId`
 picks one, else the nearest), sets `uses = maxUses(rating)`. With none: « No {supply} within reach ». GM `free`:
 without supplies. Logged.
+
+## Locks: `gear/lock`
+
+`{ actorId, mapId, doorId | wallId, step, gearId?, modifier?, explode?, wireless? }` → `{ result, roll?, spent? }`.
+Owner or GM. Rules and book pages: [rules/locks.md](../rules/locks.md); lock data and the door menu:
+[maps.md](maps.md#door-locks). Pure helpers in `shared/locks.ts` (`lockToolOf`, `stepsFor`, `stepBlocker`,
+`stepThreshold`, `cleanDoorLock`, `playerLock`).
+1. **Reach**: players need the map shown and the actor's token within reach of the door (`tokenNearDoor`: Chebyshev ≤ 1
+   of a tile door, the segment rule for a wall door). The GM acts from anywhere.
+2. The door must be `locked` and have a `lock` (« It isn't locked », « Only the GM can open this lock »).
+3. `stepBlocker(lock, step, tools)`: the step fits the lock kind and its case, the needed gear is carried or in a bag
+   (a bag item is taken out). `gearId` picks the tool, else the best (autopicker before lockpick set, the highest
+   Rating; a forged keycard counts double).
+4. **Cost** in combat: Complex Action (Use Skill) for `pick` / `case` / `rewire`, Simple (Use Simple Device) for
+   `sequence` / `passkey`, recorded with `recordAction`.
+5. **Steps** through `performRoll` (trusted lines): `pick`, `case`, `rewire` are extended Locksmith + AGI [Physical]
+   tests (`extendedStep`: out of combat rolled at once with the Combat Turns counted; in combat one roll per use, the hits
+   in `lock.progress`); after `case`, the anti-tamper test (a failure sets `alarm`, a GM-only log line and the `alarm`
+   sfx for the GM). `sequence` / `passkey`: the device's dice against the maglock's, both rolled by the server, the
+   maglock's roll GM-only. The `wireless` switch (default on) adds the wireless bonuses (autopicker dice, +1 Rating).
+6. **Success**: `setDoorState(…, 'closed')`, the log « 🔓 {actor} opens the lock of {door} ». Otherwise
+   « {actor} — {step} ({door}): {result} ». `gmOnly` when the user is a hidden NPC. Players never get `alarm` nor the
+   tripped anti-tamper in the reply; the GM gets `netHits` of opposed tests.
+
+« Forge a keycard » (`gear/use` on a Keycard Copier, out of combat): needs a Hardware Tool Kit within reach
+(`isHardwareKit`), Hardware + LOG [Mental] (2); with 2 hits the actor gets « Forged keycard (Rating n) », n = the
+copier's Rating (`forgedKeycardItem`), which `passkey` accepts.
+
+Test hook: `SR_GEAR_TEST=1` enables `gear/testDice { rolls: faces[][] }` (loaded dice, one list per roll).
 
 ## UI
 

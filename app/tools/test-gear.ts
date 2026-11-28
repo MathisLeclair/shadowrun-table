@@ -2,13 +2,16 @@
 // 1) Pure: shared/gear-actions.ts matching (catalog id, names, Foundry suffixes, drug / toxin fallback), uses; shared/combat.ts isAdjacent.
 // 2) In-process: server/modules/35-gear.ts useGear() target rules with a test « touch » definition (no touch action ships before #59).
 // 3) Server: gear/restock (Christopher's medkit), generic « use one » (Ank'Lay's Hurlg), refusals, combat cost, hidden NPC log.
+// 4) Door locks (#62, port 3463): gear/lock pick / case / sequencer / passkey, the keycard copier, the player view of a lock.
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import { GEAR_USES, gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, CONSUME_ACTION } from '../shared/gear-actions.ts';
 import { isAdjacent } from '../shared/combat.ts';
+import { LOCK_GEAR, cleanDoorLock, isHardwareKit, lockToolOf, playerLock, stepBlocker, stepThreshold, stepsFor } from '../shared/locks.ts';
 import type { ActionContext, Actor, GameMap, LogEntry, TableState } from '../shared/types.ts';
 
 const PORT = Number(process.env.SR_TEST_PORT) || 3460;
+const LOCK_PORT = 3463;
 let failures = 0;
 async function test(name: string, fn: () => unknown) {
   try {
@@ -245,6 +248,182 @@ try {
   });
 } finally {
   srv.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Door locks (#62): gear/lock on port 3463, loaded dice through the SR_GEAR_TEST hook.
+console.log('Pure lock rules');
+await test('lock tools by catalog id and names; steps and blockers', () => {
+  assert.equal(lockToolOf({ catalogId: LOCK_GEAR.autopicker }), 'autopicker');
+  assert.equal(lockToolOf({ name: 'Autocrocheteur' }), 'autopicker');
+  assert.equal(lockToolOf({ name: 'Kit de serrurerie' }), 'lockpick');
+  assert.equal(lockToolOf({ name: 'Forged keycard (Rating 4)' }), 'forgedKeycard');
+  assert.equal(lockToolOf({ name: 'Medkit' }), null);
+  assert.equal(isHardwareKit({ name: 'Tool Kit', choice: 'Hardware' }), true);
+  assert.equal(isHardwareKit({ name: 'Tool Kit', choice: 'Armorer' }), false);
+  assert.equal(isHardwareKit({ name: 'Tool Kit' }), true, 'no choice: any kit');
+  assert.deepEqual(stepsFor('keypad'), ['case', 'rewire', 'sequence']);
+  assert.match(String(stepBlocker({ kind: 'key' }, 'pick', [])), /lockpick set/);
+  assert.equal(stepBlocker({ kind: 'key' }, 'pick', ['lockpick']), null);
+  assert.match(String(stepBlocker({ kind: 'keypad' }, 'sequence', ['sequencer'])), /case first/);
+  assert.equal(stepBlocker({ kind: 'keypad', caseOpen: true }, 'sequence', ['sequencer']), null);
+  assert.equal(stepBlocker({ kind: 'cardreader' }, 'passkey', ['forgedKeycard']), null, 'no case needed');
+  assert.match(String(stepBlocker({ kind: 'biometric' }, 'pick', ['lockpick'])), /GM resolves/);
+  assert.equal(stepThreshold({ rating: 4 }, 'pick'), 4);
+  assert.equal(stepThreshold({ rating: 3 }, 'case'), 6);
+  assert.deepEqual(cleanDoorLock({ kind: 'key', rating: 9, antiTamper: 3, caseOpen: true }), { kind: 'key', rating: 6 }, 'clamped, no anti-tamper / case on a key lock');
+  assert.equal(cleanDoorLock({ kind: 'laser' }), null);
+  assert.deepEqual(playerLock({ kind: 'keypad', rating: 3, antiTamper: 2, alarm: true, caseOpen: true, progress: { actorId: 'x', step: 'case', hits: 1, rolls: 1 } }), { kind: 'keypad', caseOpen: true });
+});
+
+console.log('Door locks (server)');
+const lockSrv = await startServer({ port: LOCK_PORT, env: { SR_GEAR_TEST: '1' } });
+try {
+  const gm = await client(lockSrv.url, await login(lockSrv.url, { role: 'gm', password: 'lazarus' }));
+  const chris = await client(lockSrv.url, await login(lockSrv.url, { role: 'player', name: 'Testeur C', characterId: 'pc_christopher' }));
+  const C = 'pc_christopher';
+  const dice = (rolls: number[][]) => gm.send('gear/testDice', { rolls });
+  const lastLog = (c: typeof gm) => (c.state.log as LogEntry[]).at(-1)!;
+  const lockOf = (mapId: string, doorId: string) => gm.state.maps[mapId].doors.find((d) => d.id === doorId)!;
+  type LockReply = { result: { success: boolean; hits?: number; threshold?: number; rolls?: number; turns?: number; caseOpen?: boolean; antiTamper?: string; alarm?: boolean; opened?: boolean }; roll?: { pool: number; breakdown?: string }; spent?: { type: string } };
+  const lockUp = (mapId: string, doorId: string, step: string, extra: Record<string, unknown> = {}) => chris.send<LockReply>('gear/lock', { actorId: C, mapId, doorId, step, ...extra });
+
+  const mapId = await gm.send<string>('maps/create', { name: 'Locks', width: 12, height: 8 });
+  await gm.send('maps/setActive', { mapId });
+  await gm.send('maps/addToken', { mapId, token: { actorId: C, x: 2, y: 2 } });
+  const door = (x: number, y: number, lock: Record<string, unknown> | null, state = 'locked', name?: string) =>
+    gm.send<string>('maps/addDoor', { mapId, door: { x, y, state, kind: 'door', ...(name ? { name } : {}), ...(lock ? { lock } : {}) } });
+  const keyDoor = await door(3, 2, { kind: 'key', rating: 4 }, 'locked', 'Back door');
+  const keypadDoor = await door(2, 3, { kind: 'keypad', rating: 3, antiTamper: 2 });
+  const cardDoor = await door(1, 1, { kind: 'cardreader', rating: 3 });
+  const bioDoor = await door(3, 3, { kind: 'biometric', rating: 3 });
+  const farDoor = await door(5, 2, { kind: 'key', rating: 2 });
+  const plainDoor = await door(1, 2, { kind: 'key', rating: 2 }, 'closed');
+  const gmDoor = await door(1, 3, null);
+  // The autopicker is in the Roadmaster: Christopher takes it.
+  await gm.send('inventory/move', { actorId: C, list: 'gear', itemId: 'fvtt_bA7aClZ18EoKqMHt', location: 'on' });
+  await settle();
+
+  await test('the player view hides the rating, progress and alarm (locked shows as closed)', async () => {
+    const d = chris.state.maps[mapId].doors.find((x) => x.id === keypadDoor)!;
+    assert.deepEqual(d.lock, { kind: 'keypad' });
+    assert.equal(d.state, 'closed');
+    assert.equal(lockOf(mapId, keypadDoor).lock!.rating, 3, 'the GM sees it');
+    await rejects(chris.send('maps/setDoor', { mapId, doorId: keyDoor, lock: { rating: 1 } }), /GM/);
+  });
+  await test('refused: a door 3 cells away; an unlocked door; biometric; a GM-only lock', async () => {
+    await rejects(lockUp(mapId, farDoor, 'pick'), /Get closer/);
+    await rejects(lockUp(mapId, plainDoor, 'pick'), /isn't locked/);
+    await rejects(lockUp(mapId, bioDoor, 'pick'), /print and voice/);
+    await rejects(lockUp(mapId, gmDoor, 'pick'), /Only the GM/);
+    await rejects(lockUp(mapId, keypadDoor, 'sequence'), /case first/);
+  });
+  await test('no lockpick set nor autopicker within reach → refused', async () => {
+    const roadmaster = gm.state.actors[C].containers!.find((c) => c.kind === 'vehicle')!.id;
+    for (const id of ['fvtt_bA7aClZ18EoKqMHt', 'fvtt_MBTJmrCsfJPgngpj']) await gm.send('inventory/move', { actorId: C, list: 'gear', itemId: id, location: roadmaster });
+    await rejects(lockUp(mapId, keyDoor, 'pick'), /lockpick set or an autopicker/);
+    for (const id of ['fvtt_bA7aClZ18EoKqMHt', 'fvtt_MBTJmrCsfJPgngpj']) await gm.send('inventory/move', { actorId: C, list: 'gear', itemId: id, location: 'on' });
+  });
+  await test('Christopher picks a key lock (Rating 4) out of combat: one call, Combat Turns counted, autopicker limit + wireless dice', async () => {
+    await dice([[5, 2, 2, 2, 2]]); // 3 hits per roll of 15 dice
+    const r = await lockUp(mapId, keyDoor, 'pick');
+    await settle();
+    assert.equal(r.result.success, true);
+    assert.equal(r.result.opened, true);
+    assert.equal(r.result.threshold, 4);
+    assert.equal(r.result.turns, 2, '3 + 3 hits: two Combat Turns');
+    assert.equal(r.roll!.pool, 15, 'Locksmith 4 + AGI 5 + Autopicker 6 (wireless)');
+    assert.equal(lockOf(mapId, keyDoor).state, 'closed');
+    assert.equal(lockOf(mapId, keyDoor).lock!.kind, 'key', 'the lock stays for the GM to lock again');
+    assert.equal(gm.state.actors[C].gear.find((g) => g.id === 'fvtt_bA7aClZ18EoKqMHt')!.active, true, 'the autopicker is switched on');
+    assert.equal(lastLog(gm).i18n!.key, '🔓 {actor} opens the lock of {door}');
+  });
+  await test('the opened door can be opened by the player afterwards', async () => {
+    assert.equal(await chris.send('maps/toggleDoor', { mapId, doorId: keyDoor }), 'open');
+    await chris.send('maps/toggleDoor', { mapId, doorId: keyDoor });
+  });
+  await test('in combat: the hits build up over several uses, each a Complex Action; the player does not see the progress', async () => {
+    await gm.send('maps/setDoor', { mapId, doorId: keyDoor, state: 'locked' });
+    await gm.send('combat/start', { includeMapTokens: false, force: true });
+    await gm.send('combat/add', { actorIds: [C] });
+    await settle();
+    const entry = gm.state.combat.entries.find((e) => e.actorId === C)!;
+    await gm.send('combat/setScore', { entryId: entry.id, score: 10 });
+    await dice([[5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]]); // one hit per roll
+    const r1 = await lockUp(mapId, keyDoor, 'pick');
+    await settle();
+    assert.equal(r1.spent?.type, 'complex');
+    assert.deepEqual([r1.result.success, r1.result.hits, r1.result.rolls], [false, 1, 1]);
+    assert.deepEqual(lockOf(mapId, keyDoor).lock!.progress, { actorId: C, step: 'pick', hits: 1, rolls: 1 });
+    assert.equal(chris.state.maps[mapId].doors.find((d) => d.id === keyDoor)!.lock!.progress, undefined, 'progress hidden');
+    const r2 = await lockUp(mapId, keyDoor, 'pick');
+    assert.equal(r2.roll!.pool, 14, '−1 die for the second roll');
+    await lockUp(mapId, keyDoor, 'pick');
+    const r4 = await lockUp(mapId, keyDoor, 'pick');
+    await settle();
+    assert.deepEqual([r4.result.success, r4.result.hits, r4.result.opened], [true, 4, true]);
+    assert.equal(lockOf(mapId, keyDoor).lock!.progress, undefined);
+    const spent = gm.state.combat.entries.find((e) => e.id === entry.id)!.spent || [];
+    assert.ok(spent.filter((s) => s.type === 'complex').length >= 4, 'four Complex Actions recorded');
+    await gm.send('combat/end', {}).catch(() => gm.send('combat/stop', {}));
+  });
+  await test('keypad maglock: the case comes off, the anti-tamper roll fails → alarm (GM-only log)', async () => {
+    await dice([[5], [5], [2]]); // case: 5 + 5 hits (limit 5) ≥ 6; anti-tamper: no hit
+    const r = await lockUp(mapId, keypadDoor, 'case');
+    await settle();
+    assert.equal(r.result.success, true);
+    assert.equal(r.result.caseOpen, true);
+    assert.equal(r.result.turns, 2);
+    assert.equal(r.result.antiTamper, undefined, 'the player does not learn about the alarm');
+    const l = lockOf(mapId, keypadDoor).lock!;
+    assert.deepEqual([l.caseOpen, l.alarm], [true, true]);
+    assert.equal(lockOf(mapId, keypadDoor).state, 'locked', 'still locked');
+    const alarm = (gm.state.log as LogEntry[]).find((e) => e.i18n?.key === '🚨 {actor} trips the anti-tamper alarm of {door}')!;
+    assert.equal(alarm.gmOnly, true);
+    assert.ok(!(chris.state.log as LogEntry[]).some((e) => e.id === alarm.id), 'players do not see it');
+    assert.deepEqual(chris.state.maps[mapId].doors.find((d) => d.id === keypadDoor)!.lock, { kind: 'keypad', caseOpen: true });
+    await gm.send('maps/setDoor', { mapId, doorId: keypadDoor, resetAlarm: true });
+    await settle();
+    assert.equal(lockOf(mapId, keypadDoor).lock!.alarm, undefined, 'the GM resets the alarm');
+  });
+  await test('keypad maglock: a sequencer given by the GM opens it (opposed, the maglock roll GM-only)', async () => {
+    await gm.send('actor/addItem', { actorId: C, list: 'gear', item: { name: 'Sequencer', catalogId: LOCK_GEAR.sequencer, category: 'Breaking and Entering Gear', rating: 4, qty: 1 } });
+    await dice([[5], [2]]);
+    const r = await lockUp(mapId, keypadDoor, 'sequence');
+    await settle();
+    assert.equal(r.result.opened, true);
+    assert.equal(r.roll!.pool, 5, 'Rating 4 + 1 wireless');
+    assert.equal(lockOf(mapId, keypadDoor).state, 'closed');
+    const maglock = (gm.state.log as LogEntry[]).filter((e) => e.roll?.labelI18n?.key === 'Maglock (Rating {n})').at(-1)!;
+    assert.equal(maglock.gmOnly, true);
+  });
+  await test('cardreader: a passkey works without opening the case', async () => {
+    await gm.send('actor/addItem', { actorId: C, list: 'gear', item: { name: 'Maglock Passkey', catalogId: LOCK_GEAR.passkey, category: 'Breaking and Entering Gear', rating: 3, qty: 1 } });
+    await dice([[5], [2]]);
+    const r = await lockUp(mapId, cardDoor, 'passkey');
+    assert.equal(r.result.opened, true);
+    assert.equal(r.roll!.pool, 4, 'Rating 3 + 1 wireless');
+  });
+  await test('Keycard Copier: forge a keycard (Tool Kit, Hardware + LOG (2)), then use it on a cardreader (Rating × 2)', async () => {
+    const copier = await gm.send<string>('actor/addItem', { actorId: C, list: 'gear', item: { name: 'Keycard Copier', catalogId: LOCK_GEAR.copier, category: 'Breaking and Entering Gear', rating: 4, qty: 1 } });
+    await rejects(chris.send('gear/use', { actorId: C, gearId: copier, actionId: 'forgeKeycard' }), /Tool Kit/);
+    await gm.send('actor/addItem', { actorId: C, list: 'gear', item: { name: 'Tool Kit', catalogId: LOCK_GEAR.toolKit, category: 'Tools', choice: 'Hardware', qty: 1 } });
+    await gm.send('actor/addItem', { actorId: C, list: 'skills', item: { id: 'hardware', rating: 2 } });
+    await dice([[5]]);
+    const r = await chris.send<{ result: { forged: boolean; gearId: string; rating: number } }>('gear/use', { actorId: C, gearId: copier, actionId: 'forgeKeycard' });
+    await settle();
+    assert.equal(r.result.forged, true);
+    const card = gm.state.actors[C].gear.find((g) => g.id === r.result.gearId)!;
+    assert.deepEqual([card.name, card.rating], ['Forged keycard (Rating 4)', 4]);
+    await gm.send('maps/setDoor', { mapId, doorId: cardDoor, state: 'locked' });
+    await dice([[5], [2]]);
+    const u = await lockUp(mapId, cardDoor, 'passkey', { gearId: card.id });
+    assert.equal(u.result.opened, true);
+    assert.equal(u.roll!.pool, 8, 'forged keycard Rating 4 × 2');
+    await dice([]);
+  });
+} finally {
+  lockSrv.stop();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nAll gear tests passed');

@@ -1527,6 +1527,27 @@ export interface MapDoor {
   state: DoorState;
   kind: DoorKind;
   name?: string;
+  /** Lock bypassed with `gear/lock` (shared/locks.ts). A locked door without one opens only by the GM. Players: kind and caseOpen. */
+  lock?: DoorLock;
+}
+
+/** Kind of door lock (SR5 p. 359-360): mechanical key lock or maglock with a keypad, a cardreader, a biometric scanner. */
+export type DoorLockKind = 'key' | 'keypad' | 'cardreader' | 'biometric';
+/** A step of bypassing a lock (`gear/lock`): extended pick / case / rewire, opposed sequence / passkey. */
+export type LockStep = 'pick' | 'case' | 'rewire' | 'sequence' | 'passkey';
+/** Lock of a door (tile or segment). The view filter sends players only `kind` and `caseOpen`. */
+export interface DoorLock {
+  kind: DoorLockKind;
+  /** Lock / maglock rating 1-6 (GM only). */
+  rating: number;
+  /** Anti-tamper system 1-4 (GM only; maglocks). */
+  antiTamper?: number;
+  /** Maglock case removed (SR5 p. 359). */
+  caseOpen?: boolean;
+  /** Extended test under way in combat (GM only): another actor starting resets it. */
+  progress?: { actorId: ActorId; step: 'pick' | 'case' | 'rewire'; hits: number; rolls: number };
+  /** Anti-tamper tripped (GM only). */
+  alarm?: boolean;
 }
 
 export interface MapLight {
@@ -1571,6 +1592,8 @@ export interface WallDoor {
   state: DoorState;
   kind: 'door' | 'secret';
   name?: string;
+  /** See MapDoor.lock. */
+  lock?: DoorLock;
 }
 
 /** Thin wall between / through cells (Foundry imports, library maps). Coordinates in CELL units (floats), origin = grid top-left. */
