@@ -7,7 +7,7 @@ import { blankActor, normalizeActor } from '../../client/modules/sheet/sheet-dat
 import { deriveFull } from '../lib/modifiers.ts';
 import { spiritDef, spiritDefs } from '../lib/spirits.ts';
 import { placeActorToken } from './20-maps.ts';
-import { cellDistance } from '../../shared/combat.ts';
+import { cellDistance, isAdjacent } from '../../shared/combat.ts';
 import { hasLineOfSight } from '../../shared/vision.ts';
 import {
   isAwakened, DRAIN_ATTRS, drainAttr, drainValue, spellDrainType, spellReach, isAreaSpell, spellCategory, maxForce, RECKLESS_DV,
@@ -199,7 +199,7 @@ function castTargets(ctx: ActionContext, a: Actor, spell: Spell, force: number, 
       const d = cellDistance(tok, area, mpc);
       if (d > area.radius + mpc) ctx.fail('{name} is outside the area ({d} m from the centre, radius {r} m)', { name: t.name, d, r: area.radius });
     } else if (reach === 'los' && !hasLineOfSight(map, me, tok)) ctx.fail('No line of sight to {name}', { name: t.name });
-    else if (reach === 'touch' && Math.max(Math.abs(tok.x - me.x), Math.abs(tok.y - me.y)) > Math.max(1, me.size || 1, tok.size || 1)) {
+    else if (reach === 'touch' && !isAdjacent(me, tok)) {
       ctx.fail('{name} is out of reach: {spell} needs a touch', { name: t.name, spell: biName(spell) });
     }
   }

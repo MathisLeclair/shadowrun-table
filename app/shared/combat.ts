@@ -329,6 +329,15 @@ export function cellDistance(a: Partial<Point> | null | undefined, b: Partial<Po
   return Math.round(Math.hypot(dx, dy) * (num(metersPerCell, 1) || 1) * 10) / 10;
 }
 
+/**
+ * Within touch reach (Touch spells, gear used on someone): Chebyshev distance in cells ≤ max(1, sizes) — big tokens reach further.
+ * Tokens: integer cells and a size (cells per side, 1-4).
+ */
+export function isAdjacent(a: { x: number; y: number; size?: number } | null | undefined, b: { x: number; y: number; size?: number } | null | undefined): boolean {
+  if (!a || !b) return false;
+  return Math.max(Math.abs(num(a.x) - num(b.x)), Math.abs(num(a.y) - num(b.y))) <= Math.max(1, num(a.size, 1) || 1, num(b.size, 1) || 1);
+}
+
 // ---------------------------------------------------------------------------
 // Grenades, launchers: scatter and blast (SR5 p. 182 and 435)
 // ---------------------------------------------------------------------------

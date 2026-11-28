@@ -7,6 +7,7 @@ import { t, tn, tk } from '../../lib/i18n.ts';
 import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safeDerive, MonitorBar, rollTooltip, parseDamageInput } from './combat-common.tsx';
 import ActionCounter from './ActionCounter.tsx';
 import ChasePanel from './ChasePanel.tsx';
+import { GearDockMenu } from '../sheet/gear-actions.tsx';
 import { phaseUsage, phaseLeft } from '../../../shared/combat.ts';
 import type { ActorLike } from './types.ts';
 import type { CombatEntry, CombatState, GameView, InitMode, ViewActor } from '../../../shared/types.ts';
@@ -306,6 +307,11 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
 
       {!e.toRoll && !e.out && (isCurrent || e.delayed || open || (e.spent?.length ?? 0) > 0) && (
         <ActionCounter e={e} canControl={canControl} menu={isCurrent || e.delayed || open} />
+      )}
+      {canControl && actor && !e.toRoll && !e.out && (isCurrent || e.delayed) && (
+        <div className="row gear-dock-row" onClick={stop}>
+          <GearDockMenu game={game} actor={actor} />
+        </div>
       )}
 
       {isGM && isCurrent && e.kind === 'ic' && !e.out && (

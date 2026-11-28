@@ -57,7 +57,7 @@ const isObj = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Array
 const listed = (arr: readonly string[], v: unknown): boolean => arr.includes(v as string);
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-function getActor(ctx: ActionContext, id: unknown): Actor {
+export function getActor(ctx: ActionContext, id: unknown): Actor {
   const a = ctx.state.actors[id as ActorId];
   if (!a) ctx.fail('Character not found');
   // Actors created by other modules (bestiary spawn…) may lack item ids / arrays: fix them lazily.
@@ -66,7 +66,7 @@ function getActor(ctx: ActionContext, id: unknown): Actor {
   return a;
 }
 
-function requireOwn(ctx: ActionContext, actorId: unknown): void {
+export function requireOwn(ctx: ActionContext, actorId: unknown): void {
   if (!ctx.owns(actorId as ActorId)) ctx.fail('This character is not yours');
 }
 
@@ -345,6 +345,7 @@ function sanitizeItem(list: string, item: unknown, ctx?: ActionContext): Loose {
   if (list === 'armor' && out.equipped !== undefined) out.equipped = !!out.equipped;
   if ((list === 'augmentations' || list === 'weapons' || list === 'gear') && out.wirelessOff !== undefined) out.wirelessOff = !!out.wirelessOff; // out of the PAN (45-matrix)
   if (list === 'gear' && out.active !== undefined) out.active = !!out.active; // gear with catalog effects: worn / switched on (shared/modifiers.js)
+  if (list === 'gear' && out.uses !== undefined) out.uses = out.uses === null || out.uses === '' ? null : clampInt(out.uses, 0, 99); // uses left before a restock (35-gear; GM only: not a player field)
   // Inventory (client/modules/sheet/inventory.js): location ('on' or a container id, checked by the handlers), ready weapons, ammo.
   if (listed(LOCATED_LISTS, list) && out.location !== undefined) out.location = str(out.location, 60).trim() || ON_BODY;
   for (const k of BILINGUAL) if (out[k] !== undefined && out[k] !== null) out[k] = str(out[k], 120);
@@ -559,17 +560,17 @@ function settleItem(a: Actor, list: string, it: Loose | undefined, flagged: bool
 }
 
 /** Name of an item in both languages, for log / error params ({ fr, en }: each viewer reads their language). */
-const biName = (it: Loose | null | undefined): string | BiName => {
+export const biName = (it: Loose | null | undefined): string | BiName => {
   const fr = String(it?.nameFr || it?.name || '');
   const en = String(it?.nameEn || it?.name || it?.nameFr || '');
   return fr === en ? fr : { fr, en };
 };
 /** Same for a loaded ammunition descriptor ({ name: English, nameFr }). */
 const biAmmo = (k: AmmoKind | null | undefined): string | BiName => (k ? biName({ name: k.name, nameEn: k.name, nameFr: k.nameFr }) : '—');
-const placeName = (a: Actor, loc: unknown): string => containerOf(a, loc)?.name || '';
+export const placeName = (a: Actor, loc: unknown): string => containerOf(a, loc)?.name || '';
 
 /** Players cannot use (fire, reload, ready) an item kept in a vehicle / safehouse / other place: within reach = carried or in a bag. */
-function requireReach(ctx: ActionContext, a: Actor, it: Loose): void {
+export function requireReach(ctx: ActionContext, a: Actor, it: Loose): void {
   // A vehicle-mounted weapon is fired from the vehicle (or remotely), wherever it is stored.
   if (ctx.isGM || it.vehicleId || reachOf(a, it.location) < 2) return;
   ctx.fail('{item} is out of reach ({place})', { item: biName(it), place: placeName(a, it.location) });
@@ -653,7 +654,7 @@ function applyShot(a: Actor, w: Loose, shot: Shot): ShotResult {
 }
 
 /** 0 = carried, 1 = in a bag, 2 = out of reach (vehicle, safehouse, other place). */
-function reachOf(a: Actor, loc: unknown): number {
+export function reachOf(a: Actor, loc: unknown): number {
   if (isCarried(a, loc)) return 0;
   return containerOf(a, loc)?.kind === 'bag' ? 1 : 2;
 }

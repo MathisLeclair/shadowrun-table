@@ -9,9 +9,10 @@ import { t, tk, tn } from '../../lib/i18n.ts';
 import { itemLabel, itemTitle, categoryLabel } from './common.tsx';
 import { ON_BODY, CONTAINER_KINDS, isCarried, usesAmmo, isGrenade, isUnarmed, readyCount } from './inventory.ts';
 import { gearHasEffects } from '/shared/modifiers.ts';
-import type { Actor, Container, ContainerKind } from '../../../shared/types.ts';
+import type { Actor, Container, ContainerKind, Gear } from '../../../shared/types.ts';
 import type { AnyItem, SheetCtx } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { GearUseButton, usesInfo } from './gear-actions.tsx';
 
 type LocatedList = 'weapons' | 'armor' | 'gear';
 /** An item of the three located lists (weapons, armor, gear), with its list. */
@@ -68,6 +69,7 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
       : <span className={'badge ' + (it.active ? 'badge-cyan' : '')}>{it.active ? t('active') : t('inactive')}</span>;
   }
   const extra = list === 'weapons' && usesAmmo(it) ? `${it.ammoLoaded ?? it.ammoMax}/${it.ammoMax}` : list === 'weapons' && isGrenade(it) ? `×${it.qty ?? 1}` : list === 'armor' ? `${it.stack ? '+' : ''}${it.rating ?? 0}` : null;
+  const uses = list === 'gear' ? usesInfo(it as Gear) : null;
   return <div className={'sh-inv-row' + (own ? ' draggable' : '')} draggable={own} onDragStart={(e) => onDragStart(e, list, it)}>
     <span className="sh-inv-icon" title={t(LIST_TITLES[list])}>{LIST_ICONS[list]}</span>
     <div className="sh-inv-name">
@@ -80,7 +82,7 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
         <ItemRef item={it} />
       </div>
     </div>
-    {extra !== null ? <span className="mono small">{extra}</span> : null}{list === 'gear' ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{status}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => v && move(v)} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY))]} />}
+    {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => v && move(v)} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY))]} />}
   </div>;
 }
 

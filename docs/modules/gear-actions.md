@@ -1,0 +1,89 @@
+# Gear actions: what items do
+
+What an inventory item can DO: restock a medkit, take one dose of a drug, and (with #59–#62) First Aid with a medkit,
+patches, drugs, devices and locks. Definitions in `shared/gear-actions.ts` (pure, shared by the server and the sheet);
+server `server/modules/35-gear.ts` (`name: 'gear'`, no state slice of its own); UI `client/modules/sheet/gear-actions.tsx`
+(+ `gear-actions.css`), used by `tab-inventory.tsx` and `combat/CombatDock.tsx`. Tests: `node tools/test-gear.ts`
+(ports 3460-3464).
+
+## Definitions (`shared/gear-actions.ts`)
+
+`GEAR_USES: GearUseDef[]` — one row per kind of item: `{ key, catalogIds, names, maxUses?(rating), rating?, supplyIds?,
+supplyNames?, supplyLabel?, actions }`. Each action is a `GearActionDef`:
+
+| field | meaning |
+|---|---|
+| `id`, `label` | `'firstAid'`, English label (dictionary key) |
+| `kind` | `consume` · `restock` · `firstAid` · `stabilize` · `medicine` · `patch` · `drug` · `inject` · `device` · `lock` |
+| `cost`, `phaseId?` | what it costs in combat (`PhaseActionType`), the `PHASE_ACTIONS` id shown on the chip |
+| `target` | `self` · `touch` · `selfOrTouch` · `none` · `door` |
+| `consume?` | `'qty'` one unit of the stack, `'uses'` one use before a restock |
+| `allowEmpty?` | usable with 0 uses (First Aid without supplies, SR5 p. 205: −3) |
+| `inCombat?` | `false` = refused while the user is in the running fight |
+| `source`, `page` | book reference |
+
+`gearActions(item)` → `{ def, actions } | null`. Matching, in order:
+1. `catalogId` in a row's `catalogIds`;
+2. the stored, English or French name against the row's `names`, also without a trailing « (…) » or « R4 » (Foundry
+   imports, like the modifiers lookup);
+3. category fallback: catalog categories `Drugs` / `Toxins` (`Drogues` / `Toxines`) without a row get
+   `GENERIC_CONSUMABLE` = the « Use one » action (`CONSUME_ACTION`: Simple, Use Simple Device, SR5 p. 166).
+
+Rows shipped:
+
+| row | catalog | uses | supplies |
+|---|---|---|---|
+| Medkit, Medkit (Bullets & Bandages) | `ae9c37df…`, `2efb1c56…` | `maxUses = rating` (SR5 p. 450: « restocked after every (Rating) uses ») | Medkit Supplies `76aca45d…` |
+| Savior Medkit | `4752d8ab…` | works as Rating 6, `maxUses = 1` (CF p. 154) | Savior Medkit Supplies `4f4f8801…` |
+
+Helpers: `gearRating`, `maxUsesOf`, `usesLeft` (absent = full, clamped), `isSupplyFor`, `qtyOfGear`.
+
+## State
+
+`Gear.uses?: number` — uses left before a restock; absent = full (`maxUses(rating)`). Players lower it only through
+`gear/use` (it is not in `PLAYER_ITEM_FIELDS`); the GM edits it (`actor/updateItem`, `null` = full again). Kept by
+Foundry re-imports (`INVENTORY_FIELDS.gear`); the Chummer export ignores it.
+
+## `gear/use`
+
+`{ actorId, gearId, actionId, targetActorId?, mapId?, options?, modifier?, explode?, conditions?, ignore? }` →
+`{ actionId, roll?, result, spent? }`. Owner or GM. In order (nothing changes before every check passed):
+1. The item exists and `gearActions(item)` has `actionId`, else « {item} cannot do that ».
+2. **Reach**: the rule of `weapon/fire` (`requireReach`): carried or in a bag; vehicle, safehouse or other place →
+   « out of reach » for players. An item in a bag is taken out (`location: 'on'`) once the use is validated.
+3. **Charges**: `consume: 'qty'` needs `qty ≥ 1` (the item is kept at 0, like ammunition boxes); `consume: 'uses'`
+   needs `uses ≥ 1` unless `allowEmpty`. Taken before the roll: a failed test still uses it.
+4. **Target**: `self` = the user. `touch` / `selfOrTouch`: `targetActorId` must have a token adjacent to the user's on
+   the same map (`shared/combat.ts isAdjacent`: Chebyshev ≤ max(1, sizes), also used by Touch spells in `47-magic`);
+   when either has no token on that map, allowed (downtime, play off the map). Players: a hidden NPC is « not found »,
+   a hostile one (token disposition, else actor disposition) is refused « {name} won’t let you: it takes a melee
+   attack » (#60 adds that path). The GM may target anyone. Map: `mapId`, else the fight's, else the shown one.
+5. `inCombat: false` while the user is in the running fight → refused.
+6. **Cost** (in combat only): `recordAction(ctx, { actorId }, { type: cost, label: { t: '{action} ({item})' }, auto })`;
+   over-budget actions are kept and flagged (`spent.over`), as for reloads.
+7. **Handler** by `kind` (`HANDLERS`): `consume` and `restock` live in `35-gear`; the healing kinds call `34-heal`
+   (#59), the others come with #60–#62. A handler gets `GearUseContext` and returns `{ message?, roll?, …data }`.
+8. **Log**: `kind: 'combat'` in a fight, else `'system'` (a roll keeps its own `'roll'` entry): `{actor} uses {item}`
+   / `… on {target}`, with `: {result}` when the handler returns a message. Items named with `biName(item)`. `gmOnly`
+   when the user is a hidden NPC (hidden sheet, token or tracker entry).
+
+Generic `consume`: `qty − 1` and « {n} left — 📖 {ref} » with the item's `source` / `page` (e.g. Ank’Lay’s Hurlg, CF p.
+181). The effects are the GM's for now; #60 adds effect data and a GM form.
+
+## `gear/restock`
+
+`{ actorId, gearId, supplyId?, free? (GM) }` → `{ uses, max, supplyId, supplyLeft }`. The item must have `maxUses`,
+be within reach and not full. Takes one `qty` from a matching supply carried or in a bag (GM: anywhere; `supplyId`
+picks one, else the nearest), sets `uses = maxUses(rating)`. With none: « No {supply} within reach ». GM `free`:
+without supplies. Logged.
+
+## UI
+
+- Inventory rows (`tab-inventory.tsx`): « 4/6 uses » for items with `maxUses`; `GearUseButton` « Use ▾ » (owner or GM,
+  item within reach) = a native select of the item's actions plus « Restock » when `uses < max` (GM: « Restock
+  without supplies »). Restock is sent at once; an action opens `GearUseDialog`.
+- `GearUseDialog`: the cost chip (« Simple Action · Use simple device »), quantity / uses and supplies, 📖 reference,
+  the target (yourself, the targeted token `ui.targetTokenId`, the adjacent tokens; hidden for `self` actions),
+  modifier and Edge for actions that roll, then the result (dice, message).
+- Combat dock (`CombatDock.tsx`): `GearDockMenu` « Gear ▾ » on the acting (or holding) entry, owner or GM, grouped by
+  item, same choices.

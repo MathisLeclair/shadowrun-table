@@ -32,6 +32,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/characters.md](modules/characters.md) | actor sheet fields, permissions, sheet actions, damage, nested upgrades (accessories, mods, techniques) |
 | [modules/dice.md](modules/dice.md) | `dice/roll` payload, `performRoll`, Second Chance, 3D dice |
 | [modules/inventory.md](modules/inventory.md) | FR/EN item names, ammunition, firing, reloading, ready weapons, containers, import of locations |
+| [modules/gear-actions.md](modules/gear-actions.md) | what items do: definitions, `gear/use` (reach, charges, targets, action cost), medkit uses and restock, Use button |
 | [modules/lifestyles.md](modules/lifestyles.md) | lifestyles and options, homes (apartment layouts), legacy migration, historic Chummer restore |
 | [modules/city.md](modules/city.md) | « Seattle » tab: traced districts, homes on the city map, district zoom, invitations, `shop/move` |
 | [modules/contacts-sins.md](modules/contacts-sins.md) | fake SINs and their checks, contact dossiers and rolls |

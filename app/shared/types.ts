@@ -654,6 +654,8 @@ export interface Gear extends ItemBase {
   bagMade?: boolean;
   /** Wireless switched off (GM): electronics left out of their owner's PAN (SR5 p. 233; shared/matrix.ts isDigitalGear). */
   wirelessOff?: boolean;
+  /** Uses left before a restock (medkits, shared/gear-actions.ts maxUsesOf). Absent = full. Players lower it only through gear/use; the GM edits it. */
+  uses?: number;
 }
 
 export type ContainerKind = 'body' | 'bag' | 'vehicle' | 'safehouse' | 'other';

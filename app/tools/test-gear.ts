@@ -1,0 +1,251 @@
+// Gear actions: node tools/test-gear.ts  (port 3460; 3460-3464 reserved for this file, exit code ≠ 0 on failure)
+// 1) Pure: shared/gear-actions.ts matching (catalog id, names, Foundry suffixes, drug / toxin fallback), uses; shared/combat.ts isAdjacent.
+// 2) In-process: server/modules/35-gear.ts useGear() target rules with a test « touch » definition (no touch action ships before #59).
+// 3) Server: gear/restock (Christopher's medkit), generic « use one » (Ank'Lay's Hurlg), refusals, combat cost, hidden NPC log.
+import assert from 'node:assert/strict';
+import { startServer, login, client, settle } from './test-client.ts';
+import { GEAR_USES, gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, CONSUME_ACTION } from '../shared/gear-actions.ts';
+import { isAdjacent } from '../shared/combat.ts';
+import type { ActionContext, Actor, GameMap, LogEntry, TableState } from '../shared/types.ts';
+
+const PORT = Number(process.env.SR_TEST_PORT) || 3460;
+let failures = 0;
+async function test(name: string, fn: () => unknown) {
+  try {
+    await fn();
+    console.log('  ✓', name);
+  } catch (err) {
+    failures++;
+    console.log('  ✗', name, '\n     ', (err as Error).stack?.split('\n').slice(0, 3).join('\n      '));
+  }
+}
+const rejects = async (p: Promise<unknown> | (() => unknown), re: RegExp) => {
+  try {
+    await (typeof p === 'function' ? p() : p);
+  } catch (err) {
+    assert.match((err as Error).message, re);
+    return;
+  }
+  throw new Error(`expected rejection ${re}`);
+};
+
+const MEDKIT = 'ae9c37df-6d82-44c1-aa21-6c87e45e2dc1';
+const SUPPLIES = '76aca45d-0d4f-45a3-a532-c47ac0b26b89';
+const SAVIOR = '4752d8ab-4393-4fd6-a3c6-c85f65d01281';
+
+// ---------------------------------------------------------------------------
+console.log('Pure rules');
+await test('isAdjacent: Chebyshev ≤ max(1, sizes)', () => {
+  assert.equal(isAdjacent({ x: 2, y: 2, size: 1 }, { x: 3, y: 3, size: 1 }), true, 'diagonal');
+  assert.equal(isAdjacent({ x: 2, y: 2, size: 1 }, { x: 2, y: 2, size: 1 }), true, 'same cell');
+  assert.equal(isAdjacent({ x: 2, y: 2, size: 1 }, { x: 4, y: 2, size: 1 }), false, '2 cells');
+  assert.equal(isAdjacent({ x: 2, y: 2, size: 2 }, { x: 4, y: 2, size: 1 }), true, 'big token reaches 2 cells');
+  assert.equal(isAdjacent({ x: 2, y: 2 }, { x: 5, y: 2, size: 1 }), false, '3 cells');
+  assert.equal(isAdjacent(null, { x: 0, y: 0 }), false);
+});
+await test('matching: catalog id, names (EN / FR, « (…) », « R4 »), category fallback', () => {
+  assert.equal(gearUseDef({ catalogId: MEDKIT, name: 'Whatever' })?.key, 'medkit');
+  assert.equal(gearUseDef({ name: 'Médikit' })?.key, 'medkit');
+  assert.equal(gearUseDef({ name: 'Medkit (Rating 6)' })?.key, 'medkit', 'Foundry suffix');
+  assert.equal(gearUseDef({ name: 'Medkit R4' })?.key, 'medkit', 'R4 suffix');
+  assert.equal(gearUseDef({ name: 'Médikit à nanites' })?.key, 'saviorMedkit');
+  assert.equal(gearUseDef({ catalogId: SAVIOR })?.key, 'saviorMedkit');
+  assert.equal(gearUseDef({ name: 'Medkit Supplies' }), null, 'supplies are not a medkit');
+  assert.equal(gearUseDef({ name: 'Hurlg', category: 'Drogues' })?.key, 'consumable');
+  assert.equal(gearUseDef({ name: 'Neuro-Stun', categoryEn: 'Toxins' })?.key, 'consumable');
+  assert.equal(gearUseDef({ name: 'Commlink', category: 'Commlinks' }), null);
+  assert.deepEqual(gearActions({ name: 'Hurlg', category: 'Drugs' })?.actions.map((a) => a.id), ['consume']);
+});
+await test('uses: maxUses = rating (medkit), 1 at Rating 6 (Savior); absent = full', () => {
+  assert.equal(maxUsesOf({ catalogId: MEDKIT, rating: 4 }), 4);
+  assert.equal(usesLeft({ catalogId: MEDKIT, rating: 4 }), 4);
+  assert.equal(usesLeft({ catalogId: MEDKIT, rating: 4, uses: 1 }), 1);
+  assert.equal(usesLeft({ catalogId: MEDKIT, rating: 4, uses: 9 }), 4, 'clamped');
+  assert.equal(maxUsesOf({ catalogId: SAVIOR, rating: 1 }), 1);
+  assert.equal(maxUsesOf({ name: 'Hurlg', category: 'Drugs' }), null);
+  const def = gearUseDef({ catalogId: MEDKIT })!;
+  assert.equal(isSupplyFor({ catalogId: SUPPLIES }, def), true);
+  assert.equal(isSupplyFor({ name: 'Recharge de médikit' }, def), true);
+  assert.equal(isSupplyFor({ name: 'Savior Medkit Supplies' }, def), false);
+});
+
+// ---------------------------------------------------------------------------
+console.log('Targets (in-process)');
+{
+  // A test definition with a touch action; the real ones come with #59.
+  GEAR_USES.push({ key: 'testTouch', catalogIds: ['test-touch'], names: /^test touch$/i, actions: [{ ...CONSUME_ACTION, id: 'touch', target: 'touch' }] });
+  const { useGear } = await import('../server/modules/35-gear.ts');
+  const { normalizeActor, blankActor } = await import('../client/modules/sheet/sheet-data.ts');
+  const mk = (id: string, type: 'pc' | 'npc', extra: Partial<Actor> = {}): Actor => {
+    const a = blankActor(type, id) as unknown as Actor;
+    Object.assign(a, { id }, extra);
+    normalizeActor(a, (p = 'x') => `${p}_${Math.random().toString(36).slice(2)}`);
+    return a;
+  };
+  const map = { id: 'm1', tokens: [
+    { id: 't1', actorId: 'pc_a', x: 1, y: 1, size: 1, disposition: 'pc', hidden: false },
+    { id: 't2', actorId: 'pc_b', x: 2, y: 1, size: 1, disposition: 'pc', hidden: false },
+    { id: 't3', actorId: 'pc_far', x: 4, y: 1, size: 1, disposition: 'pc', hidden: false },
+    { id: 't4', actorId: 'npc_hostile', x: 1, y: 2, size: 1, disposition: 'hostile', hidden: false },
+    { id: 't5', actorId: 'npc_hidden', x: 2, y: 2, size: 1, disposition: 'neutral', hidden: true },
+  ] } as unknown as GameMap;
+  const fresh = () => {
+    const state = {
+      actors: {
+        pc_a: mk('pc_a', 'pc', { gear: [{ id: 'g1', name: 'Test touch', category: 'Test', qty: 9, catalogId: 'test-touch' }] as Actor['gear'] }),
+        pc_b: mk('pc_b', 'pc'), pc_far: mk('pc_far', 'pc'), pc_off: mk('pc_off', 'pc'),
+        npc_hostile: mk('npc_hostile', 'npc'), npc_hidden: mk('npc_hidden', 'npc'),
+      },
+      maps: { m1: map }, scene: { activeMapId: 'm1' }, combat: null, log: [],
+    } as unknown as TableState;
+    return state;
+  };
+  const ctxFor = (state: TableState, gm: boolean): ActionContext => ({
+    state, isGM: gm, user: { id: gm ? 'gm' : 'u1', role: gm ? 'gm' : 'player', name: 'x', characterIds: ['pc_a'] }, tableId: 't', table: {} as ActionContext['table'],
+    owns: (id) => gm || id === 'pc_a', fail: (m, p) => { throw new Error(m.replace(/\{(\w+)\}/g, (_, k) => String((p as Record<string, unknown>)?.[k] ?? ''))); },
+    log: (e) => { (state.log as LogEntry[]).push(e as LogEntry); return e as LogEntry; }, emitTo: () => {}, uid: (p = 'x') => `${p}_1`, now: Date.now(),
+    displayName: () => 'x', lang: 'en', t: (k) => k,
+  } as ActionContext);
+  const use = (state: TableState, gm: boolean, targetActorId: string) => useGear(ctxFor(state, gm), { actorId: 'pc_a', gearId: 'g1', actionId: 'touch', targetActorId });
+  await test('touch: adjacent token allowed, 3 cells away refused', () => {
+    const s = fresh();
+    const r = use(s, false, 'pc_b');
+    assert.equal((r.result as { qty: number }).qty, 8);
+    assert.throws(() => use(s, false, 'pc_far'), /out of reach/);
+    assert.equal(s.actors.pc_a.gear[0].qty, 8, 'a refused use takes nothing');
+  });
+  await test('touch: no token on the map → allowed (downtime)', () => {
+    const s = fresh();
+    use(s, false, 'pc_off');
+    assert.match(String((s.log as LogEntry[]).at(-1)?.i18n?.key), /on \{target\}/);
+  });
+  await test('touch: hostile NPC refused for a player, hidden NPC not found; the GM may target anyone', () => {
+    const s = fresh();
+    assert.throws(() => use(s, false, 'npc_hostile'), /won’t let you/);
+    assert.throws(() => use(s, false, 'npc_hidden'), /not found/);
+    use(s, true, 'npc_hostile');
+    use(s, true, 'pc_far');
+  });
+  await test('touch: a target is required', () => {
+    assert.throws(() => use(fresh(), false, ''), /Choose who/);
+  });
+  GEAR_USES.pop();
+}
+
+// ---------------------------------------------------------------------------
+console.log('Server');
+const srv = await startServer({ port: PORT });
+try {
+  const gm = await client(srv.url, await login(srv.url, { role: 'gm', password: 'lazarus' }));
+  const chris = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur C', characterId: 'pc_christopher' }));
+  const ank = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur A', characterId: 'pc_anklay' }));
+  const gearOf = (c: typeof gm, actorId: string, id: string) => c.state.actors[actorId].gear.find((g) => g.id === id)!;
+  const lastLog = (c: typeof gm) => (c.state.log as LogEntry[]).at(-1)!;
+
+  const medkitId = await gm.send<string>('actor/addItem', { actorId: 'pc_christopher', list: 'gear', item: { name: 'Medkit', catalogId: MEDKIT, category: 'Biotech', rating: 6, qty: 1, uses: 2 } });
+  const suppliesId = await gm.send<string>('actor/addItem', { actorId: 'pc_christopher', list: 'gear', item: { name: 'Medkit Supplies', catalogId: SUPPLIES, category: 'Biotech', qty: 8 } });
+  const hurlg = 'fvtt_R4f23NpgSqD5lWgZ';
+  await settle();
+
+  await test('Christopher restocks his medkit (supplies 8 → 7, uses 6)', async () => {
+    assert.equal(gearOf(chris, 'pc_christopher', medkitId).uses, 2);
+    const r = await chris.send<{ uses: number; max: number; supplyLeft: number }>('gear/restock', { actorId: 'pc_christopher', gearId: medkitId });
+    await settle();
+    assert.deepEqual([r.uses, r.max, r.supplyLeft], [6, 6, 7]);
+    assert.equal(gearOf(chris, 'pc_christopher', suppliesId).qty, 7);
+    assert.equal(gearOf(chris, 'pc_christopher', medkitId).uses, 6);
+    assert.match(lastLog(chris).i18n!.key, /restocks/);
+    await rejects(chris.send('gear/restock', { actorId: 'pc_christopher', gearId: medkitId }), /already full/);
+  });
+  await test('players cannot set uses themselves; the GM can', async () => {
+    await rejects(chris.send('actor/updateItem', { actorId: 'pc_christopher', list: 'gear', itemId: medkitId, patch: { uses: 6 } }), /only change/i);
+    await gm.send('actor/updateItem', { actorId: 'pc_christopher', list: 'gear', itemId: medkitId, patch: { uses: 3 } });
+    await settle();
+    assert.equal(gearOf(gm, 'pc_christopher', medkitId).uses, 3);
+  });
+  await test('restock refused: no supplies within reach; an item stored in a vehicle', async () => {
+    const roadmaster = gm.state.actors.pc_christopher.containers!.find((c) => c.kind === 'vehicle')!.id;
+    await gm.send('inventory/move', { actorId: 'pc_christopher', list: 'gear', itemId: suppliesId, location: roadmaster });
+    await rejects(chris.send('gear/restock', { actorId: 'pc_christopher', gearId: medkitId }), /No Medkit Supplies within reach/);
+    await gm.send('inventory/move', { actorId: 'pc_christopher', list: 'gear', itemId: suppliesId, location: 'on' });
+    await gm.send('inventory/move', { actorId: 'pc_christopher', list: 'gear', itemId: medkitId, location: roadmaster });
+    await rejects(chris.send('gear/restock', { actorId: 'pc_christopher', gearId: medkitId }), /out of reach/);
+    await gm.send('inventory/move', { actorId: 'pc_christopher', list: 'gear', itemId: medkitId, location: 'on' });
+  });
+
+  await test('generic consume on Ank’Lay’s Hurlg (qty 5 → 4, log line with its 📖 reference)', async () => {
+    assert.equal(gearOf(ank, 'pc_anklay', hurlg).qty, 5);
+    const r = await ank.send<{ actionId: string; result: { qty: number } }>('gear/use', { actorId: 'pc_anklay', gearId: hurlg, actionId: 'consume' });
+    await settle();
+    assert.equal(r.actionId, 'consume');
+    assert.equal(r.result.qty, 4);
+    assert.equal(gearOf(ank, 'pc_anklay', hurlg).qty, 4);
+    const e = lastLog(ank);
+    assert.equal(e.kind, 'system');
+    assert.equal(e.i18n!.key, '{actor} uses {item}: {result}');
+    const res = e.i18n!.params!.result as { t: string; params: Record<string, unknown> };
+    assert.equal(res.params.n, 4);
+    assert.match(String(res.params.ref || ''), /CF/);
+  });
+  await test('refused: another player’s actor; an unknown action', async () => {
+    await rejects(ank.send('gear/use', { actorId: 'pc_christopher', gearId: medkitId, actionId: 'consume' }), /not yours/);
+    await rejects(ank.send('gear/use', { actorId: 'pc_anklay', gearId: hurlg, actionId: 'firstAid' }), /cannot do that/);
+  });
+  await test('refused: an item stored in a vehicle; qty 0 (kept on the sheet)', async () => {
+    await gm.send('inventory/addContainer', { actorId: 'pc_anklay', name: 'Van', kind: 'vehicle' });
+    await settle();
+    const van = gm.state.actors.pc_anklay.containers!.find((c) => c.name === 'Van')!.id;
+    await gm.send('inventory/move', { actorId: 'pc_anklay', list: 'gear', itemId: hurlg, location: van });
+    await rejects(ank.send('gear/use', { actorId: 'pc_anklay', gearId: hurlg, actionId: 'consume' }), /out of reach/);
+    await gm.send('inventory/move', { actorId: 'pc_anklay', list: 'gear', itemId: hurlg, location: 'on' });
+    await gm.send('actor/updateItem', { actorId: 'pc_anklay', list: 'gear', itemId: hurlg, patch: { qty: 0 } });
+    await rejects(ank.send('gear/use', { actorId: 'pc_anklay', gearId: hurlg, actionId: 'consume' }), /No Hurlg left/);
+    await settle();
+    assert.ok(gearOf(gm, 'pc_anklay', hurlg), 'kept at 0');
+    await gm.send('actor/updateItem', { actorId: 'pc_anklay', list: 'gear', itemId: hurlg, patch: { qty: 4 } });
+  });
+  await test('a bag item is taken out to be used', async () => {
+    await gm.send('inventory/addContainer', { actorId: 'pc_anklay', name: 'Pouch', kind: 'bag' });
+    await settle();
+    const pouch = gm.state.actors.pc_anklay.containers!.find((c) => c.name === 'Pouch')!.id;
+    await gm.send('inventory/move', { actorId: 'pc_anklay', list: 'gear', itemId: hurlg, location: pouch });
+    await ank.send('gear/use', { actorId: 'pc_anklay', gearId: hurlg, actionId: 'consume' });
+    await settle();
+    assert.equal(gearOf(gm, 'pc_anklay', hurlg).location, 'on');
+    assert.equal(gearOf(gm, 'pc_anklay', hurlg).qty, 3);
+  });
+
+  await test('in combat: the action is recorded on the counter with its type', async () => {
+    await gm.send('combat/start', { includeMapTokens: false, force: true });
+    await gm.send('combat/add', { actorIds: ['pc_anklay'] });
+    await settle();
+    const entry = gm.state.combat.entries.find((e) => e.actorId === 'pc_anklay')!;
+    await gm.send('combat/setScore', { entryId: entry.id, score: 10 });
+    const r = await ank.send<{ spent?: { type: string; over: boolean } }>('gear/use', { actorId: 'pc_anklay', gearId: hurlg, actionId: 'consume' });
+    await settle();
+    assert.equal(r.spent?.type, 'simple');
+    const spent = gm.state.combat.entries.find((e) => e.id === entry.id)!.spent || [];
+    const last = spent.at(-1)!;
+    assert.equal(last.type, 'simple');
+    assert.equal(last.auto, true);
+    assert.equal((last.label as { t: string }).t, '{action} ({item})');
+    assert.equal(lastLog(gm).kind, 'combat');
+    await gm.send('combat/end', {}).catch(() => gm.send('combat/stop', {}));
+  });
+
+  await test('a hidden NPC user gets a gmOnly log', async () => {
+    const npc = await gm.send<string>('actor/create', { type: 'npc', name: 'Shadow dealer', hidden: true });
+    const dose = await gm.send<string>('actor/addItem', { actorId: npc, list: 'gear', item: { name: 'Hurlg', catalogId: 'a713f573-128b-4143-adc0-32f52e698587', category: 'Drugs', qty: 2 } });
+    await gm.send('gear/use', { actorId: npc, gearId: dose, actionId: 'consume' });
+    await settle();
+    const e = lastLog(gm);
+    assert.equal(e.author, 'Shadow dealer');
+    assert.equal(e.gmOnly, true);
+    assert.ok(!(ank.state.log as LogEntry[]).some((x) => x.id === e.id), 'players do not see it');
+  });
+} finally {
+  srv.stop();
+}
+
+console.log(failures ? `\n${failures} failure(s)` : '\nAll gear tests passed');
+process.exit(failures ? 1 : 0);

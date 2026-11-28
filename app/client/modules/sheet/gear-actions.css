@@ -1,0 +1,13 @@
+/* Gear actions (gear-actions.tsx): « Use ▾ » on inventory rows, « Gear ▾ » in the combat dock, the use dialog. */
+.gear-use { width: auto; max-width: 130px; padding: 2px 6px; font-size: 12px; color: var(--cyan); border-color: var(--cyan-d); }
+.gear-dock { width: auto; max-width: 150px; padding: 1px 4px; font-size: 11px; height: auto; color: var(--cyan); }
+.gear-uses { white-space: nowrap; }
+.gear-uses.empty { color: var(--red); }
+.gear-cost { font-family: var(--mono); }
+.gear-cost-free { color: var(--green); }
+.gear-cost-simple { color: var(--cyan); }
+.gear-cost-complex { color: var(--amber); }
+.gear-cost-interrupt { color: var(--magenta); }
+.gear-result { padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); }
+.gear-actions { justify-content: flex-end; }
+.gear-dock-row { margin-top: 4px; }
