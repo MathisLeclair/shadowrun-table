@@ -27,7 +27,9 @@ oldValue }`: on an existing table the channel is upgraded only if it still holds
 Transient event `'sfx'` `{ id, volume? }` → every client plays it. **Standard sfx ids** (any module may emit them, type
 `SfxId`): `dice`, `door-open`, `door-close`, `door-locked`, `gunshot-pistol`, `gunshot-rifle`, `gunshot-auto`,
 `explosion`, `hit-melee`, `glass-break`, `alarm`, `footsteps`, `notify`, `matrix-glitch`, `spell-cast`, `heal`,
-`death`, `cash`, `level-up`, `ping`.
+`death`, `cash`, `level-up`, `ping`, `glitch` (bit-crushed stutter, ~0.4 s), `crit-glitch` (detuned FM fall, low boom,
+static tail, ~1.5 s), `edge` (rising shimmer chord, ~0.7 s). The last three are played locally by the roll drama
+([dice.md](dice.md#roll-drama)) on glitches and Edge; the server never emits them, the GM can play them from the board.
 
 ## Actions
 

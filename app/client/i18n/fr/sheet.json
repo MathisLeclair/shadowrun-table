@@ -1247,5 +1247,14 @@
   "{action} cannot be done in combat": "{action} : impossible en combat",
   "Use one": "En utiliser un",
   "Savior Medkit Supplies": "Recharge pour médikit à nanites",
-  "Medkit Supplies": "Recharge de médikit"
+  "Medkit Supplies": "Recharge de médikit",
+  "Glitch & Edge effects: all rolls": "Effets complication & Chance : tous les jets",
+  "Glitch & Edge effects: my rolls": "Effets complication & Chance : mes jets",
+  "Glitch & Edge effects: off": "Effets complication & Chance : désactivés",
+  "Sound on": "Son activé",
+  "Sound off": "Son coupé",
+  "right-click to toggle the sound": "clic droit pour couper / rétablir le son",
+  "drama::off": "non",
+  "drama::me": "moi",
+  "drama::all": "tous"
 }

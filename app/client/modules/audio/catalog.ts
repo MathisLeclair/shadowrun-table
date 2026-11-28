@@ -86,6 +86,9 @@ export const SFX_PRESETS: AudioPreset[] = [
   { id: 'cash', name: tk('Nuyen'), icon: '💴' },
   { id: 'level-up', name: tk('Advancement'), icon: '⭐' },
   { id: 'ping', name: tk('Ping'), icon: '📍' },
+  { id: 'glitch', name: tk('Glitch'), icon: '⚠️' },
+  { id: 'crit-glitch', name: tk('Critical glitch'), icon: '☠️' },
+  { id: 'edge', name: tk('Edge'), icon: '⚡' },
 ];
 
 export const SFX_IDS = SFX_PRESETS.map((s) => s.id);

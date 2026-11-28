@@ -71,6 +71,7 @@ run at the same time.
 | `test-modifiers.ts` | 3500 (inside the `test-tables.ts` range) | [modifiers](modules/modifiers.md) |
 | `test-notes.ts` | 3150-3199 | [notes](modules/notes.md) |
 | `test-npcgen.ts` | 3712 | [chargen](modules/chargen.md#enemy-generator) |
+| `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
 | `test-shop.ts` | 3250 | [shop](modules/shop.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
