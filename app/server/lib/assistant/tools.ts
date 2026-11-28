@@ -11,6 +11,7 @@ import { listDocs, docPath, docName, docTarget } from './context.ts';
 import { applyEdits, cleanEdits, diffLines, toLF } from './diff.ts';
 import type { FieldDiff } from './diff.ts';
 import { QUEST_STATUS, THREAD_STATES } from '../../modules/70-campaign.ts';
+import { NEWS_STYLES } from '../../../shared/news.ts';
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ActionPayload, ActionResponse, Actor, Campaign, GameMap, I18nParams, TableState } from '../../../shared/types.ts';
 import type { Proposal, ProposalKind, ProposalPreview, ToolInput } from './conversations.ts';
@@ -75,6 +76,7 @@ function actorSummary(a: Actor) {
     id: a.id, name: a.name, type: a.type, metatype: a.metatype, concept: a.concept || '', player: a.player || undefined,
     hidden: a.hidden || undefined, retired: a.retired || undefined, templateId: a.templateId || undefined,
     condition: a.condition, karma: a.type === 'pc' ? a.karma : undefined, nuyen: a.type === 'pc' ? a.nuyen : undefined,
+    publicAwareness: a.type === 'pc' ? a.publicAwareness || 0 : undefined,
   };
 }
 function mapForModel(m: GameMap | undefined) {
@@ -118,7 +120,7 @@ const DOOR = { x: I, y: I, state: { type: 'string', enum: ['open', 'closed', 'lo
 type FieldKind = 'text' | 'short' | 'bool' | 'int' | 'enum';
 interface CampaignTarget {
   /** Campaign collection (none: phase, gm_notes, player_recap). */
-  coll?: 'acts' | 'quests' | 'sessions' | 'threads' | 'handouts';
+  coll?: 'acts' | 'quests' | 'sessions' | 'threads' | 'handouts' | 'news';
   action: string;
   /** Payload key of the entry id. */
   idKey?: string;
@@ -133,6 +135,7 @@ const TARGETS: Record<string, CampaignTarget> = {
   session: { coll: 'sessions', action: 'campaign/updateSession', idKey: 'sessionId', fields: { number: 'int', title: 'short', date: 'short', plan: 'text', recap: 'text', played: 'bool', doc: 'short' }, main: 'plan' },
   thread: { coll: 'threads', action: 'campaign/updateThread', idKey: 'threadId', fields: { label: 'short', state: 'enum', notes: 'text' }, main: 'notes' },
   handout: { coll: 'handouts', action: 'campaign/updateHandout', idKey: 'handoutId', fields: { title: 'short', body: 'text', gmNotes: 'text' }, main: 'body' },
+  news: { coll: 'news', action: 'campaign/updateNews', idKey: 'newsId', fields: { headline: 'short', body: 'text', outlet: 'short', dateLabel: 'short', gmNotes: 'text' }, main: 'body' },
   gm_notes: { action: 'campaign/updateNotes', fields: { text: 'text' }, main: 'text' },
   player_recap: { action: 'campaign/updatePlayerRecap', fields: { text: 'text' }, main: 'text' },
 };
@@ -154,17 +157,17 @@ export const TOOL_DEFS: BetaTool[] = [
     description: 'Search every campaign document for words (case and accent insensitive). Returns matching lines with their document and line number, plus a little context.',
     input_schema: obj({ query: { type: 'string', description: 'One or more words; lines containing all of them match.' } }, ['query']),
   },
-  { name: 'get_campaign', description: 'Acts, quests (status, phases), sessions (plans and recaps), plot threads, handouts (title, revealed or not), the GM notes and the player recap, as stored in the app, with ids. Long texts are shortened: read one entry in full with get_campaign_entry.', input_schema: obj({}) },
+  { name: 'get_campaign', description: 'Acts, quests (status, phases), sessions (plans and recaps), plot threads, handouts (title, revealed or not), news items (headline, style, revealed or not), the GM notes and the player recap, as stored in the app, with ids. Long texts are shortened: read one entry in full with get_campaign_entry.', input_schema: obj({}) },
   {
     name: 'get_campaign_entry',
     description: 'One campaign tracker entry in full (no text shortened), to quote it exactly before editing it.',
     input_schema: obj({
       target: { type: 'string', enum: CAMPAIGN_TARGETS },
-      id: { type: 'string', description: 'Id (or exact title) of the act, quest, session, thread or handout; for a phase, the phase id or title (with questId). Not needed for gm_notes and player_recap.' },
+      id: { type: 'string', description: 'Id (or exact title / headline) of the act, quest, session, thread, handout or news item; for a phase, the phase id or title (with questId). Not needed for gm_notes and player_recap.' },
       questId: { type: 'string', description: 'Quest of the phase (target phase).' },
     }, ['target']),
   },
-  { name: 'list_actors', description: 'List characters: PCs and spawned NPCs (id, name, metatype, concept, condition…).', input_schema: obj({ type: { type: 'string', enum: ['pc', 'npc', 'all'] } }) },
+  { name: 'list_actors', description: 'List characters: PCs and spawned NPCs (id, name, metatype, concept, condition, Public Awareness of PCs…).', input_schema: obj({ type: { type: 'string', enum: ['pc', 'npc', 'all'] } }) },
   { name: 'get_actor', description: 'Full sheet of one character (attributes, skills, gear, augmentations, notes incl. GM notes).', input_schema: obj({ id: S }, ['id']) },
   { name: 'list_maps', description: 'List the maps (id, name, folder, size, theme, whether players currently see it).', input_schema: obj({}) },
   { name: 'get_map', description: 'One map in full: tiles, doors, lights, regions, GM notes, tokens (including hidden ones).', input_schema: obj({ id: S }, ['id']) },
@@ -222,6 +225,25 @@ export const TOOL_DEFS: BetaTool[] = [
     name: 'propose_handout',
     description: 'Propose a handout (document, message, image caption the players may receive later). It is created UNREVEALED; the GM reveals it when ready.',
     input_schema: obj({ title: S, body: { type: 'string', description: 'Markdown, written in the voice of the in-game document.' }, gmNotes: S }, ['title', 'body']),
+  },
+  {
+    name: 'propose_news',
+    description:
+      'Propose an in-world news item about what happened in a run: a trid newscast (trid), a shadow BBS rumour (bbs), a corp press release (corp) or a tabloid screamsheet (tabloid). '
+      + 'It is created HIDDEN; the GM reveals it to players when ready. Write in the voice of the outlet, and only what the public or the shadow community could know (no GM secrets, nothing the runners kept hidden). '
+      + 'Names follow Public Awareness (SR5 p. 368-369, list_actors gives each PC\'s publicAwareness): trid and corp outlets name a runner only from PA 7, a bbs from PA 4 and by street name only; otherwise describe them ("an unidentified team"). '
+      + 'Sources: get_campaign (session recaps, quests, the news headlines already written — avoid repeats) and get_log.',
+    input_schema: obj({
+      headline: { type: 'string', description: 'At most 160 characters.' },
+      body: { type: 'string', description: 'Markdown in the voice of the outlet (may be empty for a headline-only item).' },
+      style: { type: 'string', enum: NEWS_STYLES },
+      outlet: { type: 'string', description: 'Outlet name (≤ 60 characters); empty = the style\'s default outlet. For a bbs: the poster\'s handle.' },
+      district: { type: 'string', description: 'City district id or name, if the story happens in one.' },
+      questId: { type: 'string', description: 'Quest id or title (get_campaign).' },
+      sessionId: { type: 'string', description: 'Session id (get_campaign).' },
+      dateLabel: { type: 'string', description: 'In-world date, e.g. "14 mars 2080" (≤ 40 characters).' },
+      actorIds: { type: 'array', items: S, description: 'PC ids or names the story is about.' },
+    }, ['headline', 'body', 'style']),
   },
   {
     name: 'propose_campaign_entry',
@@ -320,15 +342,16 @@ function campaignForModel(c: Campaign | undefined) {
     sessions: (c.sessions || []).map((s) => ({ id: s.id, number: s.number, title: s.title, date: s.date, played: s.played, doc: s.doc, plan: clip(s.plan, 3000), recap: clip(s.recap, 3000) })),
     threads: c.threads,
     handouts: (c.handouts || []).map((h) => ({ id: h.id, title: h.title, revealedTo: h.revealedTo })),
+    news: (c.news || []).map((n) => ({ id: n.id, headline: n.headline, style: n.style, district: n.district || undefined, sessionId: n.sessionId || undefined, questId: n.questId || undefined, day: n.day, revealedTo: n.revealedTo })),
     notes: clip(c.notes, 8000),
     playerRecap: clip(c.playerRecap, 3000),
   };
 }
 
 /** Find a campaign entry by id, else by exact title/label (accent and case insensitive). */
-function findEntry<T extends { id: string; title?: string; label?: string }>(list: T[] | undefined, key: unknown): T | undefined {
+function findEntry<T extends { id: string; title?: string; label?: string; headline?: string }>(list: T[] | undefined, key: unknown): T | undefined {
   const items = list || [];
-  return items.find((x) => x.id === key) || (key ? items.find((x) => norm(x.title ?? x.label) === norm(key)) : undefined);
+  return items.find((x) => x.id === key) || (key ? items.find((x) => norm(x.title ?? x.label ?? x.headline) === norm(key)) : undefined);
 }
 
 /** The entry an edit or a read targets, with its current editable values. */
@@ -351,7 +374,7 @@ function resolveTarget(target: string, input: ToolInput, state: TableState):
   const list = c[def.coll!] as Array<{ id: string; title?: string; label?: string }> | undefined;
   const item = findEntry(list, input.id) as Record<string, any> | undefined;
   if (!item) return { error: `Introuvable (${target}) : ${input.id ?? '(id manquant)'}. Les ids sont dans get_campaign.` };
-  const name = target === 'session' ? `Séance ${item.number}${item.title ? ` — ${item.title}` : ''}` : String(item.title ?? item.label ?? '');
+  const name = target === 'session' ? `Séance ${item.number}${item.title ? ` — ${item.title}` : ''}` : String(item.title ?? item.label ?? item.headline ?? '');
   return { def, item, name, values: pickValues(item) };
 }
 
@@ -462,6 +485,8 @@ export function buildOps(kind: string, input: ToolInput, state: TableState): Bui
     }
     case 'handout':
       return { ops: [{ type: 'campaign/addHandout', payload: { title: input.title, body: input.body, gmNotes: input.gmNotes || '' } }] };
+    case 'news':
+      return buildNews(input, state);
     case 'campaign': {
       const c: Partial<Campaign> = state.campaign || {};
       switch (input.kind) {
@@ -501,6 +526,33 @@ export function buildOps(kind: string, input: ToolInput, state: TableState): Bui
     default:
       return { error: `Type de proposition inconnu : ${kind}` };
   }
+}
+
+/** propose_news → campaign/addNews (created hidden). District, quest and runners may be given by name. */
+function buildNews(input: ToolInput, state: TableState): BuiltOps {
+  const payload: Record<string, unknown> = { headline: input.headline, body: typeof input.body === 'string' ? input.body : '', style: input.style };
+  if (typeof input.outlet === 'string') payload.outlet = input.outlet;
+  if (typeof input.dateLabel === 'string') payload.dateLabel = input.dateLabel;
+  if (input.district) {
+    const d = findEntry((state.city?.districts || []).map((x) => ({ id: x.id, title: x.name })), input.district);
+    if (!d) return { error: `District inconnu : ${input.district} (${(state.city?.districts || []).map((x) => x.id).join(', ') || 'aucun district sur cette table'}).` };
+    payload.district = d.id;
+  }
+  if (input.questId) {
+    const q = findEntry(state.campaign?.quests, input.questId);
+    if (!q) return { error: `Quête introuvable : ${input.questId}` };
+    payload.questId = q.id;
+  }
+  if (input.sessionId) {
+    const s = findEntry(state.campaign?.sessions, input.sessionId);
+    if (!s) return { error: `Séance introuvable : ${input.sessionId}` };
+    payload.sessionId = s.id;
+  }
+  if (Array.isArray(input.actorIds)) {
+    const pcs = Object.values(state.actors || {}).filter((a) => a.type === 'pc').map((a) => ({ id: a.id, title: a.name }));
+    payload.actorIds = input.actorIds.map((k: unknown) => findEntry(pcs, k)?.id).filter(Boolean);
+  }
+  return { ops: [{ type: 'campaign/addNews', payload: payload as ActionPayload }] };
 }
 
 const sha = (v: unknown): string => crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
@@ -550,14 +602,14 @@ function buildCampaignEdit(input: ToolInput, state: TableState): BuiltOps {
   if (target === 'gm_notes' || target === 'player_recap') payload = { text: next.text };
   else if (target === 'phase') payload = { questId: r.questId, phaseId: r.item!.id, patch };
   else payload = { [def.idKey!]: r.item!.id, patch };
-  const revealed = target === 'handout' && (r.item!.revealedTo === 'all' || (Array.isArray(r.item!.revealedTo) && r.item!.revealedTo.length > 0));
+  const revealed = (target === 'handout' || target === 'news') && (r.item!.revealedTo === 'all' || (Array.isArray(r.item!.revealedTo) && r.item!.revealedTo.length > 0));
   return {
     ops: [{ type: def.action, payload }],
     label: r.name,
     ...(r.item ? { resolved: { id: r.item.id, ...(r.questId ? { questId: r.questId } : {}) } } : {}),
     changes: changed.map((f) => diffLines(String(values[f] ?? ''), String(next[f] ?? ''), f)),
     ...(Object.keys(guarded).length ? { guard: sha(guarded) } : {}),
-    ...(target === 'player_recap' || (revealed && (changed.includes('title') || changed.includes('body'))) ? { playersSee: true } : {}),
+    ...(target === 'player_recap' || (revealed && changed.some((f) => f !== 'gmNotes')) ? { playersSee: true } : {}),
   };
 }
 
@@ -615,7 +667,7 @@ export function writeDocFile(w: Extract<DocWrite, { name: string }>, backupDir: 
 }
 
 const KIND_OF_TOOL: Record<string, ProposalKind> = {
-  propose_map: 'map', propose_map_edits: 'map_edits', propose_npc: 'npc', propose_handout: 'handout', propose_campaign_entry: 'campaign',
+  propose_map: 'map', propose_map_edits: 'map_edits', propose_npc: 'npc', propose_handout: 'handout', propose_news: 'news', propose_campaign_entry: 'campaign',
   propose_campaign_edit: 'campaign_edit', propose_doc_edit: 'doc',
 };
 
@@ -686,6 +738,9 @@ function runPropose(name: string, input: ToolInput, env: ToolEnv): ToolOut {
   } else if (kind === 'handout') {
     title = input.title;
     preview.body = input.body;
+  } else if (kind === 'news') {
+    title = input.headline;
+    preview.body = input.body || input.headline;
   } else if (kind === 'campaign') {
     title = built.label || input.title || ({ session_plan: 'Plan de séance', gm_notes: 'Notes MJ' } as Record<string, string>)[input.kind] || input.kind;
     preview.text = input.text || input.summary || '';

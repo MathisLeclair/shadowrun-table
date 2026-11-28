@@ -122,7 +122,7 @@ await test('doc paths cannot escape the docs folder', () => {
 await test('tool definitions: unique names, propose tools present, no tool can reveal or delete', () => {
   const names = tools.TOOL_DEFS.map((t) => t.name);
   assert.equal(new Set(names).size, names.length);
-  for (const n of ['propose_map', 'propose_map_edits', 'propose_npc', 'propose_handout', 'propose_campaign_entry', 'propose_campaign_edit', 'propose_doc_edit', 'get_campaign_entry']) assert.ok(names.includes(n), n);
+  for (const n of ['propose_map', 'propose_map_edits', 'propose_npc', 'propose_handout', 'propose_news', 'propose_campaign_entry', 'propose_campaign_edit', 'propose_doc_edit', 'get_campaign_entry']) assert.ok(names.includes(n), n);
   assert.ok(!names.some((n) => /reveal|delete|chat|roll|damage|karma|nuyen|setActive/i.test(n)));
 });
 
@@ -412,6 +412,51 @@ try {
     return { view, results: requests[before + 1].body.messages.at(-1).content as any[] };
   };
   const pendingOf = (view: any) => view.items.filter((i: ConvItem) => i.type === 'proposal' && i.proposal.status === 'pending').map((i: ConvItem) => i.proposal);
+
+  await test('propose_news: simulated, applied through campaign/addNews, stays hidden; edit target news', async () => {
+    const pc = Object.values(gm.state.actors).find((a) => a.type === 'pc')!;
+    script.push({
+      content: [
+        toolUse('propose_news', { headline: 'Explosion à Tacoma', body: 'NEWS-SECRET-456', style: 'trid', dateLabel: '15 mars 2080', actorIds: [pc.name] }),
+        toolUse('propose_news', { headline: 'x', body: '', style: 'blog' }),
+      ],
+      stop_reason: 'tool_use',
+    });
+    script.push({ content: [{ type: 'text', text: 'Une actu.' }], stop_reason: 'end_turn' });
+    gm.events.length = 0;
+    const before = requests.length;
+    await api('/api/assistant/ask', gmTok, { method: 'POST', body: { conversationId: convId, text: 'Rédige 3 actus sur la séance 1' } });
+    await waitFor(() => gm.events.some((e) => e.ev === 'assistant:done'));
+    const results = requests[before + 1].body.messages.at(-1).content as any[];
+    assert.equal(results[1].is_error, true, 'bad style refused by the simulated action');
+    const view = (await api(`/api/assistant/conversations/${convId}`, gmTok)).body;
+    const props = view.items.filter((i: ConvItem) => i.type === 'proposal' && i.proposal.status === 'pending').map((i: ConvItem) => i.proposal);
+    assert.equal(props.length, 1);
+    assert.equal(props[0].kind, 'news');
+    assert.equal(props[0].title, 'Explosion à Tacoma');
+    assert.ok(!(gm.state.campaign as Campaign).news.some((n) => n.headline === 'Explosion à Tacoma'), 'nothing created before Apply');
+    const r = await api(`/api/assistant/proposals/${props[0].id}/apply`, gmTok, { method: 'POST' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await settle();
+    const n = (gm.state.campaign as Campaign).news.find((x) => x.headline === 'Explosion à Tacoma')!;
+    assert.ok(n);
+    assert.deepEqual(n.revealedTo, []);
+    assert.deepEqual(n.actorIds, [pc.id], 'runner given by name');
+    assert.ok(!JSON.stringify(player.state).includes('NEWS-SECRET-456'));
+    // get_campaign lists the headlines; the news target of propose_campaign_edit fixes a draft.
+    const { view: v2, results: r2 } = await turn('Corrige l’actu', [
+      toolUse('get_campaign', {}),
+      toolUse('propose_campaign_edit', { target: 'news', id: 'Explosion à Tacoma', summary: 'titre', set: { headline: 'Explosion au port de Tacoma' } }),
+    ]);
+    assert.match(r2[0].content, /Explosion à Tacoma/);
+    const [edit] = pendingOf(v2);
+    assert.equal(edit.sub, 'news');
+    assert.ok(!edit.preview.playersSee, 'hidden item: players do not see the change');
+    assert.equal((await api(`/api/assistant/proposals/${edit.id}/apply`, gmTok, { method: 'POST' })).status, 200);
+    await settle();
+    assert.equal((gm.state.campaign as Campaign).news.find((x) => x.id === n.id)!.headline, 'Explosion au port de Tacoma');
+  });
+
 
   await test('campaign edits: exact edits re-applied at apply time (GM changes in between kept), diff preview, new phase', async () => {
     const campaign = () => gm.state.campaign as Campaign;

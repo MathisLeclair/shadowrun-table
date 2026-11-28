@@ -55,7 +55,6 @@
   "Identity federation": "Fédération d’identité",
   "Invalid cap (0 to ${max})": "Plafond invalide (0 à {max} $)",
   "Issuer URL": "URL de l’émetteur (issuer)",
-  "It can propose maps, NPCs, handouts and campaign entries: nothing changes until you click « Apply ». It never shows anything to the players.": "Il peut proposer des cartes, des PNJ, des documents et des entrées de campagne : rien ne change tant que tu ne cliques pas sur « Appliquer ». Il ne montre jamais rien aux joueurs.",
   "It is not available on the public demo table.": "Il n’est pas disponible sur la table de démonstration publique.",
   "JWKS (public key, paste inline)": "JWKS (clé publique, à coller en ligne)",
   "Last error ({date}): {error}": "Dernière erreur ({date}) : {error}",
@@ -138,5 +137,11 @@
   "Document change": "Modification de document",
   "… {n} unchanged line(s)": "… {n} ligne(s) inchangée(s)",
   "… {n} more line(s) not shown": "… {n} ligne(s) de plus non affichée(s)",
-  "Players can see this text: applying changes what they read.": "Les joueurs voient ce texte : appliquer modifie ce qu’ils lisent."
+  "Players can see this text: applying changes what they read.": "Les joueurs voient ce texte : appliquer modifie ce qu’ils lisent.",
+  "News item (hidden)": "Actu (cachée)",
+  "News item change": "Modification d'actu",
+  "Headline": "Titre",
+  "Outlet": "Média",
+  "In-world date": "Date dans le jeu",
+  "It can propose maps, NPCs, handouts, news items and campaign entries: nothing changes until you click « Apply ». It never shows anything to the players.": "Il peut proposer des cartes, des PNJ, des documents, des actus et des entrées de campagne : rien ne change tant que tu ne cliques pas sur « Appliquer ». Il ne montre jamais rien aux joueurs."
 }

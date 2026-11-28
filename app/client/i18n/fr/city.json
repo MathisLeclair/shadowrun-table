@@ -31,5 +31,7 @@
   "There is no city map on this table yet.": "Il n’y a pas encore de carte de la ville sur cette table.",
   "This home is not on the map": "Ce logement n’est pas placé sur la carte",
   "Who knows where {name} lives?": "Qui sait où habite {name} ?",
-  "Whole city": "Toute la ville"
+  "Whole city": "Toute la ville",
+  "In the news": "À la une",
+  "news::LIVE": "DIRECT"
 }

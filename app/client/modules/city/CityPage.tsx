@@ -3,6 +3,8 @@
 // of the city is dimmed and the side panel lists its security rating (only when SR5 gives one) and the homes there.
 // A pin opens the home plan (sheet/home.tsx). Placing / moving a home: click « Place on the map » then a spot, then pick
 // the flat — one paid move for both (shop/move). GM: every runner's home, invitations, city map and district names.
+// News ticker (campaign news, revealed items only): the latest 8 scroll at the top of the map; a click focuses the
+// item's district and opens the article in the side panel; each district panel lists its news (« In the news »).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Modal, Select, TextInput, Empty, confirmAction } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
@@ -11,11 +13,13 @@ import { t, fmtNuyen } from '../../lib/i18n.ts';
 import { MapCanvas, type MapPointerInfo } from '../map/MapCanvas.tsx';
 import { initials, type MapRenderer, type MapScene, type ViewTransform } from '../map/renderer.ts';
 import { HomeModal, Chooser, PlaceInfo, hasHomes } from '../sheet/home.tsx';
+import { NewsCard, markNewsRead } from '../campaign/common.tsx';
+import { outletOf } from '/shared/news.ts';
 import { lifestyleBaseLabel } from '../sheet/sublists.tsx';
 import { BookRef } from '../books/BookRef.tsx';
 import { districtAt, districtBBox, guessDistrict, HTR_RESPONSE } from '/shared/city.ts';
 import { homeLayout, homeMoveCost } from '/shared/home.ts';
-import type { Actor, CityDistrict, CityPin, GameMap, GameView, Lifestyle } from '../../../shared/types.ts';
+import type { Actor, CityDistrict, CityPin, GameMap, GameView, Lifestyle, NewsItem, PlayerNewsItem } from '../../../shared/types.ts';
 import './city.css';
 
 const PIN_R = 13;
@@ -34,6 +38,45 @@ function placeableLifestyles(game: GameView): Array<{ actor: Actor; lifestyle: L
     for (const l of a?.lifestyles || []) out.push({ actor: a!, lifestyle: l });
   }
   return out;
+}
+
+/** News items this user can read, newest first (GM: the revealed ones only, as players see them). */
+type FeedItem = Pick<PlayerNewsItem, 'id' | 'headline' | 'body' | 'style' | 'outlet' | 'district' | 'day' | 'dateLabel' | 'actorIds' | 'ts'> & { revealedAt?: number };
+function feedOf(game: GameView): FeedItem[] {
+  const list = (game.campaign?.news || []) as Array<PlayerNewsItem | NewsItem>;
+  const visible = game.me.role === 'gm' ? list.filter((n) => { const r = (n as NewsItem).revealedTo; return r === 'all' || (Array.isArray(r) && r.length > 0); }) : list;
+  return [...visible].sort((a, b) => (b.revealedAt || b.ts || 0) - (a.revealedAt || a.ts || 0));
+}
+
+/** true when the user asked for less motion (the ticker becomes a static list). */
+function useReducedMotion(): boolean {
+  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const [v, setV] = useState(!!q?.matches);
+  useEffect(() => {
+    if (!q) return;
+    const on = () => setV(q.matches);
+    q.addEventListener?.('change', on);
+    return () => q.removeEventListener?.('change', on);
+  }, []);
+  return v;
+}
+
+/** Ticker strip: CSS marquee of the latest 8 items (paused on hover); a static list of 3 with reduced motion. */
+function NewsTicker({ items, onOpen }: { items: FeedItem[]; onOpen: (n: FeedItem) => void }) {
+  const reduced = useReducedMotion();
+  const shown = items.slice(0, reduced ? 3 : 8);
+  const entry = (n: FeedItem, dup = false) => <button key={(dup ? 'd:' : '') + n.id} className={`city-news-item city-news-${n.style}`} tabIndex={dup ? -1 : 0} aria-hidden={dup || undefined} onClick={() => onOpen(n)}>
+    <span className="city-news-outlet">{outletOf(n)}</span> {n.headline}
+  </button>;
+  return <div className={'city-news' + (reduced ? ' static' : '')} role="region" aria-label={t('In the news')}>
+    <span className="city-news-label">{t('news::LIVE')}</span>
+    <div className="city-news-window">
+      <div className="city-news-track" style={reduced ? undefined : { animationDuration: `${Math.max(20, shown.length * 9)}s` }}>
+        {shown.map((n) => entry(n))}
+        {!reduced && shown.map((n) => entry(n, true))}
+      </div>
+    </div>
+  </div>;
 }
 
 interface Placing {
@@ -71,7 +114,14 @@ function CityView({ game }: GameProps) {
   const [openHome, setOpenHome] = useState<Placing | null>(null);
   const [invite, setInvite] = useState<CityPin | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [article, setArticle] = useState<string | null>(null);
   const ui = useUI();
+  const feed = feedOf(game);
+  const openArticle = (n: FeedItem) => {
+    setArticle(n.id);
+    if (!gm) markNewsRead(game.me.id, n.id);
+    if (n.district && byId.has(n.district) && n.district !== focus) zoomTo(n.district);
+  };
 
   // A plain image map for the renderer: no tiles drawn, no fog, no grid.
   const map = useMemo(
@@ -204,7 +254,8 @@ function CityView({ game }: GameProps) {
   const pinsIn = (id: string) => city.pins.filter((p) => p.district === id);
 
   return <div className="city-page">
-    <div className={'city-map' + (placing ? ' placing' : '')}>
+    <div className={'city-map' + (placing ? ' placing' : '') + (feed.length ? ' has-news' : '')}>
+      {feed.length > 0 && <NewsTicker items={feed} onOpen={openArticle} />}
       <MapCanvas rendererRef={rRef} scene={scene} handlers={handlers} />
       <svg className="city-overlay" width="100%" height="100%">
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
@@ -238,7 +289,8 @@ function CityView({ game }: GameProps) {
     </div>
 
     <aside className="city-side">
-      {focused ? <DistrictPanel game={game} district={focused} pins={pinsIn(focused.id)} onPin={openPin} onBack={() => zoomTo(null)} />
+      {article && feed.some((n) => n.id === article) && <ArticlePanel game={game} item={feed.find((n) => n.id === article)!} onClose={() => setArticle(null)} />}
+      {focused ? <DistrictPanel game={game} district={focused} pins={pinsIn(focused.id)} news={feed.filter((n) => n.district === focused.id)} onNews={openArticle} onPin={openPin} onBack={() => zoomTo(null)} />
         : <div className="city-block">
           <h3>{cm.name}</h3>
           <div className="small muted">{t('Click a district to zoom in. Drag to pan, scroll to zoom.')}</div>
@@ -268,8 +320,21 @@ function CityView({ game }: GameProps) {
   </div>;
 }
 
-/** Level 3 side panel: district name, ratings the source gives, homes there. */
-function DistrictPanel({ game, district, pins, onPin, onBack }: { game: GameView; district: CityDistrict; pins: CityPin[]; onPin: (p: CityPin) => void; onBack: () => void }) {
+/** A news article opened from the ticker or a district list. */
+function ArticlePanel({ game, item, onClose }: { game: GameView; item: FeedItem; onClose: () => void }) {
+  const district = item.district ? game.city.districts.find((d) => d.id === item.district)?.name || '' : '';
+  const actors = (item.actorIds || []).map((id) => game.actors?.[id]?.name).filter((n): n is string => !!n);
+  return <div className="city-block city-news-article">
+    <div className="row spread">
+      <div className="city-sub">{t('In the news')}</div>
+      <Button small variant="ghost" onClick={onClose}>✕</Button>
+    </div>
+    <NewsCard item={item} district={district} actors={actors} />
+  </div>;
+}
+
+/** Level 3 side panel: district name, ratings the source gives, news, homes there. */
+function DistrictPanel({ game, district, pins, news, onNews, onPin, onBack }: { game: GameView; district: CityDistrict; pins: CityPin[]; news: FeedItem[]; onNews: (n: FeedItem) => void; onPin: (p: CityPin) => void; onBack: () => void }) {
   return <div className="city-block">
     <div className="row spread">
       <h3 className="city-dname"><span className="city-swatch" style={{ background: district.color }} />{district.name}</h3>
@@ -280,6 +345,12 @@ function DistrictPanel({ game, district, pins, onPin, onBack }: { game: GameView
       <BookRef source={s.source} page={s.page} />
     </div>)}
     {!district.security?.length && <div className="small faint">{t('The rulebooks give no security rating for this district.')}</div>}
+    {news.length > 0 && <>
+      <div className="city-sub">{t('In the news')}</div>
+      {news.map((n) => <button key={n.id} className="city-home-link city-news-link" onClick={() => onNews(n)}>
+        <b>{n.headline}</b> <span className="faint">{outletOf(n)}{n.dateLabel ? ` · ${n.dateLabel}` : ''}</span>
+      </button>)}
+    </>}
     <div className="city-sub">{t('Homes here')}</div>
     {pins.length ? pins.map((p) => <button key={`${p.actorId}:${p.lifestyleId}`} className="city-home-link" onClick={() => onPin(p)}>
       <b>{p.actor}</b> · {p.lifestyle} <span className="faint">{lifestyleBaseLabel(p.base)}</span>
