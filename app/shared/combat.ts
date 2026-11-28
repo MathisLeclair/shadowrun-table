@@ -7,7 +7,7 @@
 // Labels are English source keys (tk); the UI renders them with t(), the server stores them as i18n params.
 import { attr } from './sr5.ts';
 import type { LimitKey } from './sr5.ts';
-import type { ActorLike, AfflictionKind, AttrKey, Blast, BlastEffect, CombatState, DamageType, EffectUntil, GameMap, PhaseActionType, Point, SpentAction, Weapon } from './types.ts';
+import type { ActorLike, AfflictionKind, AttackCover, AttrKey, Blast, BlastEffect, CombatState, DamageType, EffectUntil, GameMap, PhaseActionType, Point, SpentAction, Weapon } from './types.ts';
 
 /** Weapon-shaped input: an actor weapon, an attack's weapon snapshot, a catalog profile mapped to the sheet fields. */
 export type WeaponLike = Partial<Weapon>;
@@ -125,6 +125,9 @@ export interface EnvironmentInput {
   litRatio?: ArrayLike<number> | null;
   blasts?: Array<Pick<Blast, 'x' | 'y'> & Partial<Pick<Blast, 'radius' | 'reach' | 'effect'>>> | null;
   senses?: Partial<AttackSenses>;
+  /** Blind Fire (SR5 p. 178): the shooter can't see the target (no line of sight). The light column is at 3 (−6, the Total Darkness
+   * modifier, not cumulative with it), whatever the shooter's vision. */
+  blind?: boolean;
 }
 export interface EnvironmentResult {
   value: number;
@@ -136,6 +139,8 @@ export interface EnvironmentResult {
   notes: string[];
   parts: string[];
   rangeOnly: boolean;
+  /** Blind Fire (no line of sight): the light column is at 3. */
+  blind?: boolean;
 }
 export interface CombatActionDef {
   id: string;
@@ -686,7 +691,7 @@ function segDist(p: Point, a: Point, b: Point): number {
  * litRatio from createVisionContext (null = bright map), blasts = active blast markers of the map, senses = attackSenses().
  * Returns { value, levels (after compensation), raw (before), notes: [labels (UI keys) of what lowered a column], parts: [labels] }.
  */
-export function environmentFor({ map, from, to, meters = 0, rangeIndex = null, litRatio = null, blasts = [], senses = {} }: EnvironmentInput): EnvironmentResult {
+export function environmentFor({ map, from, to, meters = 0, rangeIndex = null, litRatio = null, blasts = [], senses = {}, blind = false }: EnvironmentInput): EnvironmentResult {
   const weather: Partial<NonNullable<GameMap['weather']>> = map?.weather || {};
   const mpc = Number(map?.metersPerCell) || 1;
   const raw = { visibility: Math.max(0, Math.min(3, Number(weather.visibility) || 0)), light: 0, glare: 0, wind: Math.max(0, Math.min(3, Number(weather.wind) || 0)), range: rangeIndex ?? 0 };
@@ -724,13 +729,16 @@ export function environmentFor({ map, from, to, meters = 0, rangeIndex = null, l
   }
   if (senses.flare) lower('glare', 3, tk('flare compensation'));
   if (senses.smartlink) lower('wind', 1, tk('smartlink'));
+  // Blind Fire after the vision compensations: seeing in the dark doesn't help through a wall.
+  if (blind) lv.light = raw.light = 3;
   const levels = { visibility: lv.visibility, light: Math.max(lv.light, lv.glare), wind: lv.wind, range: lv.range };
   const parts: string[] = [];
   if (lv.visibility) parts.push(ENV_LEVEL_LABELS.visibility[lv.visibility]);
-  if (lv.light) parts.push(ENV_LEVEL_LABELS.light[lv.light]);
+  if (blind) parts.push(tk('blind fire'));
+  else if (lv.light) parts.push(ENV_LEVEL_LABELS.light[lv.light]);
   if (lv.glare) parts.push(ENV_LEVEL_LABELS.glare[lv.glare]);
   if (lv.wind) parts.push(ENV_LEVEL_LABELS.wind[lv.wind]);
-  return { value: combineEnv(levels), levels, raw, notes, parts, rangeOnly: !lv.visibility && !lv.light && !lv.glare && !lv.wind };
+  return { value: combineEnv(levels), levels, raw, notes, parts, rangeOnly: !lv.visibility && !lv.light && !lv.glare && !lv.wind, ...(blind ? { blind: true } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -913,6 +921,21 @@ export const DEFENSE_SITUATIONS: DefenseSituationDef[] = [
   { id: 'vehicle', name: tk('Inside a moving vehicle'), value: 3 },
 ];
 export const SITUATION_BY_ID: Record<string, DefenseSituationDef> = Object.fromEntries(DEFENSE_SITUATIONS.map((o) => [o.id, o]));
+
+/** Token status set by a Take Cover action (SR5 p. 166), cleared when the token moves. */
+export const IN_COVER_STATUS = 'à couvert';
+/** Token status of a prone character. */
+export const PRONE_STATUS = 'à terre';
+/**
+ * Default cover situation of a defense (SR5 p. 189-190), from the cover the map gives (`atk.cover`, shared/vision.ts coverBetween):
+ * partial / good cover counts when the defender took cover (token status « à couvert », Take Cover action); a prone target at
+ * 20 m or more needs no Take Cover. null: no cover situation by default (the defender may still tick one).
+ */
+export function coverSituation(cover: Pick<AttackCover, 'level' | 'reason'> | null | undefined, tokenStatus: readonly string[] | null | undefined): 'cover-partial' | 'cover-good' | null {
+  if (!cover || cover.level === 'none') return null;
+  if (cover.reason !== 'prone' && !(tokenStatus || []).includes(IN_COVER_STATUS)) return null;
+  return cover.level === 'good' ? 'cover-good' : 'cover-partial';
+}
 
 /** Names an actor has that may unlock an action: qualities, adept powers, martial arts and their techniques (French, English, notes « Agile Defender · RG 127 »). */
 export function unlockNames(actor: ActorLike | null | undefined): Set<string> {

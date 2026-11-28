@@ -8,7 +8,7 @@ import { deriveFull as derive, actorModifiers } from '../lib/modifiers.ts';
 import { icInitiative, agentInitiative, matrixInitiative } from '../../shared/matrix.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { uid, clamp, deepClone } from '../../shared/util.ts';
-import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase } from '../../shared/combat.ts';
+import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS } from '../../shared/combat.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { vehicleOf } from '../lib/vehicles.ts';
 import { controlOf, droneInitiative, vehicleDestroyed } from '../../shared/vehicles.ts';
@@ -812,6 +812,15 @@ type SetOutPayload = { entryId?: string; out?: boolean };
 type SpendPayload = { entryId?: string; actionId?: unknown; type?: unknown; label?: unknown };
 type UnspendPayload = { entryId?: string; actionId?: unknown };
 
+/** The « à couvert » status of an entry's token on the fight's map (Take Cover, SR5 p. 166). */
+function setCoverStatus(ctx: ActionContext, c: CombatState, e: CombatEntry, on: boolean): void {
+  const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
+  const tok = (map?.tokens || []).find((t) => (e.tokenId ? t.id === e.tokenId : !!e.actorId && t.actorId === e.actorId && !t.vehicleId));
+  if (!tok) return;
+  const status = (tok.status || []).filter((x) => x !== IN_COVER_STATUS);
+  tok.status = on ? [...status, IN_COVER_STATUS] : status;
+}
+
 const mod: ServerModule = {
   name: 'combat',
 
@@ -1128,8 +1137,10 @@ const mod: ServerModule = {
         const kind = (def ? def.type : type) as PhaseActionType;
         if (!def && !SPEND_TYPES.includes(kind)) ctx.fail('Unknown action type');
         const text = str(label, 60).trim();
-        const res = recordAction(ctx, { entryId: e.id }, { type: kind, label: def ? { t: def.name } : text || { t: PHASE_ACTION_TYPES[kind] }, attack: !!def?.attack });
+        const res = recordAction(ctx, { entryId: e.id }, { type: kind, label: def ? { t: def.name } : text || { t: PHASE_ACTION_TYPES[kind] }, attack: !!def?.attack, ...(def ? { actionId: def.id } : {}) });
         if (!res) ctx.fail('Roll your initiative first');
+        // Take Cover (SR5 p. 166): the token is « in cover » until it moves (20-maps) — the defense then counts the map's cover.
+        if (def?.id === 'take-cover') setCoverStatus(ctx, c, e, true);
         const params = { name: e.name, action: res.action.label, type: { t: TYPE_LOG_LABELS[kind] } };
         if (res.reason) logCombat(ctx, tk('{name}: {action} ({type}) — {reason}'), { ...params, reason: { t: res.reason } }, { gmOnly: !!e.hidden });
         else logCombat(ctx, tk('{name}: {action} ({type})'), params, { gmOnly: !!e.hidden });
@@ -1146,8 +1157,9 @@ const mod: ServerModule = {
         const list = e.spent || [];
         const i = list.findIndex((a) => a.id === actionId);
         if (i < 0) ctx.fail('Unknown action');
-        list.splice(i, 1);
+        const [gone] = list.splice(i, 1);
         reflagSpent(list);
+        if (gone.actionId === 'take-cover' && !list.some((a) => a.actionId === 'take-cover')) setCoverStatus(ctx, c, e, false);
         return { spent: list };
       },
     },

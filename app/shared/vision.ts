@@ -302,6 +302,11 @@ function buildSegIndex(walls: VisionWall[] | null | undefined, w: number, h: num
 
 /** True if the ray A→B (t ∈ [tMin, 1]) touches an indexed segment. Walks the cells the ray crosses (DDA). */
 function rayBlocked(idx: SegIndex, ax: number, ay: number, bx: number, by: number, tMin = 1e-6): boolean {
+  return rayHit(idx, ax, ay, bx, by, tMin) >= 0;
+}
+
+/** Index (in idx.walls) of an indexed segment the ray A→B touches, or -1. */
+function rayHit(idx: SegIndex, ax: number, ay: number, bx: number, by: number, tMin = 1e-6): number {
   const { w, h, cells, c, stamp } = idx;
   if (++idx.mark >= 0xfffffff0) {
     stamp.fill(0);
@@ -323,7 +328,7 @@ function rayBlocked(idx: SegIndex, ax: number, ay: number, bx: number, by: numbe
           if (stamp[s] === mark) continue;
           stamp[s] = mark;
           const o = s * 4;
-          if (segmentsTouch(ax, ay, bx, by, c[o], c[o + 1], c[o + 2], c[o + 3], tMin)) return true;
+          if (segmentsTouch(ax, ay, bx, by, c[o], c[o + 1], c[o + 2], c[o + 3], tMin)) return s;
         }
     }
     if (tMaxX > 1 && tMaxY > 1) break;
@@ -335,7 +340,30 @@ function rayBlocked(idx: SegIndex, ax: number, ay: number, bx: number, by: numbe
       cy += stepY;
     }
   }
-  return false;
+  return -1;
+}
+
+/** Cells (x, y) the segment A→B crosses, in order (DDA), the start cell included. */
+function rayCells(ax: number, ay: number, bx: number, by: number, w: number, h: number): Point[] {
+  const out: Point[] = [];
+  let cx = Math.floor(ax), cy = Math.floor(ay);
+  const dx = bx - ax, dy = by - ay;
+  const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0, stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+  const tDeltaX = stepX ? Math.abs(1 / dx) : Infinity, tDeltaY = stepY ? Math.abs(1 / dy) : Infinity;
+  let tMaxX = stepX > 0 ? (cx + 1 - ax) / dx : stepX < 0 ? (cx - ax) / dx : Infinity;
+  let tMaxY = stepY > 0 ? (cy + 1 - ay) / dy : stepY < 0 ? (cy - ay) / dy : Infinity;
+  for (let guard = 2 * (w + h) + 8; guard > 0; guard--) {
+    out.push({ x: cx, y: cy });
+    if (tMaxX > 1 && tMaxY > 1) break;
+    if (tMaxX < tMaxY) {
+      tMaxX += tDeltaX;
+      cx += stepX;
+    } else {
+      tMaxY += tDeltaY;
+      cy += stepY;
+    }
+  }
+  return out;
 }
 
 /** Segment-only visibility of cell (x, y) from the centre of cell (ox, oy). */
@@ -485,6 +513,118 @@ export function hasLineOfSight(map: VisionMap, from: Point, to: Point, grid: Vis
   const los = fieldOfView(g, from.x, from.y, dist);
   if (!los[to.y * g.w + to.x]) return false;
   return cellSegVisible(g.sightSegs, from.x, from.y, to.x, to.y);
+}
+
+// ---------------------------------------------------------------------------
+// Cover between two cells (SR5 p. 189-190): a suggestion read from the map, the defender and the GM keep the final say
+// ---------------------------------------------------------------------------
+/** Tiles that give low cover (they don't block sight): counter / railing, furniture, crates, vehicle, bed, window. */
+export const LOW_COVER_TILES = new Set(['=', 'T', 'c', 'v', 'b', 'W']);
+export type CoverLevel = 'none' | 'partial' | 'good';
+export type CoverReason = 'clear' | 'obstacle' | 'wall' | 'prone' | 'noLos';
+export interface CoverInfo {
+  /** At least one of the 5 rays reaches the target. */
+  los: boolean;
+  /** Rays (of 5) that are blocked (opaque) or pass low cover next to the target. */
+  obscured: number;
+  level: CoverLevel;
+  /** Cells and segment midpoints that obscured a ray (for drawing). */
+  blockers: Point[];
+  reason: CoverReason;
+}
+export interface CoverOptions {
+  grid?: VisionGrid | null;
+  /** The target is prone (token status « à terre »): good cover at 20 m or more (SR5 p. 190). */
+  targetProne?: boolean;
+  metersPerCell?: number;
+}
+/** Range from which a prone target counts as in good cover (SR5 p. 190). */
+export const PRONE_COVER_METERS = 20;
+
+/**
+ * Line of sight and cover of the target cell `to` seen from the attacker cell `from`: the 5 rays of vision (attacker cell
+ * centre → target centre and its 4 inset corners, SIGHT_SAMPLES). A ray is opaque when it crosses a sight-blocking cell
+ * (`# o m t`, closed doors, void) or a blocking sight segment, the two end cells excluded; it is low when it is not opaque
+ * but crosses a low-cover cell (LOW_COVER_TILES) or a move-only segment (window) inside the 8 cells around the target —
+ * obstacles next to the attacker don't count (the shooter leans over them). 5 opaque rays: no line of sight. 3-5 obscured:
+ * good cover (> 50 %), 2: partial (> 25 %), 0-1: none (one ray, 20 %, is below the 25 % of SR5 p. 190). A prone target at
+ * PRONE_COVER_METERS or more: at least good.
+ */
+export function coverBetween(map: VisionMap, from: Point, to: Point, opts: CoverOptions = {}): CoverInfo {
+  const g = opts.grid || buildGrid(map);
+  const { w, h } = g;
+  const ax = from.x + 0.5, ay = from.y + 0.5;
+  const near = (x: number, y: number) => Math.max(Math.abs(x - to.x), Math.abs(y - to.y)) <= 1 && !(x === to.x && y === to.y) && !(x === from.x && y === from.y);
+  const lowSegs = (map.walls || []).filter((wl) => segOk(wl) && wl.sight === false && wallBlocksMove(wl));
+  const blockers: Point[] = [];
+  const seen = new Set<string>();
+  const addBlocker = (p: Point) => {
+    const k = `${p.x},${p.y}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      blockers.push(p);
+    }
+  };
+  let opaque = 0, low = 0;
+  const same = from.x === to.x && from.y === to.y;
+  if (!same) {
+    for (const [sx, sy] of SIGHT_SAMPLES) {
+      const bx = to.x + sx, by = to.y + sy;
+      const cells = rayCells(ax, ay, bx, by, w, h).filter((c) => !(c.x === from.x && c.y === from.y) && !(c.x === to.x && c.y === to.y));
+      // Opaque: a sight-blocking cell on the way, else a blocking sight segment.
+      const wall = cells.find((c) => c.x < 0 || c.y < 0 || c.x >= w || c.y >= h || g.sight[c.y * w + c.x] === 1);
+      if (wall) {
+        opaque++;
+        addBlocker(wall);
+        continue;
+      }
+      const seg = g.sightSegs ? rayHit(g.sightSegs, ax, ay, bx, by) : -1;
+      if (seg >= 0) {
+        opaque++;
+        addBlocker(wallMidpoint(g.sightSegs!.walls[seg]));
+        continue;
+      }
+      // Low: a low-cover cell, or a move-only segment, next to the target.
+      const lowCell = cells.find((c) => near(c.x, c.y) && LOW_COVER_TILES.has(tileAt(map, c.x, c.y)) && !doorAt(map, c.x, c.y));
+      if (lowCell) {
+        low++;
+        addBlocker(lowCell);
+        continue;
+      }
+      for (const wl of lowSegs) {
+        const t = segmentHitT(ax, ay, bx, by, wl.x1, wl.y1, wl.x2, wl.y2);
+        if (t === null) continue;
+        const px = ax + t * (bx - ax), py = ay + t * (by - ay);
+        if (!near(Math.floor(px), Math.floor(py)) && !(Math.floor(px) === to.x && Math.floor(py) === to.y)) continue;
+        low++;
+        addBlocker(wallMidpoint(wl));
+        break;
+      }
+    }
+  }
+  const obscured = opaque + low;
+  if (opaque >= SIGHT_SAMPLES.length) return { los: false, obscured, level: 'good', blockers, reason: 'noLos' };
+  let level: CoverLevel = obscured >= 3 ? 'good' : obscured === 2 ? 'partial' : 'none';
+  let reason: CoverReason = level === 'none' ? 'clear' : opaque > low ? 'wall' : 'obstacle';
+  if (opts.targetProne && level !== 'good') {
+    const meters = Math.round(Math.hypot(to.x - from.x, to.y - from.y) * (Number(opts.metersPerCell) || 1) * 10) / 10;
+    if (meters >= PRONE_COVER_METERS) {
+      level = 'good';
+      reason = 'prone';
+    }
+  }
+  return { los: true, obscured, level, blockers, reason };
+}
+
+/** Parameter t ∈ [0, 1] on A→B where it crosses segment C→D, or null (parallel / no crossing). */
+function segmentHitT(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): number | null {
+  const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-12) return null;
+  const qx = cx - ax, qy = cy - ay;
+  const t = (qx * sy - qy * sx) / den;
+  const u = (qx * ry - qy * rx) / den;
+  return t >= 0 && t <= 1 && u >= -1e-6 && u <= 1 + 1e-6 ? t : null;
 }
 
 // ---------------------------------------------------------------------------
