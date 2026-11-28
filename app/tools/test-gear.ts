@@ -2,11 +2,12 @@
 // 1) Pure: shared/gear-actions.ts matching (catalog id, names, Foundry suffixes, drug / toxin fallback), uses; shared/combat.ts isAdjacent.
 // 2) In-process: server/modules/35-gear.ts useGear() target rules with a test « touch » definition (no touch action ships before #59).
 // 3) Server: gear/restock (Christopher's medkit), generic « use one » (Ank'Lay's Hurlg), refusals, combat cost, hidden NPC log.
+// 4) Devices (#61, server on port 3462): jammers as Matrix noise (Jane's Jammer, Area 6), white noise generator, biomonitor / DocWagon.
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import { GEAR_USES, gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, CONSUME_ACTION } from '../shared/gear-actions.ts';
 import { isAdjacent } from '../shared/combat.ts';
-import type { ActionContext, Actor, GameMap, LogEntry, TableState } from '../shared/types.ts';
+import type { ActionContext, Actor, GameMap, GearZone, LogEntry, TableState } from '../shared/types.ts';
 
 const PORT = Number(process.env.SR_TEST_PORT) || 3460;
 let failures = 0;
@@ -32,6 +33,11 @@ const rejects = async (p: Promise<unknown> | (() => unknown), re: RegExp) => {
 const MEDKIT = 'ae9c37df-6d82-44c1-aa21-6c87e45e2dc1';
 const SUPPLIES = '76aca45d-0d4f-45a3-a532-c47ac0b26b89';
 const SAVIOR = '4752d8ab-4393-4fd6-a3c6-c85f65d01281';
+const JAMMER_AREA = '6576cfa9-f2f5-4624-bbde-60a8f3f13785';
+const DIRECTIONAL = 'f47ee634-8f59-43c5-8502-32e447f03980';
+const WHITE_NOISE = '7e887224-6896-4588-a5d3-cace6a8506d2';
+const BIOMONITOR = 'e97c478c-f10a-494e-98ba-0d9c3076cd73';
+const DW_GOLD = 'c985f952-df28-4b69-a7b7-b24a291cd651';
 
 // ---------------------------------------------------------------------------
 console.log('Pure rules');
@@ -245,6 +251,223 @@ try {
   });
 } finally {
   srv.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Devices (#61): jammers, white noise generator, biomonitor — pure rules, then a server on PORT + 2 (3462)
+// ---------------------------------------------------------------------------
+console.log('Devices (pure)');
+{
+  const { jamNoise, zoneNoiseAt, actionPool, personaDefensePool, ACTION_BY_ID } = await import('../shared/matrix.ts');
+  const { zoneModifiers, whiteNoiseRadius, docWagonContract, deviceOn, gearUseDef: def } = await import('../shared/gear-actions.ts');
+  const map = { id: 'm', metersPerCell: 0.5, tokens: [{ id: 'tj', actorId: 'jane', x: 10, y: 10 }, { id: 'tb', actorId: 'bricks', x: 22, y: 10 }] } as unknown as GameMap;
+  const area = { id: 'z1', kind: 'jam', actorId: 'jane', ownerId: 'jane', gearId: 'g', tokenId: 'tj', mapId: 'm', shape: 'sphere', rating: 6, falloffM: 5 } as GearZone;
+  await test('area jammer: Rating − 1 per full 5 m (cells → metres with metersPerCell)', () => {
+    assert.equal(jamNoise([area], map, 'bricks'), 5, '12 cells × 0.5 m = 6 m → 6 − 1');
+    assert.equal(jamNoise([area], map, { x: 10 + 62, y: 10 }), 0, '31 m → 0');
+    assert.equal(jamNoise([area], map, 'jane'), 6, 'the carrier is jammed too');
+    assert.equal(jamNoise([area], { ...map, id: 'other' }, 'bricks'), 0, 'another map');
+  });
+  await test('directional jammer: a 30° cone toward the aim, −1 per full 20 m; outside the cone: nothing', () => {
+    const cone = { ...area, id: 'z2', shape: 'cone', falloffM: 20, aim: { x: 40, y: 10 } } as GearZone;
+    assert.equal(zoneNoiseAt(cone, { x: 10, y: 10 }, { x: 22, y: 10 }, 0.5), 6);
+    assert.equal(zoneNoiseAt(cone, { x: 10, y: 10 }, { x: 22, y: 13 }, 0.5), 6, '14° off axis: inside');
+    assert.equal(zoneNoiseAt(cone, { x: 10, y: 10 }, { x: 22, y: 14 }, 0.5), 0, '18° off axis: outside');
+    assert.equal(zoneNoiseAt(cone, { x: 10, y: 10 }, { x: 10, y: 22 }, 0.5), 0, 'behind / beside');
+  });
+  await test('two jammers → the highest; a headjammer only on its wearer', () => {
+    const weak = { ...area, id: 'z3', rating: 3 } as GearZone;
+    const cone = { ...area, id: 'z2', shape: 'cone', falloffM: 20, aim: { x: 40, y: 10 } } as GearZone;
+    assert.equal(jamNoise([weak, area, cone], map, 'bricks'), 6);
+    const head = { ...area, id: 'z4', shape: 'self', actorId: 'bricks', rating: 4, mapId: '' } as GearZone;
+    assert.equal(jamNoise([head], map, 'bricks'), 4);
+    assert.equal(jamNoise([head], null, 'bricks'), 4, 'off the map too');
+    assert.equal(jamNoise([head], map, 'jane'), 0);
+    assert.equal(jamNoise([head], map, { x: 22, y: 10 }), 0, 'not a point zone');
+  });
+  await test('jam noise on actions only (Signal Scrub −2 applies), never on defense', () => {
+    const actor = { matrix: { rating: 4, attack: 6, sleaze: 5, dataProcessing: 4, firewall: 3 }, attributes: { LOG: 5, INT: 5, WIL: 4 }, skills: [{ id: 'computer', rating: 5 }], qualities: [] } as unknown as Actor;
+    const plain = actionPool(actor, { mode: 'ar' }, ACTION_BY_ID.matrixSearch, { jam: 5 });
+    const scrub = actionPool(actor, { mode: 'ar', loadedPrograms: ['Signal Scrub'] }, ACTION_BY_ID.matrixSearch, { jam: 5 });
+    const none = actionPool(actor, { mode: 'ar' }, ACTION_BY_ID.matrixSearch, {});
+    const noise = (pc: typeof plain) => pc.parts.find((p) => /^Noise/.test(p.key || ''));
+    assert.equal(noise(plain)?.value, -5);
+    assert.equal(noise(plain)?.key, 'Noise (jammed +{n})');
+    assert.equal(noise(scrub)?.value, -3, 'Signal Scrub −2');
+    assert.equal(plain.pool, none.pool - 5);
+    assert.equal(plain.jam, 5);
+    const d = personaDefensePool(actor, { mode: 'ar' }, ['INT', 'firewall'], 'dataSpike');
+    assert.ok(!d!.parts.some((p) => /Noise/.test(p.key || p.label)), 'no noise on defense');
+  });
+  await test('white noise: one Perception −Rating modifier behind the white-noise switch, the highest only, on that map', () => {
+    const z = (id: string, rating: number, mapId = 'm') => ({ id, kind: 'whiteNoise', actorId: 'a', ownerId: 'a', gearId: id, tokenId: 't', mapId, shape: 'sphere', rating }) as GearZone;
+    const mods = zoneModifiers([z('w1', 2), z('w2', 5), z('w3', 6, 'other')], 'm');
+    assert.equal(mods.length, 1);
+    assert.deepEqual([mods[0].type, mods[0].target, mods[0].value, mods[0].condition], ['skill', 'perception', -5, 'white-noise']);
+    assert.deepEqual(zoneModifiers([z('w1', 2)], 'elsewhere'), []);
+    assert.equal(whiteNoiseRadius(4, false), 4);
+    assert.equal(whiteNoiseRadius(4, true), 12, 'wireless triples the radius');
+  });
+  await test('devices: definitions, biomonitor on by default, DocWagon tiers', () => {
+    assert.equal(def({ catalogId: JAMMER_AREA })?.device?.shape, 'sphere');
+    assert.equal(def({ name: 'Brouilleur (Directionnel)' })?.device?.aim, true);
+    assert.equal(def({ name: 'Headjammer' })?.device?.shape, 'self');
+    assert.equal(def({ name: 'Générateur de bruit blanc' })?.device?.kind, 'whiteNoise');
+    assert.equal(deviceOn({ catalogId: BIOMONITOR }), true, 'biomonitor: on by default');
+    assert.equal(deviceOn({ catalogId: BIOMONITOR, active: false }), false);
+    assert.equal(deviceOn({ catalogId: JAMMER_AREA }), false, 'a jammer is off until switched on');
+    assert.equal(docWagonContract([{ name: 'Contrat DocWagon (Platine, 1 an)' }])?.tier, 'Platinum');
+    assert.equal(docWagonContract([{ name: 'DocWagon Contract, Super-Platinum (1 Year Advance Payment)' }, { catalogId: DW_GOLD }])?.tier, 'Super-Platinum');
+    assert.equal(docWagonContract([{ name: 'Medkit' }]), null);
+  });
+}
+
+console.log('Devices (server)');
+const srv2 = await startServer({ port: PORT + 2 });
+try {
+  const gm = await client(srv2.url, await login(srv2.url, { role: 'gm', password: 'lazarus' }));
+  const jane = await client(srv2.url, await login(srv2.url, { role: 'player', name: 'Testeur J', characterId: 'pc_jane' }));
+  const bricks = await client(srv2.url, await login(srv2.url, { role: 'player', name: 'Testeur B', characterId: 'pc_bricks' }));
+  const anthony = await client(srv2.url, await login(srv2.url, { role: 'player', name: 'Testeur T', characterId: 'pc_anthony' }));
+  const JAMMER = 'fvtt_GedSiu0xwYbnVoDJ'; // Jane's Jammer, Area 6 (in her duffel bag)
+  const zones = (c: typeof gm) => c.state.gear?.zones || [];
+  const mapId = await gm.send<string>('maps/create', { name: 'Brouillage', width: 80, height: 40 });
+  await gm.send('maps/update', { mapId, patch: { metersPerCell: 0.5 } });
+  await gm.send('maps/setActive', { mapId });
+  await gm.send('maps/addToken', { mapId, token: { actorId: 'pc_jane', x: 10, y: 10 } });
+  const bricksTok = await gm.send<string>('maps/addToken', { mapId, token: { actorId: 'pc_bricks', x: 22, y: 10 } });
+  await bricks.send('matrix/connect', { actorId: 'pc_bricks', mode: 'hot' });
+  await settle();
+  const search = async () => {
+    const r = await bricks.send<{ roll: { parts: Array<{ key?: string; label: string; value: number; params?: Record<string, unknown> }> } }>('matrix/action', { actorId: 'pc_bricks', actionId: 'matrixSearch', searchLevel: 'public', topic: 'test' });
+    return r.roll.parts.find((p) => /^Noise/.test(p.key || ''));
+  };
+
+  await test('Jane switches her Jammer, Area 6 on: zone created; Bricks 6 m away gets noise 5, with the « jammed » part', async () => {
+    const r = await jane.send<{ result: { on: boolean } }>('gear/use', { actorId: 'pc_jane', gearId: JAMMER, actionId: 'device', mapId });
+    await settle();
+    assert.equal(r.result.on, true);
+    const z = zones(gm).find((x) => x.gearId === JAMMER)!;
+    assert.ok(z, 'zone created');
+    assert.deepEqual([z.kind, z.shape, z.rating, z.falloffM, z.actorId, z.mapId], ['jam', 'sphere', 6, 5, 'pc_jane', mapId]);
+    assert.equal(gm.state.actors.pc_jane.gear.find((g) => g.id === JAMMER)!.active, true);
+    assert.equal(gm.state.actors.pc_jane.gear.find((g) => g.id === JAMMER)!.location, 'on', 'taken out of the bag');
+    const noise = await search();
+    assert.equal(noise?.value, -5);
+    assert.equal(noise?.key, 'Noise (jammed +{n})');
+    assert.equal(noise?.params?.n, 5);
+    assert.ok(zones(bricks).some((x) => x.gearId === JAMMER), 'players see a zone whose carrier token they see');
+  });
+  await test('31 m away: no noise', async () => {
+    await gm.send('maps/moveToken', { mapId, tokenId: bricksTok, x: 72, y: 10 });
+    assert.equal(await search(), undefined);
+  });
+  await test('Signal Scrub −2 still applies', async () => {
+    await gm.send('maps/moveToken', { mapId, tokenId: bricksTok, x: 22, y: 10 });
+    await bricks.send('matrix/loadProgram', { actorId: 'pc_bricks', name: 'Signal Scrub' });
+    const noise = await search();
+    assert.equal(noise?.value, -3);
+    await bricks.send('matrix/unloadProgram', { actorId: 'pc_bricks', name: 'Signal Scrub' });
+  });
+
+  const dirId = await gm.send<string>('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name: 'Jammer, Directional', catalogId: DIRECTIONAL, category: 'Communications and Countermeasures', rating: 6, qty: 1 } });
+  await test('directional jammer: needs an aim; a token outside the cone gets no noise from it', async () => {
+    await rejects(jane.send('gear/use', { actorId: 'pc_jane', gearId: dirId, actionId: 'device', mapId }), /aim/i);
+    await jane.send('gear/use', { actorId: 'pc_jane', gearId: JAMMER, actionId: 'device', mapId, options: { on: false } });
+    await jane.send('gear/use', { actorId: 'pc_jane', gearId: dirId, actionId: 'device', mapId, options: { aim: { x: 10, y: 39 } } });
+    await settle();
+    assert.deepEqual(zones(gm).find((z) => z.gearId === dirId)?.aim, { x: 10, y: 39 });
+    assert.equal(await search(), undefined, 'Bricks is east, the cone points south');
+    const r = await jane.send<{ result: { message: { t: string } } }>('gear/use', { actorId: 'pc_jane', gearId: dirId, actionId: 'device', mapId, options: { aim: { x: 40, y: 10 } } });
+    assert.match(r.result.message.t, /re-aimed/, 'Re-aim: the same action');
+    assert.equal((await search())?.value, -6);
+  });
+  await test('two jammers → the highest', async () => {
+    await jane.send('gear/use', { actorId: 'pc_jane', gearId: JAMMER, actionId: 'device', mapId, options: { on: true } });
+    await settle();
+    assert.equal(zones(gm).filter((z) => z.ownerId === 'pc_jane').length, 2);
+    assert.equal((await search())?.value, -6, 'max(5, 6), not 11');
+  });
+  await test('stowing the jammer drops its zone; switching off drops the other', async () => {
+    const bag = gm.state.actors.pc_jane.containers!.find((c) => c.kind === 'bag')!.id;
+    await gm.send('inventory/move', { actorId: 'pc_jane', list: 'gear', itemId: JAMMER, location: bag });
+    await settle();
+    assert.ok(!zones(gm).some((z) => z.gearId === JAMMER));
+    assert.equal(gm.state.actors.pc_jane.gear.find((g) => g.id === JAMMER)!.active, false);
+    await jane.send('gear/use', { actorId: 'pc_jane', gearId: dirId, actionId: 'device', mapId, options: { on: false } });
+    await settle();
+    assert.equal(zones(gm).length, 0);
+    assert.equal(await search(), undefined);
+  });
+
+  await test('white noise: the switch shows on a Perception roll on that map only; −Rating only when sent; wireless triples the radius', async () => {
+    const wng = await gm.send<string>('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name: 'White Noise Generator', catalogId: WHITE_NOISE, category: 'Communications and Countermeasures', rating: 4, qty: 1 } });
+    await jane.send('gear/use', { actorId: 'pc_jane', gearId: wng, actionId: 'device', mapId });
+    await settle();
+    const z = zones(gm).find((x) => x.gearId === wng)!;
+    assert.deepEqual([z.kind, z.radiusM], ['whiteNoise', 12]);
+    type R = { pool: number; mods?: Array<{ id: string; state: string; value: number; condition?: string }> };
+    const off = await jane.send<R>('dice/roll', { actorId: 'pc_jane', skillId: 'perception' });
+    const line = off.mods?.find((m) => m.condition === 'white-noise');
+    assert.equal(line?.state, 'off', 'the switch is offered, off by default');
+    const on = await jane.send<R>('dice/roll', { actorId: 'pc_jane', skillId: 'perception', conditions: ['white-noise'] });
+    assert.equal(on.mods?.find((m) => m.condition === 'white-noise')?.state, 'applied');
+    assert.equal(on.pool, off.pool - 4);
+    const other = await jane.send<R>('dice/roll', { actorId: 'pc_jane', skillId: 'etiquette', conditions: ['white-noise'] });
+    assert.ok(!other.mods?.some((m) => m.condition === 'white-noise'), 'Perception only');
+    // Anthony stands on another map: no switch.
+    const map2 = await gm.send<string>('maps/create', { name: 'Ailleurs', width: 10, height: 10 });
+    await gm.send('maps/addToken', { mapId: map2, token: { actorId: 'pc_anthony', x: 2, y: 2 } });
+    const far = await anthony.send<R>('dice/roll', { actorId: 'pc_anthony', skillId: 'perception', conditions: ['white-noise'] });
+    assert.ok(!far.mods?.some((m) => m.condition === 'white-noise'), 'not on another map');
+    await gm.send('actor/updateItem', { actorId: 'pc_jane', list: 'gear', itemId: wng, patch: { wirelessOff: true } });
+    await settle();
+    assert.equal(zones(gm).find((x) => x.gearId === wng)?.radiusM, 4, 'wireless off: Rating m');
+    await jane.send('gear/use', { actorId: 'pc_jane', gearId: wng, actionId: 'device', mapId, options: { on: false } });
+  });
+
+  await test('biomonitor: knocking the wearer out alerts their players and the GM; DocWagon adds a GM-only line', async () => {
+    await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'gear', item: { name: 'Biomonitor', catalogId: BIOMONITOR, category: 'Biotech', qty: 1 } });
+    await settle();
+    anthony.events.length = 0;
+    await gm.send('actor/damage', { actorId: 'pc_anthony', amount: 30, type: 'S' });
+    await settle();
+    const alert = (anthony.state.log as LogEntry[]).find((e) => e.i18n?.key.startsWith('🫀 Biomonitor'));
+    assert.ok(alert, 'the wearer’s player sees the alert');
+    assert.equal(alert!.i18n!.params!.name, gm.state.actors.pc_anthony.name);
+    assert.ok((gm.state.log as LogEntry[]).some((e) => e.id === alert!.id), 'the GM too');
+    assert.ok(!(jane.state.log as LogEntry[]).some((e) => e.id === alert!.id), 'not the other players');
+    assert.ok(anthony.events.some((e) => e.ev === 'gear/alert'), 'toast for the wearer’s player');
+    assert.ok(!(gm.state.log as LogEntry[]).some((e) => e.author === 'DocWagon'), 'no contract: no DocWagon line');
+    await gm.send('actor/heal', { actorId: 'pc_anthony', amount: 0, type: 'all' });
+    await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'gear', item: { name: 'DocWagon Contract, Gold (1 Year Advance Payment)', catalogId: DW_GOLD, category: 'Contracts/Upkeep', qty: 1 } });
+    await gm.send('actor/damage', { actorId: 'pc_anthony', amount: 30, type: 'S' });
+    await settle();
+    const dw = (gm.state.log as LogEntry[]).filter((e) => e.author === 'DocWagon').at(-1);
+    assert.ok(dw?.gmOnly, 'DocWagon line, GM only');
+    assert.deepEqual(dw!.i18n!.params!.tier, { t: 'Gold' });
+    assert.ok(!(anthony.state.log as LogEntry[]).some((e) => e.id === dw!.id));
+  });
+  await test('without a biomonitor: no alert', async () => {
+    const before = (gm.state.log as LogEntry[]).filter((e) => e.i18n?.key.startsWith('🫀')).length;
+    await gm.send('actor/damage', { actorId: 'pc_christopher', amount: 30, type: 'S' });
+    await settle();
+    assert.equal((gm.state.log as LogEntry[]).filter((e) => e.i18n?.key.startsWith('🫀')).length, before);
+    await gm.send('actor/heal', { actorId: 'pc_christopher', amount: 0, type: 'all' });
+  });
+
+  await test('player view: no zone from a hidden NPC; the GM sees it', async () => {
+    const npc = await gm.send<string>('actor/create', { type: 'npc', name: 'Sniper caché', hidden: true });
+    const jam = await gm.send<string>('actor/addItem', { actorId: npc, list: 'gear', item: { name: 'Jammer, Area', catalogId: JAMMER_AREA, category: 'Communications and Countermeasures', rating: 4, qty: 1 } });
+    await gm.send('maps/addToken', { mapId, token: { actorId: npc, x: 30, y: 30, hidden: true } });
+    await gm.send('gear/use', { actorId: npc, gearId: jam, actionId: 'device', mapId });
+    await settle();
+    assert.ok(zones(gm).some((z) => z.gearId === jam), 'GM sees it');
+    assert.ok(!zones(jane).some((z) => z.gearId === jam), 'players do not');
+    assert.ok((gm.state.log as LogEntry[]).at(-1)?.gmOnly, 'its use is logged for the GM only');
+  });
+} finally {
+  srv2.stop();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nAll gear tests passed');

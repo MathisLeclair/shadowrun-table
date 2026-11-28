@@ -3229,6 +3229,8 @@ export interface TableState {
   rigging?: RiggingState;
   /** Table display links (96-display). */
   displays?: Record<string, DisplayLink>;
+  /** Switched-on devices that act on the map: jammers, white noise generators (35-gear). */
+  gear?: GearState;
 }
 
 /**
@@ -3283,6 +3285,40 @@ export interface GameView {
   displaysOnline?: string[];
   /** A table display only: its settings, as the GM set them (no token). */
   display?: DisplayView;
+  /** Device zones (35-gear); players: zones whose carrier token they see, plus their own. */
+  gear?: GearState;
+}
+
+// =====================================================================================================================
+// Device zones — owner: 35-gear.ts, pure rules in shared/gear-actions.ts (zones) and shared/matrix.ts (jamNoise)
+// =====================================================================================================================
+
+/**
+ * A switched-on device that acts around its carrier (SR5 p. 441): a jammer (Matrix noise) or a white noise generator (−Rating
+ * on Perception tests to overhear a conversation). It follows the carrier's token: the client draws it from the token's cell.
+ */
+export interface GearZone {
+  id: string;
+  kind: 'jam' | 'whiteNoise';
+  /** The carrier: the actor whose token the zone follows (a headjammer: its wearer). */
+  actorId: ActorId;
+  /** The actor whose gear holds the item (a headjammer put on a prisoner: its owner). */
+  ownerId: ActorId;
+  gearId: string;
+  tokenId: string | null;
+  mapId: MapId;
+  /** sphere: area jammer, white noise; cone: directional jammer (30°, toward `aim`); self: headjammer (the wearer only). */
+  shape: 'sphere' | 'cone' | 'self';
+  rating: number;
+  /** Metres per point of noise lost (5 area, 20 directional). */
+  falloffM?: number;
+  /** Radius in metres (white noise generator). */
+  radiusM?: number;
+  /** Cell the directional jammer points at. */
+  aim?: { x: number; y: number };
+}
+export interface GearState {
+  zones: GearZone[];
 }
 
 // =====================================================================================================================
@@ -3569,6 +3605,8 @@ export interface ServerEvents {
   'assistant:step': { conversationId: string; phase: 'thinking' | 'message' | 'tools' };
   'assistant:delta': { conversationId: string; text: string };
   'assistant:done': { conversationId: string };
+  /** Biomonitor alert for the wearer's players (35-gear): shown as a toast. */
+  'gear/alert': { message: I18nMessage };
   /** A handout was revealed to the player. */
   'campaign/handout': { id: string; title: string };
   /** The GM asked the table displays to look at a spot of the map. */

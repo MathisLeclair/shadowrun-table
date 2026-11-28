@@ -1,14 +1,16 @@
 // Gear actions on the sheet and in the combat dock (shared/gear-actions.ts; the server, 35-gear, stays the authority):
 // « Use ▾ » on the inventory rows of items that can do something (and « Restock » when uses are missing), the use dialog (target,
-// action cost, uses / quantity, modifier and Edge for actions that roll, the result), « 4/6 uses » on the rows.
+// action cost, uses / quantity, modifier and Edge for actions that roll, the result), « 4/6 uses » on the rows. Devices (#61):
+// « Switch on / off » (and « Re-aim » for the directional jammer, from the point aimed on the map), « On / Off » on the rows, the
+// biomonitor alert toast (GearAlerts).
 import { useState, type ChangeEvent } from 'react';
 import { Button, NumberInput, Toggle, Field } from '../../lib/ui.tsx';
-import { send } from '../../lib/net.ts';
+import { send, useServerEvent } from '../../lib/net.ts';
 import { toast, useUI } from '../../lib/ui-store.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
 import { Overlay, DiceFaces, RollBadges, itemLabel } from './common.tsx';
 import { isCarried, containerOf } from './inventory.ts';
-import { gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, qtyOfGear, type GearActionDef } from '/shared/gear-actions.ts';
+import { gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, qtyOfGear, deviceOn, gearRating, whiteNoiseRadius, type GearActionDef } from '/shared/gear-actions.ts';
 import { PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, isAdjacent } from '/shared/combat.ts';
 import { attackMap, tokenOfActor } from '../combat/attack-common.ts';
 import { BookRef } from '../books/BookRef.tsx';
@@ -31,7 +33,7 @@ interface RestockReply {
 }
 
 /** Kinds without a test: no modifier / Edge in the dialog. */
-const NO_ROLL = new Set(['consume', 'restock']);
+const NO_ROLL = new Set(['consume', 'restock', 'device']);
 const COST_LABELS: Record<PhaseActionType, string> = { free: tk('Free Action'), simple: tk('Simple Action'), complex: tk('Complex Action'), interrupt: tk('Interrupt Action') };
 
 /** Within reach for the client (carried or in a bag), like the server's rule; the GM reaches anything. */
@@ -44,6 +46,35 @@ export function usesInfo(item: Gear): { left: number; max: number; text: string 
   if (max === null) return null;
   const left = usesLeft(item, def) ?? max;
   return { left, max, text: tn(max, '{left}/{n} use', '{left}/{n} uses', { left }) };
+}
+
+/** A device (jammer, white noise generator, biomonitor): on or off, or null for other items. */
+export function deviceInfo(item: Gear): { on: boolean; kind: string; aim: boolean } | null {
+  const def = gearUseDef(item);
+  if (!def?.device) return null;
+  return { on: deviceOn(item, def), kind: def.device.kind, aim: !!def.device.aim };
+}
+
+/** Label of a device action: « Switch on » / « Switch off » (« Wireless on / off » for a biomonitor). */
+function deviceLabel(item: Gear, action: GearActionDef): string {
+  const d = deviceInfo(item);
+  if (!d || action.kind !== 'device') return t(action.label);
+  if (d.kind === 'biomonitor') return d.on ? t('Wireless off') : t('Wireless on');
+  return d.on ? t('Switch off') : t('Switch on');
+}
+
+/** « On » / « Off » badge of a device row. */
+export function DeviceBadge({ item }: { item: Gear }) {
+  const d = deviceInfo(item);
+  if (!d) return null;
+  const title = d.kind === 'biomonitor' ? t('Wireless: alerts the wearer’s team when their life signs drop') : t('Switched on: acts on the map');
+  return <span className={'badge small gear-device ' + (d.on ? 'on' : 'off')} title={title}>{d.on ? t('device::On') : t('device::Off')}</span>;
+}
+
+/** Biomonitor alerts for the wearer's players (35-gear 'gear/alert'): a toast. Mounted once (registry globalComponents). */
+export function GearAlerts() {
+  useServerEvent('gear/alert', (d: { message?: I18nMessage } | null) => d?.message && toast(t(d.message.t, d.message.params), 'warn', 8000), []);
+  return null;
 }
 
 /** Can the item be restocked now (uses missing)? */
@@ -74,7 +105,10 @@ export function usableGear(actor: Actor, gm: boolean): Gear[] {
 function itemOptions(item: Gear, gm: boolean, prefix = ''): Array<{ value: string; label: string; title?: string }> {
   const ga = gearActions(item);
   if (!ga) return [];
-  const out = ga.actions.map((a) => ({ value: `${prefix}a:${a.id}`, label: t(a.label), title: t(COST_LABELS[a.cost]) }));
+  const out = ga.actions.map((a) => ({ value: `${prefix}a:${a.id}`, label: deviceLabel(item, a), title: t(COST_LABELS[a.cost]) }));
+  // Directional jammer already on: « Re-aim » at the point aimed on the map (the same action, SR5 p. 441).
+  const dev = deviceInfo(item);
+  if (dev?.aim && dev.on) out.push({ value: `${prefix}a:device:aim`, label: t('Re-aim'), title: t('At the point aimed on the map') });
   if (canRestock(item)) {
     out.push({ value: `${prefix}r:`, label: t('Restock'), title: t('Takes one unit of the supplies carried or in a bag') });
     if (gm) out.push({ value: `${prefix}f:`, label: t('Restock without supplies (GM)'), title: '' });
@@ -85,17 +119,19 @@ function itemOptions(item: Gear, gm: boolean, prefix = ''): Array<{ value: strin
 interface Picked {
   item: Gear;
   action: GearActionDef;
+  /** Device: re-aim the directional jammer. */
+  reaim?: boolean;
 }
 
 /** Runs a menu choice: an action opens the dialog, a restock is sent at once. */
 function useChoice(actor: Actor, item: Gear, choice: string, open: (p: Picked) => void): void {
-  const [kind, id] = choice.split(':');
+  const [kind, id, extra] = choice.split(':');
   if (kind === 'r' || kind === 'f') {
     doRestock(actor, item, kind === 'f');
     return;
   }
   const action = gearActions(item)?.actions.find((a) => a.id === id);
-  if (action) open({ item, action });
+  if (action) open({ item, action, reaim: extra === 'aim' });
 }
 
 /** « Use ▾ » on an inventory row (owner or GM). Renders nothing when the item can do nothing now. */
@@ -114,7 +150,7 @@ export function GearUseButton({ game, actor, item }: { game: GameView; actor: Ac
       <option value="">{t('Use ▾')}</option>
       {opts.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
     </select>
-    {picked && <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} onClose={() => setPicked(null)} />}
+    {picked && <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} reaim={picked.reaim} onClose={() => setPicked(null)} />}
   </>;
 }
 
@@ -138,7 +174,7 @@ export function GearDockMenu({ game, actor }: { game: GameView; actor: Actor }) 
         {itemOptions(g, gm, `${g.id}|`).map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
       </optgroup>)}
     </select>
-    {picked && <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} onClose={() => setPicked(null)} />}
+    {picked && <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} reaim={picked.reaim} onClose={() => setPicked(null)} />}
   </>;
 }
 
@@ -162,7 +198,7 @@ function targetOptions(game: GameView, actor: Actor, action: GearActionDef, targ
 }
 
 /** The use dialog: target, cost, what it takes, modifier / Edge (actions with a test), then the result. */
-export function GearUseDialog({ game, actor, item: picked, action, onClose }: { game: GameView; actor: Actor; item: Gear; action: GearActionDef; onClose: () => void }) {
+export function GearUseDialog({ game, actor, item: picked, action, reaim = false, onClose }: { game: GameView; actor: Actor; item: Gear; action: GearActionDef; reaim?: boolean; onClose: () => void }) {
   const ui = useUI();
   const item = (actor.gear || []).find((g) => g && g.id === picked.id) || picked; // the live item: qty / uses after the use
   const targets = targetOptions(game, actor, action, ui.targetTokenId || null);
@@ -179,12 +215,20 @@ export function GearUseDialog({ game, actor, item: picked, action, onClose }: { 
   const rolls = !NO_ROLL.has(action.kind);
   const supplies = (actor.gear || []).filter((g) => def && isSupplyFor(g, def)).reduce((n, g) => n + qtyOfGear(g), 0);
   const empty = action.consume === 'qty' ? qtyOfGear(item) < 1 : action.consume === 'uses' && !action.allowEmpty ? (usesLeft(item, def) ?? 0) < 1 : false;
+  // Device: on → off, off → on; a directional jammer needs the point aimed on the map (right-click → « Aim at this point »).
+  const dev = action.kind === 'device' ? deviceInfo(item) : null;
+  const amap = attackMap(game);
+  const aimPt = dev?.aim && ui.aimPoint && amap && ui.aimPoint.mapId === amap.id ? ui.aimPoint : null;
+  const wantOn = dev ? reaim || !dev.on : false;
+  const needAim = !!dev?.aim && wantOn && !aimPt;
+  const rating = def ? gearRating(item, def) : 1;
   const go = async () => {
     setBusy(true);
     try {
       const r = await send<UseReply>('gear/use', {
         actorId: actor.id, gearId: item.id, actionId: action.id, ...(target && target !== actor.id ? { targetActorId: target } : {}),
-        mapId: attackMap(game)?.id || null, ...(rolls ? { modifier, explode: edge } : {}),
+        mapId: amap?.id || null, ...(rolls ? { modifier, explode: edge } : {}),
+        ...(dev ? { options: { on: wantOn, ...(aimPt ? { aim: { x: aimPt.x, y: aimPt.y } } : {}) } } : {}),
       });
       setReply(r);
       if (r.spent?.over) toast(t('Over what an Action Phase allows (1 Free + 2 Simple or 1 Complex, one attack)'), 'warn');
@@ -213,6 +257,14 @@ export function GearUseDialog({ game, actor, item: picked, action, onClose }: { 
         <Toggle value={edge} onChange={setEdge} label={t('Push the Limit (Edge)')} />
       </div>}
       {action.consume === 'qty' && !reply && <div className="muted small">{t('Uses one unit; the effects are applied by the GM.')}</div>}
+      {dev && !reply && <div className="col gap-s small">
+        <div><DeviceBadge item={item} /> {dev.kind === 'jam' && def?.device?.shape !== 'self' ? t('Jamming noise {r}, −1 per {m} m from the carrier.', { r: rating, m: def?.device?.falloffM || 5 }) : null}
+          {dev.kind === 'whiteNoise' ? t('Perception −{r} to overhear a conversation within {m} m.', { r: rating, m: whiteNoiseRadius(rating, !item.wirelessOff) }) : null}
+          {dev.kind === 'biomonitor' ? t('Alerts your team (and DocWagon) when you go down.') : null}
+          {def?.device?.shape === 'self' ? t('Noise {r} on the wearer and their implants only.', { r: rating }) : null}</div>
+        {dev.aim && wantOn ? aimPt ? <div>{t('Aimed at ({x}, {y}).', { x: aimPt.x, y: aimPt.y })}</div> : <div className="amber">{t('Pick a cell on the map: right-click → “Aim at this point”.')}</div> : null}
+        {def?.device?.shape === 'self' ? <div className="faint">{t('Removing it without the key (GM): Hardware + Logic or Locksmith + Agility (8, 1 Complex Action) Extended Test; on yourself, Escape Artist + Agility (4), Complex Action.')}</div> : null}
+      </div>}
       {empty && !reply && <div className="amber small">{action.consume === 'qty' ? t('None left.') : t('No uses left: restock it first.')}</div>}
       {reply && <div className="gear-result">
         {reply.roll ? <div className="row wrap gap-s"><DiceFaces roll={reply.roll} small /><RollBadges roll={reply.roll} /></div> : null}
@@ -221,7 +273,7 @@ export function GearUseDialog({ game, actor, item: picked, action, onClose }: { 
       <div className="row gap-s gear-actions">
         {reply
           ? <Button small variant="primary" onClick={onClose}>{t('Close')}</Button>
-          : <Button small variant="primary" disabled={busy || empty || (targets.length > 0 && !target)} onClick={go}>{t(action.label)}</Button>}
+          : <Button small variant="primary" disabled={busy || empty || needAim || (targets.length > 0 && !target)} onClick={go}>{dev ? (reaim ? t('Re-aim') : deviceLabel(item, action)) : t(action.label)}</Button>}
       </div>
     </div>
   </Overlay>;

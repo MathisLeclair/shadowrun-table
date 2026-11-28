@@ -71,6 +71,11 @@ unknown keys become their own switch (never applied silently). Wireless bonuses 
 labels: `TOGGLE_LABELS` (« Tenue visible », « Bonus sans fil actifs »…). `conditionState(key, ctx, toggles)` → 'na' |
 'auto' | 'on' | 'off'.
 
+`white-noise` (« Overhearing a conversation in a white noise field », Perception only, a switch, default off) is not
+from the catalog: `shared/gear-actions.ts zoneModifiers` makes it for actors on a map with a switched-on white noise
+generator (−Rating of the highest one, SR5 p. 441). `actorModifiers(actor, { state })` (server) and
+`useModifiers(actor, { game })` (client) append it ([gear-actions](gear-actions.md#devices-61-zones-jammers-white-noise-biomonitor)).
+
 ## Sources
 
 `collectModifiers(actor, lookup, { weaponId? })`: EQUIPPED armor and its mods (one outfit at a time, see the stacking

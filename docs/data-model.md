@@ -27,6 +27,7 @@ Only the owning module writes a slice (other modules go through its exported hel
 | `attacks` | `33-attacks.ts` | `AttacksState`, `Attack`, `Blast` | [attacks](modules/attacks.md) |
 | `chase` | `34-vehicles.ts` | `ChaseState`, `ChaseVehicle`, `ChasePending` | [vehicles](modules/vehicles.md) |
 | `rigging` | `34-vehicles.ts` | `RiggingState`, `TargetLock`, `TargetDesignation` | [vehicles](modules/vehicles.md) |
+| `gear` | `35-gear.ts` | `GearState`, `GearZone` (switched-on jammers, white noise generators) | [gear-actions](modules/gear-actions.md) |
 | `shop` | `40-shop.ts` | `ShopState`, `ShopOrder`, `AvailTest` | [shop](modules/shop.md) |
 | `matrix` | `45-matrix.ts` | `MatrixState`, `Persona`, `Host` | [matrix](modules/matrix.md) |
 | `magic` | `47-magic.ts` | `MagicState`, `SustainedSpell`, `AstralPresence` (+ `Actor.magic.tradition`) | [magic](modules/magic.md) |
@@ -83,6 +84,7 @@ filters its own slice:
 | `combat`, `attacks` | hidden entries and attacks on hidden NPCs left out | [combat](modules/combat.md), [attacks](modules/attacks.md) |
 | `chase` | without hidden chase vehicles, their pending tests and GM-only events | [vehicles](modules/vehicles.md) |
 | `rigging` | only the locks and designations of their own characters | [vehicles](modules/vehicles.md) |
+| `gear` | zones whose carrier token they see, plus their own | [gear-actions](modules/gear-actions.md) |
 | `shop` | their actors' availability tests, `contactSearch` | [shop](modules/shop.md) |
 | `matrix` | their own personas, hosts they can see | [matrix](modules/matrix.md) |
 | `magic` | spells their characters sustain or are under, their own astral state (all when the GM shows them) | [magic](modules/magic.md) |

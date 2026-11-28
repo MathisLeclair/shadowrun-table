@@ -5,7 +5,8 @@ import { useCatalog } from '../../lib/net.ts';
 import { lookupFromIndex, collectModifiers, derivedWithModifiers, qualityAutomation, CONDITIONS, toggleLabel, conditionLabel, signedValue, poolModifiers, limitFor, weaponAccuracy, type EffectsIndex, type ModifierLine } from '/shared/modifiers.ts';
 import { t, tk, limitLabel, skillLabel, skillGroupLabel, skillCategoryLabel, attrLabel } from '../../lib/i18n.ts';
 import { KNOWLEDGE_TYPES } from './sheet-data.ts';
-import type { Actor, ConditionState, Weapon } from '../../../shared/types.ts';
+import { actorMapId, zoneModifiers } from '/shared/gear-actions.ts';
+import type { Actor, ConditionState, GameView, Weapon } from '../../../shared/types.ts';
 import type { Derived, DerivedMods, EffectsLookup, SheetModifier, SourceLine } from './types.ts';
 import { BookRef } from '../books/BookRef.tsx';
 
@@ -46,10 +47,21 @@ export function useEffectsLookup(): EffectsLookup {
 }
 
 /** Modifiers of an actor (memoized on the actor object). opts.weaponId adds that weapon's accessories. */
-export function useModifiers(actor: Actor | null | undefined, opts: { weaponId?: string | null } = {}): SheetModifier[] {
+/**
+ * Every modifier of an actor. opts.game adds the device zones of the map the actor stands on (a white noise generator: the
+ * Perception switch, shared/gear-actions.ts zoneModifiers), as the server's actorModifiers does.
+ */
+export function useModifiers(actor: Actor | null | undefined, opts: { weaponId?: string | null; game?: GameView | null } = {}): SheetModifier[] {
   const lookup = useEffectsLookup();
   const wid = opts.weaponId || null;
-  return useMemo<SheetModifier[]>(() => (actor && actor.attributes ? collectModifiers(actor, lookup, wid ? { weaponId: wid } : {}) : []), [actor, lookup, wid]);
+  const game = opts.game || null;
+  const zones = game?.gear?.zones;
+  const mapId = actor && zones?.length ? actorMapId(game!, actor.id) : null;
+  return useMemo<SheetModifier[]>(() => {
+    if (!actor || !actor.attributes) return [];
+    const mods = collectModifiers(actor, lookup, wid ? { weaponId: wid } : {});
+    return mapId ? [...mods, ...zoneModifiers(zones, mapId)] : mods;
+  }, [actor, lookup, wid, zones, mapId]);
 }
 
 /** derive() + modifiers, and the modifiers themselves: { mods, dm }. */

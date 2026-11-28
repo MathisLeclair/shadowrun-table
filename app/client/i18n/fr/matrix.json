@@ -770,5 +770,8 @@
   "An icon is running silent nearby": "Une icône est en mode silencieux à proximité",
   "Switch two Matrix attributes": "Intervertir deux attributs matriciels",
   "Load program: {name}": "Charger le programme : {name}",
-  "Unload program: {name}": "Décharger le programme : {name}"
+  "Unload program: {name}": "Décharger le programme : {name}",
+  "A jammer nearby adds noise to your Matrix actions (SR5 p. 441); noise reduction programs still apply.": "Un brouilleur proche ajoute du bruit à vos actions matricielles (SR5 p. 441) ; les programmes de réduction du bruit s’appliquent toujours.",
+  "Jammed +{n}": "Brouillé +{n}",
+  "Noise (jammed +{n})": "Bruit (brouillé +{n})"
 }

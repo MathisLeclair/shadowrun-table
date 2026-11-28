@@ -244,6 +244,8 @@ export const CONDITIONS: Record<string, ConditionDef> = {
   'skills-active-perception-visual': C(tk('Visual Perception'), { toggle: 'perception-visual', skills: ['perception'] }),
   'skills-active-perception-spatial-recognizer': C(tk('locating the source of a sound'), { skills: ['perception'] }),
   'skills-active-perception': C(tk('Perception'), { toggle: null, skills: ['perception'] }),
+  // White noise generator zone (shared/gear-actions.ts zoneModifiers, SR5 p. 441): a switch, off by default.
+  'white-noise': C(tk('Overhearing a conversation in a white noise field'), { skills: ['perception'] }),
   'skills-active-performance-singing': C(tk('Performance (singing)'), { skills: ['performance'] }),
   'skills-active-performance-synthtrument': C(tk('Performance with a linked synthesizer'), { skills: ['performance'] }),
   'skills-active-performance': C(tk('Performance'), { toggle: null, skills: ['performance'] }),

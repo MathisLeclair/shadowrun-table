@@ -4,7 +4,7 @@ import { Modal, Button, Field, NumberInput, Select, TextInput, Toggle, Badge } f
 import { send } from '../../lib/net.ts';
 import { t, tn, tk, getLang } from '../../lib/i18n.ts';
 import { slug } from '/shared/util.ts';
-import { actionPool, isIllegal, ACTION_TYPES, ACTION_CATS, markPenalty, matrixMonitor, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS } from './types.ts';
+import { actionPool, isIllegal, ACTION_TYPES, ACTION_CATS, markPenalty, matrixMonitor, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, viewJam } from './types.ts';
 import type { MatrixAction, PendingAssistLike, PersonaView, PoolCalc, PoolModLine } from './types.ts';
 import { isGM, targetOptions, marksRequired, msgText, outcomeTexts, partLabel, actionName, marksText, assistText, type ActionResult, type MsgLike } from './common.tsx';
 import { useModifiers, toggleText, effectText, loadRollToggles, saveRollToggles } from '../sheet/modifiers-ui.tsx';
@@ -163,10 +163,11 @@ export default function ActionModal({ game, actor, persona, action, preset = {},
   const assist = useAssist && pending ? { dice: pending.dice, limitBonus: pending.limitBonus } : null;
   const sk = (actor.skills || []).find((s) => s.id === action.skill);
   const edgeLeft = actor.edge?.current ?? 0;
-  const pc = action.noTest ? null : actionPool(actor, persona, action, { useSpec, marks, modifier: totalMod, assist, edge, mods, conditions: conds });
+  const jam = viewJam(game, actor.id); // jammers near the persona (the server adds a target device linked to the map)
+  const pc = action.noTest ? null : actionPool(actor, persona, action, { useSpec, marks, modifier: totalMod, assist, edge, mods, conditions: conds, jam });
   const switches: Record<string, PoolModLine[]> = {};
   for (const l of pc?.modLines || []) if (!l.mod.baked && !l.mod.info && l.value !== null) for (const k of l.toggles || []) (switches[k] ||= []).push(l);
-  const agentPc = action.noTest || !ag ? null : actionPool(actor, persona, action, { agent: true, marks, modifier: totalMod });
+  const agentPc = action.noTest || !ag ? null : actionPool(actor, persona, action, { agent: true, marks, modifier: totalMod, jam });
   const target = flat.find((o) => o.id === targetId);
   // Device linked to the map (door, light, camera zone): the command also acts on the map.
   const linkKind = ['controlDevice', 'spoofCommand'].includes(action.id) && target?.linkKind && DEVICE_LINK_KINDS[target.linkKind] ? target.linkKind : null;
