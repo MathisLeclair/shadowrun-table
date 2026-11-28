@@ -26,7 +26,10 @@ Related pages: [dice](dice.md) (`dice/roll`), [inventory](inventory.md) (weapons
 - `vision` (`lowLight`, `thermo`, `darkRange` in cells) is used by the map; `npc` (professional rating, grunt, tactics,
   loot) for NPCs only.
 - `training` is owned by the training module, `magic` is written by training ([training.md](training.md)).
-- `history: [{ ts, text, karma?: delta, nuyen?: delta }]` = money/karma ledger, appended by shop/training/GM.
+- `history: [{ id, ts, text, i18n?, karma?: delta, nuyen?: delta, account?, chummer? }]` = money/karma ledger,
+  appended only through `server/lib/history.ts addHistory` (id, 500-line cap, nuyen `account`); old lines get an id in
+  `normalizeActor`. `bankPrimary?` = default payment account. Both: [contacts-sins.md](contacts-sins.md#bank-accounts).
+  A GM direct edit of `nuyen` writes a « GM correction » line.
 - Extra fields: `realName?`, `metavariant?` (Chummer), `chummer?` ([chummer.md](chummer.md)), items may carry
   `chummerGuid`, `source?` / `page?` on every item and nested item ([book-refs.md](book-refs.md)),
   `foundry: { id, world, importedAt }` (Foundry import), `afflictions` ([attacks.md](attacks.md)).
@@ -51,14 +54,15 @@ restock, is lowered by players only through these actions; the GM edits it, see 
 notes, portrait, bio, color, contacts notes. Attributes/skills/karma/nuyen/
 qualities change only via GM edit, shop, or training.
 
-Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot; other PCs also without `notes`; visible NPCs
+Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot; other PCs also without `notes`, `history`
+(empty) and `bankPrimary`; visible NPCs
 as `NpcStub` (`{ id, type, name, portrait, color, metatype, templateId, status }`); hidden NPCs removed.
 
 ## Actions
 
 Sheet: `actor/create { type, name, ...fields } → id`, `actor/update { actorId, patch }`, `actor/delete { actorId } |
-{ actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/adjust { actorId | actorIds, karma?, nuyen?, reason }`
-(end-of-session rewards), `actor/heal { actorId, amount, type: 'P'|'S'|'all' }`, `edge/spend { actorId }` → remaining
+{ actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/adjust { actorId | actorIds, karma?, nuyen?, reason, account? }`
+(end-of-session rewards), `actor/setPrimaryAccount { actorId, account }`, `actor/heal { actorId, amount, type: 'P'|'S'|'all' }`, `edge/spend { actorId }` → remaining
 Edge, `edge/refresh { actorId } | { all: true }`. Items: `actor/addItem|updateItem|removeItem` and the sub-item actions
 below. Rolls: [dice.md](dice.md); `weapon/*`, `inventory/*`: [inventory.md](inventory.md); `actor/sinCheck|sinBurn|
 contactRoll`: [contacts-sins.md](contacts-sins.md).

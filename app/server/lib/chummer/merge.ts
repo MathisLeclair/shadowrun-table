@@ -8,7 +8,7 @@
 import { ITEM_LISTS, SUB_LISTS } from '../../../client/modules/sheet/sheet-data.ts';
 import { ATTR_LABELS } from '../../../shared/sr5.ts';
 import { formatSource } from '../../../client/i18n/format.ts';
-import { nuyen as fmtNuyen } from '../../../shared/util.ts';
+import { nuyen as fmtNuyen, uid } from '../../../shared/util.ts';
 import type { Actor, I18nEntry, Skill } from '../../../shared/types.ts';
 import type { ParsedActor } from './parse.ts';
 
@@ -199,7 +199,7 @@ export function mergeActor(currentActor: Actor, theirsActor: ParsedActor, baseAc
   const dk = m.karma - (current.karma || 0);
   const dn = m.nuyen - (current.nuyen || 0);
   const i18n: I18nEntry = fileName ? { key: tk('Updated from Chummer ({file})'), params: { file: fileName } } : { key: tk('Updated from Chummer') };
-  m.history = [...(current.history || []), { ts: now, chummer: true, text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }];
+  m.history = [...(current.history || []), { id: uid('h'), ts: now, chummer: true, text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) }];
   return m as Actor;
 }
 

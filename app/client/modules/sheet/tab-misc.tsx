@@ -19,6 +19,7 @@ import CastModal from '../magic/CastModal.tsx';
 import { drainAttr, usesTradition } from '/shared/magic.ts';
 import { ruleRef, skillRef } from '/shared/bookrefs.ts';
 import { SinCards } from './sins.tsx';
+import { AccountSelect, lineAccountLabel, useAccount } from './bank.tsx';
 import { VehicleCard } from './vehicles.tsx';
 import { ContactCards } from './contacts.tsx';
 import { HomeButton, CityPlaceButton } from './home.tsx';
@@ -499,8 +500,9 @@ function AdjustForm({ actor }: { actor: Actor }) {
   const [karma, setKarma] = useState(0);
   const [ny, setNy] = useState(0);
   const [reason, setReason] = useState('');
+  const [account, setAccount] = useAccount(actor);
   const go = () =>
-    send('actor/adjust', { actorId: actor.id, karma, nuyen: ny, reason })
+    send('actor/adjust', { actorId: actor.id, karma, nuyen: ny, reason, account })
       .then(() => {
         setKarma(0);
         setNy(0);
@@ -516,6 +518,10 @@ function AdjustForm({ actor }: { actor: Actor }) {
       <span className="field-label">{t('Nuyen')}</span>
       <NumberInput small value={ny} min={-10000000} max={10000000} step={100} onChange={setNy} />
     </div>
+    {ny !== 0 && (actor.sins || []).length > 0 && <div className="field">
+      <span className="field-label">{t('Account')}</span>
+      <AccountSelect actor={actor} value={account} onChange={setAccount} label={false} />
+    </div>}
     <label className="field grow">
       <span className="field-label">{t('Reason')}</span>
       <TextInput live value={reason} placeholder={t('Run reward, debt, purchase outside the shop…')} onChange={setReason} />
@@ -555,13 +561,14 @@ export function HistoryTab({ s }: { s: SheetCtx }) {
       ? <div className="sh-table-wrap">
         <table className="sr">
           <thead>
-            <tr><th>{t('Date')}</th><th>{t('Operation')}</th><th className="right">{t('Karma')}</th><th className="right">{t('Nuyen')}</th></tr>
+            <tr><th>{t('Date')}</th><th>{t('Operation')}</th><th>{t('Account')}</th><th className="right">{t('Karma')}</th><th className="right">{t('Nuyen')}</th></tr>
           </thead>
           <tbody>
             {h.map(
-            (e, i) => <tr key={i}>
+            (e, i) => <tr key={e.id || i}>
               <td className="small muted">{fmtDate(e.ts)}</td>
               <td>{e.i18n?.key ? t(e.i18n.key, e.i18n.params) : tIfKnown(e.text)}</td>
+              <td className="small muted">{lineAccountLabel(actor, e)}</td>
               <td className={'num-cell ' + ((e.karma || 0) > 0 ? 'green' : (e.karma || 0) < 0 ? 'red' : 'faint')}>
                 {e.karma ? signed(e.karma) : '—'}
               </td>
@@ -575,6 +582,7 @@ export function HistoryTab({ s }: { s: SheetCtx }) {
             <tr>
               <td />
               <td className="muted small">{t('Total of changes')}</td>
+              <td />
               <td className="num-cell">{signed(totK)}</td>
               <td className="num-cell">{fmtNuyen(totN)}</td>
             </tr>

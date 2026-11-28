@@ -1,0 +1,81 @@
+/* Bank statements, credstick receipt, « SIN BURNED » stamp, account picker (bank.tsx) */
+.bank-pay { align-items: center; }
+.bank-pay > span { white-space: nowrap; }
+.bank-select { min-width: 140px; }
+
+/* rubber stamp */
+.bank-stamp {
+  position: absolute; z-index: 3; top: 38%; left: 50%; transform: translate(-50%, -50%) rotate(-14deg);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 12px;
+  border: 3px double #d23a3a; border-radius: 6px; color: #d23a3a; pointer-events: none;
+  background: color-mix(in srgb, #d23a3a 8%, transparent); mix-blend-mode: normal; opacity: .9;
+  font-family: var(--mono); text-transform: uppercase; white-space: nowrap;
+}
+.bank-stamp-main { font-weight: 800; font-size: 16px; letter-spacing: 3px; }
+.bank-stamp-sub { font-size: 9px; letter-spacing: 1px; }
+.bank-stamp.big { top: 45%; padding: 8px 22px; border-width: 5px; }
+.bank-stamp.big .bank-stamp-main { font-size: 30px; letter-spacing: 6px; }
+.bank-stamp.big .bank-stamp-sub { font-size: 12px; }
+
+.bank-primary { font-size: 10px; }
+
+/* statement */
+.bank-period { align-items: center; margin-bottom: 10px; }
+.bank-letter {
+  position: relative; overflow: hidden; padding: 18px 20px; border-radius: 6px;
+  background: #f4f1ea; color: #1f2328; box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+.bank-letter.is-burned .bank-table, .bank-letter.is-burned .bank-foot { opacity: .55; }
+.bank-letterhead { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 2px solid #1f2328; }
+.bank-monogram {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid #1f2328; font: 700 15px Georgia, 'Times New Roman', serif; letter-spacing: 1px;
+}
+.bank-org { display: flex; flex-direction: column; }
+.bank-org b { font: 700 18px Georgia, 'Times New Roman', serif; }
+.bank-org span { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #5b616b; }
+.bank-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; margin: 10px 0; font-size: 12px; }
+.bank-meta div { display: flex; flex-direction: column; }
+.bank-meta span { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #5b616b; }
+.bank-meta b { font-family: var(--mono); }
+
+.bank-table { width: 100%; border-collapse: collapse; font: 12px var(--mono); }
+.bank-table th { text-align: left; font-weight: 700; border-bottom: 1px solid currentColor; padding: 4px 6px; }
+.bank-table td { padding: 3px 6px; border-bottom: 1px dotted color-mix(in srgb, currentColor 30%, transparent); vertical-align: top; }
+.bank-table .bank-num { text-align: right; white-space: nowrap; }
+.bank-date { white-space: nowrap; }
+.bank-empty { text-align: center; font-style: italic; opacity: .7; }
+.bank-foot { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; font: 12px var(--mono); }
+.bank-foot div { display: flex; justify-content: space-between; gap: 12px; }
+.bank-neg { color: #b02a2a; }
+
+/* credstick receipt */
+.bank-receipt {
+  margin: 0 auto; max-width: 340px; padding: 14px 12px 18px; background: #fbfaf5; color: #222;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  mask: radial-gradient(6px at 50% 100%, transparent 98%, #000) 50% 100% / 14px 100% repeat-x;
+}
+.bank-receipt-head { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 8px; font: 12px var(--mono); text-align: center; }
+.bank-receipt-head b { letter-spacing: 2px; text-transform: uppercase; }
+.bank-receipt .bank-table th:first-child, .bank-receipt .bank-table td:first-child { display: none; }
+
+/* credstick pseudo-card (Contacts & SIN) */
+.bank-credstick {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
+  background: linear-gradient(160deg, var(--panel3) 0%, var(--panel2) 60%, var(--bg2) 100%);
+}
+.bank-credstick-chip {
+  flex: none; width: 54px; height: 16px; border-radius: 8px;
+  background: linear-gradient(90deg, var(--amber) 0 22%, #2a2f38 22% 100%); box-shadow: 0 0 8px color-mix(in srgb, var(--amber) 40%, transparent);
+}
+.bank-credstick-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bank-credstick-actions { justify-content: flex-end; }
+
+@media print {
+  body * { visibility: hidden; }
+  .bank-print, .bank-print * { visibility: visible; }
+  .bank-print { position: absolute; inset: 0; }
+  .bank-period { display: none; }
+  .bank-letter, .bank-receipt { box-shadow: none; }
+}

@@ -10,6 +10,7 @@ import { fold } from './rules.ts';
 import { MARTIAL_RULES } from '/shared/advancement.ts';
 import { makeQuoter, settingsOf, requestsOf, jobsOf, labelOf, errorOf, fmtDays, StatusBadge } from '../training/common.tsx';
 import type { Actor, CatalogEntry, GameView } from '../../../shared/types.ts';
+import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import { BookRef, RuleRef } from '../books/BookRef.tsx';
 
 type MartialStyle = CatalogEntry<'martialarts'>;
@@ -29,6 +30,7 @@ export default function MartialArts({ game, actor, styles, wide }: MartialArtsPr
   const [picked, setPicked] = useState<string[]>([]);
   const [instructor, setInstructor] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useAccount(actor); // instructor fee
   const list = useMemo(() => {
     const words = fold(search).split(/\s+/).filter(Boolean);
     return (styles || [])
@@ -66,7 +68,7 @@ export default function MartialArts({ game, actor, styles, wide }: MartialArtsPr
     if (!actor || !style || !draft) return;
     setBusy(true);
     try {
-      const r = await send<{ status?: string }>('training/request', { actorId: actor.id, ...draft });
+      const r = await send<{ status?: string }>('training/request', { actorId: actor.id, ...draft, ...(draft.instructor ? { account } : {}) });
       if (r?.status === 'pending') toast(t('Request sent to the GM ({karma} karma)', { karma }), 'info');
       else if (r?.status === 'approved') toast(t('{name} starts training: {style}', { style: itemName(style), name: actor.name }), 'success');
       else toast(t('{name} learned {style}', { style: itemName(style), name: actor.name }), 'success');
@@ -155,6 +157,7 @@ export default function MartialArts({ game, actor, styles, wide }: MartialArtsPr
                   <span className="grow">{t('With an instructor (−{pct}% time)', { pct: settings.instructorTimeReduction })}</span>
                 </label>
               )}
+              {actor && !!qt?.nuyenCost && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
               <div className="spread row">
                 <span>{t('Cost')}</span>
                 <strong className={'mono ' + (actor && (Number(actor.karma) || 0) < karma ? 'red' : 'violet')}>

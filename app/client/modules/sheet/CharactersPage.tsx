@@ -87,6 +87,7 @@ function RewardsDialog({ game, onClose }: { game: GameView; onClose: () => void 
   const [karma, setKarma] = useState(5);
   const [ny, setNy] = useState(0);
   const [reason, setReason] = useState(() => t('End of session'));
+  const [cash, setCash] = useState(false); // paid in certified credsticks; else each runner's default account
   const [busy, setBusy] = useState(false);
   const toggle = (id: string) => {
     const n = new Set(sel);
@@ -96,7 +97,7 @@ function RewardsDialog({ game, onClose }: { game: GameView; onClose: () => void 
   const go = async () => {
     setBusy(true);
     try {
-      await send('actor/adjust', { actorIds: [...sel], karma, nuyen: ny, reason });
+      await send('actor/adjust', { actorIds: [...sel], karma, nuyen: ny, reason, ...(cash ? { account: 'cash' } : {}) });
       toast(t('Rewards handed out'), 'success');
       onClose();
     } catch {
@@ -124,6 +125,10 @@ function RewardsDialog({ game, onClose }: { game: GameView; onClose: () => void 
           <span className="field-label">{t('Nuyen (each)')}</span>
           <NumberInput value={ny} min={-1000000} max={1000000} step={500} onChange={setNy} />
         </div>
+        {ny !== 0 && <div className="field">
+          <span className="field-label">{t('Account')}</span>
+          <Select value={cash ? 'cash' : 'default'} onChange={(v) => setCash(v === 'cash')} options={[{ value: 'default', label: t('Each runner’s default account') }, { value: 'cash', label: t('Credsticks') }]} />
+        </div>}
       </div>
       <label className="field">
         <span className="field-label">{t('Reason (history and log)')}</span>

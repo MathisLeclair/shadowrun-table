@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Button, Modal, Toggle } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { t, tk, fmtDate } from '../../lib/i18n.ts';
+import { t, tk } from '../../lib/i18n.ts';
 import { Avatar, DiceFaces, cssVars } from './common.tsx';
 import {
   FAKE_SIN_DETAILS, VERIFICATION_DETAILS, OUTCOME_LABELS, MAX_DEVICE_RATING, isRealSin, sinRating, sinIdentity, sinLicenses, sinNumber,
@@ -16,6 +16,7 @@ import type { Actor, Sin, SinCheckInfo } from '../../../shared/types.ts';
 import type { ShownRoll } from './types.ts';
 import './sins.css';
 import { RuleRef } from '../books/BookRef.tsx';
+import { BurnedStamp, CredstickCard, PrimaryMarker, StatementModal } from './bank.tsx';
 
 const FAKE_DETAILS = FAKE_SIN_DETAILS as Record<number, string>;
 const DEVICE_DETAILS = VERIFICATION_DETAILS as Record<number, string>;
@@ -30,7 +31,7 @@ const pct = (x: number): string => (x > 0 && x < 0.005 ? '< 1 %' : x < 1 && x > 
 
 /** The status stamp of a card: burned / real / nothing. */
 function Stamp({ sin }: { sin: Sin }) {
-  if (sin.burned) return <span className="sin-stamp burned" title={sin.burnedAt ? t('Burned on {date}', { date: fmtDate(sin.burnedAt) }) : ''}>{t('Burned')}</span>;
+  if (sin.burned) return <BurnedStamp sin={sin} />;
   return null;
 }
 
@@ -174,9 +175,17 @@ function SinModal({ actor, sin, gm, canCheck, onClose }: { actor: Actor; sin: Si
 /** The SIN list of the Contacts & SIN tab (view mode). */
 export function SinCards({ actor, gm, own }: { actor: Actor; gm: boolean; own: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [statement, setStatement] = useState<string | null>(null);
   const sins = actor.sins || [];
   const canCheck = gm || own;
-  if (!sins.length) return <div className="muted small">{t('No SINs.')}</div>;
+  const banking = gm || own; // statements: owner and GM only (teammates get no ledger)
+  const credstick = banking && <CredstickCard actor={actor} canEdit={banking} onStatement={() => setStatement('cash')} />;
+  const statementModal = statement && <StatementModal actor={actor} account={statement} onClose={() => setStatement(null)} />;
+  if (!sins.length) return <div className="sin-cards">
+    <div className="muted small">{t('No SINs.')}</div>
+    {credstick}
+    {statementModal}
+  </div>;
   const shown = open && sins.find((x) => x.id === open);
   const burn = (sin: Sin, burned: boolean) => send('actor/sinBurn', { actorId: actor.id, sinId: sin.id, burned }).catch((err: Error) => toast(err.message, 'error'));
   return <div className="sin-cards">
@@ -184,12 +193,16 @@ export function SinCards({ actor, gm, own }: { actor: Actor; gm: boolean; own: b
       (sin) => <SinCard key={sin.id} actor={actor} sin={sin}>
         <div className="sin-actions">
           <Button small onClick={() => setOpen(sin.id)}>{canCheck && !isRealSin(sin) ? t('Present / check') : t('Present')}</Button>
+          {banking && <Button small onClick={() => setStatement(sin.id)}>{t('Statement')}</Button>}
+          {banking && <PrimaryMarker actor={actor} account={sin.id} canEdit={banking} />}
           {gm && !isRealSin(sin) && <Button small variant={sin.burned ? 'default' : 'danger'} onClick={() => burn(sin, !sin.burned)} title={sin.burned ? t('The SIN is usable again (another country, data not shared yet)') : t('Mark this SIN as burned')}>
             {sin.burned ? t('Restore') : t('Burn')}
           </Button>}
         </div>
       </SinCard>
     )}
+    {credstick}
     {shown && <SinModal actor={actor} sin={shown} gm={gm} canCheck={canCheck} onClose={() => setOpen(null)} />}
+    {statementModal}
   </div>;
 }

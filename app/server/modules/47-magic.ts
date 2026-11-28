@@ -1,6 +1,7 @@
 // Magic module: owner of state.magic (settings, sustained spells, astral presences) and of `actor.magic.tradition`.
 // Design and the features still to come (cast flow, sustaining, spirits, astral, foci…): docs/design/magic.md.
 // Feature page: docs/modules/magic.md. Rules data: shared/magic.ts; traditions: server/lib/traditions.ts.
+import { addHistory } from '../lib/history.ts';
 import { attr, rollDice } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import { blankActor, normalizeActor } from '../../client/modules/sheet/sheet-data.ts';
@@ -1022,8 +1023,7 @@ const actions: Record<string, ActionDef> = {
       if (!Number.isFinite(k) || k < 1 || k > s.force) ctx.fail('Quickening costs 1 to {n} karma (the spell’s Force)', { n: s.force });
       if ((a.karma || 0) < k) ctx.fail('{name} does not have {n} karma', { name: a.name, n: k });
       a.karma -= k;
-      a.history = Array.isArray(a.history) ? a.history : [];
-      a.history.push({ ts: ctx.now, text: tk('Quickening: {spell} ({n} karma)'), i18n: { key: tk('Quickening: {spell} ({n} karma)'), params: { spell: s.name, n: k } }, karma: -k });
+      addHistory(a, { text: tk('Quickening: {spell} ({n} karma)'), i18n: { key: tk('Quickening: {spell} ({n} karma)'), params: { spell: s.name, n: k } }, karma: -k }, ctx.now);
       s.by = { kind: 'quickened', karma: k };
       delete s.turnsLeft;
       syncSustained(ctx.state);

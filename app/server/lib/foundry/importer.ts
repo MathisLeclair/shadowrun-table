@@ -504,11 +504,11 @@ export function buildPc(
     if (dk || dn) {
       a.history = Array.isArray(a.history) ? a.history : [];
       const i18n: I18nEntry = { key: tk('Foundry sync ({world}): {karma} karma, {nuyen}'), params: { world: worldId, karma: a.karma, nuyen: fmtNuyen(a.nuyen) } };
-      a.history.push({ ts: now, text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) });
+      a.history.push({ id: uid('h'), ts: now, text: formatSource(i18n.key, i18n.params), i18n, ...(dk ? { karma: dk } : {}), ...(dn ? { nuyen: dn } : {}) });
     }
   } else if (a.karma || a.nuyen) {
     const i18n: I18nEntry = { key: tk('Values imported from Foundry ({world}): {karma} karma, {nuyen}'), params: { world: worldId, karma: a.karma, nuyen: fmtNuyen(a.nuyen) } };
-    a.history = [{ ts: now, text: formatSource(i18n.key, i18n.params), i18n, karma: a.karma, nuyen: a.nuyen }];
+    a.history = [{ id: uid('h'), ts: now, text: formatSource(i18n.key, i18n.params), i18n, karma: a.karma, nuyen: a.nuyen }];
   }
   a.foundry = { id: pc.fid, world: worldId, importedAt: now, hash, snapshot: snap, snapshotVersion: SNAPSHOT_VERSION, ...(pc.owner ? { user: pc.owner.name } : {}) };
   normalizeActor(a, uid);

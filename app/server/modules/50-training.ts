@@ -16,6 +16,8 @@ import {
   DEFAULT_SETTINGS, MARTIAL_RULES, quote, applyAdvance, normalizeRequest, catalogName, qualityInfo, powerInfo, spellInfo, formatDaysI18n, type AdvanceQuote,
 } from '../../shared/advancement.ts';
 import { formatSource } from '../lib/i18n.ts';
+import { addHistory, resolveAccount } from '../lib/history.ts';
+import { canPayWith, defaultAccount } from '../../shared/bank.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import type {
   ActionContext, Actor, ActorId, AdeptPower, AdvancementRequest, CatalogBonus, CatalogEntry, CatalogItem, HistoryEntry, I18nEntry, I18nParams, I18nParamValue, Quality, ServerModule,
@@ -177,10 +179,12 @@ function trimRequests(tr: TrainingState): void {
 }
 
 /** History entry: { text (French), i18n: { key, params } } + karma/nuyen deltas. */
-function pushHistory(actor: Actor, key: string, params: I18nParams, extra: Partial<HistoryEntry>): void {
-  actor.history = Array.isArray(actor.history) ? actor.history : [];
-  actor.history.push({ ts: Date.now(), text: formatSource(key, params), i18n: { key, params }, ...extra } as HistoryEntry);
+function pushHistory(actor: Actor, key: string, params: I18nParams, extra: Partial<HistoryEntry>, account?: string): void {
+  addHistory(actor, { text: formatSource(key, params), i18n: { key, params }, ...extra } as HistoryEntry, Date.now(), { account });
 }
+
+/** The asked account if it can still pay, else the actor's default (the SIN burned in between). */
+const payAccount = (actor: Actor, account: string | undefined): string => (account && canPayWith(actor, account) ? account : defaultAccount(actor));
 
 function charge(actor: Actor, request: TrainingRequest): void {
   const k = Number(request.karmaCost) || 0;
@@ -191,7 +195,10 @@ function charge(actor: Actor, request: TrainingRequest): void {
     const extra: { karma?: number; nuyen?: number } = {};
     if (k) extra.karma = -k;
     if (n) extra.nuyen = -n;
-    if (n) pushHistory(actor, tk('Advancement: {label} (instructor)'), { label: labelParam(request) }, extra);
+    if (n) {
+      request.account = payAccount(actor, request.account);
+      pushHistory(actor, tk('Advancement: {label} (instructor)'), { label: labelParam(request) }, extra, request.account);
+    }
     else pushHistory(actor, tk('Advancement: {label}'), { label: labelParam(request) }, extra);
   }
 }
@@ -284,6 +291,8 @@ const clampInt = (v: unknown, lo: number, hi: number, d: number): number => {
 /** Raw advancement request (normalizeRequest() sanitizes every field). */
 interface RequestPayload extends Partial<Omit<AdvancementRequest, 'kind' | 'to'>> {
   actorId?: ActorId;
+  /** Account of the instructor fee (a SIN id or 'cash'; default account when absent). */
+  account?: unknown;
   kind?: string;
   to?: unknown;
 }
@@ -360,6 +369,7 @@ const mod: ServerModule = {
           instructor: q.instructor, ppCost: q.ppCost, status: 'pending', manual, request: q.req,
         };
         if (req.note) request.note = req.note;
+        if (q.nuyenCost && payload.account !== undefined && payload.account !== null && payload.account !== '') request.account = resolveAccount(actor, payload.account, (m) => ctx.fail(m));
         tr.requests.push(request);
         trimRequests(tr);
         const auto = ctx.isGM || (tr.settings.approval === 'never' && !manual);
@@ -431,7 +441,7 @@ const mod: ServerModule = {
               const extra: { karma?: number; nuyen?: number } = {};
               if (k) extra.karma = k;
               if (n) extra.nuyen = n;
-              pushHistory(actor, tk('Refund: {label} (training interrupted)'), { label: labelParam(request) }, extra);
+              pushHistory(actor, tk('Refund: {label} (training interrupted)'), { label: labelParam(request) }, extra, n ? payAccount(actor, request.account) : undefined);
             }
           }
           const p = { actor: actor.name, label: labelParam(request) };

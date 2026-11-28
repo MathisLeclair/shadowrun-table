@@ -284,6 +284,31 @@ await test('after a merge, app rewards not in the uploaded file still become Chu
   assert.equal(b.karmaTotal, m.karmaTotal);
   assert.equal(b.nuyen, m.nuyen);
 });
+await test('bank accounts (#70): accounts and « GM correction » lines export like any line; bankPrimary and SIN bank kept on re-import', () => {
+  const file = exportChum5(clone(seeds.find((a) => a.id === 'pc_jane')!)).xml;
+  const ours = parseChum5(file, { now: 1000 }).actor;
+  const sin = ours.sins[0];
+  ours.history.push({ ts: 2000, text: 'Purchase: Medkit', nuyen: -1500, account: sin.id! });
+  ours.history.push({ ts: 2500, text: 'GM correction', nuyen: 700, account: 'cash' });
+  ours.nuyen += -1500 + 700;
+  const withoutAccounts = clone(ours);
+  for (const h of withoutAccounts.history) delete h.account;
+  const out = exportChum5(ours as Actor, { now: 3000 });
+  const plain = exportChum5(withoutAccounts as Actor, { now: 3000 }).xml;
+  const reasons = (x: string) => [...x.matchAll(/<reason>([^<]*)<\/reason>/g)].map((m) => m[1]).join('|');
+  assert.equal(reasons(out.xml), reasons(plain), 'accounts are app-only: same expenses');
+  assert.ok(out.xml.includes('<reason>GM correction</reason>'), 'named line, no balancing entry for it');
+  assert.ok(!out.xml.includes('Nuyen adjustment (Shadowrun Table)'), 'no balancing entry needed');
+  assert.equal(parseChum5(out.xml).actor.nuyen, ours.nuyen, 'totals unchanged');
+  // Re-import: bankPrimary and the SIN's bank name override survive.
+  const app = { ...clone(ours), bankPrimary: sin.id, sins: ours.sins.map((x) => (x.id === sin.id ? { ...x, bank: 'Zurich-Orbital' } : x)) };
+  const theirs = parseChum5(out.xml, { now: 4000 }).actor;
+  const m = mergeActor(app as Actor, theirs, parseChum5(out.xml, { keepXml: false }).actor, { now: 4000 });
+  assert.equal(m.bankPrimary, sin.id);
+  assert.equal(m.sins.find((x) => x.id === sin.id)?.bank, 'Zurich-Orbital');
+  const first = mergeActor(app as Actor, theirs, null, { now: 4000 }); // no merge base
+  assert.equal(first.sins.find((x) => x.name === sin.name)?.bank, 'Zurich-Orbital', 'kept without a merge base too');
+});
 await test('first import into an app-made actor: the file wins, app-only data kept', () => {
   const ours = clone(seeds.find((a) => a.id === 'pc_bricks')!);
   const m = mergeActor(ours, clone(fx), null, { now: 1 });

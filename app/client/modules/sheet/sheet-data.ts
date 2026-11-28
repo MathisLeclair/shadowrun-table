@@ -404,6 +404,7 @@ export function normalizeActor(a: RawData, makeId: MakeId): RawData {
   a.edge.current = Math.max(0, Math.min(attrs.EDG, num(a.edge.current, attrs.EDG)));
   for (const k of ['karma', 'karmaTotal', 'nuyen', 'streetCred', 'notoriety', 'publicAwareness']) a[k] = num(a[k], 0);
   if (!Array.isArray(a.history)) a.history = [];
+  for (const h of a.history) if (h && typeof h === 'object' && !h.id) h.id = makeId('h'); // stable ledger ids (server/lib/history.ts)
   if (a.type === 'npc' && (!a.npc || typeof a.npc !== 'object')) a.npc = { professionalRating: 0, grunt: false, tactics: '', loot: '' };
   normalizeInventory(a, makeId); // containers, locations, ammo, ready weapons (inventory.js)
   return a;

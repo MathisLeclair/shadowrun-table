@@ -38,6 +38,7 @@ run at the same time.
 | `test-assistant.ts` | 3990-3999 (uses 3991) | [assistant](modules/assistant.md) |
 | `test-attacks.ts` | 3291 — same as `test-restore-lifestyles.ts` | [attacks](modules/attacks.md) |
 | `test-audio.ts` | 3912 — same as `test-maplib.ts` | [audio](modules/audio.md) |
+| `test-bank.ts` | 3276 | [contacts-sins](modules/contacts-sins.md#bank-accounts) |
 | `test-bookrefs.ts` | 3530-3531 (inside the `test-tables.ts` range) | [book-refs](modules/book-refs.md) |
 | `test-books.ts` | 3420-3439 (3420 + pid % 10) | [books](modules/books.md) |
 | `test-campaign.ts` | 3913 | [campaign](modules/campaign.md) |

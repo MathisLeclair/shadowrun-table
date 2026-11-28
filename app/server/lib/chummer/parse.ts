@@ -648,7 +648,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   const mugshot = (mugshots[mainIdx] || mugshots[0])?.text?.trim() || null;
 
   const imported = fileName ? { key: tk('Chummer5 import ({file})'), params: { file: fileName } } : { key: tk('Chummer5 import') };
-  a.history = [{ ts: now, chummer: true, text: translate(SOURCE_LANG, imported.key, imported.params), i18n: imported, karma: a.karma, nuyen: a.nuyen }];
+  a.history = [{ id: uid('h'), ts: now, chummer: true, text: translate(SOURCE_LANG, imported.key, imported.params), i18n: imported, karma: a.karma, nuyen: a.nuyen }];
   const meta = metatypeData(metaEn);
   if (!meta && METATYPE_FROM_EN[metaEn]) warn.add({ t: 'Chummer metatype data not found.' });
   if (keepXml) {
