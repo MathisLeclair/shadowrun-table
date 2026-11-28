@@ -101,6 +101,16 @@ try {
     assert.equal(environmentFor({ ...base, blasts: smoke }).value, -10, 'darkness + smoke');
     assert.equal(environmentFor({ ...base, map: { ...map, lighting: 'bright', weather: { wind: 2 } as { visibility: number; wind: number } }, senses: { smartlink: true } }).value, -1, 'smartlink: wind one row up');
   });
+  await test('blind fire (no line of sight): light column at 3 (−6), whatever the vision, not cumulative with darkness', () => {
+    const map = { width: 20, height: 10, lighting: 'bright' as const, metersPerCell: 1 };
+    const base = { map, from: { x: 1, y: 5 }, to: { x: 4, y: 5 }, meters: 3, rangeIndex: 0, litRatio: null, blind: true };
+    const r = environmentFor(base);
+    assert.equal(r.value, -6);
+    assert.equal(r.blind, true);
+    assert.ok(r.parts.includes('blind fire'));
+    assert.equal(environmentFor({ ...base, senses: { lowLight: true, thermo: true, ultrasound: true } }).value, -6, 'vision does not help');
+    assert.equal(environmentFor({ ...base, map: { ...map, lighting: 'dark' } }).value, -6, 'dark + blind = −6, not −10');
+  });
   await test('toxins: outcome, afflictions on the sheet (−2 dice, wounds ×2), expiry', () => {
     const cs = TOXIN_BY_ID.cs;
     assert.deepEqual(toxinOutcome(cs, 0, 3).afflictions, []);
@@ -326,6 +336,79 @@ try {
     assert.equal(r.blast.dv, 16, 'sheet HE profile used by default');
     await gm.send('attack/clear', { all: true });
     await settle();
+  });
+  console.log('Cover (SR5 p. 189-190) and blind fire (p. 178)');
+  const paint = (cells: Array<[number, number]>, ch: string) => gm.send('maps/paint', { mapId, cells: cells.map(([x, y]) => ({ x, y, ch })) });
+  const crates: Array<[number, number]> = [[npcToken.x - 1, npcToken.y - 1], [npcToken.x - 1, npcToken.y], [npcToken.x - 1, npcToken.y + 1]];
+  const wall: Array<[number, number]> = Array.from({ length: 18 }, (_, i) => [10, i + 1] as [number, number]);
+  const coltAttack = async (by: typeof gm, extra: Record<string, unknown> = {}) => {
+    for (let i = 0; i < 20; i++) {
+      await gm.send('weapon/reload', { actorId: 'pc_anthony', weaponId: COLT, free: true }).catch(() => {});
+      const r = await by.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: npcToken.id, ...extra });
+      if (r.attackId && r.hits > 0) return r;
+      await gm.send('attack/clear', { all: true });
+    }
+    throw new Error('no hit in 20 tries');
+  };
+  await test('atk.cover: open ground = none; crates next to the target = good cover, the GM’s auto defense counts it once the target took cover', async () => {
+    const open = await coltAttack(p1);
+    await settle();
+    assert.deepEqual(gm.state.attacks.list.find((a) => a.id === open.attackId)!.cover, { level: 'none', los: true, obscured: 0, reason: 'clear' });
+    await gm.send('attack/clear', { all: true });
+    await paint(crates, 'c');
+    try {
+      const r = await coltAttack(p1);
+      await settle();
+      const a = gm.state.attacks.list.find((x) => x.id === r.attackId)!;
+      assert.equal(a.cover?.level, 'good');
+      assert.equal(a.cover?.los, true);
+      assert.ok(p1.state.attacks.list.find((x) => x.id === r.attackId)?.cover, 'sent to the players too');
+      // GM auto defense: the cover counts only once the target took cover (token status « à couvert »).
+      const auto = async () => {
+        const x = await coltAttack(gm);
+        const res = await gm.send('attack/auto', { attackId: x.attackId });
+        await settle();
+        return (gm.state.log as Array<{ id: string; roll?: { breakdown?: string } }>).find((e) => e.id === res.attack.defenseLogId)?.roll?.breakdown || '';
+      };
+      await gm.send('attack/clear', { all: true });
+      assert.doesNotMatch(await auto(), /Good cover/);
+      await gm.send('maps/updateToken', { mapId, tokenId: npcToken.id, patch: { status: ['à couvert'] } });
+      assert.match(await auto(), /Good cover \+4/);
+    } finally {
+      await gm.send('maps/updateToken', { mapId, tokenId: npcToken.id, patch: { status: [] } });
+      await paint(crates, '.');
+      await gm.send('attack/clear', { all: true });
+    }
+  });
+  await test('GM shooting through a wall: blind fire −6 in daylight, not stacked with darkness', async () => {
+    await paint(wall, '#');
+    try {
+      const r = await coltAttack(gm);
+      assert.match(r.breakdown, /blind fire\)? −6/);
+      await settle();
+      assert.equal(gm.state.attacks.list.find((a) => a.id === r.attackId)!.cover?.los, false);
+      await gm.send('attack/clear', { all: true });
+      await gm.send('maps/update', { mapId, patch: { lighting: 'dark' } });
+      const d = await coltAttack(gm);
+      assert.match(d.breakdown, /blind fire\)? −6/);
+      assert.doesNotMatch(d.breakdown, /−10/);
+    } finally {
+      await gm.send('maps/update', { mapId, patch: { lighting: 'bright' } });
+      await paint(wall, '.');
+      await gm.send('attack/clear', { all: true });
+    }
+  });
+  await test('a tie against a target in cover: the shot hits the cover (log note)', async () => {
+    let tied = false;
+    for (let i = 0; i < 80 && !tied; i++) {
+      const r = await coltAttack(gm, { modifier: -6 });
+      const d = await gm.send('attack/defend', { attackId: r.attackId, situations: ['cover-good'], modifier: -2 });
+      tied = d.attack.net === 0;
+      await gm.send('attack/clear', { all: true });
+    }
+    assert.ok(tied, 'a tie in 80 tries');
+    await settle();
+    assert.ok((gm.state.log as Array<{ i18n?: { key: string } }>).some((e) => /hits the cover of \{target\}/.test(e.i18n?.key || '')), 'barrier note logged');
   });
 } catch (err) {
   failures++;

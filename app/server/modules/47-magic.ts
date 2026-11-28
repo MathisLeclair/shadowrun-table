@@ -22,6 +22,7 @@ import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
 import { performRoll, applyDamage, removeActor } from './10-characters.ts';
+import { addHistory } from '../lib/history.ts';
 import type { PerformedRoll } from './10-characters.ts';
 import type {
   ActionContext, ActionDef, Actor, ActorId, ActorSpirit, AdeptPower, AttrKey, BiName, GameMap, I18nParams, MagicLogInfo, MagicSettings, MagicState, PendingDrain,
@@ -1044,8 +1045,7 @@ const actions: Record<string, ActionDef> = {
       if (!Number.isFinite(k) || k < 1 || k > s.force) ctx.fail('Quickening costs 1 to {n} karma (the spell’s Force)', { n: s.force });
       if ((a.karma || 0) < k) ctx.fail('{name} does not have {n} karma', { name: a.name, n: k });
       a.karma -= k;
-      a.history = Array.isArray(a.history) ? a.history : [];
-      a.history.push({ ts: ctx.now, text: tk('Quickening: {spell} ({n} karma)'), i18n: { key: tk('Quickening: {spell} ({n} karma)'), params: { spell: s.name, n: k } }, karma: -k });
+      addHistory(a, { text: tk('Quickening: {spell} ({n} karma)'), i18n: { key: tk('Quickening: {spell} ({n} karma)'), params: { spell: s.name, n: k } }, karma: -k }, ctx.now);
       s.by = { kind: 'quickened', karma: k };
       delete s.turnsLeft;
       syncSustained(ctx.state);

@@ -167,3 +167,10 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
 .map-ruler-line.long { color: #f08a3c; }
 .map-ruler-line.extreme, .map-ruler-line.out { color: var(--red); }
 .map-ruler-foot { color: var(--faint); font-size: 10.5px; margin-top: 2px; }
+
+/* line of sight / cover of a target (coverBetween): banner, ruler panel — same colours as the attacker → target line */
+.map-cover-none { color: var(--green); }
+.map-cover-partial { color: var(--amber); }
+.map-cover-good { color: #f08a3c; }
+.map-cover-noLos { color: #9aa8b6; }
+.map-banner [class*='map-cover-'] { white-space: nowrap; }

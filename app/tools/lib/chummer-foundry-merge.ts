@@ -10,6 +10,7 @@
 // - Chummer-only items are restored, top-level ones with a « to check » note; app-only items (bought in play) stay;
 // - karma, nuyen, attributes, skill ratings, condition: the app's; street cred is recomputed with the app's career karma.
 // Lifestyles are always the app's (the rent is managed in the app): a Chummer-only lifestyle is not restored.
+import { addHistory } from '../../server/lib/history.ts';
 import type { Actor, ChummerLink, HistoryEntry } from '../../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -187,6 +188,9 @@ export function mergeChummerFoundry(app: Actor, chum: Rec, opts: MergeOptions): 
   }
   if (opts.gmNote && !String(A.gmNotes || '').includes(opts.gmNote)) A.gmNotes = A.gmNotes ? `${A.gmNotes}\n\n${opts.gmNote}` : opts.gmNote;
   A.chummer = opts.chummer;
-  if (opts.history) A.history = [...(A.history || []), opts.history];
+  if (opts.history) {
+    A.history = [...(A.history || [])];
+    addHistory(A, opts.history, opts.history.ts);
+  }
   return { actor: A as Actor, report };
 }

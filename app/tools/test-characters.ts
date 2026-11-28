@@ -209,6 +209,20 @@ try {
     await settle();
     assert.equal(gm.state.actors.pc_bricks.edge.current, 5);
   });
+  await test('edge/spend marks its log entry (roll drama); a player never gets an NPC Edge entry', async () => {
+    await p1.send('edge/spend', { actorId: 'pc_jane' });
+    await settle();
+    const mine = p1.state.log.filter((e) => e.edgeSpend?.actorId === 'pc_jane');
+    assert.ok(mine.length >= 1, 'PC Edge spend marked');
+    assert.equal(mine[mine.length - 1].kind, 'system');
+    const npc = gm.state.actors[npcId] as unknown as Actor;
+    if (!(npc.edge?.current > 0)) await gm.send('actor/update', { actorId: npcId, patch: { edge: { current: 2, max: 2 } } }).catch(() => {});
+    await gm.send('edge/spend', { actorId: npcId });
+    await settle();
+    assert.ok(gm.state.log.some((e) => e.edgeSpend?.actorId === npcId && e.gmOnly), 'GM sees the NPC spend (gmOnly)');
+    assert.ok(!p1.state.log.some((e) => e.edgeSpend?.actorId === npcId), 'player does not receive it');
+    await p1.send('edge/refresh', { actorId: 'pc_jane' });
+  });
 
   console.log('Karma & nuyen');
   await test('actor/adjust rewards several PCs and writes history', async () => {

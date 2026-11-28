@@ -221,3 +221,6 @@ button.cbt-act:hover { border-color: var(--red); text-decoration: line-through; 
 .chase-events { display: flex; flex-direction: column; gap: 2px; max-height: 110px; overflow: auto; }
 .chase-setup-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 46%); gap: 6px; align-items: center; }
 .chase-setup-row .small { overflow-wrap: anywhere; }
+/* cover the map gives but the defender didn't take (Take Cover, SR5 p. 166) */
+.atk-cover-hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.atk-cover-chip { cursor: default; color: var(--amber); border-color: #6a4f1d; }

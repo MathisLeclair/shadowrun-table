@@ -237,4 +237,61 @@ export const SFX: Record<string, SfxPlayer> = {
     tone(ctx, verb, t, { freq: 1200, freqEnd: 1800, glide: 0.04, env: 'perc', dur: 0.18, gain: 0.06 });
     return tone(ctx, out, t + 0.18, { freq: 1800, env: 'perc', dur: 0.15, gain: 0.05 });
   },
+  // Roll drama (RollDrama.tsx): a glitch, a critical glitch and the Edge sting.
+  glitch(ctx, { out }, t) {
+    const crusher = ctx.createWaveShaper();
+    crusher.curve = crushCurve(ctx, 3);
+    const post = gainNode(ctx, 0.14);
+    crusher.connect(post);
+    post.connect(out);
+    // A stuttering buzz: the same short square burst repeated with gaps, pitch stepping down.
+    let tt = t;
+    const base = rand(300, 420);
+    for (let i = 0; i < 9; i++) {
+      const f = base * (1 - i * 0.06) * (chance(0.25) ? 2 : 1);
+      tone(ctx, crusher, tt, { type: 'square', freq: f, env: 'perc', dur: 0.03, a: 0.001, gain: 0.8, pan: rand(-0.4, 0.4) });
+      if (chance(0.4)) noise(ctx, crusher, tt, { type: 'highpass', freq: 2500, dur: 0.015, gain: 0.5 });
+      tt += i % 3 === 2 ? 0.07 : 0.035;
+    }
+    const end = Math.max(tt, t + 0.4);
+    setTimeout(() => {
+      try {
+        crusher.disconnect();
+        post.disconnect();
+      } catch {}
+    }, (end - ctx.currentTime) * 1000 + 300);
+    return end;
+  },
+
+  'crit-glitch'(ctx, { out, verb }, t) {
+    // Detuned FM fall, a low boom and a tail of static.
+    fm(ctx, out, t, { freq: 620, ratio: 1.41, index: 4, indexDecay: 1.2, dur: 1.1, gain: 0.12, a: 0.004 });
+    fm(ctx, out, t, { freq: 620, ratio: 1.41, index: 4, indexDecay: 1.2, dur: 1.1, gain: 0.08, a: 0.004, detune: 45 });
+    tone(ctx, out, t, { type: 'sawtooth', freq: 900, freqEnd: 45, glide: 1, env: 'perc', dur: 1.1, cutoff: 2200, gain: 0.07 });
+    kick(ctx, out, t + 0.05, { gain: 0.7, f0: 110, f1: 32, decay: 0.7, click: 0.1 });
+    noise(ctx, verb, t + 0.05, { type: 'lowpass', freq: 500, dur: 0.6, gain: 0.3 });
+    const crusher = ctx.createWaveShaper();
+    crusher.curve = crushCurve(ctx, 4);
+    const post = gainNode(ctx, 0.5);
+    crusher.connect(post);
+    post.connect(out);
+    noise(ctx, crusher, t + 0.3, { type: 'bandpass', freq: 3000, freqEnd: 900, q: 0.8, env: 'swell', a: 0.05, hold: 0.35, r: 0.8, gain: 0.18 });
+    for (let i = 0; i < randInt(5, 9); i++) noise(ctx, out, t + 0.4 + rand(0, 1), { type: 'highpass', freq: rand(3000, 6000), dur: rand(0.01, 0.03), gain: rand(0.04, 0.1), pan: rand(-0.8, 0.8) });
+    const end = t + 1.5;
+    setTimeout(() => {
+      try {
+        crusher.disconnect();
+        post.disconnect();
+      } catch {}
+    }, (end - ctx.currentTime) * 1000 + 300);
+    return end;
+  },
+
+  edge(ctx, { out, verb }, t) {
+    // Rising shimmer chord: a fast upward arpeggio settling on a bright major chord.
+    [67, 71, 74, 79, 83].forEach((m, i) => tone(ctx, out, t + i * 0.05, { type: 'triangle', freq: mtof(m), a: 0.01, d: 0.1, s: 0.6, dur: 0.3, r: 0.3, gain: 0.06 }));
+    [79, 83, 86, 91].forEach((m, i) => fm(ctx, verb, t + 0.22 + i * 0.03, { freq: mtof(m), ratio: 3.01, index: 0.8, dur: 0.5, gain: 0.03, pan: (i - 1.5) * 0.3 }));
+    noise(ctx, out, t, { freq: 2000, freqEnd: 9000, q: 1.5, env: 'swell', a: 0.25, hold: 0.05, r: 0.35, gain: 0.07 });
+    return t + 0.75;
+  },
 };

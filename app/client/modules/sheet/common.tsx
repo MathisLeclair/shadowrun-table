@@ -132,7 +132,7 @@ export function Overlay({ title, onClose, width = 560, children, actions, classN
 export const ROLL_TERMS = [tk('spec.'), tk('mod.'), tk('wounds'), tk('defaulting'), tk('bonus'), tk('recoil'), tk('armor'), tk('accessories'),
   tk('AP'), tk('bought dice'), tk('overpay'), tk('Loyalty'), tk('Connection'), tk('Etiquette'), tk('Negotiation'),
   // environment modifier of an attack: « env. (range, light) −6 »
-  tk('env.'), tk('range'), tk('visibility'), tk('light'), tk('wind'),
+  tk('env.'), tk('range'), tk('visibility'), tk('light'), tk('wind'), tk('blind fire'),
   // vehicle rolls (shared/vehicles.ts plan lines)
   tk('Pilot'), tk('Maneuvering'), tk('Targeting'), tk('Clearsight'), tk('Stealth'), tk('Body'), tk('hot sim'), tk('uncontrolled'), tk('running rate'),
   tk('evasive driving'), tk('vehicle skill cap'), tk('control rig'), tk('damage'), tk('threshold'), tk('terrain'), tk('Handling'), tk('Speed'), tk('Sensor'), tk('VR'), tk('AR')];

@@ -26,7 +26,11 @@ Related pages: [dice](dice.md) (`dice/roll`), [inventory](inventory.md) (weapons
 - `vision` (`lowLight`, `thermo`, `darkRange` in cells) is used by the map; `npc` (professional rating, grunt, tactics,
   loot) for NPCs only.
 - `training` is owned by the training module, `magic` is written by training ([training.md](training.md)).
-- `history: [{ ts, text, karma?: delta, nuyen?: delta }]` = money/karma ledger, appended by shop/training/GM.
+- `history: [{ id, ts, text, i18n?, karma?: delta, nuyen?: delta }]` = money/karma ledger, appended by shop/training/GM.
+  Every line goes through `server/lib/history.ts addHistory(actor, entry, now)`, which gives it a stable `id` (`h_…`)
+  and keeps the last 500 lines; `normalizeActor` gives an id to older lines at boot. The Chummer export ignores `id`.
+- `runs: RunStamp[]` = the runner's « passport » of completed runs (app-only, never written to the `.chum5`), see
+  [Run stamps](#run-stamps).
 - Extra fields: `realName?`, `metavariant?` (Chummer), `chummer?` ([chummer.md](chummer.md)), items may carry
   `chummerGuid`, `source?` / `page?` on every item and nested item ([book-refs.md](book-refs.md)),
   `foundry: { id, world, importedAt }` (Foundry import), `afflictions` ([attacks.md](attacks.md)).
@@ -51,7 +55,7 @@ restock, is lowered by players only through these actions; the GM edits it, see 
 notes, portrait, bio, color, contacts notes. Attributes/skills/karma/nuyen/
 qualities change only via GM edit, shop, or training.
 
-Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot; other PCs also without `notes`; visible NPCs
+Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot, run stamps without `questId` / `sessionId`; other PCs also without `notes`; visible NPCs
 as `NpcStub` (`{ id, type, name, portrait, color, metatype, templateId, status }`); hidden NPCs removed.
 
 ## Actions
@@ -67,6 +71,31 @@ contactRoll`: [contacts-sins.md](contacts-sins.md).
 
 Damage: `'actor/damage'` `{ actorId, amount, type: 'P'|'S' }` (overflow rules: [rules/combat.md](../rules/combat.md#damage-sr5-p-169)). The combat UI calls it; the attacks module uses its body `applyDamage(ctx, actor, n, type, { cause? })`. After the
 boxes are filled, `damageHooks` run (34-heal: wound sets of `actor.treatment`, [healing](healing.md)).
+
+## Run stamps
+
+`actor.runs` (`RunStamp` in types.ts, helpers in `shared/runs.ts`): one stamp per runner and run; the runners of one
+reward share a `runId` and list each other in `team`. A stamp never stores money: `historyIds` link the
+`actor.history` lines the reward created, and `runPayout(stamp, history)` sums their `nuyen` / `karma` (a line trimmed
+by the 500 cap shows « payout not in the ledger any more »; without the runner's ledger the amounts are not shown).
+
+| action | who | payload |
+|---|---|---|
+| `actor/adjust` | GM | optional `run: { title, questId?, sessionId?, dateLabel?, outcome?, moments?: string[] }`: each actor gets its history line (reason « Run: {title} », a stored i18n key, unless a reason is typed) and a stamp linked to it. With `run`, karma = nuyen = 0 is allowed (stamp without a history line). Hidden NPCs get no stamp. |
+| `actor/addRun` | GM | `{ actorIds, run, historyIds?: { [actorId]: string[] } }` → runId: retroactive stamp; linked ids must exist in that actor's history and not be linked by another stamp. |
+| `actor/updateRun` | GM | `{ runId, patch: { title?, questId?, sessionId?, dateLabel?, outcome? } }`: every stamp of the run. |
+| `actor/removeRun` | GM | `{ runId, actorId? }`: removes the stamps (and the runner from the teams); the history is untouched. |
+| `actor/runMoment` | owner / GM | `{ actorId, runId, text }` → moment id, or `{ actorId, runId, remove: momentId }` (players: their own moments only). |
+
+Checks: non-empty `title` (≤ 120), `questId` / `sessionId` exist or are '', `outcome` in `clean | messy | hot`
+(default `clean`), `dateLabel` ≤ 40, moments trimmed, ≤ 200 characters, ≤ 10 per stamp; « Run not found ».
+`day` = `state.training.daysElapsed` when stamped. `actor/duplicate` resets `runs`; a bestiary template drops it.
+
+UI: sheet tab « Runs » (`client/modules/sheet/tab-runs.tsx` + `runs.css`, after « History », shown when the actor has
+stamps or to the GM): a grid of ink stamps (double ring, tilt from a hash of `runId`, cyan / amber / red by outcome,
+« HOT » band), a detail with the moments, the team, the linked ledger lines and, for the GM, Edit / Remove and « Add a
+past run ». The rewards dialog (`RewardsDialog`, Characters page, also opened preset from a done quest in the Quests
+view) and the single-runner adjustment have a « Record as a completed run » section.
 
 ## Portrait
 

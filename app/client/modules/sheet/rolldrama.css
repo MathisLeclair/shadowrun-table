@@ -1,0 +1,74 @@
+/* Roll drama overlay (RollDrama.tsx): glitch, critical glitch and Edge sting. CSS keyframes only; the layer never
+   takes pointer events. --pc = the roller's colour. Each effect lasts as long as DURATION in RollDrama.tsx. */
+.rd-root { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 95; }
+.rd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rd-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+
+/* ---- Glitch (~1 s): amber RGB-split text, scanline jitter, static bands on the edges ---- */
+.rd-glitch { animation: rd-fade 1s linear both; }
+.rd-glitch-text {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%);
+  font: 900 clamp(28px, 7vw, 88px) var(--mono, monospace); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+  color: var(--amber, #ffb84d); text-shadow: 0 0 18px color-mix(in srgb, var(--amber, #ffb84d) 60%, transparent);
+  animation: rd-jitter 0.18s steps(2) infinite;
+}
+.rd-glitch-text::before, .rd-glitch-text::after, .rd-crit-text::before, .rd-crit-text::after {
+  content: attr(data-text); position: absolute; inset: 0; mix-blend-mode: screen; opacity: 0.8;
+}
+.rd-glitch-text::before, .rd-crit-text::before { color: #ff2a55; animation: rd-split-a 0.24s steps(3) infinite; }
+.rd-glitch-text::after, .rd-crit-text::after { color: #2af0ff; animation: rd-split-b 0.3s steps(3) infinite; }
+.rd-scan {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, #0000 0 3px, color-mix(in srgb, var(--amber, #ffb84d) 10%, transparent) 3px 4px);
+  animation: rd-scan 0.12s steps(2) infinite;
+}
+.rd-static { position: absolute; left: 0; right: 0; height: 14px; opacity: 0.55;
+  background: repeating-linear-gradient(90deg, #fff3 0 2px, #0000 2px 5px, #ffb84d55 5px 6px, #0000 6px 11px);
+  animation: rd-static 0.09s steps(2) infinite; }
+.rd-static.top { top: 0; }
+.rd-static.bottom { bottom: 0; }
+
+/* ---- Critical glitch (~1.8 s): red flicker, shake of the layer, broken terminal text, vignette ---- */
+.rd-critGlitch { animation: rd-shake 0.45s linear 2, rd-fade 1.8s linear both; }
+.rd-flicker { position: absolute; inset: 0; background: #ff1a3a; mix-blend-mode: multiply; animation: rd-flicker 0.9s steps(1) both; }
+.rd-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #0000 35%, #000c 100%); animation: rd-vignette 1.8s ease-out both; }
+.rd-crit-box { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center;
+  padding: 14px 28px; border: 2px solid var(--red, #ff5466); background: #0a0306e6;
+  box-shadow: 0 0 32px color-mix(in srgb, var(--red, #ff5466) 50%, transparent), inset 0 0 18px #ff1a3a44; }
+.rd-crit-text { position: relative; font: 900 clamp(22px, 5.5vw, 72px) var(--mono, monospace); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+  color: var(--red, #ff5466); animation: rd-jitter-plain 0.14s steps(2) infinite; }
+.rd-crit-name { margin-top: 6px; font: 700 18px var(--mono, monospace); color: var(--pc); text-shadow: 0 0 8px #000; }
+
+/* ---- Edge sting (~0.8 s): gold light sweep tinted with the roller's colour ---- */
+.rd-edge { animation: rd-fade 0.8s linear both; }
+.rd-sweep { position: absolute; top: -20%; bottom: -20%; width: 40%; left: -45%; transform: skewX(-18deg);
+  background: linear-gradient(90deg, #0000, color-mix(in srgb, #ffd166 70%, var(--pc)) 50%, #0000);
+  opacity: 0.55; mix-blend-mode: screen; animation: rd-sweep 0.7s ease-in-out both; }
+.rd-edge-text { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rd-edge-label { font: 900 clamp(20px, 4.5vw, 60px) var(--sans, sans-serif); letter-spacing: 0.14em; white-space: nowrap; text-transform: uppercase;
+  color: #ffd166; text-shadow: 0 0 14px color-mix(in srgb, #ffd166 70%, var(--pc)), 0 0 30px var(--pc); animation: rd-pop 0.8s ease-out both; }
+.rd-edge-name { font: 700 16px var(--sans, sans-serif); color: var(--pc); text-shadow: 0 0 6px #000; }
+
+@keyframes rd-fade { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rd-jitter { 0% { transform: translate(-50%, -50%); } 50% { transform: translate(calc(-50% + 3px), calc(-50% - 2px)) skewX(4deg); } 100% { transform: translate(calc(-50% - 2px), -50%); } }
+@keyframes rd-jitter-plain { 0% { transform: none; } 50% { transform: translate(3px, -2px) skewX(5deg); } 100% { transform: translate(-2px, 0); } }
+@keyframes rd-split-a { 0% { transform: translate(-4px, 0); clip-path: inset(0 0 60% 0); } 50% { transform: translate(3px, 1px); clip-path: inset(40% 0 20% 0); } 100% { transform: translate(-2px, -1px); clip-path: inset(70% 0 0 0); } }
+@keyframes rd-split-b { 0% { transform: translate(4px, 0); clip-path: inset(50% 0 10% 0); } 50% { transform: translate(-3px, -1px); clip-path: inset(0 0 70% 0); } 100% { transform: translate(2px, 1px); clip-path: inset(20% 0 40% 0); } }
+@keyframes rd-scan { 0% { transform: translateY(0); } 100% { transform: translateY(2px); } }
+@keyframes rd-static { 0% { background-position: 0 0; } 100% { background-position: 7px 0; } }
+@keyframes rd-shake { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(4px, 3px); } }
+@keyframes rd-flicker { 0% { opacity: 0.45; } 10% { opacity: 0; } 18% { opacity: 0.35; } 26% { opacity: 0.05; } 40% { opacity: 0.25; } 55% { opacity: 0; } 70% { opacity: 0.12; } 100% { opacity: 0; } }
+@keyframes rd-vignette { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rd-sweep { from { left: -45%; } to { left: 110%; } }
+@keyframes rd-pop { 0% { opacity: 0; transform: scale(0.85); } 25% { opacity: 1; transform: scale(1.05); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes rd-banner { 0% { opacity: 0; } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Reduced motion: no shake, flicker, jitter or sweep — a static banner that fades in and out. */
+@media (prefers-reduced-motion: reduce) {
+  .rd-layer, .rd-layer * , .rd-layer *::before, .rd-layer *::after { animation: none !important; }
+  .rd-layer { animation: rd-banner var(--rd-dur, 1s) linear both !important; }
+  .rd-critGlitch { --rd-dur: 1.8s; }
+  .rd-edge { --rd-dur: 0.8s; }
+  .rd-scan, .rd-static, .rd-flicker, .rd-sweep, .rd-vignette { display: none; }
+  .rd-glitch-text::before, .rd-glitch-text::after, .rd-crit-text::before, .rd-crit-text::after { display: none; }
+}

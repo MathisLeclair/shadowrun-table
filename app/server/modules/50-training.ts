@@ -18,6 +18,7 @@ import {
 import { formatSource } from '../lib/i18n.ts';
 import { runDowntimeHooks } from '../lib/downtime.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { addHistory } from '../lib/history.ts';
 import type {
   ActionContext, Actor, ActorId, AdeptPower, AdvancementRequest, CatalogBonus, CatalogEntry, CatalogItem, HistoryEntry, I18nEntry, I18nParams, I18nParamValue, Quality, ServerModule,
   TableState, TrainingJob, TrainingRequest, TrainingSettings, TrainingState, UserId,
@@ -179,8 +180,7 @@ function trimRequests(tr: TrainingState): void {
 
 /** History entry: { text (French), i18n: { key, params } } + karma/nuyen deltas. */
 function pushHistory(actor: Actor, key: string, params: I18nParams, extra: Partial<HistoryEntry>): void {
-  actor.history = Array.isArray(actor.history) ? actor.history : [];
-  actor.history.push({ ts: Date.now(), text: formatSource(key, params), i18n: { key, params }, ...extra } as HistoryEntry);
+  addHistory(actor, { text: formatSource(key, params), i18n: { key, params }, ...extra });
 }
 
 function charge(actor: Actor, request: TrainingRequest): void {

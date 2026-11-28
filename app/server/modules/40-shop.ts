@@ -26,6 +26,7 @@ import { formatSource } from '../lib/i18n.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines } from '../../client/modules/sheet/inventory.ts';
+import { addHistory } from '../lib/history.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
   ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle,
@@ -186,12 +187,10 @@ function shopLog(ctx: ActionContext, actorId: ActorId, key: string, params: I18n
 
 /** Actor history entry: { text (French), i18n: { key, params } } + nuyen / karma delta. */
 function history(actor: ShopActor, key: string, params: I18nParams, delta: number, karma?: number): void {
-  actor.history = Array.isArray(actor.history) ? actor.history : [];
-  const h: HistoryEntry = { ts: Date.now(), text: formatSource(key, params), i18n: { key, params } };
+  const h: Omit<HistoryEntry, 'id' | 'ts'> = { text: formatSource(key, params), i18n: { key, params } };
   if (delta) h.nuyen = delta;
   if (karma) h.karma = karma;
-  actor.history.push(h);
-  if (actor.history.length > 500) actor.history.splice(0, actor.history.length - 500);
+  addHistory(actor as { history?: HistoryEntry[] }, h);
 }
 
 function pushOrder(shop: ShopState, order: ShopOrder): void {
