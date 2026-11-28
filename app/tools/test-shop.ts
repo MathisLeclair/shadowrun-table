@@ -212,7 +212,7 @@ const state = {
   ok(sk('gear', 'Minigrenade: Fragmentation').join() === 'heavy_weapons', 'minigrenade → heavy weapons');
   ok(sk('gear', 'Arrow: Standard').join() === 'archery', 'arrow → archery');
   ok(sk('gear', 'Plastic Explosive').join() === 'demolitions', 'explosive → demolitions');
-  ok(sk('gear', 'Medkit').join() === 'first_aid', 'medkit → first aid');
+  ok(sk('gear', 'Medkit').join() === 'first_aid,medicine', 'medkit → first aid + medicine (wireless dice on both, SR5 p. 450)');
   const deck = entries.find((e) => e.file === 'gear' && e.item.category === 'Cyberdecks');
   ok(idx.get(deck!.ref)!.join() === 'cybercombat,hacking', 'cyberdeck → hacking + cybercombat');
   ok(!idx.get(entries.find((e) => e.file === 'gear' && e.item.category === 'Commlinks')!.ref)!.length, 'commlink: no skill');

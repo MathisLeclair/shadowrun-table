@@ -17,6 +17,8 @@ import {
   canPerceiveAstral, canProjectAstral, focusKind, focusForce, focusCategory, focusWorks, teamwork, ritualDrain, hasMetamagic, spellShapingMax,
 } from '../../shared/magic.ts';
 import { spellCatalogInfo } from '../lib/spells.ts';
+import { essenceSpellModifier } from '../../shared/healing.ts';
+import { checkMagicHeal, checkMagicStabilize, healSpellKind, magicHeal, magicStabilize } from './34-heal.ts';
 import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
@@ -255,6 +257,12 @@ export function castSpell(ctx: ActionContext, p: CastPayload) {
     if (aid.spirit.services <= 0) ctx.fail('{name} owes no service', { name: aid.name });
     if (aidSpiritType(a.magic?.tradition, spell.category) !== aid.spirit.type) ctx.fail('{name} cannot aid this category of spell', { name: aid.name });
     bonus.push({ label: `spirit ${aid.spirit.force}`, value: aid.spirit.force });
+  }
+  // Health spells (descriptor « Essence »: Heal, Cure Disease…): the target's Essence − its maximum, rounded up (SR5 p. 287).
+  if (targets[0] && /Essence/i.test(spellCatalogInfo(spell)?.descriptor || '')) {
+    const ess = Number(targets[0].attributes?.ESS);
+    const v = essenceSpellModifier(Number.isFinite(ess) ? ess : 6);
+    if (v) bonus.push({ label: `Essence ${targets[0].name}`.slice(0, 40), value: v });
   }
   const roll = performRoll(ctx, {
     actorId: a.id, skillId: 'spellcasting', label: spellRollLabel(spell.nameFr || spell.name), limit: force, explode: !!p.explode,
@@ -692,7 +700,21 @@ const actions: Record<string, ActionDef> = {
   'magic/cast': {
     role: 'any',
     handler(ctx: ActionContext, p: CastPayload = {}) {
+      // Heal / Stabilize (34-heal): the healing rules are checked before the spell is cast (no drain for a refused cast).
+      const caster = ctx.state.actors[str(p.actorId, 80)];
+      const healKind = healSpellKind((caster?.spells || []).find((x) => x.id === str(p.spellId, 80)));
+      const healTargets = healKind ? (Array.isArray(p.targetIds) ? p.targetIds : []).slice(0, 24).map((x) => ctx.state.actors[str(x, 80)]).filter(Boolean) : [];
+      for (const t of healTargets) {
+        if (healKind === 'heal') checkMagicHeal(ctx, t);
+        else checkMagicStabilize(ctx, t, Math.round(Number(p.force)) || 0);
+      }
       const c = castSpell(ctx, p);
+      if (healKind && c.hits > 0) {
+        for (const t of c.targets) {
+          if (healKind === 'heal') magicHeal(ctx, c.actor, t, c.hits);
+          else magicStabilize(ctx, c.actor, t, biName(c.spell));
+        }
+      }
       // Sustain (SR5 p. 282): a Sustained / Permanent spell that worked, unless the caster lets it go (sustain: false).
       let sustainedId: string | null = null;
       if (p.sustain !== false && c.hits > 0 && isSustainable(c.spell.duration)) {

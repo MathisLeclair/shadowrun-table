@@ -13,6 +13,7 @@ import type { SourceLine } from './modifiers-ui.tsx';
 import { BookRef, RuleRef } from '../books/BookRef.tsx';
 import { openSocial } from '../social/common.tsx';
 import { NpcAttitude } from '../social/NpcAttitude.tsx';
+import { HealthBadges } from './HealBadges.tsx';
 
 const BASE_ATTRS: string[] = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'EDG'];
 
@@ -185,6 +186,7 @@ export function SummaryTab({ s }: { s: SheetCtx }) {
       {['physicalMonitor', 'stunMonitor', 'overflowMax'].some((k) => dm.sources[k]) && <div className="faint small" title={sourcesTitle(['physicalMonitor', 'stunMonitor', 'overflowMax'].flatMap((k) => dm.sources[k] || []))}>
         {t('Monitors changed by gear / qualities (hover for details).')}
       </div>}
+      <HealthBadges game={s.game} actor={actor} canTreat={own || s.gm} gm={s.gm} />
       {(c.overflow || 0) > dm.overflowMax && <div className="error small">{t('Overflow exceeds Body: {name} is dead.', { name: actor.name })}</div>}{own && <QuickDamage s={s} />}
     </section>
     <section>
