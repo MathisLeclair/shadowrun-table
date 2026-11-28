@@ -28,7 +28,7 @@ app/
                          vision.ts (maps), advancement.ts (training), matrix.ts (Matrix rules), magic.ts (magic rules), chargen.ts (priority creation),
                          npcgen.ts (enemy generator), combat.ts (attacks), vehicles.ts (vehicles, chases), modifiers.ts, lifestyle.ts, home.ts, sins.ts,
                          contacts.ts, bookrefs.ts, maplib.ts, display.ts (table displays), gear-actions.ts (what items do), social.ts (social tests),
-                         demolitions.ts (explosive charges), perception.ts (Perception vs Sneaking on the map)
+                         demolitions.ts (explosive charges), healing.ts (healing rules), perception.ts (Perception vs Sneaking on the map)
   client/index.html      page shell, loads app.tsx (Vite)                               (core-owned)
   client/app.tsx         shell: login, top tabs, right dock, sheet modal, toasts, pop-out window (?pane=)  (core-owned)
   client/modules/core/Workspace.tsx  multi-view: split pane, floating panels, tab menu, dock grip — see modules/workspace.md (core-owned)
@@ -76,6 +76,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `26-stealth.ts` | `map/StealthModal.tsx`, `map/StealthPrompt.tsx` | [modules/maps.md](modules/maps.md#sneaking), [rules/perception-and-stealth.md](rules/perception-and-stealth.md) |
 | `30-combat.ts` | `combat/` | [modules/combat.md](modules/combat.md) |
 | `33-attacks.ts` | `combat/AttackTray.tsx` | [modules/attacks.md](modules/attacks.md) |
+| `34-heal.ts` | `sheet/HealDialog.tsx`, `sheet/HealBadges.tsx` | [modules/healing.md](modules/healing.md), [rules/healing.md](rules/healing.md) |
 | `34-vehicles.ts` | `sheet/vehicles.tsx`, `combat/ChasePanel.tsx` | [modules/vehicles.md](modules/vehicles.md) |
 | `35-gear.ts` | `sheet/gear-actions.tsx` | [modules/gear-actions.md](modules/gear-actions.md) |
 | `36-demolitions.ts` | `sheet/` (charges.tsx) | [modules/demolitions.md](modules/demolitions.md), [rules/demolitions.md](rules/demolitions.md) |

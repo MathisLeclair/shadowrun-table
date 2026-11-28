@@ -16,6 +16,7 @@ import {
   DEFAULT_SETTINGS, MARTIAL_RULES, quote, applyAdvance, normalizeRequest, catalogName, qualityInfo, powerInfo, spellInfo, formatDaysI18n, type AdvanceQuote,
 } from '../../shared/advancement.ts';
 import { formatSource } from '../lib/i18n.ts';
+import { runDowntimeHooks } from '../lib/downtime.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
 import { canPayWith, defaultAccount } from '../../shared/bank.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
@@ -308,6 +309,8 @@ interface CancelPayload {
 interface AdvanceDaysPayload {
   days?: number;
   actorIds?: ActorId[];
+  /** « Rest and recover » (default true): natural recovery of the wounded (34-heal downtime hook). */
+  recover?: boolean;
 }
 interface AddDaysPayload {
   actorId?: ActorId;
@@ -454,10 +457,10 @@ const mod: ServerModule = {
       },
     },
 
-    // GM: downtime. payload: { days, actorIds? } → { days, completed: [{ actorId, actorName, label }], progressed }
+    // GM: downtime. payload: { days, actorIds?, recover? (default true: natural recovery, 34-heal) } → { days, completed: [{ actorId, actorName, label }], progressed }
     'training/advanceDays': {
       role: 'gm',
-      handler(ctx: ActionContext, { days, actorIds }: AdvanceDaysPayload = {}) {
+      handler(ctx: ActionContext, { days, actorIds, recover }: AdvanceDaysPayload = {}) {
         const tr = slice(ctx.state);
         const d = clampInt(days, 1, 3650, 0);
         if (!d) ctx.fail('Invalid number of days');
@@ -477,6 +480,8 @@ const mod: ServerModule = {
         if (!completed.length) publicLog(ctx, tk('⏱ Downtime: {days}.'), p);
         else if (completed.length === 1) publicLog(ctx, tk('a::⏱ Downtime: {days}. {n} training completed.'), p);
         else publicLog(ctx, tk('⏱ Downtime: {days}. {n} trainings completed.'), p);
+        // Then what else happens when days pass (natural recovery, 34-heal; « Rest and recover » unticked: recover false).
+        runDowntimeHooks(ctx, d, only ? ([...only] as ActorId[]) : null, { recover: recover !== false });
         return { days: d, completed, progressed };
       },
     },

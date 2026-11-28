@@ -1,0 +1,10 @@
+/* Healing (HealDialog.tsx, the condition monitor badges of tab-summary.tsx). */
+.heal-tests { align-items: stretch; }
+.heal-test { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--text); cursor: pointer; }
+.heal-test.active { border-color: var(--cyan); color: var(--cyan); }
+.heal-test.refused { opacity: 0.6; }
+.heal-test:disabled { cursor: not-allowed; }
+.heal-reason { font-size: 11px; color: var(--amber); }
+.heal-lines { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.heal-line { justify-content: space-between; }
+.heal-badges { margin-top: 4px; }

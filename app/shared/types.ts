@@ -183,6 +183,8 @@ export interface LogEntry {
   matrix?: MatrixLogInfo;
   /** Magic entries (kind 'magic'). */
   magic?: MagicLogInfo;
+  /** Healing entries (34-heal: natural recovery rolls). */
+  heal?: HealLogInfo;
   /** A system entry of `edge/spend` (client roll drama plays the Edge sting). */
   edgeSpend?: { actorId: ActorId };
 }
@@ -1230,6 +1232,8 @@ export interface Actor {
   /** Summoned spirit (47-magic). */
   spirit?: ActorSpirit;
   afflictions?: Affliction[];
+  /** Medical care of the current wound set (34-heal, SR5 pp. 205-209). Players see their own record only. */
+  treatment?: Treatment;
   history: HistoryEntry[];
   /** Default account for payments: a SIN id or `'cash'` (`shared/bank.ts defaultAccount`). App-only. */
   bankPrimary?: string;
@@ -3370,6 +3374,8 @@ export interface TableState {
   demolitions?: DemolitionsState;
   /** Target locks and designations (34-vehicles). */
   rigging?: RiggingState;
+  /** Healing settings (34-heal). */
+  heal?: HealState;
   /** Table display links (96-display). */
   displays?: Record<string, DisplayLink>;
 }
@@ -3424,6 +3430,8 @@ export interface GameView {
   demolitions?: DemolitionsState;
   /** Players: their own locks and designations only. */
   rigging?: RiggingState;
+  /** Healing settings (34-heal). */
+  heal?: HealState;
   /** GM only: the table display links (with their tokens). */
   displays?: Record<string, DisplayLink>;
   /** GM only: ids of the display links connected right now. */
@@ -3786,6 +3794,72 @@ export interface ServerEvents {
   'display/focus': DisplayFocus;
   /** Foundry import: audio copy progress (GM). */
   'foundry/audio': { total?: number; done?: number; bytes?: number; running: boolean; errors?: unknown[]; error?: string };
+}
+
+// =====================================================================================================================
+// Healing and recovery — owner: 34-heal.ts, pure rules in shared/healing.ts
+// =====================================================================================================================
+
+/**
+ * `actor.treatment`: the care given to the current wound set (SR5 pp. 205-209), written only by 34-heal. A new set starts when
+ * damage is added after a treatment; the record is deleted when every track is back at 0.
+ */
+export interface Treatment {
+  /** Wound set number: a new one starts when applyDamage adds boxes after a treatment. */
+  set: number;
+  /** training.daysElapsed when this set started (First Aid window, SR5 p. 205). */
+  day: number;
+  /** First Aid done on this set (SR5 p. 206: once per set). */
+  firstAid?: boolean;
+  /** Healed by a Heal spell (SR5 p. 206 box: First Aid refused afterwards). */
+  magicHeal?: boolean;
+  /** Medicine test (SR5 pp. 207-208): its hits add dice to the healing tests of this set. */
+  medicine?: { dice: number; byName: string; byActorId?: ActorId; unattended?: boolean };
+  /** Stabilized (SR5 p. 209): no more bleeding boxes. */
+  stabilized?: boolean;
+  /** Stabilization attempts so far (−2 per earlier attempt). */
+  stabilizeTries?: number;
+  /** Combat Turns since the last bleeding box (BOD × 20 per box, SR5 pp. 49, 209). */
+  bleedTurns?: number;
+  /** Rest days lost to recovery glitches (SR5 p. 207). */
+  skipDays?: number;
+  /** Savior Medkit nanites (CF p. 154): Combat Turns left of their 5 minutes (a stabilization test every minute). */
+  saviorTurns?: number;
+}
+
+/** state.heal (34-heal). */
+export interface HealState {
+  settings: {
+    /** NPCs recover when days pass, too (default: PCs only). */
+    npcRecovery?: boolean;
+  };
+}
+
+/** One natural recovery roll (34-heal, `entry.heal.rolls`). */
+export interface RecoveryRoll {
+  day: number;
+  track: 'S' | 'P';
+  pool: number;
+  hits: number;
+  glitch?: boolean;
+  critGlitch?: boolean;
+  /** Boxes added by a critical glitch (1D3). */
+  damage?: number;
+}
+
+/** `entry.heal` of a recovery log entry. */
+export interface HealLogInfo {
+  event: 'recovery';
+  actorId: ActorId;
+  days: number;
+  stun: number;
+  physical: number;
+  /** Boxes added by critical glitches. */
+  damage?: number;
+  /** Days lost to glitches (no roll). */
+  skipped?: number;
+  /** The rolls (at most 60 kept). */
+  rolls: RecoveryRoll[];
 }
 
 // =====================================================================================================================

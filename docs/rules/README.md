@@ -21,6 +21,8 @@ Known places where the app departs from Chummer or from the book (on purpose):
 - Moving to another home layout costs one month of rent (house rule, SR5 has none) — [lifestyles](../modules/lifestyles.md#homes).
 - The wireless smartgun bonus is a note, not added automatically — [characters](../modules/characters.md#nested-items-accessories-mods-options-techniques).
 - House rules of karma advancement are flagged in `shared/advancement.ts` — [advancement.md](advancement.md).
+- The medkit's limit bonus counts on Medicine too (Chummer; the book says First Aid only), and Physical natural recovery
+  has no −1 die per roll (the SR5 p. 207 example) — [healing.md](healing.md).
 
 ## Pages
 
@@ -36,6 +38,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [advancement.md](advancement.md) | karma costs, training time |
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
 | [perception-and-stealth.md](perception-and-stealth.md) | Sneaking vs Perception on the map: opposed test, Perception Test Modifiers, visibility and light, teamwork of observers |
+| [healing.md](healing.md) | Healing Modifiers, First Aid, medkits, Medicine, stabilization and bleeding out, natural recovery, Heal / Stabilize spells |
 | [locks.md](locks.md) | door locks: picking, maglock case and anti-tamper, rewiring, sequencer, passkey and forged keycard, extended tests |
 | [social.md](social.md) | opposed social tests, Social Modifiers table, attitudes, crowd, Etiquette outcomes, Kinesics / Guts, the Street Cred reading |
 | [demolitions.md](demolitions.md) | Run & Gun demolitions: charge DV, shaping, building charges, breaching, buildings, car bombs, disabling vehicles, background count |
