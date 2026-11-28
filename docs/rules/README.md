@@ -37,6 +37,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [availability-and-shop.md](availability-and-shop.md) | availability test, delivery, overpay, legality, upgrades availability, lifestyle cost, martial arts |
 | [advancement.md](advancement.md) | karma costs, training time |
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
+| [perception-and-stealth.md](perception-and-stealth.md) | Sneaking vs Perception on the map: opposed test, Perception Test Modifiers, visibility and light, teamwork of observers |
 | [healing.md](healing.md) | Healing Modifiers, First Aid, medkits, Medicine, stabilization and bleeding out, natural recovery, Heal / Stabilize spells |
 | [locks.md](locks.md) | door locks: picking, maglock case and anti-tamper, rewiring, sequencer, passkey and forged keycard, extended tests |
 | [social.md](social.md) | opposed social tests, Social Modifiers table, attitudes, crowd, Etiquette outcomes, Kinesics / Guts, the Street Cred reading |

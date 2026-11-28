@@ -77,6 +77,7 @@ run at the same time.
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
+| `test-stealth.ts` | 3220 | [maps](modules/maps.md#sneaking) |
 | `test-shop.ts` | 3250 | [shop](modules/shop.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
 | `test-demolitions.ts` | 3680 | [demolitions](modules/demolitions.md) |

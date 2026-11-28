@@ -12,6 +12,7 @@ import { AvailRollLine } from '../shop/avail.tsx';
 import { SinCheckLine } from './sins.tsx';
 import { ContactRollLine } from './contacts.tsx';
 import { SocialLine } from '../social/SocialLine.tsx';
+import { StealthLine } from '../map/StealthLine.tsx';
 import { Dice3dPicker } from './Dice3D.tsx';
 import { RollDramaPicker } from './RollDrama.tsx';
 
@@ -111,7 +112,7 @@ function LogEntry({ e, game, gm }: { e: LogEntryData; game: GameView; gm: boolea
               {t('2nd Chance')}
             </button>}
         </div>
-        {r.avail ? <AvailRollLine roll={r} Dice={DiceFaces} /> : null}{r.sinCheck ? <SinCheckLine roll={r} /> : null}{r.contactRoll ? <ContactRollLine roll={r} /> : null}{r.social ? <SocialLine game={game} roll={r} /> : null}
+        {r.avail ? <AvailRollLine roll={r} Dice={DiceFaces} /> : null}{r.sinCheck ? <SinCheckLine roll={r} /> : null}{r.contactRoll ? <ContactRollLine roll={r} /> : null}{r.social ? <SocialLine game={game} roll={r} /> : null}{r.stealth ? <StealthLine game={game} roll={r} /> : null}
         {Array.isArray(r.mods) && r.mods.some((m) => (m.state as string) === 'applied') && <div className="ld-roll-mods">
             {r.mods.filter((m) => (m.state as string) === 'applied').map((m) => <span className="faint small" key={m.kind + m.id}>
               {m.name}{' '}{m.value >= 0 ? '+' : '−'}{Math.abs(m.value)}{m.kind === 'limit' ? ` (${t('limit')})` : ''}{m.book ? <>{' '}<BookRef source={m.book} page={m.page} /></> : null}

@@ -105,6 +105,8 @@ export interface CombatMarks {
   aimLabel?: string | null;
   /** Metres. */
   aimReach?: number;
+  /** Tokens outlined while the GM's Sneaking prompt is open (the NPCs that could notice the sneaker). */
+  outlines?: string[];
   /** Line of sight / cover of the target: the cells (or wall midpoints) that obscure it, tinted lightly. */
   cover?: { color: string; blockers: Point[] } | null;
   /** Placed explosive charges (36-demolitions) the user may see: owner's player and GM. */
@@ -1349,7 +1351,7 @@ export class MapRenderer {
     if (this.anims.size || this.pings.length) return 'fast';
     const sc = this.scene!;
     if (!sc?.map) return false;
-    if (sc.turnTokenId || this.machinery.length || this.overlay?.animate || sc.combatMarks?.targetTokenId || sc.combatMarks?.aim) return 'slow';
+    if (sc.turnTokenId || this.machinery.length || this.overlay?.animate || sc.combatMarks?.targetTokenId || sc.combatMarks?.aim || sc.combatMarks?.outlines?.length) return 'slow';
     return false;
   }
 
@@ -2115,6 +2117,17 @@ export class MapRenderer {
       if (l.label) this.drawLabel(ctx, this.toWorld((ax + zx) / 2, (ay + zy) / 2 - 12), l.label, l.color || '#e05c5c');
     }
     const k = (Math.sin(now / 300) + 1) / 2;
+    for (const id of cm.outlines || []) {
+      const p = tokPos(id);
+      if (!p) continue;
+      ctx.strokeStyle = rgba('#ffb347', 0.75 + k * 0.25);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 5 + k * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (cm.targetTokenId) {
       const p = tokPos(cm.targetTokenId);
       if (p) {
