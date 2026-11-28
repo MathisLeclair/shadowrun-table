@@ -10,7 +10,11 @@ Tile maps, tokens, doors, lights, fog of war and line of sight; Foundry-style se
 | tests | `node tools/test-maps.ts` (port 3201), `node tools/check-maps.ts` |
 
 Library maps shared by every table: [map-library.md](map-library.md). Combat marks on the map (targets, blasts):
-[attacks.md](attacks.md).
+[attacks.md](attacks.md). Device zones (jammers, white noise generators, `game.gear.zones`) are drawn with the combat
+marks (`CombatMarks.zones`, `renderer.drawCombatMarks`): a ring around the carrier's token at the distance where the
+noise falls to 0 (or the white noise radius), a 30° wedge for the directional jammer, a dotted ring for a headjammer,
+labelled « Jammer 6 » / « White noise 4 »; they follow the token as it moves. See
+[gear-actions](gear-actions.md#devices-61-zones-jammers-white-noise-biomonitor).
 
 > Tokens may carry `astral: true` (an astral form, 47-magic): players without astral sight do not get them — see [magic.md](magic.md#astral).
 

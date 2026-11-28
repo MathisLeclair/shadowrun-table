@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectModifiers, lookupFromIndex, derivedWithModifiers, type EffectsIndex, type ModifierLookup } from '../../shared/modifiers.ts';
-import type { Actor, Modifier } from '../../shared/types.ts';
+import { actorMapId, zoneModifiers } from '../../shared/gear-actions.ts';
+import type { Actor, Modifier, TableState } from '../../shared/types.ts';
 
 /** lookup(file, catalogId, name) → the catalog item's effects index entry (data/catalog/effects.json). */
 export type EffectsLookup = ModifierLookup;
@@ -26,9 +27,15 @@ export function effectsLookup(): EffectsLookup {
   return lookup;
 }
 
-/** Every modifier of an actor (opts.weaponId adds that weapon's accessories). */
-export function actorModifiers(actor: Actor, opts: { weaponId?: string } = {}): Modifier[] {
-  return collectModifiers(actor, effectsLookup(), opts);
+/**
+ * Every modifier of an actor (opts.weaponId adds that weapon's accessories). opts.state adds the device zones of the map the actor
+ * stands on (a white noise generator: Perception −Rating behind its switch, shared/gear-actions.ts zoneModifiers).
+ */
+export function actorModifiers(actor: Actor, opts: { weaponId?: string; state?: TableState } = {}): Modifier[] {
+  const { state, ...rest } = opts;
+  const mods = collectModifiers(actor, effectsLookup(), rest);
+  if (state?.gear?.zones?.length) mods.push(...zoneModifiers(state.gear.zones, actorMapId(state, actor.id)));
+  return mods;
 }
 
 /** derive() with the modifiers applied (condition monitors, armor, wound threshold…). */

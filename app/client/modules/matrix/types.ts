@@ -1,7 +1,8 @@
 // Matrix module — client-side types, and the shared rules (shared/matrix.ts) re-exported for the Matrix screens.
 import * as M from '/shared/matrix.ts';
 import type { ActionPool, ActionPoolOptions, DetectedAgent, IcTypeDef, InitiativeScore, MatrixActionDef, MatrixHint } from '/shared/matrix.ts';
-import type { DeviceLinkKind, Host, IcType, Persona, PlayerHostView } from '../../../shared/types.ts';
+import { actorMapId } from '/shared/gear-actions.ts';
+import type { DeviceLinkKind, GameView, Host, IcType, Persona, PlayerHostView } from '../../../shared/types.ts';
 
 // ---------------------------------------------------------------------------
 // Views
@@ -109,3 +110,14 @@ export const ACTION_TYPES: Record<string, string> = M.ACTION_TYPES;
 export const IC_TYPES: Record<string, IcTypeDef> = M.IC_TYPES;
 export const DEVICE_LINK_KINDS: Record<string, { label: string; icon: string; cmds: string[] }> = M.DEVICE_LINK_KINDS;
 export const DEVICE_CMD_LABELS: Record<string, Record<string, string>> = M.DEVICE_CMD_LABELS;
+
+/**
+ * Jammer noise at the persona's token, from the zones of the view (shared/matrix.ts jamNoise). The server also counts a target
+ * device linked to the map: the cockpit shows the persona's share, the roll's breakdown the server's figure.
+ */
+export function viewJam(game: GameView, actorId: string): number {
+  const zones = game.gear?.zones;
+  if (!zones?.length) return 0;
+  const mid = actorMapId(game, actorId);
+  return M.jamNoise(zones, mid ? game.maps?.[mid] : null, actorId);
+}

@@ -11,3 +11,6 @@
 .gear-result { padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); }
 .gear-actions { justify-content: flex-end; }
 .gear-dock-row { margin-top: 4px; }
+.gear-device { font-family: var(--mono); }
+.gear-device.on { color: var(--green); border-color: var(--green); }
+.gear-device.off { color: var(--dim); }

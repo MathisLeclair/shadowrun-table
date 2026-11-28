@@ -12,7 +12,8 @@
 import { attr, derive, SKILL_BY_ID, skillEn, skillKey } from './sr5.ts';
 import { poolModifiers, rollContext, derivedWithModifiers, conditionState } from './modifiers.ts';
 import type { CollectedModifier, ModifierLine } from './modifiers.ts';
-import type { ActorLike, AsdfKey, AttrKey, DamageType, DeviceLinkKind, I18nMessage, I18nParams, IcType, MatrixMode, Persona, Skill } from './types.ts';
+import { zoneToken } from './gear-actions.ts';
+import type { ActorId, ActorLike, AsdfKey, AttrKey, DamageType, DeviceLinkKind, GameMap, GearZone, I18nMessage, I18nParams, IcType, MatrixMode, Persona, Skill } from './types.ts';
 
 // i18n: labels are English dictionary keys (French in client/i18n/fr/matrix.json). tk() marks them for tools/i18n-check.ts;
 // the UI renders t(label). Dynamic texts (pool parts, reasons) carry { key, params } next to their French `label`.
@@ -106,6 +107,8 @@ export interface DeckStats {
   programs: Set<string>;
   rawNoise: number;
   noise: number;
+  /** Jammer noise counted in rawNoise (jamNoise()). */
+  jam: number;
   monitor: number;
 }
 /** An initiative score: base + dice D6. */
@@ -124,6 +127,8 @@ export interface ActionPoolOptions {
   agent?: boolean;
   mods?: CollectedModifier[] | null;
   conditions?: string[];
+  /** Jammer noise at the persona / the target (jamNoise(), computed by the caller from the map). */
+  jam?: number;
 }
 /** actionPool() result. */
 export interface ActionPool {
@@ -137,6 +142,8 @@ export interface ActionPool {
   reasonKey?: string;
   reasonParams?: I18nParams;
   modLines?: ModifierLine[];
+  /** Jammer noise counted in the « Noise » part. */
+  jam?: number;
 }
 /** A defense pool with its parts. */
 export interface DefensePool {
@@ -449,7 +456,7 @@ export function programSlots(persona: PersonaLike | null | undefined): { base: n
  * Effective deck: base values (actor.matrix), current configuration, program bonuses, IC penalties, noise.
  * Returns { deviceRating, isDeck, base, slotted, bonus, penalty, eff, programs (Set of ids), noise, rawNoise, monitor }.
  */
-export function deckStats(actor: ActorLike | null | undefined, persona: PersonaLike | null | undefined): DeckStats {
+export function deckStats(actor: ActorLike | null | undefined, persona: PersonaLike | null | undefined, extra: { jam?: number } = {}): DeckStats {
   const m = (actor?.matrix || {}) as Record<string, unknown>;
   const deck = isCyberdeck(actor);
   const order = deck && isPermutation(persona?.asdf) ? persona!.asdf! : identityAsdf();
@@ -469,12 +476,13 @@ export function deckStats(actor: ActorLike | null | undefined, persona: PersonaL
     penalty[k] = Math.max(0, Number(persona?.penalties?.[k]) || 0);
     eff[k] = Math.max(0, slotted[k] + bonus[k] - penalty[k]);
   }
-  // Noise: the GM's value + Faraday Himself (Data Trails p. 48), minus the programs' reduction.
-  const rawNoise = Math.max(0, Number(persona?.noise) || 0) + (hasMatrixQuality(actor, 'faraday') ? FARADAY_NOISE : 0);
+  // Noise: the GM's value + Faraday Himself (Data Trails p. 48) + jammers (SR5 p. 441, jamNoise()), minus the programs' reduction.
+  const jam = Math.max(0, Math.round(Number(extra.jam) || 0));
+  const rawNoise = Math.max(0, Number(persona?.noise) || 0) + (hasMatrixQuality(actor, 'faraday') ? FARADAY_NOISE : 0) + jam;
   let reduction = 0;
   for (const id of programs) reduction += PROGRAM_BY_ID[id]?.noiseReduction || 0;
   const deviceRating = Number(m.rating) || 0;
-  return { deviceRating, isDeck: deck, base, slotted, bonus, penalty, eff, programs, rawNoise, noise: Math.max(0, rawNoise - reduction), monitor: matrixMonitor(deviceRating) };
+  return { deviceRating, isDeck: deck, base, slotted, bonus, penalty, eff, programs, rawNoise, noise: Math.max(0, rawNoise - reduction), jam, monitor: matrixMonitor(deviceRating) };
 }
 
 /**
@@ -546,7 +554,7 @@ export function actionPool(
   let modLines: ModifierLine[] = [];
   const limitParts: PoolPart[] = [];
   if (!action || action.noTest) return { pool: 0, parts, limit: null, limitParts, impossible: false, noTest: true };
-  const deck = deckStats(actor, persona);
+  const deck = deckStats(actor, persona, { jam: opts.jam });
   if (opts.agent) {
     const r = Number(persona?.agent?.rating) || 0;
     parts.push(part(tk('Agent (rating {r}): skill'), r, { r }), part(tk('Agent: attribute'), r));
@@ -576,7 +584,8 @@ export function actionPool(
     const w = (opts.mods ? derivedWithModifiers(actor, opts.mods) : derive(actor)).woundModifier;
     if (w) parts.push(part(tk('Wounds'), w));
   }
-  if (deck.noise) parts.push(part(tk('Noise'), -deck.noise));
+  // Noise applies to actions only, never to defense or resistance (SR5 p. 231). The jammers' share shows as « jammed +n ».
+  if (deck.noise) parts.push(deck.jam ? part(tk('Noise (jammed +{n})'), -deck.noise, { n: deck.jam }) : part(tk('Noise'), -deck.noise));
   if (action.placesMarks) {
     const pen = opts.agent ? MARK_PENALTY[clampN(opts.marks || 1, 1, 3)] || 0 : markPenalty(actor, opts.marks || 1);
     if (pen) parts.push(part(tk('{n} marks'), pen, { n: clampN(opts.marks, 1, 3) }));
@@ -605,7 +614,7 @@ export function actionPool(
     }
     if (opts.edge && !opts.agent) limit = null;
   }
-  return { pool, parts, limit, limitParts, impossible: false, modLines };
+  return { pool, parts, limit, limitParts, impossible: false, modLines, ...(deck.jam ? { jam: deck.jam } : {}) };
 }
 
 /** Defense pool of a host (or its IC, devices and files): host rating (as mental attribute) + host attribute. */
@@ -1010,4 +1019,49 @@ export function dumpshock(mode: unknown): { dv: number; type: DamageType } | nul
   if (mode === 'hot') return { dv: DUMPSHOCK_DV, type: 'P' };
   if (mode === 'cold') return { dv: DUMPSHOCK_DV, type: 'S' };
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Jammers (SR5 p. 441; noise SR5 p. 230-231): device zones of state.gear.zones (35-gear)
+// ---------------------------------------------------------------------------
+/** Half-angle of the directional jammer's cone (30° spread). */
+export const JAM_CONE_HALF_DEG = 15;
+
+/** Noise of one jammer zone at a cell (spatial zones only): Rating − 1 per full falloff metres from the carrier, 0 outside the cone. */
+export function zoneNoiseAt(zone: GearZone, carrier: { x: number; y: number } | null, at: { x: number; y: number }, metersPerCell: number): number {
+  if (zone.kind !== 'jam' || zone.shape === 'self' || !carrier) return 0;
+  const dx = at.x - carrier.x;
+  const dy = at.y - carrier.y;
+  const meters = Math.hypot(dx, dy) * (Number(metersPerCell) || 1);
+  if (zone.shape === 'cone' && (dx || dy)) {
+    const ax = (zone.aim?.x ?? carrier.x) - carrier.x;
+    const ay = (zone.aim?.y ?? carrier.y) - carrier.y;
+    if (!ax && !ay) return 0;
+    const cos = (dx * ax + dy * ay) / (Math.hypot(dx, dy) * Math.hypot(ax, ay));
+    if (cos < Math.cos((JAM_CONE_HALF_DEG * Math.PI) / 180) - 1e-9) return 0;
+  }
+  const falloff = Number(zone.falloffM) || 5;
+  return Math.max(0, Math.round(zone.rating) - Math.floor(meters / falloff + 1e-9));
+}
+
+/**
+ * Jammer noise at a point of a map, or on an actor (their token on that map; a headjammer only on its wearer): the HIGHEST jammer.
+ * SR5 adds noise from different situations but does not say how two jammers combine: like white noise generators, only the
+ * highest counts.
+ */
+export function jamNoise(zones: GearZone[] | null | undefined, map: Pick<GameMap, 'id' | 'tokens' | 'metersPerCell'> | null | undefined, at: { x: number; y: number } | ActorId | null | undefined): number {
+  if (at === null || at === undefined) return 0;
+  const actorId = typeof at === 'string' ? at : null;
+  const point = actorId ? (map?.tokens || []).find((t) => t.actorId === actorId && !t.vehicleId) || null : (at as { x: number; y: number });
+  let best = 0;
+  for (const z of zones || []) {
+    if (z.kind !== 'jam') continue;
+    // A headjammer goes with its wearer, on any map or none.
+    if (z.shape === 'self') {
+      if (actorId && z.actorId === actorId) best = Math.max(best, Math.round(z.rating));
+      continue;
+    }
+    if (map && point && z.mapId === map.id) best = Math.max(best, zoneNoiseAt(z, zoneToken(z, map), point, map.metersPerCell));
+  }
+  return best;
 }

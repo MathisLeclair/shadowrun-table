@@ -59,6 +59,15 @@ initiative mode (VR mode). They leave (`out`) when the IC stops, the agent unloa
 device (`deviceWorks` && `on`): reboot, format, brick, GM « Hors ligne » / repair. Players get `device.link = { kind,
 state }` (no map id).
 
+### Noise sources
+`deckStats(actor, persona, { jam })` → `rawNoise` = the GM's `persona.noise` + Faraday Himself + jammers, `noise` =
+after the programs' reduction, `jam` = the jammers' share. Jammers come from the device zones of `state.gear.zones`
+(35-gear): `jamFor(ctx, actor, target)` in `45-matrix` = max(`jamNoise` at the persona's token — an agent or an NPC
+persona: its owner's token —, `jamNoise` at the cell of a target host device linked to the map). It is passed to
+`actionPool({ jam })` for the decker's and the agent's actions (`matrix/action`, `matrix/agentAssist`); the pool part
+reads « Noise (jammed +n) ». The cockpit computes the persona's share from the view (`viewJam`) for the status chip
+« Jammed +n » and the action preview; the roll's breakdown is the server's figure.
+
 ### Matrix Perception / Matrix Search: the GM answers
 Matrix Perception: one piece of information per net hit (SR5 p. 241), chosen by the GM. Matrix Search (SR5 p. 241): the
 dialog asks what is sought (`topic`) and how available it is (`searchLevel` → threshold 1 / 3 / 6, base time 1 min /

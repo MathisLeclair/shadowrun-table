@@ -10,7 +10,7 @@ import {
   PROGRAM_BY_ID, isIllegal, isCyberdeck, isPermutation, identityAsdf, deckStats, actionPool, hostDefensePool,
   personaDefensePool, programId, convergenceAt, hasMatrixQuality, biofeedbackDice, programSlots, programSum, availablePrograms, detectAgents, matrixMonitor,
   matrixInitiative, dumpshock, hostAttributes, defaultIcFor, icAttackPool, skillRating, loadedProgramIds,
-  OS_TICK_MS, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, deviceWorks, type MatrixActionDef, type MatrixTargetKind,
+  OS_TICK_MS, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, deviceWorks, jamNoise, type MatrixActionDef, type MatrixTargetKind,
   panMaster, panDevices, panDefensePool, panDeviceRating, type PanDevice, type PanMaster, type PanCatalog, type PanCatalogEntry,
   SEARCH_LEVELS, searchLevel, searchMinutes, panMode,
 } from '../../shared/matrix.ts';
@@ -22,10 +22,13 @@ import { findCatalogEntry } from '../lib/chummer/data.ts';
 import combatModule, { combatHooks, upsertVirtualEntry, setVirtualOut, endTurnOf, isVirtual } from './30-combat.ts';
 import { recordAction, type ActionTaker } from '../lib/combat-actions.ts';
 import { refreshFog, findAnyDoor } from './20-maps.ts';
+import { pruneZones } from './35-gear.ts';
+import { actorMapId } from '../../shared/gear-actions.ts';
+import { wallMidpoint } from '../../shared/vision.ts';
 import notesModule from './75-notes.ts';
 import campaignModule from './70-campaign.ts';
 import type {
-  ActionContext, ActionDef, Actor, ActorId, AsdfKey, BiName, MatrixScan, MatrixReveal, RevealOption, HostKnowledge, EmitTarget, GameView, Host, HostDevice, HostFile, HostIc, I18nMessage, I18nParams, IcType,
+  ActionContext, ActionDef, Actor, ActorId, AsdfKey, BiName, GameMap, MatrixScan, MatrixReveal, RevealOption, HostKnowledge, EmitTarget, GameView, Host, HostDevice, HostFile, HostIc, I18nMessage, I18nParams, IcType,
   MatrixMark, MatrixMarkOnMe, MatrixMode, MatrixState, NewLogEntry, Persona, PersonaFile, PlayerHostView, ServerModule, SessionUser, SfxId, TableState, UserId,
 } from '../../shared/types.ts';
 
@@ -736,6 +739,41 @@ function linkedObject(state: TableState, device: HostDevice | null | undefined):
   return region ? { map, kind: 'camera', region } : null;
 }
 
+/** Cell of the map object a device is linked to (door, light, centre of a camera zone): { map, x, y } or null. */
+function linkedPoint(state: TableState, device: HostDevice | null | undefined): { map: GameMap; x: number; y: number } | null {
+  const l = device?.link;
+  const map = l ? state.maps?.[l.mapId] : null;
+  if (!l || !map) return null;
+  if (l.kind === 'door') {
+    const found = findAnyDoor(map, l.targetId);
+    if (!found) return null;
+    if (found.type === 'tile') return { map, x: found.door.x, y: found.door.y };
+    const m = wallMidpoint(found.wall);
+    return { map, x: Math.floor(m.x), y: Math.floor(m.y) };
+  }
+  if (l.kind === 'light') {
+    const light = (map.lights || []).find((x) => x.id === l.targetId);
+    return light ? { map, x: light.x, y: light.y } : null;
+  }
+  const r = (map.regions || []).find((x) => x.id === l.targetId);
+  return r ? { map, x: Math.floor(r.x + r.w / 2), y: Math.floor(r.y + r.h / 2) } : null;
+}
+
+/**
+ * Jammer noise on a Matrix action (SR5 p. 441, noise p. 230-231): the highest of the noise at the persona's token (an NPC persona or
+ * an agent: its owner's token; a headjammer on its wearer) and at the target when it is a host device linked to the map. IC and hosts
+ * are not on the map. The programs' noise reduction then applies (deckStats); defense and resistance never get noise.
+ */
+export function jamFor(ctx: ActionContext, actor: Actor, target: { device?: HostDevice } | null): number {
+  const zones = pruneZones(ctx.state);
+  if (!zones.length) return 0;
+  const mid = actorMapId(ctx.state, actor.id);
+  let n = jamNoise(zones, mid ? ctx.state.maps?.[mid] : null, actor.id);
+  const at = target?.device ? linkedPoint(ctx.state, target.device) : null;
+  if (at) n = Math.max(n, jamNoise(zones, at.map, { x: at.x, y: at.y }));
+  return n;
+}
+
 /** Current state of the linked object, for the cockpit: door state, 'on'/'off'. */
 function linkState(state: TableState, device: HostDevice): string | null {
   const o = linkedObject(state, device);
@@ -1180,7 +1218,8 @@ function performAction(ctx: ActionContext, actor: Actor, persona: Persona, actio
   // situational switches are on (checked against the actor's own modifiers). The agent rolls its Rating: no modifier.
   const mods = agent ? null : actorModifiers(actor);
   const conditions = mods ? cleanConditions(mods, p.conditions) : [];
-  const pc = actionPool(actor, persona, action, { useSpec: !!p.useSpec && !agent, marks: marksWanted, modifier: clampInt(p.modifier, -30, 30, 0), assist, edge, agent, ...(mods ? { mods, conditions } : {}) });
+  const jam = jamFor(ctx, actor, target);
+  const pc = actionPool(actor, persona, action, { useSpec: !!p.useSpec && !agent, marks: marksWanted, modifier: clampInt(p.modifier, -30, 30, 0), assist, edge, agent, jam, ...(mods ? { mods, conditions } : {}) });
   if (pc.impossible) ctx.fail(pc.reasonKey || pc.reason || '', pc.reasonParams);
   if (pc.pool <= 0) ctx.fail('Dice pool of zero: the action fails automatically');
   if (edge) actor.edge!.current -= 1;
@@ -1851,7 +1890,7 @@ const actions: Record<string, ActionDef> = {
     if (!ag || !ag.loaded) ctx.fail('Your agent is not loaded');
     const action: MatrixActionDef | undefined = ACTION_BY_ID[actionId as string];
     if (!action || action.noTest || !action.skill) ctx.fail('This action does not allow teamwork');
-    const pc = actionPool(actor, persona, action, { agent: true });
+    const pc = actionPool(actor, persona, action, { agent: true, jam: jamFor(ctx, actor, null) });
     if (pc.pool <= 0) ctx.fail('Dice pool of zero for the agent');
     const r = roll(pc.pool, { limit: pc.limit }, 'actor');
     const cap = skillRating(actor, action.skill);
