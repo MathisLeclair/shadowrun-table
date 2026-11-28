@@ -174,6 +174,29 @@ try {
     await rejects(chris.send('heal/firstAid', { actorId: 'pc_christopher', targetActorId: 'pc_jane' }), /medkit/);
     await gm.send('actor/updateItem', { actorId: 'pc_christopher', list: 'gear', itemId: MEDKIT, patch: { uses: 6 } });
   });
+  await test('unattended: the wireless medkit runs First Aid alone, Rating × 2 [Rating], no skill, no remote penalty (SR5 p. 450)', async () => {
+    await gm.send('actor/heal', { actorId: 'pc_jane', type: 'all' });
+    await damage('pc_jane', 5);
+    await dice(5); // pool 8 (medkit 6 × 2 − poor 2 − Awakened 2), every die a hit: 8, limit 6
+    const r = await firstAid({ unattended: true, remote: true });
+    await settle();
+    const roll = lastRoll().roll!;
+    assert.equal(roll.pool, 8);
+    assert.match(String(roll.breakdown), /medkit 6 × 2/);
+    assert.doesNotMatch(String(roll.breakdown), /First Aid|LOG|remote/i);
+    assert.equal(r.result.hits, 6, 'limit = Rating 6');
+    assert.equal(r.result.boxes, 4, 'net 4');
+    assert.equal(jane().condition.physical, 1);
+    assert.equal(medkit().uses, 5);
+  });
+  await test('unattended: an empty medkit cannot work alone (nothing taken)', async () => {
+    await gm.send('actor/heal', { actorId: 'pc_jane', type: 'all' });
+    await damage('pc_jane', 2);
+    await gm.send('actor/updateItem', { actorId: 'pc_christopher', list: 'gear', itemId: MEDKIT, patch: { uses: 0 } });
+    await rejects(firstAid({ unattended: true }), /empty/);
+    await gm.send('actor/updateItem', { actorId: 'pc_christopher', list: 'gear', itemId: MEDKIT, patch: { uses: 6 } });
+    await gm.send('actor/heal', { actorId: 'pc_jane', type: 'all' });
+  });
 
   // A GM mage with the Heal spell (catalog id), dice loaded through magic/testDice.
   const mage = await gm.send<string>('actor/create', { type: 'npc', name: 'Doc Mage', attributes: { BOD: 3, AGI: 3, REA: 3, STR: 2, WIL: 5, LOG: 6, INT: 4, CHA: 3, EDG: 2, MAG: 6, ESS: 6 }, skills: [{ id: 'spellcasting', name: 'Spellcasting', attr: 'MAG', rating: 6 }] });
@@ -241,6 +264,15 @@ try {
     assert.match(String(lastRoll().roll!.breakdown), /earlier attempts −2/);
     assert.equal(jane().treatment?.stabilized, true);
     await rejects(chris.send('heal/stabilize', { actorId: 'pc_christopher', targetActorId: 'pc_jane', gearId: MEDKIT }), /Already stabilized/);
+  });
+  await test('unattended stabilization: the medkit rolls 12 [6] alone, threshold 3', async () => {
+    await gm.send('actor/heal', { actorId: 'pc_jane', type: 'all' });
+    await damage('pc_jane', 11);
+    await dice(5, 5, 5, 2);
+    const r = await chris.send<{ result: { stabilized: boolean; hits: number } }>('heal/stabilize', { actorId: 'pc_christopher', targetActorId: 'pc_jane', gearId: MEDKIT, unattended: true });
+    await settle();
+    assert.equal(r.result.stabilized, true);
+    assert.match(String(lastRoll().roll!.breakdown), /medkit 6 × 2/);
   });
 
   await test('bleeding out: BOD 4 → one box after 80 Combat Turns', async () => {

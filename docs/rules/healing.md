@@ -35,7 +35,10 @@ Assistance stays a teamwork test (SR5 p. 49), done by hand. The healer's wound m
   Mental limit of both. **Deliberate choice**: the book gives the limit to First Aid only; the app follows Chummer and
   applies it to both.
 - A medkit not yet applied costs an « Apply medkit » Complex Action in combat (recorded, never refused).
-- Unattended wireless medkit (Medicine only): its own pool, Rating × 2 [Rating], no healer skill.
+- A wireless medkit can operate itself (SR5 p. 450, « Unattended »): First Aid, stabilization and Medicine roll Rating × 2
+  [Rating] instead of the healer's skill — no healer attribute, modifiers or wound modifiers, no remote penalty (it sits on
+  the patient); the Healing Modifiers lines still apply. It needs supplies (an empty medkit cannot), and its Rating caps
+  the boxes First Aid heals. A Savior Medkit alone: 12 dice [6].
 - Savior Medkit (CF p. 154): acts as a Rating 6 medkit (limit and dice at 6, one use, then Savior Medkit Supplies); on a
   patient bleeding out, an immediate stabilization test with 6 in place of both First Aid and Logic (12 dice [6]), then
   one every minute for its 5 minutes of nanites (trauma control, CF p. 148).
