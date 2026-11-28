@@ -37,6 +37,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/city.md](modules/city.md) | « Seattle » tab: traced districts, homes on the city map, district zoom, invitations, `shop/move` |
 | [modules/contacts-sins.md](modules/contacts-sins.md) | fake SINs and their checks, contact dossiers and rolls |
 | [modules/social.md](modules/social.md) | opposed social tests: NPC attitudes, Social Modifiers table rows, GM prompt, net hits, social blunders |
+| [modules/demolitions.md](modules/demolitions.md) | explosive charges: make, shape, build, place (ground, barrier, vehicle, building) and detonate; car bombs, breaching |
 | [modules/modifiers.md](modules/modifiers.md) | catalog effects, conditions and switches, modifier sources, helpers, server authority on rolls |
 | [modules/chargen.md](modules/chargen.md) | priority character creator (drafts, approval), enemy generator |
 | [modules/maps.md](modules/maps.md) | map state, tile legend, vision and fog, map actions, segment walls and image backgrounds |
@@ -72,4 +73,4 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 [rules/README.md](rules/README.md) — what the app automates, with book and page, and the « follow Chummer when
 ambiguous » rule: [dice & tests](rules/dice-and-tests.md), [combat](rules/combat.md), [vehicles](rules/vehicles.md), [matrix](rules/matrix.md),
 [magic](rules/magic.md), [chargen](rules/chargen.md), [availability & shop](rules/availability-and-shop.md),
-[advancement](rules/advancement.md), [modifiers stacking](rules/modifiers-stacking.md), [social tests](rules/social.md).
+[advancement](rules/advancement.md), [modifiers stacking](rules/modifiers-stacking.md), [social tests](rules/social.md), [demolitions](rules/demolitions.md).

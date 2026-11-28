@@ -1,0 +1,8 @@
+/* Explosive charges on the sheet (charges.tsx). Prefix: .chg- */
+.chg-card .sh-card-main, .chg-card .sh-card-side { gap: 6px; }
+.chg-card.chg-detonated { opacity: .7; }
+.chg-card.chg-placed { border-color: var(--red); }
+.chg-gm { color: var(--amber); align-items: center; }
+.chg-result { padding: 4px 6px; border-left: 2px solid var(--red); background: var(--panel2); border-radius: 4px; }
+.chg-grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; }
+.chg-grid > .num { justify-self: start; }
