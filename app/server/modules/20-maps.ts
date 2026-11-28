@@ -8,12 +8,13 @@ import { derive } from '../../shared/sr5.ts';
 import { IN_COVER_STATUS } from '../../shared/combat.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { displayEyes } from '../../shared/display.ts';
+import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
 import {
   isTileChar, buildGrid, findPath, pathLength, createVisionContext, visibilityForUser, viewersForUser,
   tokenInMask, encodeBits, decodeBits, orBits, remapBits, isPcToken, stepBlocked, wallMidpoint, pointSegmentDistance,
 } from '../../shared/vision.ts';
 import type {
-  ActionContext, ActionDef, Actor, Disposition, DoorKind, DoorState, GameMap, GameView, InitOptions, Lighting, MapBackground, MapDoor,
+  ActionContext, ActionDef, Actor, Disposition, DoorKind, DoorLock, DoorState, GameMap, GameView, InitOptions, Lighting, MapBackground, MapDoor,
   MapId, MapLight, MapNote, MapRegion, MapTheme, MapWall, Point, ServerModule, SessionUser, SfxId, TableState, Token, TokenVision,
   UserId, WallDoor,
 } from '../../shared/types.ts';
@@ -24,7 +25,7 @@ type Loose = Record<string, any>;
 /** What the cell-bounded sanitizers need of a map. */
 type MapSize = { width: number; height: number };
 /** A door found by id: tile door (map.doors) or segment door (a wall with a `door`). */
-type FoundDoor = { type: 'tile'; door: MapDoor; wall?: undefined } | { type: 'wall'; wall: MapWall; door: WallDoor };
+export type FoundDoor = { type: 'tile'; door: MapDoor; wall?: undefined } | { type: 'wall'; wall: MapWall; door: WallDoor };
 type VisionCtx = ReturnType<typeof createVisionContext>;
 
 /** Marker for the i18n checker: French error keys passed around before ctx.fail(). */
@@ -128,7 +129,13 @@ function cleanDoor(d: Loose, map: MapSize): MapDoor {
     state: oneOf(d.state, DOOR_STATES, 'closed'),
     kind: oneOf(d.kind, DOOR_KINDS, 'door'),
     ...(d.name ? { name: str(d.name, 60) } : {}),
+    ...withLock(d.lock),
   };
+}
+/** `{ lock }` when the door has a valid lock (shared/locks.ts), else nothing. */
+function withLock(raw: unknown): { lock?: DoorLock } {
+  const lock = cleanDoorLock(raw);
+  return lock ? { lock } : {};
 }
 function cleanLight(l: Loose, map: MapSize): MapLight {
   return {
@@ -164,6 +171,7 @@ function cleanWallDoor(d: unknown): WallDoor | null {
     state: oneOf(src.state, DOOR_STATES, 'closed'),
     kind: src.kind === 'secret' ? 'secret' : 'door',
     ...(src.name ? { name: str(src.name, 60) } : {}),
+    ...withLock(src.lock),
   };
 }
 /** Cell coordinate rounded to 1/1000 (keeps Foundry joints exact), bounded to a sane range. */
@@ -290,7 +298,7 @@ function playerWalls(map: GameMap, known: ArrayLike<number>): MapWall[] {
         if (d.state !== 'open') out.push({ ...seg, move: wall.move, sight: wall.sight, door: null });
         continue;
       }
-      out.push({ id: wall.id, ...seg, move: wall.move, sight: wall.sight, door: { state: d.state === 'locked' ? 'closed' : d.state, kind: 'door', ...(d.name ? { name: d.name } : {}) } });
+      out.push({ id: wall.id, ...seg, move: wall.move, sight: wall.sight, door: { state: d.state === 'locked' ? 'closed' : d.state, kind: 'door', ...(d.name ? { name: d.name } : {}), ...(d.lock ? { lock: playerLock(d.lock) as DoorLock } : {}) } });
     } else out.push({ ...seg, move: wall.move, sight: wall.sight, door: null });
   }
   let k = 0;
@@ -544,7 +552,7 @@ export function findAnyDoor(map: GameMap, doorId: unknown): FoundDoor | null {
   return null;
 }
 /** Player reach: a token cell centre within 1.5 cells (Chebyshev) of the door midpoint, or ≤ 1 cell from the segment. */
-function tokenNearWallDoor(token: Token, wall: MapWall): boolean {
+export function tokenNearWallDoor(token: Token, wall: MapWall): boolean {
   const mid = wallMidpoint(wall);
   const s = Math.max(1, token.size | 0 || 1);
   for (let dy = 0; dy < s; dy++)
@@ -559,6 +567,22 @@ function doorSfxOnChange(ctx: ActionContext, before: DoorState, after: DoorState
   if (before === after) return;
   if (before === 'open') sfx(ctx, 'door-close');
   else if (after === 'open') sfx(ctx, 'door-open');
+}
+/** A token within reach of a door (the rule of `maps/toggleDoor`): Chebyshev ≤ 1 of a tile door, near a segment door. */
+export function tokenNearDoor(token: Token, found: FoundDoor): boolean {
+  return found.type === 'wall' ? tokenNearWallDoor(token, found.wall) : chebyshev(token, found.door) <= 1;
+}
+/** Set a door's state (the code behind `maps/setDoor`): sfx, fog. Used by 35-gear when a lock is bypassed. */
+export function setDoorState(ctx: ActionContext, mapId: unknown, ref: unknown, state: DoorState): FoundDoor {
+  const map = getMap(ctx, mapId as MapId);
+  const found = findAnyDoor(map, ref);
+  if (!found) ctx.fail('Door not found');
+  const next = oneOf(state, DOOR_STATES, found.door.state);
+  const before = found.door.state;
+  found.door.state = next;
+  doorSfxOnChange(ctx, before, next);
+  refreshFog(ctx.state, map);
+  return found;
 }
 
 /** Lights, regions and notes share the same add / update / remove actions. */
@@ -631,7 +655,7 @@ type MoveTokenPayload = { mapId: MapId; tokenId: string; x?: unknown; y?: unknow
 type MoveTokensPayload = { mapId: MapId; moves?: unknown; ignoreWalls?: boolean };
 type PlacePCsPayload = { mapId: MapId; x?: unknown; y?: unknown; actorIds?: unknown; move?: boolean };
 type DoorPayload = { mapId: MapId; doorId: string };
-type SetDoorPayload = { mapId: MapId; doorId: string; state?: unknown; kind?: unknown; name?: unknown };
+type SetDoorPayload = { mapId: MapId; doorId: string; state?: unknown; kind?: unknown; name?: unknown; lock?: unknown; resetAlarm?: unknown };
 type AddDoorPayload = { mapId: MapId; door?: Loose | null };
 type AddWallPayload = { mapId: MapId; wall?: Loose | null };
 type UpdateWallPayload = { mapId: MapId; wallId: string; patch?: Loose | null };
@@ -1008,20 +1032,25 @@ const mod: ServerModule = {
         return door.state;
       },
     },
-    // GM: { mapId, doorId, state?, kind?, name? }
+    // GM: { mapId, doorId, state?, kind?, name?, lock? ({ kind, rating, antiTamper?, caseOpen? } merged, null removes), resetAlarm? }
     'maps/setDoor': {
       role: 'gm',
-      handler(ctx: ActionContext, { mapId, doorId, state, kind, name }: SetDoorPayload) {
+      handler(ctx: ActionContext, { mapId, doorId, state, kind, name, lock, resetAlarm }: SetDoorPayload) {
         const map = getMap(ctx, mapId);
         const found = findAnyDoor(map, doorId);
         if (!found) ctx.fail('Door not found');
         const { door } = found;
-        if (state !== undefined) {
-          const next = oneOf(state, DOOR_STATES, door.state);
-          const before = door.state;
-          door.state = next;
-          doorSfxOnChange(ctx, before, next);
+        if (state !== undefined) setDoorState(ctx, mapId, doorId, state as DoorState);
+        if (lock === null) delete door.lock;
+        else if (lock !== undefined) {
+          if (!lock || typeof lock !== 'object') ctx.fail('Invalid lock');
+          const next = cleanDoorLock({ ...(door.lock || {}), ...(lock as Loose) });
+          if (!next) ctx.fail('Invalid lock');
+          // A new kind or rating starts any extended test over.
+          if (door.lock && (door.lock.kind !== next.kind || door.lock.rating !== next.rating)) delete next.progress;
+          door.lock = next;
         }
+        if (resetAlarm && door.lock) delete door.lock.alarm;
         if (kind !== undefined) (door as MapDoor).kind = oneOf<DoorKind>(kind, found.type === 'wall' ? WALL_DOOR_KINDS : DOOR_KINDS, door.kind);
         if (name !== undefined) {
           if (name) door.name = str(name, 60);
@@ -1171,7 +1200,12 @@ const mod: ServerModule = {
     });
     vm.doors = full.doors
       .filter((d) => !hiddenDoors.has(d.y * w + d.x) && known[d.y * w + d.x])
-      .map((d) => ({ id: d.id, x: d.x, y: d.y, state: d.state === 'locked' ? 'closed' : d.state, kind: d.kind === 'secret' ? 'door' : d.kind, ...(d.name ? { name: d.name } : {}) }));
+      .map((d) => ({
+        id: d.id, x: d.x, y: d.y, state: d.state === 'locked' ? 'closed' : d.state, kind: d.kind === 'secret' ? 'door' : d.kind,
+        ...(d.name ? { name: d.name } : {}),
+        // Lock: its kind and an open case only (rating, anti-tamper, progress and alarm are the GM's).
+        ...(d.lock ? { lock: playerLock(d.lock) } : {}),
+      }) as MapDoor);
     vm.walls = playerWalls(full, known);
     // Only lights whose glow reaches a known cell, without their (GM) names.
     vm.lights = full.lights
