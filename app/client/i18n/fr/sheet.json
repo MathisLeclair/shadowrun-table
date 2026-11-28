@@ -1282,5 +1282,14 @@
   "5 free resuscitations a year, free HTR, no death compensation": "5 réanimations gratuites par an, HTR gratuit, pas d’indemnités de décès",
   "Overhearing a conversation in a white noise field": "Surprendre une conversation dans un champ de bruit blanc",
   "device::On": "Allumé",
-  "device::Off": "Éteint"
+  "device::Off": "Éteint",
+  "Glitch & Edge effects: all rolls": "Effets complication & Chance : tous les jets",
+  "Glitch & Edge effects: my rolls": "Effets complication & Chance : mes jets",
+  "Glitch & Edge effects: off": "Effets complication & Chance : désactivés",
+  "Sound on": "Son activé",
+  "Sound off": "Son coupé",
+  "right-click to toggle the sound": "clic droit pour couper / rétablir le son",
+  "drama::off": "non",
+  "drama::me": "moi",
+  "drama::all": "tous"
 }

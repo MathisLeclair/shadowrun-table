@@ -13,6 +13,7 @@ import { SinCheckLine } from './sins.tsx';
 import { ContactRollLine } from './contacts.tsx';
 import { SocialLine } from '../social/SocialLine.tsx';
 import { Dice3dPicker } from './Dice3D.tsx';
+import { RollDramaPicker } from './RollDrama.tsx';
 
 import type { GameProps } from '../../lib/net.ts';
 import type { Actor, GameView, LogEntry as LogEntryData } from '../../../shared/types.ts';
@@ -324,6 +325,7 @@ export default function LogDock({ game }: GameProps) {
       {[['all', tk('everything::All')], ['rolls', tk('Rolls')], ['chat', tk('Messages')]].map(([id, l]) => <button key={id} type="button" className={'ld-filter' + (filter === id ? ' on' : '')} onClick={() => setF(id)}>{t(l)}</button>)}
       <span className="grow" />
       <Dice3dPicker />
+      <RollDramaPicker />
       {gm && <IconButton icon="⌫" title={t('Clear the log')} onClick={clearAll} />}
     </div>
     <div className="ld-listwrap">

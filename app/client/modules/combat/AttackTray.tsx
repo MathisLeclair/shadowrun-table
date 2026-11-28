@@ -9,7 +9,7 @@ import { attr, derive } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
-import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS } from '/shared/combat.ts';
+import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS } from '/shared/combat.ts';
 import { ownsActorId, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
 import { VehicleAttackDialog, FeedbackDialog } from './VehicleAttack.tsx';
@@ -330,8 +330,12 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   const actor = sheetOf(game, atk.targetId);
   const gm = game.me?.role === 'gm';
   const turn = turnInfo(game, atk.targetId);
+  // The cover the map gives (atk.cover, server): ticked by default once the defender took cover (or lies prone far enough away).
+  const targetStatus = (atk.mapId ? game.maps?.[atk.mapId]?.tokens || [] : []).find((x) => x.id === atk.targetTokenId)?.status || [];
+  const coverDefault = coverSituation(atk.cover, targetStatus);
+  const coverHint = atk.cover && atk.cover.level !== 'none' && !coverDefault && !targetStatus.includes(IN_COVER_STATUS) ? atk.cover.level : null;
   const [options, setOptions] = useState<Set<string>>(() => new Set());
-  const [situations, setSituations] = useState<Set<string>>(() => new Set());
+  const [situations, setSituations] = useState<Set<string>>(() => new Set(coverDefault ? [coverDefault] : []));
   const [modifier, setModifier] = useState(0);
   const [explode, setExplode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -411,6 +415,16 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
                 </button>
               ))}
             </div>
+            {coverHint && (
+              <div className="atk-cover-hint">
+                <span className="chip atk-cover-chip">
+                  {coverHint === 'good' ? t('Cover nearby: good — needs Take Cover (Simple Action)') : t('Cover nearby: partial — needs Take Cover (Simple Action)')}
+                </span>{' '}
+                <BookRef source="SR5" page={190} />
+              </div>
+            )}
+            {coverDefault && atk.cover?.reason === 'prone' && <div className="faint small">{t('Prone at 20 m or more: good cover without Take Cover')} <BookRef source="SR5" page={190} /></div>}
+            {atk.cover && !atk.cover.los && <div className="faint small">{t('The shooter had no line of sight (blind fire −6)')} <BookRef source="SR5" page={178} /></div>}
             <div className="sh-rd-breakdown">
               <span className="sh-rd-part">
                 <span>{t('REA + INT')}</span>

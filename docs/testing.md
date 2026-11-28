@@ -62,7 +62,7 @@ run at the same time.
 | `test-maplib.ts` | 3910-3912 | [map-library](modules/map-library.md) |
 | `test-maplib-campaign.ts` | 3940-3941 | [map-library](modules/map-library.md) |
 | `test-maps.ts` | 3201 | [maps](modules/maps.md) |
-| `test-map-tools.ts` | no server (ruler range bands; shared with #65) | [maps](modules/maps.md#ruler) |
+| `test-map-tools.ts` | no server (ruler range bands, line of sight and cover) | [maps](modules/maps.md#ruler) |
 | `test-maptrace.ts` | no server (3900-3909 stay free) | `tools/maptrace/` |
 | `test-layout.ts` | no server | [workspace](modules/workspace.md) |
 | `test-markdown.ts` | no server | [architecture](architecture.md#security-rules) |
@@ -71,6 +71,7 @@ run at the same time.
 | `test-modifiers.ts` | 3500 (inside the `test-tables.ts` range) | [modifiers](modules/modifiers.md) |
 | `test-notes.ts` | 3150-3199 | [notes](modules/notes.md) |
 | `test-npcgen.ts` | 3712 | [chargen](modules/chargen.md#enemy-generator) |
+| `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
 | `test-shop.ts` | 3250 | [shop](modules/shop.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |

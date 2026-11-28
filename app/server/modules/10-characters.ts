@@ -1666,7 +1666,7 @@ const mod: ServerModule<ExpressApp> = {
         const i18n = reason
           ? { key: tk('{name} spends 1 Edge point ({reason}) — {cur}/{max} left.'), params: { ...edgeParams, reason: str(reason, 120) } }
           : { key: tk('{name} spends 1 Edge point — {cur}/{max} left.'), params: edgeParams };
-        ctx.log({ kind: 'system', userId: ctx.user.id, author: a.name, i18n, gmOnly: a.type === 'npc' ? true : undefined });
+        ctx.log({ kind: 'system', userId: ctx.user.id, author: a.name, i18n, edgeSpend: { actorId: a.id }, gmOnly: a.type === 'npc' ? true : undefined });
         return a.edge.current;
       },
     },

@@ -1462,8 +1462,7 @@ function performAction(ctx: ActionContext, actor: Actor, persona: Persona, actio
       gm: dr ? { defensePool: (def as Loose).pool, defenseParts: (def as Loose).parts } : undefined,
     },
   });
-  sfx(ctx, 'dice');
-  if (r.critGlitch) sfx(ctx, 'matrix-glitch', [...ownersOf(ctx.state, actor.id), 'gm']);
+  sfx(ctx, 'dice'); // a critical glitch gets its sound from the client roll drama (RollDrama.tsx)
   let convergence: I18nMessage[] | null = null;
   if (converged) convergence = converge(ctx, actor, persona);
   return {
