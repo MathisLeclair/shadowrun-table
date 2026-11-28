@@ -32,8 +32,8 @@ actor.magic = { initiation: grade, submersion: grade, metamagics: [string], echo
 - Actions: `training/request`, `training/resolve`, `training/cancel`, `training/advanceDays`, `training/addDays`, `training/complete`,
   `training/updateSettings`, `training/clearHistory`. `'training/advanceDays'` (GM, `{ days, actorIds?, recover? }`) moves downtime forward, then runs the downtime hooks
   (`server/lib/downtime.ts` `downtimeHooks: (ctx, days, actorIds | null, { recover }) => void`, errors logged like
-  `combatHooks`): natural recovery ([healing](healing.md); `recover: false` = « Rest and recover » unticked), later drugs
-  wearing off (#60). `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
+  `combatHooks`): timed effects wearing off first (drugs, patches, crashes: [gear-actions](gear-actions.md#timed-effects-actoreffects)),
+  then natural recovery ([healing](healing.md); `recover: false` = « Rest and recover » unticked). `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
   without moving the calendar (the « + days » button on a job).
 - `training/request { …, account? }`: the instructor fee's account ([contacts-sins.md](contacts-sins.md#bank-accounts)),
   charged on approval (`charge()`, the default account if that SIN burned meanwhile) and refunded to the same account

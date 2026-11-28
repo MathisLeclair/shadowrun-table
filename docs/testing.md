@@ -53,7 +53,7 @@ run at the same time.
 | `test-display.ts` | 3975 | [display](modules/display.md) |
 | `test-demo.ts` | 3960-3969 (uses 3960-3961; short reset timers through the `SR_DEMO_*` variables) | [demo-table](modules/demo-table.md) |
 | `test-foundry.ts` | 3272 | [foundry](modules/foundry.md) |
-| `test-gear.ts` | 3460-3464 (uses 3460; devices #61 on 3462; door locks 3463 with `SR_GEAR_TEST=1`; #60 adds cases on 3461, 3464) | [gear-actions](modules/gear-actions.md) |
+| `test-gear.ts` | 3460-3464 (uses 3460; drugs, patches and timed effects #60 on 3461 and door locks on 3463, both with `SR_GEAR_TEST=1`; devices #61 on 3462; 3464 free) | [gear-actions](modules/gear-actions.md) |
 | `test-healing.ts` | 3466 | [healing](modules/healing.md) |
 | `test-home.ts` | no server | [lifestyles](modules/lifestyles.md#homes) |
 | `test-i18n.ts` | 3800-3849 | [i18n](i18n.md) |

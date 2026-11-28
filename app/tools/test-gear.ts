@@ -4,15 +4,22 @@
 // 3) Server: gear/restock (Christopher's medkit), generic « use one » (Ank'Lay's Hurlg), refusals, combat cost, hidden NPC log.
 // 4) Devices (#61, server on port 3462): jammers as Matrix noise (Jane's Jammer, Area 6), white noise generator, biomonitor / DocWagon.
 // 4) Door locks (#62, port 3463): gear/lock pick / case / sequencer / passkey, the keycard copier, the player view of a lock.
+// 5) Drugs, slap patches, syringes and timed effects (#60, port 3461): shared/drugs.ts durations, collectModifiers on baked effects,
+//    Cram / Jazz / Kamikaze and their crashes, the combat pause, stim / tranq (touch attack) / antidote patches, Narcoject syringe,
+//    the GM's custom effect, the addiction reminder and test.
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import { GEAR_USES, gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, CONSUME_ACTION } from '../shared/gear-actions.ts';
 import { isAdjacent } from '../shared/combat.ts';
 import { LOCK_GEAR, cleanDoorLock, isHardwareKit, lockToolOf, playerLock, stepBlocker, stepThreshold, stepsFor } from '../shared/locks.ts';
+import { DRUG_BY_ID, addictionOf, drugDefOf, effectTime, resolveMods } from '../shared/drugs.ts';
+import { collectModifiers, derivedWithModifiers } from '../shared/modifiers.ts';
+import { attr } from '../shared/sr5.ts';
 import type { ActionContext, Actor, GameMap, GearZone, LogEntry, TableState } from '../shared/types.ts';
 
 const PORT = Number(process.env.SR_TEST_PORT) || 3460;
 const LOCK_PORT = 3463;
+const DRUG_PORT = 3461;
 let failures = 0;
 async function test(name: string, fn: () => unknown) {
   try {
@@ -646,6 +653,259 @@ try {
   });
 } finally {
   lockSrv.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Drugs, slap patches, syringes, timed effects (#60): pure rules, then a server on port 3461 with SR_GEAR_TEST=1 (loaded dice,
+// gear/testTime moves the clock of the timed effects).
+console.log('Pure drug rules');
+await test('durations of shared/drugs.ts (SR5 pp. 411-412)', () => {
+  const H = 3600 * 1000;
+  assert.equal(DRUG_BY_ID.cram.duration(7, Math.random).ms, 5 * H, 'Cram: (12 − BOD 7) hours');
+  assert.equal(DRUG_BY_ID.bliss.duration(7, Math.random).ms, 1 * H, 'Bliss: (6 − BOD) hours, minimum 1');
+  assert.equal(DRUG_BY_ID.novacoke.duration(3, Math.random).ms, 7 * H);
+  assert.equal(DRUG_BY_ID.jazz.duration(4, () => 0.5).ms, 40 * 60 * 1000, 'Jazz: 10 × 1D6 minutes (a 4)');
+  assert.deepEqual(DRUG_BY_ID.longHaul.duration(4, Math.random), { days: 4 });
+  assert.equal(DRUG_BY_ID.cram.speedMs, 10 * 60 * 1000);
+  assert.equal(DRUG_BY_ID.nitro.speedMs, 3000, '1 Combat Turn');
+  assert.equal(DRUG_BY_ID.jazz.speedMs, 0, 'immediate');
+  assert.equal(drugDefOf({ name: 'Psyché' })?.id, 'psyche');
+  assert.equal(drugDefOf({ name: 'Long cours' })?.id, 'longHaul');
+  assert.equal(gearUseDef({ catalogId: '8dc829b9-8b94-4510-ab1a-2305cbad69c9' })?.key, 'drug:cram');
+  assert.equal(gearUseDef({ name: 'Patch antidote' })?.key, 'antidotePatch');
+  assert.equal(gearUseDef({ name: 'Slap Patch, Stim Patch' })?.key, 'stimPatch');
+  assert.deepEqual(gearActions({ name: 'Seringue jetable' })?.actions.map((a) => a.id), ['load', 'inject']);
+  assert.equal(addictionOf('kamikaze')?.rating, 9);
+  assert.equal(addictionOf('deepweed'), null);
+  assert.deepEqual(resolveMods([{ type: 'attribute', target: 'CHA', value: 0, setTo: 1 }], () => 4), [{ type: 'attribute', target: 'CHA', value: -3 }]);
+  assert.deepEqual(effectTime({ until: { paused: 9000 } }, 0, 0), { kind: 'paused', ms: 9000 });
+  assert.deepEqual(effectTime({ until: { day: 5 } }, 0, 3), { kind: 'days', days: 2 });
+});
+await test('collectModifiers: a baked effect bonus is not counted twice; its other modifiers apply', () => {
+  const now = Date.now();
+  const eff = { id: 'e1', kind: 'drug', defId: 'cram', name: { en: 'Cram', fr: 'Cram' }, source: 'SR5', page: 411, phase: 'active', until: { ts: now + 60000 }, duration: { ms: 60000 }, ts: now,
+    effects: [{ type: 'attribute', target: 'REA', value: 1 }, { type: 'initiativeDice', value: 1 }, { type: 'limit', target: 'physical', value: 1 }], bonus: { attributes: { REA: 1 }, initiativeDice: 1 } };
+  const actor = { attributes: { BOD: 3, AGI: 3, REA: 3, STR: 3, WIL: 3, LOG: 3, INT: 3, CHA: 3, EDG: 2, ESS: 6 }, augmented: { REA: 1 }, initiative: { dice: 2, bonus: 0 }, effects: [eff] } as unknown as Actor;
+  const mods = collectModifiers(actor, () => null);
+  const rea = mods.find((m) => m.id === 'effects:e1:0')!;
+  assert.equal(rea.baked, true, 'recorded on effect.bonus');
+  assert.ok(!rea.unbaked);
+  assert.equal(mods.find((m) => m.id === 'effects:e1:1')!.baked, true);
+  assert.equal(mods.find((m) => m.id === 'effects:e1:2')!.value, 1, 'the limit counts');
+  const dm = derivedWithModifiers(actor, mods);
+  assert.equal(attr(actor, 'REA'), 4, 'REA 3 + 1 stored once');
+  assert.equal(dm.limits.physical, derivedWithModifiers({ ...actor, effects: [] } as unknown as Actor, []).limits.physical + 1);
+  // An onset effect does nothing yet.
+  assert.equal(collectModifiers({ ...actor, effects: [{ ...eff, phase: 'onset' }] } as unknown as Actor, () => null).filter((m) => m.source.list === 'effects').length, 0);
+});
+
+console.log('Drugs and patches (server)');
+const drugSrv = await startServer({ port: DRUG_PORT, env: { SR_GEAR_TEST: '1' } });
+try {
+  const gm = await client(drugSrv.url, await login(drugSrv.url, { role: 'gm', password: 'lazarus' }));
+  const ank = await client(drugSrv.url, await login(drugSrv.url, { role: 'player', name: 'Testeur A', characterId: 'pc_anklay' }));
+  const chris = await client(drugSrv.url, await login(drugSrv.url, { role: 'player', name: 'Testeur C', characterId: 'pc_christopher' }));
+  const A = 'pc_anklay', C = 'pc_christopher';
+  const MIN = 60 * 1000;
+  const dice = (rolls: number[][]) => gm.send('gear/testDice', { rolls });
+  const time = async (ms: number) => { await gm.send('gear/testTime', { ms }); await settle(); };
+  const actor = (id: string) => gm.state.actors[id];
+  const effectsOf = (id: string) => actor(id).effects || [];
+  const gear = (id: string, gid: string) => actor(id).gear.find((g) => g.id === gid)!;
+  const add = (actorId: string, item: Record<string, unknown>) => gm.send<string>('actor/addItem', { actorId, list: 'gear', item: { qty: 1, ...item } });
+  type UseReply = { result: Record<string, unknown> & { message?: { t: string } }; roll?: { pool: number } };
+  const use = (c: typeof gm, actorId: string, gearId: string, actionId: string, extra: Record<string, unknown> = {}) => c.send<UseReply>('gear/use', { actorId, gearId, actionId, ...extra });
+  const CRAM = 'fvtt_CN48rSwPzj1eAKmC', KAMIKAZE = 'fvtt_JyCmstkCy3Y6I0Lb';
+
+  await gm.send('actor/heal', { actorId: A, type: 'all' });
+  await settle();
+  const rea0 = Number(actor(A).augmented?.REA) || 0;
+  const dice0 = actor(A).initiative!.dice;
+
+  await test('Ank’Lay takes Cram: qty 5 → 4, onset 10 min, then REA +1 and +1 initiative die baked', async () => {
+    const r = await use(ank, A, CRAM, 'take');
+    await settle();
+    assert.equal(gear(A, CRAM).qty, 4);
+    assert.equal(r.result.phase, 'onset');
+    const e = effectsOf(A).find((x) => x.defId === 'cram')!;
+    assert.equal(e.phase, 'onset');
+    assert.equal(e.duration.ms, 5 * 3600 * 1000, '(12 − BOD 7) hours');
+    assert.equal(Number(actor(A).augmented?.REA) || 0, rea0, 'nothing before the Speed');
+    await time(10 * MIN + 1000);
+    const e2 = effectsOf(A).find((x) => x.defId === 'cram')!;
+    assert.equal(e2.phase, 'active');
+    assert.equal(actor(A).augmented!.REA, rea0 + 1);
+    assert.equal(actor(A).initiative!.dice, dice0 + 1);
+    assert.deepEqual(e2.bonus, { attributes: { REA: 1 }, initiativeDice: 1 });
+  });
+  await test('a second dose: refused for a player, the addiction reminder is GM-only', async () => {
+    await rejects(use(ank, A, CRAM, 'take'), /already running/);
+    const rem = (gm.state.log as LogEntry[]).filter((e) => /Addiction \{rating\}/.test(e.i18n?.key || '')).at(-1)!;
+    assert.equal(rem.gmOnly, true);
+    assert.equal((rem.i18n!.params as Record<string, unknown>).rating, 4);
+    assert.ok(!(ank.state.log as LogEntry[]).some((e) => e.id === rem.id), 'players do not see it');
+    assert.equal(actor(A).substanceUse?.cram?.doses, 1);
+    assert.equal((ank.state.actors[A] as Actor).substanceUse, undefined, 'dose counts are the GM’s');
+  });
+  await test('training/advanceDays 1: the bonuses are gone and he has 6 Stun', async () => {
+    await gm.send('training/advanceDays', { days: 1, recover: false });
+    await settle();
+    assert.equal(effectsOf(A).length, 0);
+    assert.equal(Number(actor(A).augmented?.REA) || 0, rea0);
+    assert.equal(actor(A).initiative!.dice, dice0);
+    assert.equal(actor(A).condition.stun, 6);
+  });
+  await test('Jazz → Disoriented (−2 dice) for the same duration', async () => {
+    await gm.send('actor/heal', { actorId: A, type: 'all' });
+    const jazz = await add(A, { name: 'Jazz', catalogId: '929c4835-1754-4999-9215-9859e8ec5384', category: 'Drugs' });
+    await dice([[3]]); // 30 minutes
+    const r = await use(ank, A, jazz, 'take');
+    await dice([]);
+    await settle();
+    assert.equal(r.result.phase, 'active', 'immediate');
+    assert.equal(actor(A).initiative!.dice, Math.min(5, dice0 + 2));
+    await time(30 * MIN + 1000);
+    assert.equal(effectsOf(A).filter((e) => e.defId === 'jazz').length, 0);
+    const crash = effectsOf(A).find((e) => e.defId === 'jazz:crash')!;
+    assert.equal(crash.kind, 'crash');
+    assert.deepEqual(crash.effects, [{ type: 'allTests', value: -2 }]);
+    assert.equal(crash.duration.ms, 30 * MIN);
+    assert.equal(actor(A).initiative!.dice, dice0, 'Jazz bonus taken off');
+    await ank.send('gear/endEffect', { actorId: A, effectId: crash.id });
+    await settle();
+    assert.equal(effectsOf(A).length, 0);
+  });
+  await test('Kamikaze: the crash (REA −1, WIL −1, limits −2) and its 6 Stun; the GM ends it without crash', async () => {
+    await gm.send('actor/heal', { actorId: A, type: 'all' });
+    const str0 = Number(actor(A).augmented?.STR) || 0;
+    await dice([[2]]); // 20 minutes
+    await use(ank, A, KAMIKAZE, 'take');
+    await dice([]);
+    await settle();
+    assert.equal(actor(A).augmented!.STR, str0 + 2);
+    await time(20 * MIN + 1000);
+    assert.equal(Number(actor(A).augmented?.STR) || 0, str0);
+    const crash = effectsOf(A).find((e) => e.defId === 'kamikaze:crash')!;
+    assert.ok(crash, 'crash started');
+    assert.equal(actor(A).augmented!.REA, rea0 - 1);
+    assert.equal(crash.effects.filter((m) => m.type === 'limit' && m.value === -2).length, 3);
+    assert.equal(actor(A).condition.stun, 6, '6 Stun unresisted');
+    await gm.send('gear/endEffect', { actorId: A, effectId: crash.id, crash: false });
+    await settle();
+    assert.equal(Number(actor(A).augmented?.REA) || 0, rea0);
+    assert.equal(actor(A).condition.stun, 6, 'no more Stun');
+  });
+  await test('the pause: exactly 3 s off per Combat Turn while the fight runs, real time again after', async () => {
+    const id = (await gm.send<{ effectId: string }>('gear/addEffect', { actorId: C, name: 'Test', minutes: 10, effects: [{ type: 'limit', target: 'mental', value: 1 }] })).effectId;
+    await settle();
+    const left = () => (effectsOf(C).find((e) => e.id === id)!.until as { paused?: number; ts?: number });
+    await gm.send('combat/start', { includeMapTokens: false, force: true });
+    await gm.send('combat/add', { actorIds: [C] });
+    await settle();
+    const p0 = left().paused!;
+    assert.ok(p0 > 10 * MIN - 5000 && p0 <= 10 * MIN, `paused ${p0}`);
+    await gm.send('combat/newTurn', {});
+    await gm.send('combat/newTurn', {});
+    await settle();
+    assert.equal(left().paused, p0 - 6000);
+    await gm.send('combat/end', {});
+    await settle();
+    const ts = left().ts!;
+    assert.ok(Math.abs(ts - (Date.now() + p0 - 6000)) < 5000, 'runs again from now');
+    await gm.send('gear/endEffect', { actorId: C, effectId: id });
+  });
+  await test('stim patch: −Rating Stun now, then Rating + 1 Stun unresisted', async () => {
+    const stim = await add(C, { name: 'Slap Patch, Stim Patch', catalogId: '320bd9e3-e261-4a45-aa03-c740b6855e73', category: 'Biotech', rating: 3 });
+    await gm.send('actor/heal', { actorId: C, type: 'all' });
+    await gm.send('actor/damage', { actorId: C, amount: 5, type: 'S' });
+    await settle();
+    await use(chris, C, stim, 'apply');
+    await settle();
+    assert.equal(actor(C).condition.stun, 2);
+    const e = effectsOf(C).find((x) => x.defId === 'stimPatch')!;
+    assert.deepEqual([e.noRest, e.onEnd?.stun, e.duration.ms], [true, 4, 30 * MIN]);
+    await time(30 * MIN + 1000);
+    assert.equal(actor(C).condition.stun, 6);
+    assert.equal(effectsOf(C).length, 0);
+  });
+
+  // A map with Christopher next to a hostile NPC.
+  const mapId = await gm.send<string>('maps/create', { name: 'Patches', width: 10, height: 8 });
+  await gm.send('maps/setActive', { mapId });
+  await gm.send('maps/addToken', { mapId, token: { actorId: C, x: 2, y: 2 } });
+  const npc = await gm.send<string>('actor/create', { type: 'npc', name: 'Ganger', disposition: 'hostile' });
+  await gm.send('maps/addToken', { mapId, token: { actorId: npc, x: 3, y: 2, disposition: 'hostile' } });
+  await settle();
+  const atkOf = (id: string) => (gm.state.attacks.list || []).find((x) => x.id === id)!;
+
+  await test('tranq patch on a hostile NPC: a touch attack, applied only on a hit', async () => {
+    await gm.send('actor/heal', { actorId: C, type: 'all' });
+    const tranq = await add(C, { name: 'Slap Patch, Tranq Patch', catalogId: '5e4f9fdf-cf51-4ea1-9de0-8ca4f33af8b1', category: 'Biotech', rating: 6, qty: 2 });
+    await dice([[5]]);
+    const miss = await use(chris, C, tranq, 'apply', { targetActorId: npc, mapId });
+    await settle();
+    assert.equal(miss.result.touch, true);
+    assert.equal(gear(C, tranq).qty, 2, 'not used yet');
+    const a1 = atkOf(String(miss.result.attackId));
+    assert.deepEqual([a1.kind, a1.noDamage, a1.status, a1.onHit?.actionId], ['melee', true, 'defense', 'apply']);
+    await gm.send('attack/resolve', { attackId: a1.id, outcome: 'missed' });
+    await settle();
+    assert.equal(gear(C, tranq).qty, 2, 'a miss uses nothing');
+    assert.equal(actor(npc).condition.stun, 0);
+    const hit = await use(chris, C, tranq, 'apply', { targetActorId: npc, mapId });
+    await dice([[2]]); // the Body roll: no hit
+    await gm.send('attack/resolve', { attackId: String(hit.result.attackId), outcome: 'damage', amount: 0 });
+    await dice([]);
+    await settle();
+    assert.equal(gear(C, tranq).qty, 1, 'used on the hit');
+    assert.equal(actor(npc).condition.stun, 6, 'Rating 6 − 0 hits');
+  });
+  await test('antidote patch 6: +6 dice on the toxin resistance; a syringe loaded with Narcoject → toxin attack', async () => {
+    const antidote = 'fvtt_5BjRZXOmuJXxuymH';
+    await gm.send('inventory/move', { actorId: C, list: 'gear', itemId: antidote, location: 'on' }); // stored in the Roadmaster
+    await use(chris, C, antidote, 'apply');
+    await settle();
+    const e = effectsOf(C).find((x) => x.defId === 'antidotePatch')!;
+    assert.deepEqual(e.effects, [{ type: 'stat', target: 'toxinResist', value: 6 }]);
+    const syringe = await add(C, { name: 'Disposable Syringe', catalogId: '6cf42a40-a0cf-4815-82b1-ca30adcbabad', category: 'Biotech', qty: 2 });
+    const narco = await add(C, { name: 'Narcoject', catalogId: '875bf273-1a0d-4a42-80ab-6547d7a1235a', category: 'Toxins' });
+    await rejects(use(chris, C, syringe, 'inject'), /not loaded/);
+    await use(chris, C, syringe, 'load', { options: { sourceGearId: narco } });
+    await settle();
+    assert.equal(gear(C, narco).qty, 0);
+    assert.equal(gear(C, syringe).loaded?.name, 'Narcoject');
+    const r = await use(chris, C, syringe, 'inject');
+    await settle();
+    assert.equal(gear(C, syringe).qty, 1);
+    assert.equal(gear(C, syringe).loaded, undefined);
+    const atk = atkOf(String(r.result.attackId));
+    assert.deepEqual([atk.kind, atk.toxinId, atk.status, atk.dv], ['toxin', 'narcoject', 'soak', 15]);
+    const soak = await chris.send<{ roll: { pool: number } }>('attack/soak', { attackId: atk.id });
+    assert.equal(soak.roll.pool, 2 + 3 + 6, 'BOD 2 + WIL 3 + antidote 6');
+  });
+  await test('the GM’s custom effect bakes its attribute; players cannot add one', async () => {
+    const agi0 = Number(actor(C).augmented?.AGI) || 0;
+    await rejects(chris.send('gear/addEffect', { actorId: C, name: 'X', minutes: 5, effects: [{ type: 'allTests', value: 1 }] }), /GM/i);
+    const { effectId } = await gm.send<{ effectId: string }>('gear/addEffect', { actorId: C, name: 'Chrome Flesh drug', minutes: 30, effects: [{ type: 'attribute', target: 'agi', value: 1 }, { type: 'limit', target: 'Physical', value: 2 }], onEndStun: 2 });
+    await settle();
+    const e = effectsOf(C).find((x) => x.id === effectId)!;
+    assert.deepEqual(e.effects, [{ type: 'attribute', target: 'AGI', value: 1 }, { type: 'limit', target: 'physical', value: 2 }]);
+    assert.equal(actor(C).augmented!.AGI, agi0 + 1);
+    await chris.send('gear/endEffect', { actorId: C, effectId });
+    await settle();
+    assert.equal(Number(actor(C).augmented?.AGI) || 0, agi0);
+  });
+  await test('Addiction test (GM): Jazz is both, two tests against threshold 3', async () => {
+    await dice([[1]]);
+    const r = await gm.send<{ tests: Array<{ kind: string; passed: boolean; threshold: number }>; failed: boolean }>('gear/addictionTest', { actorId: A, defId: 'jazz' });
+    await dice([]);
+    await settle();
+    assert.deepEqual(r.tests.map((x) => x.kind), ['psychological', 'physiological']);
+    assert.equal(r.failed, true);
+    assert.match((gm.state.log as LogEntry[]).at(-1)!.i18n!.key, /fails the Addiction test/);
+  });
+} finally {
+  drugSrv.stop();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nAll gear tests passed');

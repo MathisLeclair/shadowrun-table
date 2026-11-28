@@ -78,22 +78,28 @@ export interface BlastLike {
   radius?: number | null;
   falloff?: number | null;
 }
-export type ToxinEffect = 'disorientation' | 'nausea' | 'stun' | 'physical';
+export type ToxinEffect = 'disorientation' | 'nausea' | 'stun' | 'physical' | 'paralysis';
 export interface ToxinDef {
   id: string;
   name: string;
   en: string;
-  vector: Array<'contact' | 'inhalation'>;
+  vector: Array<'contact' | 'inhalation' | 'injection'>;
   speed: number;
   penetration: number;
   power: number;
   effects: ToxinEffect[];
   page: number;
+  /** Catalog item (data/catalog/gear.json « Toxins ») loaded into a syringe or a chem patch (35-gear). */
+  catalogId?: string;
+  /** Text shown with the result (English key): Gamma-Scopolamine's truth serum. */
+  note?: string;
 }
 export interface ToxinOutcome {
   damage: number;
   damageType: DamageType | null;
   afflictions: AfflictionKind[];
+  /** Paralysis: the Power left beat Reaction — no physical action for an hour (SR5 p. 409). */
+  paralyzed?: boolean;
 }
 export interface AfflictionDef {
   name: string;
@@ -104,6 +110,8 @@ export interface AfflictionDef {
   woundFactor?: number;
   /** Combat Turns it lasts. */
   turns?: number;
+  /** Hours it lasts (paralysis: rest of the fight in combat, an hour outside). */
+  hours?: number;
 }
 /** The combat fields the expiry rules read. */
 export type CombatLike = Partial<Pick<CombatState, 'active' | 'startedAt' | 'round'>>;
@@ -510,7 +518,15 @@ export const TOXINS: ToxinDef[] = [
   { id: 'neurostun9', name: tk('Neuro-Stun IX'), en: 'Neuro-Stun IX', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 15, effects: ['disorientation', 'stun'], page: 410 },
   { id: 'neurostun10', name: tk('Neuro-Stun X'), en: 'Neuro-Stun X', vector: ['contact', 'inhalation'], speed: 1, penetration: -2, power: 15, effects: ['disorientation', 'stun'], page: 410 },
   { id: 'seven7', name: tk('Seven-7'), en: 'Seven-7', vector: ['contact', 'inhalation'], speed: 1, penetration: -2, power: 12, effects: ['disorientation', 'nausea', 'physical'], page: 410 },
+  // Injection toxins (syringe, chem patch, dart: 35-gear), speed Immediate.
+  { id: 'narcoject', name: tk('Narcoject'), en: 'Narcoject', vector: ['injection'], speed: 0, penetration: 0, power: 15, effects: ['stun'], page: 410, catalogId: '875bf273-1a0d-4a42-80ab-6547d7a1235a' },
+  {
+    id: 'gammaScopolamine', name: tk('Gamma-Scopolamine'), en: 'Gamma-Scopolamine', vector: ['injection'], speed: 0, penetration: 0, power: 12, effects: ['paralysis'], page: 410,
+    catalogId: 'e90016cf-cf44-4cd2-9343-c0f2a58e1aa2', note: tk('Truth serum for another hour once the paralysis wears off: Willpower −3 (minimum 1), GM’s call (SR5 p. 410).'),
+  },
 ];
+/** The toxin of a catalog item (syringe / chem patch dose), or null. */
+export const toxinByCatalogId = (catalogId: string | null | undefined): ToxinDef | null => (catalogId ? TOXINS.find((x) => x.catalogId === catalogId) || null : null);
 export const TOXIN_BY_ID: Record<string, ToxinDef> = Object.fromEntries(TOXINS.map((x) => [x.id, x]));
 
 /** Toxin named by a gas grenade (« Grenade: Gas (Neuro-Stun VIII) »), else null (the thrower picks; CS by default). */
@@ -531,7 +547,7 @@ export function toxinFromText(w: WeaponLike | null | undefined): string | null {
  * disorientation: −2 dice for 10 minutes; nausea: wound modifiers doubled for 10 minutes, and incapacitated for 3 Combat Turns
  * when left > Willpower; stun / physical: left boxes of that damage (no armor).
  */
-export function toxinOutcome(toxin: ToxinDef | null | undefined, left: number, wil: unknown): ToxinOutcome {
+export function toxinOutcome(toxin: ToxinDef | null | undefined, left: number, wil: unknown, rea?: unknown): ToxinOutcome {
   const out: ToxinOutcome = { damage: 0, damageType: null, afflictions: [] };
   if (!toxin || left <= 0) return out;
   if (toxin.effects.includes('stun')) { out.damage = left; out.damageType = 'S'; }
@@ -540,6 +556,11 @@ export function toxinOutcome(toxin: ToxinDef | null | undefined, left: number, w
   if (toxin.effects.includes('nausea')) {
     out.afflictions.push('nauseous');
     if (left > (Number(wil) || 0)) out.afflictions.push('incapacitated');
+  }
+  // Paralysis (SR5 p. 409): −2 dice for an hour; Power left > Reaction = no physical action at all for that hour.
+  if (toxin.effects.includes('paralysis')) {
+    out.afflictions.push('paralyzed');
+    if (left > (Number(rea) || 0)) out.paralyzed = true;
   }
   return out;
 }
@@ -553,12 +574,14 @@ export const AFFLICTIONS: Record<AfflictionKind, AfflictionDef> = {
   disoriented: { name: tk('Disoriented'), en: 'Disoriented', dice: -2 },
   nauseous: { name: tk('Nauseous'), en: 'Nauseous', woundFactor: 2 },
   incapacitated: { name: tk('Incapacitated (nausea)'), en: 'Incapacitated (nausea)', turns: 3 },
+  paralyzed: { name: tk('Paralyzed'), en: 'Paralyzed', dice: -2, hours: 1 },
 };
 const LONG_MS = 10 * 60 * 1000; // 10 minutes (outside combat)
 const TURN_MS = 60 * 1000; // a few Combat Turns outside combat
 
 /** Expiry of an affliction / area effect created now: { round } | { combat } | { ts }. */
-export function untilFor(combat: CombatLike | null | undefined, now: number, { turns = 0, long = false }: { turns?: number; long?: boolean } = {}): EffectUntil {
+export function untilFor(combat: CombatLike | null | undefined, now: number, { turns = 0, long = false, hours = 0 }: { turns?: number; long?: boolean; hours?: number } = {}): EffectUntil {
+  if (hours && !combat?.active) return { ts: now + hours * 3600 * 1000 };
   if (combat?.active) {
     if (turns) return { round: `${combat.startedAt || 0}:${(combat.round || 1) + turns - 1}` };
     return { combat: combat.startedAt || 0 };

@@ -305,8 +305,11 @@ function virtualInit(state: TableState, e: CombatEntry): InitValue | null {
   const persona = state.matrix?.personas?.[e.ownerId as ActorId];
   return actor && persona?.agent ? agentInitiative(actor, persona) : null;
 }
-/** Hooks other modules register (matrix): fn(ctx, combat, event: 'start'|'add'|'newTurn'). Errors are logged, never thrown. */
-export type CombatHookEvent = 'start' | 'add' | 'newTurn';
+/**
+ * Hooks other modules register (matrix, healing, gear effects): fn(ctx, combat, event: 'start'|'add'|'newTurn'|'end'). 'end' gets the
+ * fight that just ended (combat/end). Errors are logged, never thrown.
+ */
+export type CombatHookEvent = 'start' | 'add' | 'newTurn' | 'end';
 export type CombatHook = (ctx: ActionContext, c: CombatState, event: CombatHookEvent) => void;
 export const combatHooks: CombatHook[] = [];
 function runHooks(ctx: ActionContext, c: CombatState, event: CombatHookEvent): void {
@@ -1359,6 +1362,7 @@ const mod: ServerModule = {
       handler(ctx: ActionContext) {
         const c = ctx.state.combat;
         const rounds = c?.round || 1;
+        if (c?.active) runHooks(ctx, c, 'end'); // timed gear effects run in real time again (35-gear)
         ctx.state.combat = emptyCombat();
         undoStacks.delete(ctx.state);
         pruneExpired(ctx.state, ctx.now); // the fight's clouds and afflictions end with it

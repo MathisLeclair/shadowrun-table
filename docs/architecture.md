@@ -78,7 +78,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `33-attacks.ts` | `combat/AttackTray.tsx` | [modules/attacks.md](modules/attacks.md) |
 | `34-heal.ts` | `sheet/HealDialog.tsx`, `sheet/HealBadges.tsx` | [modules/healing.md](modules/healing.md), [rules/healing.md](rules/healing.md) |
 | `34-vehicles.ts` | `sheet/vehicles.tsx`, `combat/ChasePanel.tsx` | [modules/vehicles.md](modules/vehicles.md) |
-| `35-gear.ts` | `sheet/gear-actions.tsx` | [modules/gear-actions.md](modules/gear-actions.md) |
+| `35-gear.ts` | `sheet/gear-actions.tsx`, `sheet/effects.tsx` | [modules/gear-actions.md](modules/gear-actions.md) |
 | `36-demolitions.ts` | `sheet/` (charges.tsx) | [modules/demolitions.md](modules/demolitions.md), [rules/demolitions.md](rules/demolitions.md) |
 | `37-social.ts` | `social/` | [modules/social.md](modules/social.md), [rules/social.md](rules/social.md) |
 | `40-shop.ts` | `shop/` | [shop](modules/shop.md), [shop upgrades](modules/shop-upgrades.md) |

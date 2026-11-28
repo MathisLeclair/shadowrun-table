@@ -32,7 +32,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/characters.md](modules/characters.md) | actor sheet fields, permissions, sheet actions, damage, nested upgrades (accessories, mods, techniques) |
 | [modules/dice.md](modules/dice.md) | `dice/roll` payload, `performRoll`, Second Chance, 3D dice |
 | [modules/inventory.md](modules/inventory.md) | FR/EN item names, ammunition, firing, reloading, ready weapons, containers, import of locations |
-| [modules/gear-actions.md](modules/gear-actions.md) | what items do: definitions, `gear/use` (reach, charges, targets, action cost), medkit uses and restock, Use button |
+| [modules/gear-actions.md](modules/gear-actions.md) | what items do: definitions, `gear/use` (reach, charges, targets, action cost), medkit uses and restock, drugs, slap patches, syringes, timed effects (`actor.effects`), addiction reminder, Use button |
 | [modules/healing.md](modules/healing.md) | First Aid, Medicine, stabilization and bleeding out, natural recovery (downtime hooks), Heal / Stabilize spells, Treat dialog |
 | [modules/lifestyles.md](modules/lifestyles.md) | lifestyles and options, homes (apartment layouts), legacy migration, historic Chummer restore |
 | [modules/city.md](modules/city.md) | « Seattle » tab: traced districts, homes on the city map, district zoom, invitations, `shop/move` |
@@ -74,5 +74,5 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 [rules/README.md](rules/README.md) — what the app automates, with book and page, and the « follow Chummer when
 ambiguous » rule: [dice & tests](rules/dice-and-tests.md), [combat](rules/combat.md), [vehicles](rules/vehicles.md), [matrix](rules/matrix.md),
 [magic](rules/magic.md), [chargen](rules/chargen.md), [availability & shop](rules/availability-and-shop.md),
-[advancement](rules/advancement.md), [modifiers stacking](rules/modifiers-stacking.md), [social tests](rules/social.md), [demolitions](rules/demolitions.md), [healing](rules/healing.md),
+[advancement](rules/advancement.md), [modifiers stacking](rules/modifiers-stacking.md), [social tests](rules/social.md), [demolitions](rules/demolitions.md), [healing](rules/healing.md), [drugs](rules/drugs.md),
 [perception & stealth](rules/perception-and-stealth.md).

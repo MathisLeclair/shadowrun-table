@@ -10,7 +10,7 @@ import { toast, useUI } from '../../lib/ui-store.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
 import { Overlay, DiceFaces, RollBadges, itemLabel } from './common.tsx';
 import { isCarried, containerOf } from './inventory.ts';
-import { gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, qtyOfGear, deviceOn, gearRating, whiteNoiseRadius, type GearActionDef } from '/shared/gear-actions.ts';
+import { gearActions, gearUseDef, maxUsesOf, usesLeft, isSupplyFor, isLoadable, qtyOfGear, deviceOn, gearRating, whiteNoiseRadius, type GearActionDef } from '/shared/gear-actions.ts';
 import { PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, isAdjacent } from '/shared/combat.ts';
 import { attackMap, tokenOfActor } from '../combat/attack-common.ts';
 import { BookRef } from '../books/BookRef.tsx';
@@ -41,8 +41,10 @@ function ActionDialog({ game, actor, picked, onClose }: { game: GameView; actor:
   return <GearUseDialog game={game} actor={actor} item={picked.item} action={picked.action} reaim={picked.reaim} onClose={onClose} />;
 }
 
-/** Kinds without a test: no modifier / Edge in the dialog. */
-const NO_ROLL = new Set(['consume', 'restock', 'device']);
+/** Kinds without a test of the user: no modifier / Edge in the dialog (a patch on someone else may become a touch attack). */
+const NO_ROLL = new Set(['consume', 'restock', 'device', 'drug', 'patch', 'inject']);
+/** A patch or a loaded patch / syringe used on someone else: an unwilling target takes a melee touch attack (SR5 p. 451). */
+const touchKind = (a: GearActionDef): boolean => a.kind === 'patch' || (a.kind === 'inject' && a.id !== 'load');
 const COST_LABELS: Record<PhaseActionType, string> = { free: tk('Free Action'), simple: tk('Simple Action'), complex: tk('Complex Action'), interrupt: tk('Interrupt Action') };
 
 /** Within reach for the client (carried or in a bag), like the server's rule; the GM reaches anything. */
@@ -216,12 +218,23 @@ export function GearUseDialog({ game, actor, item: picked, action, reaim = false
   const [edge, setEdge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<UseReply | null>(null);
+  const loadable = action.id === 'load' ? (actor.gear || []).filter((g) => g && g.id !== item.id && isLoadable(g) && qtyOfGear(g) > 0 && reachable(actor, g, game.me?.role === 'gm')) : [];
+  const [source, setSource] = useState<string>(loadable[0]?.id || '');
+  const [wireless, setWireless] = useState(!item.wirelessOff);
+  const [unwilling, setUnwilling] = useState(false);
+  const gm = game.me?.role === 'gm';
   const def = gearUseDef(item);
   const max = maxUsesOf(item, def);
   const uses = usesInfo(item);
   const fight = !!game.combat?.active && (game.combat.entries || []).some((e) => e.actorId === actor.id && !e.out);
   const phase = action.phaseId ? PHASE_ACTION_BY_ID[action.phaseId] : null;
-  const rolls = !NO_ROLL.has(action.kind);
+  const onOther = !!target && target !== actor.id;
+  const rolls = !NO_ROLL.has(action.kind) || (touchKind(action) && onOther);
+  const options = {
+    ...(action.id === 'load' ? { sourceGearId: source } : {}),
+    ...(def?.key === 'traumaPatch' && !wireless ? { wireless: false } : {}),
+    ...(gm && touchKind(action) && onOther && unwilling ? { unwilling: true } : {}),
+  };
   const supplies = (actor.gear || []).filter((g) => def && isSupplyFor(g, def)).reduce((n, g) => n + qtyOfGear(g), 0);
   const empty = action.consume === 'qty' ? qtyOfGear(item) < 1 : action.consume === 'uses' && !action.allowEmpty ? (usesLeft(item, def) ?? 0) < 1 : false;
   // Device: on → off, off → on; a directional jammer needs the point aimed on the map (right-click → « Aim at this point »).
@@ -237,7 +250,7 @@ export function GearUseDialog({ game, actor, item: picked, action, reaim = false
       const r = await send<UseReply>('gear/use', {
         actorId: actor.id, gearId: item.id, actionId: action.id, ...(target && target !== actor.id ? { targetActorId: target } : {}),
         mapId: amap?.id || null, ...(rolls ? { modifier, explode: edge } : {}),
-        ...(dev ? { options: { on: wantOn, ...(aimPt ? { aim: { x: aimPt.x, y: aimPt.y } } : {}) } } : {}),
+        ...(dev ? { options: { on: wantOn, ...(aimPt ? { aim: { x: aimPt.x, y: aimPt.y } } : {}) } } : Object.keys(options).length ? { options } : {}),
       });
       setReply(r);
       if (r.spent?.over) toast(t('Over what an Action Phase allows (1 Free + 2 Simple or 1 Complex, one attack)'), 'warn');
@@ -255,7 +268,18 @@ export function GearUseDialog({ game, actor, item: picked, action, reaim = false
         {uses ? <span className={'badge mono' + (uses.left < 1 ? ' badge-red' : '')}>{uses.text}</span> : null}
         {max !== null && def?.supplyLabel ? <span className="faint small">{t('{supply}: {n}', { supply: t(def.supplyLabel), n: supplies })}</span> : null}
         <BookRef source={action.source} page={action.page} />
+        {item.loaded ? <span className="badge badge-cyan">{t('Loaded: {dose}', { dose: itemLabel(item.loaded as Gear) })}</span> : null}
       </div>
+      {action.id === 'load' && !reply && (loadable.length
+        ? <Field label={t('Dose to load')}>
+          <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
+            {loadable.map((g) => <option key={g.id} value={g.id}>{itemLabel(g)} · {t('qty {n}', { n: qtyOfGear(g) })}</option>)}
+          </select>
+        </Field>
+        : <div className="amber small">{t('No toxin or drug within reach.')}</div>)}
+      {def?.key === 'traumaPatch' && !reply && <Toggle value={wireless} onChange={setWireless} label={t('Wireless: stabilized at once (no test)')} />}
+      {gm && touchKind(action) && onOther && !reply && <Toggle value={unwilling} onChange={setUnwilling} label={t('Unwilling target: a melee touch attack first')} />}
+      {touchKind(action) && onOther && !reply && <div className="muted small">{t('A hostile or unwilling target takes a melee touch attack (Unarmed Combat + AGI); the item is used only on a hit.')}</div>}
       {action.target !== 'self' && targets.length > 0 && <Field label={t('Target')}>
         <select className="input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={!!reply}>
           {targets.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -265,7 +289,7 @@ export function GearUseDialog({ game, actor, item: picked, action, reaim = false
         <Field label={t('Modifier')}><NumberInput value={modifier} onChange={setModifier} min={-30} max={30} small /></Field>
         <Toggle value={edge} onChange={setEdge} label={t('Push the Limit (Edge)')} />
       </div>}
-      {action.consume === 'qty' && !reply && <div className="muted small">{t('Uses one unit; the effects are applied by the GM.')}</div>}
+      {action.kind === 'consume' && !reply && <div className="muted small">{t('Uses one unit; the effects are applied by the GM.')}</div>}
       {dev && !reply && <div className="col gap-s small">
         <div><DeviceBadge item={item} /> {dev.kind === 'jam' && def?.device?.shape !== 'self' ? t('Jamming noise {r}, −1 per {m} m from the carrier.', { r: rating, m: def?.device?.falloffM || 5 }) : null}
           {dev.kind === 'whiteNoise' ? t('Perception −{r} to overhear a conversation within {m} m.', { r: rating, m: whiteNoiseRadius(rating, !item.wirelessOff) }) : null}
@@ -282,7 +306,7 @@ export function GearUseDialog({ game, actor, item: picked, action, reaim = false
       <div className="row gap-s gear-actions">
         {reply
           ? <Button small variant="primary" onClick={onClose}>{t('Close')}</Button>
-          : <Button small variant="primary" disabled={busy || empty || needAim || (targets.length > 0 && !target)} onClick={go}>{dev ? (reaim ? t('Re-aim') : deviceLabel(item, action)) : t(action.label)}</Button>}
+          : <Button small variant="primary" disabled={busy || empty || needAim || (targets.length > 0 && !target) || (action.id === 'load' && !source)} onClick={go}>{dev ? (reaim ? t('Re-aim') : deviceLabel(item, action)) : t(action.label)}</Button>}
       </div>
     </div>
   </Overlay>;

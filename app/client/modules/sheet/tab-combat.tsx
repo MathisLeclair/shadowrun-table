@@ -21,6 +21,7 @@ import type { Actor, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx } from './types.ts';
 import { ItemRef, SkillRef, RuleRef, BookRef } from '../books/BookRef.tsx';
 import { naturalAttackRule } from '/shared/magic.ts';
+import { EffectsBlock } from './effects.tsx';
 
 type CombatAction = (typeof COMBAT_ACTIONS)[number];
 
@@ -38,13 +39,13 @@ function Afflictions({ s }: { s: SheetCtx }) {
   const now = Date.now();
   const list = (s.actor.afflictions || []).filter((a) => a && (AFFLICTIONS as Record<string, unknown>)[a.kind] && stillActive(a.until, s.game.combat, now));
   if (!list.length) return null;
-  const effect = (def: { dice?: number; woundFactor?: number }): string => (def.dice ? t('{n} dice on all tests', { n: def.dice }) : def.woundFactor ? t('wound modifiers ×{n}', { n: def.woundFactor }) : t('no actions'));
+  const effect = (def: { dice?: number; woundFactor?: number }, full?: boolean): string => (full ? t('no physical action') : def.dice ? t('{n} dice on all tests', { n: def.dice }) : def.woundFactor ? t('wound modifiers ×{n}', { n: def.woundFactor }) : t('no actions'));
   return <div className="row wrap gap-s">
     <span className="field-label">{t('Active effects')}</span>
     {list.map((a) => {
       const def = (AFFLICTIONS as Record<string, { name: string; dice?: number; woundFactor?: number }>)[a.kind];
-      return <span className="badge badge-magenta" key={a.id} title={`${a.source ? t(a.source) + ' — ' : ''}${effect(def)}`}>
-        {t(def.name)} · {effect(def)}
+      return <span className="badge badge-magenta" key={a.id} title={`${a.source ? t(a.source) + ' — ' : ''}${effect(def, a.full)}`}>
+        {t(def.name)} · {effect(def, a.full)}
         {s.gm && <>
           {' '}
           <button className="link" onClick={() => send('attack/removeAffliction', { actorId: s.actor.id, afflictionId: a.id }).catch(() => {})} title={t('End this effect')}>
@@ -84,6 +85,7 @@ export function CombatTab({ s }: { s: SheetCtx }) {
       {t('Soak: the weapon\'s AP modifies armor (add it as a modifier). Every attack roll uses the weapon\'s Accuracy as its limit.')}
     </div>
     <Afflictions s={s} />
+    <EffectsBlock game={s.game} actor={actor} gm={s.gm} own={s.own} />
     <div className="sh-sec-head">
       <h4 className="section-title">{t('Weapons')}</h4>
       {!edit && stowed > 0 && <Button small variant="ghost" onClick={() => setShowAll(!showAll)}>

@@ -82,7 +82,10 @@ generator (−Rating of the highest one, SR5 p. 441). `actorModifiers(actor, { s
 rules; armor « Rating » formulas use `armor.itemRating` — `armor.rating` is the armor value), augmentations (rating;
 not `disabled`), qualities, adept powers (Rating = `level`), gear with `active: true` (players may toggle it on their
 own gear; the sheet shows an « actif » switch on gear whose catalog entry has effects; default off), martial-art
-techniques, echoes (`actor.magic.echoes`, free names matched by `ECHOES`: NeuroFilter, Overclocking, Mathemagics…, SR5 258 /
+techniques, timed effects (`actor.effects`, list `effects`: drugs, slap patches, crashes and GM custom effects
+while `phase: 'active'`; their attribute / initiative dice bonuses are baked and recorded on `effect.bonus`, so
+`settleBaked` marks them `baked` — [gear-actions](gear-actions.md#timed-effects-actoreffects); Psyche's `stat
+sustainedPenalty` turns the −2 per sustained spell into −1), echoes (`actor.magic.echoes`, free names matched by `ECHOES`: NeuroFilter, Overclocking, Mathemagics…, SR5 258 /
 DT 58-59), and with `weaponId` that weapon's equipped accessories (`effects.dicePool` → `weaponPool`). Items are
 matched by `catalogId`, else by English / French name (Foundry imports), also without a trailing « (…) » / « R4 ».
 `Modifier = { id ('list:itemId[:subId]:i'), source: { list, itemId, subId?, name, nameFr?, parentName?, catalogId?,
