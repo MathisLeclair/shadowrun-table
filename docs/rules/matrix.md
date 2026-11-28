@@ -81,6 +81,18 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
 - What hacking the device does in the fiction (eyes blinded, gun ejecting its clip…) is the GM's call: the app tracks
   marks, damage, bricked / formatted / rebooted and control.
 
+## Jamming noise (SR5 p. 441; noise p. 230-231)
+
+Jammers switched on from the sheet put a zone on the map ([gear-actions](../modules/gear-actions.md#devices-61-zones-jammers-white-noise-biomonitor)).
+Noise of a jammer = its Rating, reduced by 1 for every full 5 m from the carrier (area jammer, a sphere) or every full
+20 m (directional jammer, a 30° cone toward the aimed point); a headjammer gives its Rating to its wearer only (and
+their implants). Distances use the map's `metersPerCell`. SR5 adds noise from different situations but does not say
+how two jammers combine: only the **highest** jammer counts (`jamNoise`), the same rule as white noise generators.
+A Matrix action gets the highest of the noise at the persona's token and at its target when the target is a host
+device linked to the map; it adds to the GM's noise and Faraday Himself (`rawNoise`), noise reduction programs then
+apply (Signal Scrub −2), and noise applies to actions only, never to defense or resistance (SR5 p. 231). Walls and the
+jammer's wireless « don't jam my devices » option are the GM's (set the persona's noise by hand).
+
 ## Agents
 
 The agent shares the deck (ASDF, loaded programs, marks, Overwatch Score) and rolls Rating × 2. Assisting = SR5

@@ -8,7 +8,7 @@ import { attr } from '/shared/sr5.ts';
 import {
   ASDF, MODES, ACTIONS, ACTION_CATS, ACTION_TYPES, IC_TYPES, PROGRAM_BY_ID,
   deckStats, actionPool, matrixInitiative, agentInitiative, programSlots, availablePrograms, detectAgents, isIllegal,
-  isCyberdeck, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt,
+  isCyberdeck, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
   type PersonaView, type StepHint,
 } from './types.ts';
 import type { AsdfKey, ScannedDevice } from '../../../shared/types.ts';
@@ -300,7 +300,7 @@ function AgentPanel({ game, actor, persona, canEdit }: PanelProps & { game: Game
 
 function StatusPanel({ game, actor, persona }: PanelProps & { game: GameView }) {
   const gm = isGM(game);
-  const ds = deckStats(actor, persona);
+  const ds = deckStats(actor, persona, { jam: viewJam(game, actor.id) });
   const pen = Object.entries(persona.penalties || {}).filter(([, v]) => (v || 0) > 0);
   return (
     <div className="mx-panel mx-status">
@@ -312,6 +312,11 @@ function StatusPanel({ game, actor, persona }: PanelProps & { game: GameView }) 
           <Badge color="amber" title={t('Noise (−dice on Matrix actions)')}>
             {t('Noise {n}', { n: ds.rawNoise })}
             {ds.noise !== ds.rawNoise ? ` → ${ds.noise}` : ''}
+          </Badge>
+        )}
+        {ds.jam > 0 && (
+          <Badge color="amber" title={t('A jammer nearby adds noise to your Matrix actions (SR5 p. 441); noise reduction programs still apply.')}>
+            {t('Jammed +{n}', { n: ds.jam })}
           </Badge>
         )}
         {persona.linkLocked && (

@@ -22,6 +22,7 @@ import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts'
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { recordAction } from '../lib/combat-actions.ts';
+import { runHealthHooks } from '../lib/health-hooks.ts';
 import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
 import { adoptSeedContainers } from '../lib/foundry/containers.ts';
 import {
@@ -94,10 +95,16 @@ const HEALTH_MARKERS: Partial<Record<HealthStatus, string>> = { 'hors de combat'
  * After a condition change: refresh the combat tracker's KO flag and, when the health status changed,
  * swap the automatic 'inconscient' / 'mort' markers on the actor's tokens (other markers stay as they are).
  */
-export function syncHealth(state: TableState, a: Actor, wasStatus: HealthStatus | null): HealthStatus {
+/**
+ * After a health change: tracker « down » flags, token markers, and the health hooks (server/lib/health-hooks.ts: the biomonitor
+ * alert of 35-gear) when given the action context and the overflow before the change.
+ */
+export function syncHealth(state: TableState, a: Actor, wasStatus: HealthStatus | null, hook?: { ctx: ActionContext; wasOverflow: number }): HealthStatus {
   const status = statusOf(a);
   const down = status === 'hors de combat' || status === 'mort';
   for (const e of state.combat?.entries || []) if (e.actorId === a.id) e.down = down;
+  const overflow = Number(a.condition?.overflow) || 0;
+  if (hook && (status !== wasStatus || overflow !== hook.wasOverflow)) runHealthHooks(hook.ctx, a, { was: wasStatus, status, wasOverflow: hook.wasOverflow, overflow });
   if (status === wasStatus) return status;
   const marker = HEALTH_MARKERS[status];
   for (const m of Object.values<GameMap>(state.maps || {})) {
@@ -760,6 +767,7 @@ export function applyDamage(ctx: ActionContext, a: Actor, n: number, type: Damag
   const d = deriveFull(a);
   const c = a.condition;
   const wasStatus = statusOf(a);
+  const wasOverflow = Number(c.overflow) || 0;
   const before = { ...c };
   let toPhysical = 0;
   if (type === 'S') {
@@ -777,7 +785,7 @@ export function applyDamage(ctx: ActionContext, a: Actor, n: number, type: Damag
     }
   }
   c.overflow = Math.min(c.overflow, d.overflowMax + 1);
-  const status = syncHealth(ctx.state, a, wasStatus);
+  const status = syncHealth(ctx.state, a, wasStatus, { ctx, wasOverflow });
   // Translatable log line (status values are stored French words, translated as nested keys).
   let i18n: I18nEntry;
   if (a.type === 'npc') {
@@ -981,7 +989,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   // Modifiers of the actor's gear, qualities, powers, implants (shared/modifiers.js) — computed here, never taken from the
   // client: the client only says which situational switches are on (`conditions`, checked against the actor's modifiers)
   // and which bonuses to leave out (`ignore`: players may only drop bonuses, the GM any modifier).
-  const mods = actor && !base ? actorModifiers(actor, { weaponId: weapon?.id }) : [];
+  const mods = actor && !base ? actorModifiers(actor, { weaponId: weapon?.id, state: ctx.state }) : [];
   let conditions = cleanConditions(mods, payload.conditions);
   const rctx: Loose = actor ? rollContext(actor, { skillId, attr: A1, attr2: A2, test, weaponId: weapon?.id }) : {};
   // Matrix situation (« en RV chaude », « dans un hôte ») comes from the actor's persona, not from a switch — except for the
@@ -1328,8 +1336,9 @@ const mod: ServerModule<ExpressApp> = {
         const a = getActor(ctx, actorId);
         requireOwn(ctx, actorId);
         const wasStatus = statusOf(a);
+        const wasOverflow = Number(a.condition?.overflow) || 0;
         applyPatch(ctx, a, patch);
-        syncHealth(ctx.state, a, wasStatus);
+        syncHealth(ctx.state, a, wasStatus, { ctx, wasOverflow });
         return true;
       },
     },

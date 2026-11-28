@@ -12,7 +12,7 @@ import {
 } from '/shared/vision.ts';
 import { LockDialog, type LockDoor } from './locks.tsx';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
-import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type Point } from './renderer.ts';
+import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
@@ -372,11 +372,21 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       const c = targetCover;
       lines.push({ from: attackerTok.id, to: targetTok.id, color: coverColor(c), dashed: !c.los });
     }
+    // Device zones of this map (35-gear): the server already kept the ones this user may see.
+    const zones: ZoneMark[] = [];
+    for (const z of game.gear?.zones || []) {
+      const tok = z.tokenId ? (map.tokens || []).find((tt) => tt.id === z.tokenId) : null;
+      if (!tok || z.mapId !== map.id) continue;
+      const reach = z.kind === 'whiteNoise' ? Number(z.radiusM) || z.rating : z.rating * (Number(z.falloffM) || 5);
+      const label = z.kind === 'whiteNoise' ? t('White noise {r}', { r: z.rating }) : z.shape === 'self' ? t('Headjammer {r}', { r: z.rating }) : t('Jammer {r}', { r: z.rating });
+      zones.push({ tokenId: tok.id, kind: z.kind, shape: z.shape, reach, aim: z.aim || null, label });
+    }
     // Placed charges of this map (the view only has the user's own, the GM's all).
     const charges = (game.demolitions?.charges || []).filter((c) => c.status === 'placed' && c.placed?.mapId === map.id).slice(0, 20)
       .map((c) => ({ x: c.placed!.x, y: c.placed!.y, label: `💣 ${c.name}` }));
-    if (!targetTok && !aimHere && !blasts.length && !lines.length && !charges.length) return null;
+    if (!targetTok && !aimHere && !blasts.length && !lines.length && !zones.length && !charges.length) return null;
     return {
+      zones,
       cover: targetCover && targetCover.blockers.length ? { color: coverColor(targetCover), blockers: targetCover.blockers } : null,
       targetTokenId: targetTok?.id || null,
       targetLabel: targetTok ? (targetMeters !== null ? `${targetTok.name} · ${targetMeters} m` : targetTok.name) : null,
@@ -387,7 +397,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       lines,
       charges,
     };
-  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors, game.demolitions]);
+  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors, game.gear, game.demolitions]);
 
   const scene = useMemo<MapScene>(
     () => ({
