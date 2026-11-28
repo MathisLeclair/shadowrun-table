@@ -331,7 +331,7 @@ export function snapshotOf(fresh: FieldRec): PcSnapshot {
  * so the snapshots stored on the live actors stay valid, and the app's state (where an item is, rounds loaded, grenades left) is
  * never mistaken for a Foundry change.
  */
-const INVENTORY_FIELDS: Record<string, string[]> = { weapons: ['location', 'ammoLoaded', 'qty'], armor: ['location'], gear: ['location'] };
+const INVENTORY_FIELDS: Record<string, string[]> = { weapons: ['location', 'ammoLoaded', 'qty'], armor: ['location'], gear: ['location', 'uses'] };
 /** Hash of a fresh item as stored in a snapshot. */
 function itemHash(list: string, it: unknown): string {
   const skip = INVENTORY_FIELDS[list];
