@@ -74,4 +74,5 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 [rules/README.md](rules/README.md) — what the app automates, with book and page, and the « follow Chummer when
 ambiguous » rule: [dice & tests](rules/dice-and-tests.md), [combat](rules/combat.md), [vehicles](rules/vehicles.md), [matrix](rules/matrix.md),
 [magic](rules/magic.md), [chargen](rules/chargen.md), [availability & shop](rules/availability-and-shop.md),
-[advancement](rules/advancement.md), [modifiers stacking](rules/modifiers-stacking.md), [social tests](rules/social.md), [demolitions](rules/demolitions.md), [healing](rules/healing.md), [drugs](rules/drugs.md).
+[advancement](rules/advancement.md), [modifiers stacking](rules/modifiers-stacking.md), [social tests](rules/social.md), [demolitions](rules/demolitions.md), [healing](rules/healing.md), [drugs](rules/drugs.md),
+[perception & stealth](rules/perception-and-stealth.md).

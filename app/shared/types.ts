@@ -306,6 +306,8 @@ export interface RollRecord extends RollResult {
   contactRoll?: ContactRollInfo;
   /** Social test rolls (37-social). */
   social?: SocialLogInfo;
+  /** Sneaking / Perception rolls of a stealth check (26-stealth). */
+  stealth?: StealthLogInfo;
   avail?: AvailRollInfo;
   /** Attack rolls (33-attacks). */
   attackId?: string;
@@ -3424,6 +3426,8 @@ export interface TableState {
   magic: MagicState;
   /** Social tests, NPC attitudes (37-social). */
   social: SocialState;
+  /** Sneaking checks on the map (26-stealth). */
+  stealth?: StealthState;
   chargen: ChargenState;
   foundry: FoundryState;
   chummer: ChummerState;
@@ -3438,6 +3442,8 @@ export interface TableState {
   heal?: HealState;
   /** Table display links (96-display). */
   displays?: Record<string, DisplayLink>;
+  /** Switched-on devices that act on the map: jammers, white noise generators (35-gear). */
+  gear?: GearState;
 }
 
 /**
@@ -3474,6 +3480,8 @@ export interface GameView {
   matrix: MatrixView;
   magic: MagicView;
   social: SocialView;
+  /** Players: checks of their own tokens, without candidates, results or spotters. */
+  stealth?: StealthState;
   chargen: ChargenState;
   /** GM only. */
   foundry?: FoundryState;
@@ -3496,6 +3504,40 @@ export interface GameView {
   displaysOnline?: string[];
   /** A table display only: its settings, as the GM set them (no token). */
   display?: DisplayView;
+  /** Device zones (35-gear); players: zones whose carrier token they see, plus their own. */
+  gear?: GearState;
+}
+
+// =====================================================================================================================
+// Device zones — owner: 35-gear.ts, pure rules in shared/gear-actions.ts (zones) and shared/matrix.ts (jamNoise)
+// =====================================================================================================================
+
+/**
+ * A switched-on device that acts around its carrier (SR5 p. 441): a jammer (Matrix noise) or a white noise generator (−Rating
+ * on Perception tests to overhear a conversation). It follows the carrier's token: the client draws it from the token's cell.
+ */
+export interface GearZone {
+  id: string;
+  kind: 'jam' | 'whiteNoise';
+  /** The carrier: the actor whose token the zone follows (a headjammer: its wearer). */
+  actorId: ActorId;
+  /** The actor whose gear holds the item (a headjammer put on a prisoner: its owner). */
+  ownerId: ActorId;
+  gearId: string;
+  tokenId: string | null;
+  mapId: MapId;
+  /** sphere: area jammer, white noise; cone: directional jammer (30°, toward `aim`); self: headjammer (the wearer only). */
+  shape: 'sphere' | 'cone' | 'self';
+  rating: number;
+  /** Metres per point of noise lost (5 area, 20 directional). */
+  falloffM?: number;
+  /** Radius in metres (white noise generator). */
+  radiusM?: number;
+  /** Cell the directional jammer points at. */
+  aim?: { x: number; y: number };
+}
+export interface GearState {
+  zones: GearZone[];
 }
 
 // =====================================================================================================================
@@ -3592,6 +3634,67 @@ export interface SocialView {
 export interface SocialLogInfo {
   testId: string;
   side: 'speaker' | 'target';
+}
+
+// =====================================================================================================================
+// Sneaking vs Perception on the map — owner: 26-stealth.ts, pure rules in shared/perception.ts
+// =====================================================================================================================
+
+export type StealthStatus = 'gm' | 'rolled' | 'done' | 'dropped';
+/** An NPC token that could notice the sneaker (GM only). */
+export interface StealthCandidate {
+  tokenId: string;
+  actorId: ActorId | null;
+  name: string;
+  meters: number;
+  /** The sneaker's cell is in this token's line of sight and light (shared/vision.ts computeVisibility). */
+  sees: boolean;
+  /** Visual environment modifier (Visibility and Light, SR5 p. 175) after the token's vision. */
+  env: number;
+}
+/** One observer's Perception roll (GM only). */
+export interface StealthResult {
+  tokenId: string;
+  name: string;
+  hits: number;
+  spotted: boolean;
+  sense: 'visual' | 'hearing';
+  leader?: boolean;
+  /** Teamwork assistant: its hits went to the leader. */
+  assist?: boolean;
+  glitch?: boolean;
+  critGlitch?: boolean;
+  logId: string;
+}
+/** One Sneaking check, from the sneaker's roll to the GM's decision. */
+export interface StealthCheck {
+  id: string;
+  ts: Timestamp;
+  userId: UserId;
+  mapId: MapId;
+  tokenId: string;
+  actorId: ActorId;
+  status: StealthStatus;
+  /** The Sneaking roll. */
+  hits: number;
+  glitch: boolean;
+  critGlitch: boolean;
+  logId: string;
+  candidates?: StealthCandidate[];
+  results?: StealthResult[];
+  outcome?: 'hidden' | 'spotted';
+  /** Token ids of the observers who spotted the sneaker. */
+  spottedBy?: string[];
+}
+/** state.stealth (26-stealth). */
+export interface StealthState {
+  /** Newest first, at most 30. */
+  checks: StealthCheck[];
+}
+/** `roll.stealth` of a Sneaking or Perception roll. */
+export interface StealthLogInfo {
+  checkId: string;
+  side?: 'sneaker' | 'observer';
 }
 
 // =====================================================================================================================
@@ -3783,6 +3886,8 @@ export interface ServerEvents {
   'assistant:step': { conversationId: string; phase: 'thinking' | 'message' | 'tools' };
   'assistant:delta': { conversationId: string; text: string };
   'assistant:done': { conversationId: string };
+  /** Biomonitor alert for the wearer's players (35-gear): shown as a toast. */
+  'gear/alert': { message: I18nMessage };
   /** A handout was revealed to the player. */
   'campaign/handout': { id: string; title: string };
   /** A news item was revealed to the player. */

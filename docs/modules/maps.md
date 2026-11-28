@@ -10,7 +10,11 @@ Tile maps, tokens, doors, lights, fog of war and line of sight; Foundry-style se
 | tests | `node tools/test-maps.ts` (port 3201), `node tools/check-maps.ts` |
 
 Library maps shared by every table: [map-library.md](map-library.md). Combat marks on the map (targets, blasts):
-[attacks.md](attacks.md).
+[attacks.md](attacks.md). Device zones (jammers, white noise generators, `game.gear.zones`) are drawn with the combat
+marks (`CombatMarks.zones`, `renderer.drawCombatMarks`): a ring around the carrier's token at the distance where the
+noise falls to 0 (or the white noise radius), a 30° wedge for the directional jammer, a dotted ring for a headjammer,
+labelled « Jammer 6 » / « White noise 4 »; they follow the token as it moves. See
+[gear-actions](gear-actions.md#devices-61-zones-jammers-white-noise-biomonitor).
 
 > Tokens may carry `astral: true` (an astral form, 47-magic): players without astral sight do not get them — see [magic.md](magic.md#astral).
 
@@ -120,6 +124,53 @@ cover » / « · no line of sight », a line attacker → target is drawn green 
 dashed grey (no LOS) and the `blockers` cells are tinted (`CombatMarks.cover`, `renderer.drawCombatMarks`). The ruler
 panel adds the same line when a measure goes from one token to another. Players compute it on their masked map (a
 visible target's surroundings are visible); the server's `atk.cover` is the one the attack uses.
+
+## Sneaking
+
+Owner: `server/modules/26-stealth.ts`; rules: `shared/perception.ts`, [rules/perception-and-stealth.md](../rules/perception-and-stealth.md).
+Tests: `tools/test-stealth.ts` (port 3220).
+
+**State** `state.stealth: { checks: StealthCheck[] }` (newest first, at most 30, open ones kept; `init` drops checks of
+deleted maps). A check: `{ id, ts, userId, mapId, tokenId, actorId, status: 'gm'|'rolled'|'done'|'dropped', hits,
+glitch, critGlitch, logId (the Sneaking roll), candidates?, results?, outcome?: 'hidden'|'spotted', spottedBy? }`
+(`shared/types.ts StealthCheck`).
+
+**Actions**
+- `stealth/sneak` (owner of the token's actor, or GM) `{ mapId, tokenId, useSpec?, explode?, conditions?, ignore?,
+  modifier? (−10…10) }`. Players: the active map, their own token, not while `movementLocked`. One open check per token
+  (the previous one is dropped). The server rolls Sneaking + AGI [Physical] with `performRoll` (a normal visible roll,
+  `roll.stealth = { checkId, side: 'sneaker' }`; the sneaker's own modifiers apply: Catlike, Chameleon suit, Ruthenium /
+  thermal switches…) and lists the **candidates**: every other token with a non-PC character sheet, not `ally` / `pc`,
+  not `astral`, not `inconscient` / `mort`, with `sees` (the sneaker's cell is in `computeVisibility(map, [token])`),
+  `meters` (`cellDistance`) and `env` (visual modifier, below). The GM hears the `notify` sound.
+- `stealth/resolve` (GM) `{ checkId, observers: [{ tokenId, sense: 'visual'|'hearing', mods: [PERCEPTION_MODS ids],
+  useSneaking?, pool? (token without sheet) }], teamwork?, leaderId? }`. Any token of the map may observe. Each roll is
+  secret: Perception + INT [Mental] with the switch `perception-visual` / `perception-hearing` (active enhancements),
+  or Sneaking + INT [Mental] with `useSneaking`; named lines = the ticked rows + « env. (visibility, light) » for a
+  visual observer (recomputed from the current positions). Teamwork (2+ observers): assistants first, then the leader
+  (the GM's pick, else the highest pool) with `teamwork +N` dice and `teamwork +N` on the limit (`RollInternal.limitBonus`).
+  `spotted = hits > check.hits`; with teamwork the team spots or not together. Status `rolled`; nothing changes on the
+  map yet.
+- `stealth/settle` (GM) `{ checkId, outcome, spottedBy? }` (from `gm` or `rolled`): `hidden` adds the token status
+  `'caché'` (« hidden », glyph ◐), `spotted` removes it (`spottedBy` defaults to the observers who spotted). Log for
+  everyone: « {name} slips by unnoticed. » / « {name} is spotted by {who}! ». A spotter is named only for the players
+  who see its token (not hidden, not astral, in their vision); for the others it is « someone » (one entry per group of
+  players, `to: [...]`, plus a GM-only entry with every name). A hidden sneaker's line is GM-only.
+- `stealth/drop` (GM, or the player who started it) `{ checkId }`.
+- Moving the token afterwards does **not** clear `'caché'`: the GM asks for a new check when the situation changes.
+
+**Views.** GM: everything. Players: the checks of their own characters, without `candidates`, `results` or
+`spottedBy`. Observer rolls are GM-only; hidden NPC names never reach a player's view or log.
+
+**Client.** Token menu « 🥷 Sneak » (players: own token; GM: PC / ally tokens) opens `map/StealthModal.tsx` (pool and
+Physical limit preview, `RollModifiersPanel` switches, specialization, Edge). The player's map then shows the banner
+« 🥷 Sneaking: 4 hits · waiting for the GM » (✕ withdraws). `map/StealthPrompt.tsx` (global component) shows the GM the
+oldest open check: candidates (name, metres, 👁 sees / 👂 out of sight, visual env), `sees` ones ticked on sight and the
+others unticked on hearing, row chips, « use Sneaking », « Add an observer… » (pool for a token without sheet), Teamwork
+toggle (on by default with 2+ ticked) and leader, « Roll Perception », then the results (hits vs the sneaker's, ✓ / ✗)
+with « Hidden » / « Spotted ». « Later » hides it for the session. While it is open the candidates are outlined on the
+map (`ui.stealthOutline` → `CombatMarks.outlines`). `LogDock` adds « 🥷 Sneaking — 4 hits · waiting for the GM » under a
+`roll.stealth` roll (`map/StealthLine.tsx`).
 
 ## Ruler
 

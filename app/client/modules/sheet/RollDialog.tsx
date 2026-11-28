@@ -238,7 +238,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const short = fire && loaded > 0 && loaded < fire.rounds ? fire.rounds - loaded : 0;
   const shownDefense = fire && fire.defense ? Math.min(0, fire.defense + short) : 0;
   const blockedByAmmo = outOfAmmo && !(gm && ammoOverride);
-  const mods = useModifiers(sheet, { weaponId: preset.weaponId });
+  const mods = useModifiers(sheet, { weaponId: preset.weaponId, game });
   const dm = useMemo(() => (sheet ? (derivedWithModifiers(sheet, mods) as DerivedMods) : null), [sheet, mods]);
   // Same rules as the server: a test key only on its own attributes; the wound modifier on every test but damage resistance
   // (players cannot leave it out); the Matrix situation from the persona.

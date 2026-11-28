@@ -39,6 +39,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 | [availability-and-shop.md](availability-and-shop.md) | availability test, delivery, overpay, legality, upgrades availability, lifestyle cost, martial arts |
 | [advancement.md](advancement.md) | karma costs, training time |
 | [modifiers-stacking.md](modifiers-stacking.md) | what stacks: armor, accessories, baked bonuses, monitors, limits |
+| [perception-and-stealth.md](perception-and-stealth.md) | Sneaking vs Perception on the map: opposed test, Perception Test Modifiers, visibility and light, teamwork of observers |
 | [healing.md](healing.md) | Healing Modifiers, First Aid, medkits, Medicine, stabilization and bleeding out, natural recovery, Heal / Stabilize spells |
 | [drugs.md](drugs.md) | the ten SR5 drugs (speed, duration, effects, crash), slap patches, addiction (SR5 pp. 408-414, 451), where the book wins over Chummer |
 | [locks.md](locks.md) | door locks: picking, maglock case and anti-tamper, rewiring, sequencer, passkey and forged keycard, extended tests |

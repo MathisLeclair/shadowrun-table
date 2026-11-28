@@ -183,3 +183,19 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
 .map-cover-good { color: #f08a3c; }
 .map-cover-noLos { color: #9aa8b6; }
 .map-banner [class*='map-cover-'] { white-space: nowrap; }
+
+/* Sneaking (StealthModal, StealthPrompt, banner, log line) */
+.map-stealth-modal { display: flex; flex-direction: column; gap: 10px; }
+.map-stealth-prompt { display: flex; flex-direction: column; gap: 8px; }
+.map-stealth-row { border: 1px solid var(--line, #333); border-radius: 6px; padding: 6px 8px; opacity: 0.7; }
+.map-stealth-row.on { opacity: 1; border-color: var(--amber, #ffb347); }
+.map-stealth-row-main { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.map-stealth-row-opts { margin-top: 6px; }
+.map-stealth-row .bad { color: var(--red, #e05c5c); }
+.map-stealth-results { width: 100%; border-collapse: collapse; }
+.map-stealth-results td { padding: 4px 6px; border-bottom: 1px solid var(--line, #333); }
+.map-stealth-results tr.spotted td { color: var(--red, #e05c5c); }
+.map-stealth-banner { display: flex; align-items: center; gap: 8px; }
+.map-stealth-banner-x { background: none; border: 0; color: inherit; cursor: pointer; opacity: 0.7; }
+.map-stealth-banner-x:hover { opacity: 1; }
+.map-stealth-line { margin-top: 2px; }

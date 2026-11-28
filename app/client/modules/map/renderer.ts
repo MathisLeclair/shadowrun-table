@@ -85,7 +85,18 @@ export interface CombatLineMark {
   dashed?: boolean;
   label?: string | null;
 }
+/** Device zone (state.gear.zones, 35-gear): a ring around the carrier's token, a cone for the directional jammer. */
+export interface ZoneMark {
+  tokenId: string;
+  kind: 'jam' | 'whiteNoise';
+  shape: 'sphere' | 'cone' | 'self';
+  /** Metres: where the jamming noise falls to 0, or the white noise radius. */
+  reach: number;
+  aim?: Point | null;
+  label: string;
+}
 export interface CombatMarks {
+  zones?: ZoneMark[];
   blasts?: CombatBlastMark[];
   lines?: CombatLineMark[];
   targetTokenId?: string | null;
@@ -94,6 +105,8 @@ export interface CombatMarks {
   aimLabel?: string | null;
   /** Metres. */
   aimReach?: number;
+  /** Tokens outlined while the GM's Sneaking prompt is open (the NPCs that could notice the sneaker). */
+  outlines?: string[];
   /** Line of sight / cover of the target: the cells (or wall midpoints) that obscure it, tinted lightly. */
   cover?: { color: string; blockers: Point[] } | null;
   /** Placed explosive charges (36-demolitions) the user may see: owner's player and GM. */
@@ -1338,7 +1351,7 @@ export class MapRenderer {
     if (this.anims.size || this.pings.length) return 'fast';
     const sc = this.scene!;
     if (!sc?.map) return false;
-    if (sc.turnTokenId || this.machinery.length || this.overlay?.animate || sc.combatMarks?.targetTokenId || sc.combatMarks?.aim) return 'slow';
+    if (sc.turnTokenId || this.machinery.length || this.overlay?.animate || sc.combatMarks?.targetTokenId || sc.combatMarks?.aim || sc.combatMarks?.outlines?.length) return 'slow';
     return false;
   }
 
@@ -1969,6 +1982,30 @@ export class MapRenderer {
     };
     const mpc = Number(this.scene!.map!.metersPerCell) || 1;
     ctx.save();
+    // Device zones: jammers violet, white noise grey-blue; they follow the token as it moves.
+    for (const z of cm.zones || []) {
+      const p = tokPos(z.tokenId);
+      if (!p) continue;
+      const col = z.kind === 'jam' ? '#9d7ce0' : '#8fb3c9';
+      const r = z.shape === 'self' ? p.r + 7 : Math.max(p.r + 4, (z.reach / mpc) * scale);
+      ctx.fillStyle = rgba(col, z.shape === 'self' ? 0 : 0.08);
+      ctx.strokeStyle = rgba(col, 0.75);
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(z.shape === 'self' ? [3, 3] : [8, 5]);
+      ctx.beginPath();
+      if (z.shape === 'cone' && z.aim) {
+        const a = C(z.aim.x, z.aim.y);
+        const ang = Math.atan2(a.y - p.y, a.x - p.x);
+        const half = (15 * Math.PI) / 180;
+        ctx.moveTo(p.x, p.y);
+        ctx.arc(p.x, p.y, r, ang - half, ang + half);
+        ctx.closePath();
+      } else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      this.drawLabel(ctx, this.toWorld(p.x, p.y - p.r - (z.shape === 'self' ? 24 : 30)), z.label, col);
+    }
     for (const b of cm.blasts || []) {
       const c = C(b.x, b.y);
       const reach = (Number(b.reach) || 0) / mpc;
@@ -2080,6 +2117,17 @@ export class MapRenderer {
       if (l.label) this.drawLabel(ctx, this.toWorld((ax + zx) / 2, (ay + zy) / 2 - 12), l.label, l.color || '#e05c5c');
     }
     const k = (Math.sin(now / 300) + 1) / 2;
+    for (const id of cm.outlines || []) {
+      const p = tokPos(id);
+      if (!p) continue;
+      ctx.strokeStyle = rgba('#ffb347', 0.75 + k * 0.25);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 5 + k * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (cm.targetTokenId) {
       const p = tokPos(cm.targetTokenId);
       if (p) {

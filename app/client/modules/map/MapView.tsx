@@ -5,6 +5,7 @@ import { Button, IconButton, Select, Toggle, Badge, SearchBox, NumberInput, conf
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, openSheet, toast, type UIState } from '../../lib/ui-store.ts';
 import { openSocial } from '../social/common.tsx';
+import StealthModal from './StealthModal.tsx';
 import { derive } from '/shared/sr5.ts';
 import {
   buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, coverBetween, wallMidpoint,
@@ -12,7 +13,7 @@ import {
 } from '/shared/vision.ts';
 import { LockDialog, type LockDoor } from './locks.tsx';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
-import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type Point } from './renderer.ts';
+import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
@@ -228,6 +229,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const dragRef = useRef<BoxDrag | TokenDrag | null>(null);
   const tipRef = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [sneakTokenId, setSneakTokenId] = useState<string | null>(null);
   const [lockDoorId, setLockDoor] = useState<string | null>(null);
   const [preview, setPreview] = useState('');
   const [tintUnseen, setTintUnseen] = useState(false);
@@ -256,6 +258,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const selected = useMemo(() => new Set<string>(ui.selectedTokenIds || []), [ui.selectedTokenIds]);
   const own = useMemo(() => new Set(me.characterIds || []), [me.characterIds]);
   const ownsToken = (tt: Token | null | undefined) => !!tt?.actorId && own.has(tt.actorId);
+  /** A token that can sneak: a character sheet (not a vehicle). */
+  const canSneak = (tt: Token) => !!tt.actorId && !tt.vehicleId && hasSheet(actors[tt.actorId]);
   // The door of the open lock dialog, live (the case opens, the progress grows).
   const lockDoor: LockDoor | null = (() => {
     if (!lockDoorId) return null;
@@ -337,6 +341,9 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const inCombat = !!combat?.active && (!combat.mapId || combat.mapId === map.id);
 
   // Combat marks: my target, my aimed point, blasts and pending attacks of this map (attacks module).
+  // Sneaking: the player's open checks on this map (banner); the GM's prompt outlines its candidates (StealthPrompt).
+  const myStealth = isGM ? [] : (game.stealth?.checks || []).filter((c) => c.mapId === map.id && (c.status === 'gm' || c.status === 'rolled'));
+  const stealthOutline: { mapId: string; tokenIds: string[] } | null = isGM && ui.stealthOutline?.mapId === map.id ? ui.stealthOutline : null;
   const targetTok = ui.targetTokenId ? (map.tokens || []).find((tt) => tt.id === ui.targetTokenId) || null : null;
   const attackerTok = isGM
     ? (map.tokens || []).find((tt) => selected.has(tt.id) && tt.id !== targetTok?.id && tt.actorId && hasSheet(actors[tt.actorId])) || null
@@ -372,11 +379,22 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       const c = targetCover;
       lines.push({ from: attackerTok.id, to: targetTok.id, color: coverColor(c), dashed: !c.los });
     }
+    const outlines = stealthOutline?.tokenIds || [];
+    // Device zones of this map (35-gear): the server already kept the ones this user may see.
+    const zones: ZoneMark[] = [];
+    for (const z of game.gear?.zones || []) {
+      const tok = z.tokenId ? (map.tokens || []).find((tt) => tt.id === z.tokenId) : null;
+      if (!tok || z.mapId !== map.id) continue;
+      const reach = z.kind === 'whiteNoise' ? Number(z.radiusM) || z.rating : z.rating * (Number(z.falloffM) || 5);
+      const label = z.kind === 'whiteNoise' ? t('White noise {r}', { r: z.rating }) : z.shape === 'self' ? t('Headjammer {r}', { r: z.rating }) : t('Jammer {r}', { r: z.rating });
+      zones.push({ tokenId: tok.id, kind: z.kind, shape: z.shape, reach, aim: z.aim || null, label });
+    }
     // Placed charges of this map (the view only has the user's own, the GM's all).
     const charges = (game.demolitions?.charges || []).filter((c) => c.status === 'placed' && c.placed?.mapId === map.id).slice(0, 20)
       .map((c) => ({ x: c.placed!.x, y: c.placed!.y, label: `💣 ${c.name}` }));
-    if (!targetTok && !aimHere && !blasts.length && !lines.length && !charges.length) return null;
+    if (!targetTok && !aimHere && !blasts.length && !lines.length && !zones.length && !charges.length && !outlines.length) return null;
     return {
+      zones,
       cover: targetCover && targetCover.blockers.length ? { color: coverColor(targetCover), blockers: targetCover.blockers } : null,
       targetTokenId: targetTok?.id || null,
       targetLabel: targetTok ? (targetMeters !== null ? `${targetTok.name} · ${targetMeters} m` : targetTok.name) : null,
@@ -386,8 +404,9 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       blasts: blasts.map((b) => ({ ...b, label: blastLabel(b) })),
       lines,
       charges,
+      outlines,
     };
-  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors, game.demolitions]);
+  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors, game.gear, game.demolitions, stealthOutline]);
 
   const scene = useMemo<MapScene>(
     () => ({
@@ -994,6 +1013,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       {isGM ? gmToolbar : playerToolbar}
       <div className="map-banners">
         {map.movementLocked && <div className="map-banner warn">⊘ {t('Movement locked by the GM')}</div>}
+        {!isGM && myStealth.map((c) => <div key={c.id} className="map-banner map-stealth-banner">
+          🥷 {t('Sneaking: {n} hits', { n: c.hits })} · {c.status === 'gm' ? t('waiting for the GM') : t('the GM is deciding')}
+          <button className="map-stealth-banner-x" onClick={() => send('stealth/drop', { checkId: c.id }).catch(quiet)} title={t('Withdraw')}>✕</button>
+        </div>)}
         {view.preview && (
           <div className="map-banner info">
             {t('Preview: {view}', { view: previewOptions.find((o) => o.value === preview)?.label || '' })}{' '}
@@ -1067,6 +1090,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           {tip.text}
         </div>
       )}
+      {sneakTokenId && <StealthModal game={game} mapId={mapId} tokenId={sneakTokenId} onClose={() => setSneakTokenId(null)} />}
       {lockDoor?.lock && createPortal(<LockDialog game={game} map={map} door={lockDoor} near={(tk) => tokenNearDoor(tk, lockDoor.id)} onClose={() => setLockDoor(null)} />, document.body)}
       {menu && (
         <ContextMenu menu={menu} onClose={() => setMenu(null)}>
@@ -1126,6 +1150,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
             <button className="map-menu-item" onClick={act(() => openSheet(tok.actorId))}>
               {t('Open the sheet')}
             </button>
+            {canSneak(tok) && (
+              <button className="map-menu-item" onClick={act(() => setSneakTokenId(tok.id))}>
+                🥷 {t('verb::Sneak')}
+              </button>
+            )}
             <button className="map-menu-item" onClick={act(() => send('maps/updateToken', { mapId, tokenId: tok.id, patch: { light: hasTorch ? null : TORCH } }).catch(quiet))}>
               {hasTorch ? t('Turn off the light') : t('Turn on a flashlight')}
             </button>
@@ -1162,6 +1191,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           {!multi && tok.actorId && actors[tok.actorId] && !tok.vehicleId && (
             <button className="map-menu-item" onClick={act(() => openSocial({ targetActorId: tok.actorId }))}>
               💬 {t('Social test')}
+            </button>
+          )}
+          {!multi && canSneak(tok) && (tok.disposition === 'pc' || tok.disposition === 'ally' || actors[tok.actorId!]?.type === 'pc') && (
+            <button className="map-menu-item" onClick={act(() => setSneakTokenId(tok.id))}>
+              🥷 {t('verb::Sneak')}
             </button>
           )}
           {!multi && tok.actorId && (

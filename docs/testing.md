@@ -53,7 +53,7 @@ run at the same time.
 | `test-display.ts` | 3975 | [display](modules/display.md) |
 | `test-demo.ts` | 3960-3969 (uses 3960-3961; short reset timers through the `SR_DEMO_*` variables) | [demo-table](modules/demo-table.md) |
 | `test-foundry.ts` | 3272 | [foundry](modules/foundry.md) |
-| `test-gear.ts` | 3460-3464 (uses 3460; drugs, patches and timed effects 3461 and door locks 3463, both with `SR_GEAR_TEST=1`; #61 adds cases on 3462, 3464) | [gear-actions](modules/gear-actions.md) |
+| `test-gear.ts` | 3460-3464 (uses 3460; drugs, patches and timed effects #60 on 3461 and door locks on 3463, both with `SR_GEAR_TEST=1`; devices #61 on 3462; 3464 free) | [gear-actions](modules/gear-actions.md) |
 | `test-healing.ts` | 3466 | [healing](modules/healing.md) |
 | `test-home.ts` | no server | [lifestyles](modules/lifestyles.md#homes) |
 | `test-i18n.ts` | 3800-3849 | [i18n](i18n.md) |
@@ -77,6 +77,7 @@ run at the same time.
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
+| `test-stealth.ts` | 3220 | [maps](modules/maps.md#sneaking) |
 | `test-shop.ts` | 3250 | [shop](modules/shop.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
 | `test-demolitions.ts` | 3680 | [demolitions](modules/demolitions.md) |

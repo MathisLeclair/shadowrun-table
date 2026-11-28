@@ -2,8 +2,9 @@
 
 What an inventory item can DO: restock a medkit, First Aid / Medicine with it ([healing](healing.md)), take a drug, apply a
 slap patch, load and inject a syringe (timed effects in `actor.effects`), bypass door locks (`gear/lock`), forge a
-keycard; devices come with #61. Definitions in `shared/gear-actions.ts` (pure, shared by the server and the sheet);
-server `server/modules/35-gear.ts` (`name: 'gear'`, no state slice of its own); UI `client/modules/sheet/gear-actions.tsx`
+keycard, switch devices on and off (jammers, white noise generator, biomonitor). Definitions in `shared/gear-actions.ts`
+(pure, shared by the server and the sheet);
+server `server/modules/35-gear.ts` (`name: 'gear'`, slice `state.gear.zones`: [device zones](#devices-61-zones-jammers-white-noise-biomonitor)); UI `client/modules/sheet/gear-actions.tsx`
 (+ `gear-actions.css`), used by `tab-inventory.tsx` and `combat/CombatDock.tsx`. Tests: `node tools/test-gear.ts`
 (ports 3460-3464).
 
@@ -40,6 +41,16 @@ Rows shipped:
 | the ten SR5 drugs (`drug:<id>`) | `shared/drugs.ts` `DRUGS` | « Take a dose » (`kind: 'drug'`) | — |
 | Stim, Tranq, Trauma, Antidote patches | `320bd9e3…`, `5e4f9fdf…`, `5de1956f…`, `47e12d78…` | « Apply » (`kind: 'patch'`) | — |
 | Chem patch, Disposable Syringe | `d1c0cab8…`, `6cf42a40…` | « Load a dose », « Apply » / « Inject » (`kind: 'inject'`) | — |
+
+Device rows (#61, « Switch on / off », `kind: 'device'`, Simple, Use Simple Device SR5 p. 166, `target: 'none'`):
+
+| row | catalog | `device` |
+|---|---|---|
+| Jammer, Area | `6576cfa9…` | `jam`, sphere, `falloffM: 5` (SR5 p. 441) |
+| Jammer, Directional | `f47ee634…` | `jam`, cone 30°, `falloffM: 20`, needs an aim |
+| Headjammer | `3447ab94…` | `jam`, `self` (the wearer and their implants); `target: 'selfOrTouch'` (put on a prisoner) |
+| White Noise Generator | `7e887224…` | `whiteNoise`, sphere of Rating m, ×3 wireless on |
+| Biomonitor | `e97c478c…` | `biomonitor` (« Wireless on / off », SR5 p. 450): no zone, health alerts |
 
 Helpers: `gearRating`, `maxUsesOf`, `usesLeft` (absent = full, clamped), `isSupplyFor`, `qtyOfGear`.
 
@@ -78,6 +89,46 @@ Foundry re-imports (`INVENTORY_FIELDS.gear`); the Chummer export ignores it.
 Generic `consume`: `qty − 1` and « {n} left — 📖 {ref} » with the item's `source` / `page` (e.g. Ank’Lay’s Hurlg, CF p.
 181). The effects are the GM's: drugs with rules have their own row (« Drugs » below), the others get the GM's custom
 effect form (`gear/addEffect`).
+
+## Devices (#61): zones, jammers, white noise, biomonitor
+
+**State** — `state.gear.zones: GearZone[]` (`shared/types.ts`), owned by `35-gear`:
+`{ id, kind: 'jam' | 'whiteNoise', actorId (carrier: the token followed; a headjammer: its wearer), ownerId (whose gear
+holds the item), gearId, tokenId, mapId, shape: 'sphere' | 'cone' | 'self', rating, falloffM?, radiusM?, aim? }`.
+
+- **Switch on / off** (`gear/use` action `device`, `options: { on?, aim?: { x, y } }`; without `on` it toggles): sets
+  `gear.active` and adds / replaces / removes the item's zone. A spatial zone needs the carrier's token on the map
+  (`mapId`, else the fight's / shown map); the directional jammer needs an aimed cell (the client sends `ui.aimPoint`,
+  cell menu « Aim at this point »). Re-aim = the same action with a new `aim` while on. A headjammer's zone is on its
+  target (`targetActorId`, touch) and works on any map or none. These checks run before the action is counted.
+- **Position**: the zone follows the carrier's token; the client draws it from the token's current cell.
+- **Cleanup** (`pruneZones`): a zone is dropped when its item is stowed (moving it off the body clears `active`),
+  sold, removed or switched off, its actor removed, or its token leaves the map. Run by `init`, every `gear/use`,
+  every Matrix action (noise) and every view build (`filter` / `gmFilter`).
+- **Player view**: zones whose carrier token the player sees (the maps filter already dropped hidden tokens; never a
+  hidden NPC's), plus their own (owner or carrier). The GM sees all.
+
+**Jammers** (SR5 p. 441; noise SR5 p. 230-231) — `jamNoise(zones, map, at)` in `shared/matrix.ts` (`at` = a cell or an
+actor id): the **highest** jammer at that point (SR5 does not say how two jammers combine: like white noise
+generators, the highest counts). Area: Rating − 1 per full 5 m; directional: inside the 30° cone toward `aim`, −1 per
+full 20 m (`zoneNoiseAt`); headjammer: Rating on its wearer only. `45-matrix` (`jamFor`) takes max(noise at the
+persona's token, noise at the target when it is a host device linked to the map) and passes it to
+`actionPool({ jam })` → `deckStats(…, { jam })` adds it to `rawNoise`; noise reduction programs then apply; defense
+and resistance never get noise. NPC personas and agents use their owner's token; IC and hosts are not on the map.
+
+**White noise generator** (SR5 p. 441) — `zoneModifiers(zones, mapId)` (shared) returns one `skill perception −Rating`
+modifier (the highest generator of the map) with the condition `white-noise` (a roll switch, off by default:
+« Overhearing a conversation in a white noise field »). `actorModifiers(actor, { state })` (server, `dice/roll`) and
+`useModifiers(actor, { game })` (client, `RollDialog`) append it for actors on that map (`actorMapId`: the fight's
+map, the shown one, then any map with their token). The client only sends the switch; the server applies −Rating.
+
+**Biomonitor and DocWagon** (SR5 p. 450) — carried and on (`active !== false`, wireless not off: on by default).
+`10-characters syncHealth` runs `server/lib/health-hooks.ts` hooks on a status or overflow change; `35-gear` registers
+`biomonitorAlert`: when the wearer becomes « hors de combat » (or dead) or their overflow starts, a log line « 🫀
+Biomonitor: {name} is down (overflow {o}/{om}) » goes to the wearer's players (`to`) and the GM, with a `gear/alert`
+toast for those players (`GearAlerts`, a global component). With a DocWagon contract (Basic / Gold / Platinum /
+Super-Platinum, best one: `docWagonContract`), a GM-only line « DocWagon {tier} alerted: trauma team in < 10 min » with
+the tier's terms. The arrival is the GM's.
 
 ## `gear/restock`
 
@@ -208,3 +259,8 @@ drug durations, the tranq patch's Body roll, the touch attack, the addiction tes
   card per effect (name, 📖, « takes effect in 10 min » / « ~38 min » / « 3 days » / « paused: combat », modifier chips,
   crash preview and Stun, notes, ✕ = `gear/endEffect`; GM ⊘ = without crash). GM: « + Effect » (custom effect form)
   and « Addiction test » (substance, modifier).
+- Devices: « On / Off » badge on the row (`DeviceBadge`); the menu says « Switch on » / « Switch off » (« Wireless
+  on / off » for a biomonitor), plus « Re-aim » for a directional jammer that is on. The dialog asks for the aimed point
+  of a directional jammer and shows the headjammer's removal test (Hardware + LOG or Locksmith + AGI (8, 1 Complex)
+  extended; on oneself Escape Artist + AGI (4)). The map draws the zones (`renderer.drawCombatMarks`, `zones`),
+  the Matrix cockpit shows « Jammed +n ».

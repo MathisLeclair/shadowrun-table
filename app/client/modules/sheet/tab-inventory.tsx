@@ -12,7 +12,7 @@ import { gearHasEffects } from '/shared/modifiers.ts';
 import type { Actor, Container, ContainerKind, Gear } from '../../../shared/types.ts';
 import type { AnyItem, SheetCtx } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
-import { GearUseButton, usesInfo } from './gear-actions.tsx';
+import { GearUseButton, DeviceBadge, usesInfo } from './gear-actions.tsx';
 
 type LocatedList = 'weapons' | 'armor' | 'gear';
 /** An item of the three located lists (weapons, armor, gear), with its list. */
@@ -82,7 +82,7 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
         <ItemRef item={it} />
       </div>
     </div>
-    {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => v && move(v)} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY))]} />}
+    {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{list === 'gear' ? <DeviceBadge item={it as Gear} /> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => v && move(v)} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY))]} />}
   </div>;
 }
 
