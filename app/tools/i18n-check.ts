@@ -40,7 +40,7 @@ const LEGACY_REL = 'client/i18n/legacy-fr-keys.json';
 const AREA_EXTRA: Record<string, string[]> = {
   core: ['client/app.tsx', 'client/lib', 'client/modules/registry.ts', 'client/modules/core', 'client/modules/admin', 'server/index.ts', 'server/errors.ts', 'server/modules/00-core.ts', 'server/lib/admin.ts', 'server/lib/tables.ts', 'server/lib/zip.ts'],
   map: ['server/modules/20-maps.ts', 'server/modules/22-maplib.ts', 'server/lib/maplib.ts', 'shared/vision.ts', 'shared/maplib.ts', 'shared/locks.ts'],
-  sheet: ['server/modules/10-characters.ts', 'server/modules/35-gear.ts', 'shared/sr5.ts', 'shared/modifiers.ts', 'shared/gear-actions.ts', 'server/modules/34-heal.ts', 'shared/healing.ts', 'server/lib/downtime.ts', 'server/lib/augment.ts', 'server/lib/modifiers.ts'],
+  sheet: ['server/modules/10-characters.ts', 'server/modules/35-gear.ts', 'shared/sr5.ts', 'shared/modifiers.ts', 'shared/gear-actions.ts', 'server/modules/34-heal.ts', 'shared/healing.ts', 'server/lib/downtime.ts', 'shared/drugs.ts', 'server/lib/gear-effects.ts', 'server/lib/augment.ts', 'server/lib/modifiers.ts'],
   combat: ['server/modules/30-combat.ts', 'server/modules/33-attacks.ts', 'server/modules/34-vehicles.ts', 'server/lib/vehicles.ts', 'shared/combat.ts', 'shared/vehicles.ts'],
   shop: ['server/modules/40-shop.ts'],
   matrix: ['server/modules/45-matrix.ts', 'shared/matrix.ts'],

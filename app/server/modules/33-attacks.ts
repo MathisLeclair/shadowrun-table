@@ -117,6 +117,39 @@ const apOf = (w: { ap?: unknown } | null | undefined): number => {
 const bonusOf = (lines: PlanLine[]): RollBonusLine[] => lines.filter((l) => l.value).map((l) => ({ label: l.label, value: l.value }));
 const limitBreakdown = (lines: PlanLine[]): string => lines.map((l, i) => (i ? `${l.label} ${l.value >= 0 ? '+' : '−'}${Math.abs(l.value)}` : `${l.label} ${l.value}`)).join(' + ');
 
+/**
+ * Called when an attack with `onHit` hits (a slap patch or a syringe on an unwilling target, SR5 p. 451): registered by 35-gear at
+ * load time, so this module does not import it. A hook must not throw (errors are logged).
+ */
+export const attackHitHooks: Array<(ctx: ActionContext, atk: Attack) => void> = [];
+function runHitHooks(ctx: ActionContext, atk: Attack): void {
+  if (!atk.onHit) return;
+  for (const fn of attackHitHooks) {
+    try {
+      fn(ctx, atk);
+    } catch (err) {
+      console.error('[attacks] hit hook:', (err as Error).message);
+    }
+  }
+}
+
+/**
+ * A toxin delivered to one target (an injection: syringe, chem patch, 35-gear): a 'toxin' attack waiting for the target's Toxin
+ * Resistance Test (doToxin). Returns the attack.
+ */
+export function addToxinAttack(ctx: ActionContext, o: { attacker: Actor | null; target: Actor; toxinId: string; mapId?: string | null; weaponName: BiName; gmOnly?: boolean }): Attack {
+  const toxin = TOXIN_BY_ID[o.toxinId];
+  if (!toxin) ctx.fail('Unknown toxin');
+  const map = o.mapId ? ctx.state.maps?.[o.mapId] || null : mapFor(ctx, null);
+  const gmOnly = !!o.gmOnly || (o.target.type === 'npc' && !!o.target.hidden);
+  return pushAttack(ctx, {
+    mapId: map?.id || null, kind: 'toxin', attackerId: o.attacker?.id || null, attackerName: o.attacker?.name || '', targetId: o.target.id,
+    targetTokenId: tokenOf(map, o.target.id)?.id || null, targetName: o.target.name, weaponName: o.weaponName, hits: 0,
+    toxinId: toxin.id, toxinName: { fr: toxin.name, en: toxin.en }, dv: toxin.power, modifiedDv: toxin.power, type: toxin.effects.includes('physical') ? 'P' : 'S',
+    ap: toxin.penetration, status: 'soak', ...(gmOnly ? { gmOnly: true } : {}),
+  });
+}
+
 /** Push an attack to the list (34-vehicles: ramming, crashes, chase rams). */
 export function pushAttack(ctx: ActionContext, atk: Omit<Attack, 'id' | 'ts'> & { id?: string }): Attack {
   return push<Attack>(ctx.state, slice(ctx.state).list, { ...atk, id: atk.id || ctx.uid('atk'), ts: ctx.now } as Attack, MAX_ATTACKS);
@@ -494,6 +527,7 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
     atk.status = 'done';
     atk.resolvedTs = ctx.now;
     logAttack(ctx, tk('{attacker} succeeds against {target}: {n} net hit(s).'), { attacker: atk.attackerName, target: atk.targetName, n: atk.net }, gmOnly);
+    runHitHooks(ctx, atk);
   } else {
     atk.status = 'soak';
     atk.modifiedDv = atk.dv + atk.net;
@@ -573,7 +607,7 @@ function doToxin(ctx: ActionContext, atk: Attack, target: Actor, { modifier = 0,
     modifier: int(modifier, -30, 30), explode: !!explode,
   }, { logExtra: { attackId: atk.id, soak: true } });
   const left = Math.max(0, toxin.power - roll.hits);
-  const out = toxinOutcome(toxin, left, target.attributes?.WIL);
+  const out = toxinOutcome(toxin, left, target.attributes?.WIL, attr(target, 'REA'));
   atk.soakHits = roll.hits;
   atk.soakLogId = roll.logId;
   atk.damage = out.damage;
@@ -586,15 +620,23 @@ function doToxin(ctx: ActionContext, atk: Attack, target: Actor, { modifier = 0,
     const list = (target.afflictions = (Array.isArray(target.afflictions) ? target.afflictions : []).filter((a) => !out.afflictions.includes(a.kind)));
     for (const kind of out.afflictions) {
       const def = AFFLICTIONS[kind];
-      list.push({ id: ctx.uid('aff'), kind, source: toxin.name, sourceEn: toxin.en, ts: ctx.now, until: untilFor(ctx.state.combat, ctx.now, def.turns ? { turns: def.turns } : { long: true }) });
+      const until = untilFor(ctx.state.combat, ctx.now, def.turns ? { turns: def.turns } : def.hours ? { hours: def.hours } : { long: true });
+      list.push({ id: ctx.uid('aff'), kind, source: toxin.name, sourceEn: toxin.en, ts: ctx.now, until, ...(kind === 'paralyzed' && out.paralyzed ? { full: true } : {}) });
     }
   }
   if (out.damage > 0) applyDamage(ctx, target, out.damage, out.damageType as DamageType);
-  if (!left) logAttack(ctx, tk('{target} resists the gas ({toxin}).'), { target: atk.targetName, toxin: { t: toxin.name } }, atk.gmOnly);
+  const injected = toxin.vector.includes('injection');
+  if (!left) logAttack(ctx, injected ? tk('{target} resists the toxin ({toxin}).') : tk('{target} resists the gas ({toxin}).'), { target: atk.targetName, toxin: { t: toxin.name } }, atk.gmOnly);
+  else if (out.paralyzed) logAttack(ctx, tk('{target} is paralyzed ({toxin}): no physical action for an hour (SR5 p. 409).'), { target: atk.targetName, toxin: { t: toxin.name } }, atk.gmOnly);
   else if (out.afflictions.length) {
     logAttack(ctx, tk('{target} is affected by the gas ({toxin}): {effects}.'), {
       target: atk.targetName, toxin: { t: toxin.name }, effects: { fr: out.afflictions.map((k) => AFFLICTIONS[k].name).join(', '), en: out.afflictions.map((k) => AFFLICTIONS[k].en).join(', ') },
     }, atk.gmOnly);
+  }
+  if (left && toxin.note) logAttack(ctx, toxin.note, {}, atk.gmOnly);
+  // An antidote stabilizes Physical overflow from a toxin (SR5 p. 409): a reminder, the GM decides it is the right one.
+  if (out.damageType === 'P' && target.condition?.overflow > 0 && (target.effects || []).some((e) => e?.defId === 'antidotePatch' && e.phase === 'active')) {
+    logAttack(ctx, tk('{target} has an antidote patch on: the right antidote stabilizes toxin overflow damage (SR5 p. 409).'), { target: atk.targetName }, atk.gmOnly);
   }
   return roll;
 }
@@ -873,7 +915,9 @@ const mod: ServerModule = {
           const effect = areaEffectOf(source);
           const lasting = LASTING_EFFECTS.includes(effect);
           if (lasting && !blast.radius && !blastReach(blast)) blast.radius = 10;
-          const toxin = effect === 'gas' ? TOXIN_BY_ID[str(p.toxinId, 20)] || TOXIN_BY_ID[toxinFromText(source) as string] || TOXIN_BY_ID.cs : null;
+          const asked = TOXIN_BY_ID[str(p.toxinId, 20)];
+          const gas = asked && !asked.vector.includes('injection') ? asked : null; // injection toxins go in a syringe, not a grenade
+          const toxin = effect === 'gas' ? gas || TOXIN_BY_ID[toxinFromText(source) as string] || TOXIN_BY_ID.cs : null;
           if (toxin) blast.damaging = false; // the toxin replaces the grenade's damage
           if (action?.dv && blast.damaging) blast.dv! += action.dv;
           const hits: BlastHit[] = [];
@@ -1008,6 +1052,7 @@ const mod: ServerModule = {
           atk.damage = n;
           atk.damageType = type;
           atk.status = 'done';
+          runHitHooks(ctx, atk); // a touch attack the GM settles as a hit: the patch / syringe is applied
         } else {
           atk.status = 'missed';
           logAttack(ctx, tk('{target} avoids {attacker}\'s attack.'), { target: atk.targetName, attacker: atk.attackerName }, atk.gmOnly);

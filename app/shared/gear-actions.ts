@@ -2,8 +2,9 @@
 // server (server/modules/35-gear.ts, the authority) and the sheet (client/modules/sheet/gear-actions.tsx). Pure: no Node / DOM APIs.
 // An item is matched to a definition by catalog id, then by its English / French name (also without a trailing « (…) » or
 // « R4 », like the modifiers lookup for Foundry imports), then by category (drugs and toxins without a definition: « use one »).
-// The patch, drug and device rows come with their rules (#60-#61); this file ships the medkits (with their healing actions,
-// handled by 34-heal), the generic use and, for locks (#62), the keycard copier (door locks: shared/locks.ts).
+// Rows: the medkits (healing actions, handled by 34-heal), the SR5 drugs and the slap patches / syringe (#60: shared/drugs.ts,
+// timed effects in 35-gear), the generic use and, for locks (#62), the keycard copier (door locks: shared/locks.ts).
+import { DRUGS, PATCH_IDS } from './drugs.ts';
 import type { Gear, PhaseActionType } from './types.ts';
 
 /** Marker for the i18n checker: English keys stored as data, translated by the client. */
@@ -70,6 +71,34 @@ export const MEDICINE_ACTION: GearActionDef = {
 };
 const HEAL_ACTIONS = [FIRST_AID_ACTION, STABILIZE_ACTION, MEDICINE_ACTION];
 
+/** Take a dose of a drug (35-gear: timed effect, shared/drugs.ts): Use Simple Device, SR5 p. 166; on yourself or a willing target. */
+export const DRUG_ACTION: GearActionDef = {
+  id: 'take', label: tk('Take a dose'), kind: 'drug', cost: 'simple', phaseId: 'simple-device', target: 'selfOrTouch', consume: 'qty', source: 'SR5', page: 166,
+};
+/** Apply a slap patch (SR5 p. 451): Simple, on yourself or a willing target; an unwilling one takes a melee attack (35-gear). */
+export const PATCH_ACTION: GearActionDef = {
+  id: 'apply', label: tk('Apply'), kind: 'patch', cost: 'simple', phaseId: 'simple-device', target: 'selfOrTouch', consume: 'qty', source: 'SR5', page: 451,
+};
+/** Load one dose of a carried Toxins / Drugs item into a chem patch or a syringe (SR5 pp. 450-451). */
+export const LOAD_ACTION: GearActionDef = {
+  id: 'load', label: tk('Load a dose'), kind: 'inject', cost: 'simple', phaseId: 'simple-device', target: 'none', source: 'SR5', page: 451,
+};
+/** Apply the loaded chem patch / inject the loaded syringe: the drug's effect or a toxin attack on the target. */
+export const APPLY_LOADED_ACTION: GearActionDef = { ...PATCH_ACTION, kind: 'inject' };
+export const INJECT_ACTION: GearActionDef = { ...PATCH_ACTION, id: 'inject', label: tk('Inject'), kind: 'inject', page: 450 };
+
+/** One row per drug with rules (shared/drugs.ts DRUGS). */
+const DRUG_USES: GearUseDef[] = DRUGS.map((d) => ({ key: `drug:${d.id}`, catalogIds: d.catalogIds, names: d.names, actions: [DRUG_ACTION], source: d.source, page: d.page }));
+/** Slap patches and the disposable syringe (SR5 pp. 450-451). */
+const PATCH_USES: GearUseDef[] = [
+  { key: 'stimPatch', catalogIds: [PATCH_IDS.stim], names: /^((slap patch, )?stim ?patch|patch stim(ulant)?)$/i, actions: [PATCH_ACTION], source: 'SR5', page: 451 },
+  { key: 'tranqPatch', catalogIds: [PATCH_IDS.tranq], names: /^((slap patch, )?tranq ?patch|patch tranq(uillisant)?)$/i, actions: [PATCH_ACTION], source: 'SR5', page: 451 },
+  { key: 'traumaPatch', catalogIds: [PATCH_IDS.trauma], names: /^((slap patch, )?trauma ?patch|patch trauma(tique)?)$/i, actions: [PATCH_ACTION], source: 'SR5', page: 451 },
+  { key: 'antidotePatch', catalogIds: [PATCH_IDS.antidote], names: /^((slap patch, )?antidote ?patch|patch antidote)$/i, actions: [PATCH_ACTION], source: 'SR5', page: 451 },
+  { key: 'chemPatch', catalogIds: [PATCH_IDS.chem], names: /^((slap patch, )?chem ?patch|patch (g[ée]n[ée]rique|chimique))$/i, actions: [LOAD_ACTION, APPLY_LOADED_ACTION], source: 'SR5', page: 451 },
+  { key: 'syringe', catalogIds: [PATCH_IDS.syringe], names: /^(disposable syringe|seringue( jetable)?)$/i, actions: [LOAD_ACTION, INJECT_ACTION], source: 'SR5', page: 450 },
+];
+
 const MEDKIT_SUPPLIES = ['76aca45d-0d4f-45a3-a532-c47ac0b26b89'];
 const MEDKIT_SUPPLY_NAMES = /^(medkit supplies|recharge de m[ée]dikit|fournitures? (de|pour) m[ée]dikit)$/i;
 const ratingUses = (rating: number): number => Math.max(1, Math.min(99, Math.round(rating) || 1));
@@ -109,6 +138,8 @@ export const GEAR_USES: GearUseDef[] = [
     actions: [{ id: 'forgeKeycard', label: tk('Forge a keycard'), kind: 'lock', cost: 'complex', phaseId: 'use-skill', target: 'none', inCombat: false, source: 'SR5', page: 447 }],
     source: 'SR5', page: 447,
   },
+  ...DRUG_USES,
+  ...PATCH_USES,
 ];
 
 /** Catalog categories (English / French) whose items get « use one » when no definition matches. */
@@ -117,6 +148,12 @@ const CONSUMABLE_CATEGORIES = new Set(['drugs', 'drogues', 'toxins', 'toxines'])
 export const GENERIC_CONSUMABLE: GearUseDef = { key: 'consumable', catalogIds: [], names: /(?!)/, actions: [CONSUME_ACTION] };
 
 type GearLike = Partial<Pick<Gear, 'name' | 'nameEn' | 'nameFr' | 'catalogId' | 'category' | 'categoryEn' | 'categoryFr' | 'rating' | 'uses' | 'qty'>>;
+
+/** Can this item be loaded into a chem patch / syringe (a Toxins or Drugs item)? */
+export function isLoadable(item: GearLike | null | undefined): boolean {
+  const cats = [item?.category, item?.categoryEn, item?.categoryFr].map((c) => String(c || '').trim().toLowerCase());
+  return cats.some((c) => CONSUMABLE_CATEGORIES.has(c));
+}
 
 /** The names an item is matched by: stored, English, French; each also without a trailing « (…) » or « R4 ». */
 function namesOf(item: GearLike): string[] {

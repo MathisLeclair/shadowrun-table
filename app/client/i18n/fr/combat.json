@@ -871,5 +871,12 @@
   "Prone at 20 m or more: good cover without Take Cover": "À terre à 20 m ou plus : bon couvert sans se mettre à couvert",
   "The shooter had no line of sight (blind fire −6)": "Le tireur n’avait pas de ligne de vue (tir à l’aveugle −6)",
   "{attacker}’s shot hits the cover of {target} (barrier, SR5 p. 197).": "Le tir de {attacker} touche le couvert de {target} (barrière, SR5 p. 197).",
-  "blind fire": "tir à l’aveugle"
+  "blind fire": "tir à l’aveugle",
+  "{target} resists the toxin ({toxin}).": "{target} résiste à la toxine ({toxin}).",
+  "{target} is paralyzed ({toxin}): no physical action for an hour (SR5 p. 409).": "{target} est paralysé ({toxin}) : aucune action physique pendant une heure (SR5 p. 409).",
+  "{target} has an antidote patch on: the right antidote stabilizes toxin overflow damage (SR5 p. 409).": "{target} porte un patch antidote : le bon antidote stabilise les dommages excédentaires d’une toxine (SR5 p. 409).",
+  "Narcoject": "Narcoject",
+  "Gamma-Scopolamine": "Gamma-scopolamine",
+  "Truth serum for another hour once the paralysis wears off: Willpower −3 (minimum 1), GM’s call (SR5 p. 410).": "Sérum de vérité pendant une heure de plus une fois la paralysie dissipée : Volonté −3 (minimum 1), au choix du MJ (SR5 p. 410).",
+  "Paralyzed": "Paralysé"
 }

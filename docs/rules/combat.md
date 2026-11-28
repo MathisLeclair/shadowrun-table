@@ -83,7 +83,16 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
   `toxinProtection` = immune (chemical seal; gas mask vs an inhalation-only toxin).
 - Toxin Resistance Test (BOD + WIL, no wound modifier): left = Power − hits → `toxinOutcome`: Stun / Physical damage
   (no armor) and afflictions — 'disoriented' (−2 dice on every test but resistance tests: modifier type `allTests`),
-  'nauseous' (wound modifier ×2: `woundFactor`), 'incapacitated' (left > WIL, 3 Combat Turns; shown only).
+  'nauseous' (wound modifier ×2: `woundFactor`), 'incapacitated' (left > WIL, 3 Combat Turns; shown only), 'paralyzed'.
+- Injection toxins (SR5 p. 410), delivered by a syringe or a chem patch ([gear-actions](../modules/gear-actions.md#slap-patches-and-syringes)),
+  never in a grenade: **Narcoject** (Power 15, Stun, immediate) and **Gamma-Scopolamine** (Power 12, paralysis; the truth
+  serum that follows is a GM note). `TOXINS` rows carry their `catalogId`.
+- **Paralysis** (SR5 p. 409): affliction 'paralyzed' for an hour (the rest of the fight in combat): −2 dice on every test
+  but resistance tests; with Power left > Reaction (`toxinOutcome(…, rea).paralyzed`, `affliction.full`) no physical
+  action at all (shown on the sheet, the GM enforces it).
+- **Antidote patch** (SR5 p. 451): + Rating dice on Toxin Resistance Tests for 20 minutes (timed effect `stat toxinResist`,
+  read by `poolModifiers` like `drainResist`). An antidote stabilizing Physical overflow from a toxin (SR5 p. 409) is a
+  log reminder when such damage lands while the patch runs.
 - Speed is not delayed and Penetration does not lower protection.
 
 ## Defense (SR5 p. 188)

@@ -662,6 +662,16 @@ export interface Gear extends ItemBase {
   wirelessOff?: boolean;
   /** Uses left before a restock (medkits, shared/gear-actions.ts maxUsesOf). Absent = full. Players lower it only through gear/use; the GM edits it. */
   uses?: number;
+  /** Chem patch / disposable syringe: the dose loaded into it (35-gear « Load », SR5 pp. 450-451). Written only by 35-gear. */
+  loaded?: GearLoad;
+}
+
+/** One dose of a Toxins or Drugs item loaded into a chem patch or a syringe. */
+export interface GearLoad {
+  catalogId?: string;
+  name: string;
+  nameEn?: string;
+  nameFr?: string;
 }
 
 export type ContainerKind = 'body' | 'bag' | 'vehicle' | 'safehouse' | 'other';
@@ -1031,7 +1041,7 @@ export interface ActorMagic {
   extraPP?: number;
 }
 
-export type AfflictionKind = 'disoriented' | 'nauseous' | 'incapacitated';
+export type AfflictionKind = 'disoriented' | 'nauseous' | 'incapacitated' | 'paralyzed';
 
 /** Expiry of a lasting effect: end of a Combat Turn ('startedAt:round'), end of a fight (startedAt), or a time. */
 export type EffectUntil = { round: string } | { combat: number } | { ts: Timestamp };
@@ -1045,6 +1055,54 @@ export interface Affliction {
   sourceEn?: string;
   ts: Timestamp;
   until: EffectUntil;
+  /** Paralyzed: the Power left beat Reaction — no physical action at all for the hour (SR5 p. 409); otherwise only −2 dice. */
+  full?: boolean;
+}
+
+/** Timed effect (`actor.effects`, written only by 35-gear): a drug, a slap patch, a crash, or a GM custom effect. */
+export type ActiveEffectKind = 'drug' | 'patch' | 'crash' | 'custom';
+/** Modifier of a timed effect, read by collectModifiers (source list `effects`); attribute / initiativeDice are baked. */
+export interface ActiveEffectMod {
+  type: 'limit' | 'allTests' | 'skill' | 'skillCategory' | 'monitor' | 'stat' | 'attribute' | 'initiativeDice' | 'info';
+  target?: string;
+  value: number;
+}
+/** When a timed effect ends: real time (out of combat), ms left frozen while a fight runs (3 s per Combat Turn), or a campaign day. */
+export type ActiveEffectUntil = { ts: Timestamp } | { paused: number } | { day: number };
+export interface ActiveEffect {
+  id: string;
+  kind: ActiveEffectKind;
+  /** shared/drugs.ts key: 'jazz', 'jazz:crash', 'stimPatch', 'custom'. */
+  defId: string;
+  name: BiName;
+  source: string;
+  page: number;
+  effects: ActiveEffectMod[];
+  /** Attribute / initiative dice baked while it runs (actor.augmented / actor.initiative), taken off at the end. */
+  bonus?: ItemBonus;
+  /** onset = waiting for the drug's Speed; active = its effects count. */
+  phase: 'onset' | 'active';
+  until: ActiveEffectUntil;
+  /** How long it lasts once active (during the onset, `until` is the end of the Speed). */
+  duration: { ms?: number; days?: number };
+  /** Crash defId started at the end, for the same duration. */
+  then?: string;
+  /** Unresisted Stun at the end. */
+  onEnd?: { stun?: number };
+  /** Stim patch: no natural recovery while it runs (SR5 p. 451). */
+  noRest?: boolean;
+  /** Deepweed: the effect forced astral perception (back to the physical plane at the end). */
+  astral?: boolean;
+  /** Text shown on the card (English keys): roleplay, rules the app leaves to the GM. */
+  notes?: string[];
+  byActorId?: ActorId;
+  ts: Timestamp;
+}
+/** Doses taken of a substance (`actor.substanceUse[defId]`, 35-gear): the GM's addiction reminder (SR5 p. 414). */
+export interface SubstanceUse {
+  doses: number;
+  /** training.daysElapsed of the last dose. */
+  lastDay: number;
 }
 
 /** Money / karma ledger line (`actor.history`). */
@@ -1230,6 +1288,10 @@ export interface Actor {
   /** Summoned spirit (47-magic). */
   spirit?: ActorSpirit;
   afflictions?: Affliction[];
+  /** Drugs, slap patches, crashes and custom effects running on the actor (35-gear). */
+  effects?: ActiveEffect[];
+  /** Doses taken per substance (35-gear; the GM's view only). */
+  substanceUse?: Record<string, SubstanceUse>;
   /** Medical care of the current wound set (34-heal, SR5 pp. 205-209). Players see their own record only. */
   treatment?: Treatment;
   history: HistoryEntry[];
@@ -1492,6 +1554,8 @@ export interface Attack {
   physical?: boolean;
   /** Explosive charge that caused it (36-demolitions charge id). */
   chargeId?: string;
+  /** What happens on a hit (a slap patch or a syringe on an unwilling target, SR5 p. 451): 33-attacks runs attackHitHooks. */
+  onHit?: { kind: 'gear'; actorId: ActorId; gearId: string; actionId: string; options?: Record<string, unknown> };
 }
 
 /** An actor caught in a blast. */

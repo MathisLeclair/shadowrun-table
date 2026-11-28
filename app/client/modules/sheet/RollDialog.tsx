@@ -439,7 +439,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>}
         {gas && <div className="row wrap gap-s">
           <span className="field-label">{t('Gas')}</span>
-          <Select value={toxinId} onChange={setToxinId} options={TOXINS.map((x) => ({ value: x.id, label: `${t(x.name)} · ${t('power {n}', { n: x.power })}` }))} />
+          <Select value={toxinId} onChange={setToxinId} options={TOXINS.filter((x) => !x.vector.includes('injection')).map((x) => ({ value: x.id, label: `${t(x.name)} · ${t('power {n}', { n: x.power })}` }))} />
         </div>}
         {!myToken && (targetId || point) && weapon?.kind !== 'melee' && <div className="faint small">{t('This character has no token on the map: range not computed.')}</div>}
       </div>}

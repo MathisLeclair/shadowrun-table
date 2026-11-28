@@ -616,12 +616,15 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
   // Sustained spells (47-magic writes these mirrors of state.magic.sustained): −2 dice on every test per spell the actor
   // sustains (SR5 p. 282), and the numeric effects of the spells on the actor (Armor, Combat Sense…).
   const magic = (actor as { magic?: { sustaining?: SustainingEntry[]; spellEffects?: SpellEffectEntry[] } | null }).magic;
+  // Psyche (SR5 p. 412): an Awakened user suffers −1 per sustained spell instead of −2 (timed effect stat 'sustainedPenalty').
+  const effects = (actor.effects || []).filter((e) => e && e.phase === 'active');
+  const sustainedEase = effects.reduce((n, e) => n + (e.effects || []).filter((x) => x?.type === 'stat' && x.target === 'sustainedPenalty').reduce((k, x) => k + (Number(x.value) || 0), 0), 0);
   for (const s of magic?.sustaining || []) {
     if (!s?.id) continue;
     // Sustained by a focus that still works (bonded, active, carried): no −2 (SR5 p. 320).
     if (s.focusId && focusWorks((actor.gear || []).find((g) => g?.id === s.focusId))) continue;
     const source: ModifierSource = { list: 'sustained', itemId: s.id, name: `Sustaining ${s.name?.en || s.name?.fr || ''} (F${s.force})`, nameFr: `Sort maintenu : ${s.name?.fr || s.name?.en || ''} (P${s.force})`, book: 'SR5', page: 282 };
-    out.push({ id: `sustained:${s.id}`, source, type: 'allTests', target: null, value: -2, condition: null });
+    out.push({ id: `sustained:${s.id}`, source, type: 'allTests', target: null, value: Math.min(0, -2 + sustainedEase), condition: null });
   }
   for (const e of magic?.spellEffects || []) {
     if (!e?.id) continue;
@@ -629,6 +632,23 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
     (e.effects || []).forEach((x, i) => {
       if (!x || !Number(x.value)) return;
       out.push({ id: `spellEffects:${e.id}:${i}`, source, type: x.type, target: x.target ?? null, value: Number(x.value), condition: null });
+    });
+  }
+  // Timed effects (35-gear: drugs, slap patches, crashes, GM custom effects), while active. Attribute / initiative dice bonuses
+  // are baked (effect.bonus, counted in actor.augmented / actor.initiative): settleBaked marks them, they are never added again.
+  for (const e of effects) {
+    if (!e.id) continue;
+    const untilTs = (e.until as { ts?: number } | undefined)?.ts;
+    const ran = untilTs !== undefined && now > untilTs; // ran out, not swept yet: only its baked bonus is still stored
+    const source: ModifierSource = { list: 'effects', itemId: e.id, name: e.name?.en || e.name?.fr || '', nameFr: e.name?.fr || e.name?.en || '', book: e.source, page: e.page };
+    (e.effects || []).forEach((x, i) => {
+      if (!x || !Number(x.value) || (x.type === 'stat' && x.target === 'sustainedPenalty')) return;
+      const baked = BAKED.has(x.type);
+      if (ran && !baked) return;
+      const m: CollectedModifier = { id: `effects:${e.id}:${i}`, source, type: x.type, target: x.target ?? null, value: Number(x.value), condition: null };
+      if (INFO.has(x.type)) m.info = true;
+      if (baked) stored.push({ m, it: e as unknown as SourceItem });
+      out.push(m);
     });
   }
   settleBaked(actor, stored);

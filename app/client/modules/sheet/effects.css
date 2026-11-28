@@ -1,0 +1,15 @@
+/* Timed effects (effects.tsx): cards on the sheet's Combat tab, icons on the combat dock entries. */
+.fx-block { margin: 6px 0; }
+.fx-card { border: 1px solid var(--line, #333); border-left: 3px solid var(--cyan, #3cc); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.fx-card.fx-crash { border-left-color: var(--red, #e55); }
+.fx-card.fx-patch { border-left-color: var(--green, #5c5); }
+.fx-card.fx-custom { border-left-color: var(--amber, #eb3); }
+.fx-card.fx-onset { opacity: 0.8; border-style: dashed; }
+.fx-head { align-items: center; flex-wrap: wrap; }
+.fx-icon { width: 1.2em; text-align: center; }
+.fx-time { margin-left: auto; }
+.fx-end { padding: 0 2px; }
+.fx-chip { font-size: 0.8em; }
+.fx-after { font-style: italic; }
+.fx-row { align-items: center; }
+.fx-dock { font-size: 0.85em; margin-left: 2px; cursor: help; }

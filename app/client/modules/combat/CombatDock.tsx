@@ -8,6 +8,7 @@ import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safe
 import ActionCounter from './ActionCounter.tsx';
 import ChasePanel from './ChasePanel.tsx';
 import { GearDockMenu } from '../sheet/gear-actions.tsx';
+import { EffectIcons } from '../sheet/effects.tsx';
 import { phaseUsage, phaseLeft } from '../../../shared/combat.ts';
 import type { ActorLike } from './types.ts';
 import type { CombatEntry, CombatState, GameView, InitMode, ViewActor } from '../../../shared/types.ts';
@@ -286,6 +287,7 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
             {e.out && <Badge>{t('Out')}</Badge>}
             {e.hidden && <Badge title={t('Invisible to players')}>{t('Hidden')}</Badge>}
             {e.mode && e.mode !== 'physical' && <Badge color="cyan">{initModeLabel(e.mode)}</Badge>}
+            {showMonitor && <EffectIcons game={game} actor={actor} />}
             {isGM && e.disposition && e.disposition !== 'pc' && e.disposition !== 'hostile' && (
               <Badge color={e.disposition === 'ally' ? 'green' : 'amber'}>{dispoLabel(e.disposition)}</Badge>
             )}

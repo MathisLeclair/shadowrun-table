@@ -22,6 +22,7 @@ import { checkMagicHeal, checkMagicStabilize, healSpellKind, magicHeal, magicSta
 import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
+import { effectHooks } from '../lib/gear-effects.ts';
 import { performRoll, applyDamage, removeActor } from './10-characters.ts';
 import type { PerformedRoll } from './10-characters.ts';
 import type {
@@ -1102,6 +1103,22 @@ if (process.env.SR_MAGIC_TEST === '1') {
     },
   };
 }
+
+// Deepweed (SR5 p. 411, 35-gear timed effects): forces an Awakened user to perceive astrally, back to the physical plane when it ends.
+effectHooks.astral = (ctx: ActionContext, a: Actor, on: boolean): boolean => {
+  const m = slice(ctx.state);
+  const was = m.astral[a.id]?.mode || null;
+  if (on) {
+    if (was) return true; // already perceiving or projecting
+    m.astral[a.id] = { mode: 'perceiving', since: ctx.now };
+    logMagic(ctx, a, tk('{name} perceives the astral plane.'), { name: a.name }, { event: 'astral', actorId: a.id }, hiddenCaster(a));
+    return true;
+  }
+  if (was !== 'perceiving') return false;
+  delete m.astral[a.id];
+  logMagic(ctx, a, tk('{name} returns to the physical plane.'), { name: a.name }, { event: 'astral', actorId: a.id }, hiddenCaster(a));
+  return true;
+};
 
 const mod: ServerModule = {
   name: 'magic',

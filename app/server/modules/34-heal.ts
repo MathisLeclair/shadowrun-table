@@ -18,7 +18,7 @@ import { recordAction } from '../lib/combat-actions.ts';
 import { downtimeHooks } from '../lib/downtime.ts';
 import { applyDamage, biName, damageHooks, getActor, healDamage, performRoll, requireOwn, statusOf, syncHealth } from './10-characters.ts';
 import { combatHooks } from './30-combat.ts';
-import { hiddenNpc, inRunningFight, mapOf, registerGearHandler, resolveTarget, useGear } from './35-gear.ts';
+import { gearHooks, hiddenNpc, inRunningFight, mapOf, registerGearHandler, resolveTarget, useGear } from './35-gear.ts';
 import type { GearUseContext, GearUseResult } from './35-gear.ts';
 import type {
   ActionContext, Actor, ActorId, CombatState, Gear, HealLogInfo, HealState, I18nMessage, I18nParamValue, I18nParams, LogEntry, ServerModule,
@@ -318,6 +318,9 @@ export function stabilize(ctx: ActionContext, patient: Actor, opts: { pool?: num
   return { stabilized: ok, hits: r.hits };
 }
 
+// The trauma patch (35-gear, SR5 p. 451) stabilizes through the same helper.
+gearHooks.stabilize = stabilize;
+
 // The medkit rows of gear/use (35-gear): reach, charges, target and cost are done there; refusals checked before anything changes.
 const fromGear = (u: GearUseContext): HealUse => ({ ctx: u.ctx, healer: u.actor, patient: u.target || u.actor, item: u.item, def: u.def, inFight: u.inFight, options: u.options, roll: u.roll });
 registerGearHandler('firstAid', (u) => firstAid(fromGear(u)), (u) => firstAidCheck(fromGear(u)));
@@ -463,6 +466,11 @@ function recover(ctx: ActionContext, a: Actor, days: number): HealLogInfo | null
   const gmOnly = a.type === 'npc' || undefined;
   if (bleeding(a)) {
     ctx.log({ kind: 'system', userId: ctx.user.id, author: a.name, i18n: { key: tk('🩸 {name} is bleeding out and does not heal: stabilize first (SR5 p. 209).'), params: { name: a.name } }, gmOnly });
+    return null;
+  }
+  // A stim patch still running (35-gear actor.effects, SR5 p. 451): no rest.
+  if ((a.effects || []).some((e) => e && e.noRest && e.phase === 'active')) {
+    ctx.log({ kind: 'system', userId: ctx.user.id, author: a.name, i18n: { key: tk('{name} cannot rest while a stim patch runs (SR5 p. 451).'), params: { name: a.name } }, gmOnly });
     return null;
   }
   const d = deriveFull(a);

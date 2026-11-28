@@ -21,7 +21,8 @@ Types `Template`, `CombatState`, `CombatEntry` in types.ts.
 - Matrix entries (no sheet, `isVirtual`): `kind: 'ic'` `{ actorId: null, hostId, icId, matrixKey, nameI18n }` and
   `kind: 'agent'` `{ actorId: null, ownerId, … }`. Rolled like NPCs, never wounded, owned by `ownerId` for players.
   Managed by the matrix module through `upsertVirtualEntry`, `setVirtualOut`, `endTurnOf`, and `combatHooks` (fn(ctx,
-  combat, 'start'|'add'|'newTurn')), see [matrix.md](matrix.md#combat-tracker).
+  combat, 'start'|'add'|'newTurn'|'end'); `end` is fired by `combat/end` with the fight that ends — the timed gear effects
+  run in real time again, [gear-actions](gear-actions.md#timed-effects-actoreffects)), see [matrix.md](matrix.md#combat-tracker).
 
 ## Behaviour
 
