@@ -1,0 +1,169 @@
+/* Sheet « Runs »: rubber stamps on a paper-like panel (tab-runs.tsx). CSS + inline SVG ring, no images. */
+.runs-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.runs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 18px;
+  padding: 18px;
+  border-radius: 6px;
+  /* paper */
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.05), transparent 45%),
+    radial-gradient(circle at 80% 85%, rgba(0, 0, 0, 0.12), transparent 50%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.015) 0 2px, transparent 2px 5px),
+    #1d1b17;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35);
+}
+.runs-stamp {
+  --ink: var(--cyan, #3fd6d0);
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 190px;
+  justify-self: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.15s ease;
+}
+.runs-stamp:hover,
+.runs-stamp:focus-visible {
+  transform: rotate(var(--tilt, 0deg)) scale(1.04);
+  outline: none;
+}
+.runs-clean { --ink: var(--cyan, #3fd6d0); }
+.runs-messy { --ink: var(--amber, #f0a830); }
+.runs-hot { --ink: var(--red, #e05c5c); }
+.runs-ink {
+  position: absolute;
+  inset: 0;
+  display: block;
+  opacity: 0.85;
+  /* slightly faded, uneven ink */
+  -webkit-mask-image: radial-gradient(circle at 35% 30%, #000 40%, rgba(0, 0, 0, 0.72) 70%, rgba(0, 0, 0, 0.55) 100%);
+  mask-image: radial-gradient(circle at 35% 30%, #000 40%, rgba(0, 0, 0, 0.72) 70%, rgba(0, 0, 0, 0.55) 100%);
+}
+.runs-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.runs-ring circle {
+  fill: none;
+  stroke: currentColor;
+}
+.runs-ring-outer { stroke-width: 6; }
+.runs-ring-inner { stroke-width: 2; }
+.runs-ring-text {
+  fill: currentColor;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+.runs-center {
+  position: absolute;
+  inset: 30%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  line-height: 1.1;
+  font-family: var(--mono, monospace);
+}
+.runs-date {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.runs-pay {
+  font-size: 9px;
+  white-space: nowrap;
+}
+.runs-team {
+  font-size: 10px;
+  letter-spacing: 1px;
+  opacity: 0.8;
+}
+.runs-hot-band {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 42%;
+  padding: 1px 0;
+  border: 3px solid currentColor;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  text-align: center;
+  transform: rotate(-18deg);
+  background: rgba(29, 27, 23, 0.55);
+}
+
+/* Detail */
+.runs-outcome {
+  padding: 1px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  color: var(--ink);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.runs-moments {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.runs-x {
+  margin-left: 6px;
+  border: 0;
+  background: none;
+  color: var(--faint, #777);
+  cursor: pointer;
+}
+.runs-x:hover { color: var(--red, #e05c5c); }
+.runs-mate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 2px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.runs-mate:hover { border-color: var(--cyan, #3fd6d0); }
+.runs-ledger { gap: 12px; }
+.runs-pick {
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* Form section (rewards dialog, adjustment) */
+.runs-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+.runs-fields-toggle { cursor: pointer; }
+.runs-fields-rewards {
+  padding: 6px 8px;
+  border-left: 2px solid var(--amber, #f0a830);
+  background: rgba(240, 168, 48, 0.06);
+  white-space: pre-wrap;
+}

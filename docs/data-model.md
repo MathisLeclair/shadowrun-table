@@ -31,6 +31,7 @@ Only the owning module writes a slice (other modules go through its exported hel
 | `shop` | `40-shop.ts` | `ShopState`, `ShopOrder`, `AvailTest` | [shop](modules/shop.md) |
 | `matrix` | `45-matrix.ts` | `MatrixState`, `Persona`, `Host` | [matrix](modules/matrix.md) |
 | `magic` | `47-magic.ts` | `MagicState`, `SustainedSpell`, `AstralPresence` (+ `Actor.magic.tradition`) | [magic](modules/magic.md) |
+| `demolitions` | `36-demolitions.ts` | `DemolitionsState`, `Charge`, `ChargeTarget` | [demolitions](modules/demolitions.md) |
 | `social` | `37-social.ts` | `SocialState`, `SocialTest`, `SocialAttitudeEntry` | [social](modules/social.md) |
 | `training` | `50-training.ts` | `TrainingState`, `TrainingRequest` (+ `Actor.training`, `Actor.magic`) | [training](modules/training.md) |
 | `audio` | `60-audio.ts` | `AudioState` | [audio](modules/audio.md) |
@@ -88,6 +89,7 @@ filters its own slice:
 | `shop` | their actors' availability tests, `contactSearch` | [shop](modules/shop.md) |
 | `matrix` | their own personas, hosts they can see | [matrix](modules/matrix.md) |
 | `magic` | spells their characters sustain or are under, their own astral state (all when the GM shows them) | [magic](modules/magic.md) |
+| `demolitions` | the charges of their own characters, without the GM's secret `shift` | [demolitions](modules/demolitions.md) |
 | `social` | tests their characters speak in or are the target of (no attitude, no target side), their own blunders, no attitudes | [social](modules/social.md) |
 | `campaign` | revealed handouts + `playerRecap` | [campaign](modules/campaign.md) |
 | `notes` | own private pages + party pages (built per user) | [notes](modules/notes.md) |

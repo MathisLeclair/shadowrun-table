@@ -355,7 +355,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       const label = z.kind === 'whiteNoise' ? t('White noise {r}', { r: z.rating }) : z.shape === 'self' ? t('Headjammer {r}', { r: z.rating }) : t('Jammer {r}', { r: z.rating });
       zones.push({ tokenId: tok.id, kind: z.kind, shape: z.shape, reach, aim: z.aim || null, label });
     }
-    if (!targetTok && !aimHere && !blasts.length && !lines.length && !zones.length) return null;
+    // Placed charges of this map (the view only has the user's own, the GM's all).
+    const charges = (game.demolitions?.charges || []).filter((c) => c.status === 'placed' && c.placed?.mapId === map.id).slice(0, 20)
+      .map((c) => ({ x: c.placed!.x, y: c.placed!.y, label: `💣 ${c.name}` }));
+    if (!targetTok && !aimHere && !blasts.length && !lines.length && !zones.length && !charges.length) return null;
     return {
       zones,
       cover: targetCover && targetCover.blockers.length ? { color: coverColor(targetCover), blockers: targetCover.blockers } : null,
@@ -366,8 +369,9 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       aimReach: aimHere && attackerTok ? grenadeReach(actors[attackerTok.actorId!]) : 0,
       blasts: blasts.map((b) => ({ ...b, label: blastLabel(b) })),
       lines,
+      charges,
     };
-  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors, game.gear]);
+  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors, game.gear, game.demolitions]);
 
   const scene = useMemo<MapScene>(
     () => ({

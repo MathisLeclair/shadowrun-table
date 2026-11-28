@@ -20,8 +20,10 @@ import { drainAttr, usesTradition } from '/shared/magic.ts';
 import { ruleRef, skillRef } from '/shared/bookrefs.ts';
 import { SinCards } from './sins.tsx';
 import { VehicleCard } from './vehicles.tsx';
+import { ChargesSection, showCharges } from './charges.tsx';
 import { ContactCards } from './contacts.tsx';
 import { HomeButton, CityPlaceButton } from './home.tsx';
+import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
 import type { Actor, ActorMatrix, ComplexForm, GameView, Quality } from '../../../shared/types.ts';
 import type { AnyItem, SheetCtx, SheetModifier } from './types.ts';
 import { ItemRef, RuleRef } from '../books/BookRef.tsx';
@@ -349,6 +351,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
         {vehicles.map((v) => <VehicleCard key={v.id} s={s} v={v} />)}
       </div>
     </>}
+    {showCharges(s) && <ChargesSection s={s} />}
   </div>;
 }
 
@@ -495,19 +498,21 @@ export function NotesTab({ s }: { s: SheetCtx }) {
 // ---------------------------------------------------------------------------
 // Historique
 // ---------------------------------------------------------------------------
-function AdjustForm({ actor }: { actor: Actor }) {
+function AdjustForm({ actor, game }: { actor: Actor; game: GameView }) {
   const [karma, setKarma] = useState(0);
   const [ny, setNy] = useState(0);
   const [reason, setReason] = useState('');
+  const [run, setRun] = useState<RunDraft>(() => emptyRunDraft());
   const go = () =>
-    send('actor/adjust', { actorId: actor.id, karma, nuyen: ny, reason })
+    send('actor/adjust', { actorId: actor.id, karma, nuyen: ny, reason, run: runPayload(run) })
       .then(() => {
         setKarma(0);
         setNy(0);
         setReason('');
+        setRun(emptyRunDraft());
       })
       .catch(() => {});
-  return <div className="sh-adjust row wrap">
+  return <><div className="sh-adjust row wrap">
     <div className="field">
       <span className="field-label">{t('Karma')}</span>
       <NumberInput small value={karma} min={-500} max={500} onChange={setKarma} />
@@ -520,8 +525,9 @@ function AdjustForm({ actor }: { actor: Actor }) {
       <span className="field-label">{t('Reason')}</span>
       <TextInput live value={reason} placeholder={t('Run reward, debt, purchase outside the shop…')} onChange={setReason} />
     </label>
-    <Button variant="primary" disabled={!karma && !ny} onClick={go}>{t('Apply')}</Button>
-  </div>;
+    <Button variant="primary" disabled={(!karma && !ny && !run.on) || !runDraftOk(run)} onClick={go}>{t('Apply')}</Button>
+  </div>
+  <RunFields game={game} value={run} onChange={setRun} /></>;
 }
 
 export function HistoryTab({ s }: { s: SheetCtx }) {
@@ -549,7 +555,7 @@ export function HistoryTab({ s }: { s: SheetCtx }) {
         </div>
       </>}
     </div>
-    {gm && <><h4 className="section-title">{t('Adjustment (recorded in the history)')}</h4><AdjustForm actor={actor} /></>}
+    {gm && <><h4 className="section-title">{t('Adjustment (recorded in the history)')}</h4><AdjustForm actor={actor} game={s.game} /></>}
     <h4 className="section-title">{t('Ledger')}</h4>
     {h.length
       ? <div className="sh-table-wrap">

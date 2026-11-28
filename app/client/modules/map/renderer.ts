@@ -107,6 +107,8 @@ export interface CombatMarks {
   aimReach?: number;
   /** Line of sight / cover of the target: the cells (or wall midpoints) that obscure it, tinted lightly. */
   cover?: { color: string; blockers: Point[] } | null;
+  /** Placed explosive charges (36-demolitions) the user may see: owner's player and GM. */
+  charges?: Array<Point & { label: string }>;
 }
 /** Everything the renderer draws (MapRenderer.setScene). */
 export interface MapScene {
@@ -2152,6 +2154,17 @@ export class MapRenderer {
         ctx.setLineDash([]);
       }
       if (cm.aimLabel) this.drawLabel(ctx, { x: cm.aim.x + 0.5, y: cm.aim.y - 0.6 }, cm.aimLabel, '#ffb347');
+    }
+    // Placed charges: a small blinking square with the charge's name.
+    for (const ch of cm.charges || []) {
+      const c = C(ch.x, ch.y);
+      const r = Math.max(5, scale * 0.18);
+      ctx.fillStyle = rgba('#ff5a36', 0.6 + k * 0.4);
+      ctx.strokeStyle = rgba('#1a1a1a', 0.9);
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(c.x - r, c.y - r, r * 2, r * 2);
+      ctx.strokeRect(c.x - r, c.y - r, r * 2, r * 2);
+      this.drawLabel(ctx, { x: ch.x + 0.5, y: ch.y + 0.5 + Math.max(0.5, r / scale + 0.4) }, ch.label, '#ff5a36');
     }
     ctx.restore();
   }
