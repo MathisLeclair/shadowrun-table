@@ -241,6 +241,29 @@ try {
     ok(S.attackActionType({ fireAction: 'complex' }) === 'complex' && S.attackActionType({ melee: true }) === 'complex' && S.attackActionType({}) === 'simple', 'attack action types');
   }
 
+  // Take Cover (SR5 p. 166): the token is « à couvert » (the defense then counts the map's cover); undo and a move clear it.
+  {
+    const status = () => gm.state.maps.map_test.tokens.find((x) => x.id === 'tok_pc')!.status || [];
+    const spentOf = () => gm.state.combat.entries.find((e) => e.id === pcE.id)!.spent || [];
+    await p1.send('combat/spend', { entryId: pcE.id, actionId: 'take-cover' });
+    await settle();
+    ok(status().includes('à couvert'), 'take-cover sets « à couvert » on the token');
+    const tc = spentOf().find((a) => a.actionId === 'take-cover');
+    ok(!!tc, 'the spent action keeps its PHASE_ACTIONS id');
+    await p1.send('combat/unspend', { entryId: pcE.id, actionId: tc!.id });
+    await settle();
+    ok(!status().includes('à couvert'), 'combat/unspend removes « à couvert »');
+    await p1.send('combat/spend', { entryId: pcE.id, actionId: 'take-cover' });
+    await settle();
+    ok(status().includes('à couvert'), 'set again');
+    await gm.send('maps/moveToken', { mapId: 'map_test', tokenId: 'tok_pc', x: 1, y: 2 });
+    await settle();
+    ok(!status().includes('à couvert'), 'a move clears « à couvert »');
+    await gm.send('maps/moveToken', { mapId: 'map_test', tokenId: 'tok_pc', x: 1, y: 1 });
+    for (const a of spentOf().filter((x) => x.actionId === 'take-cover')) await p1.send('combat/unspend', { entryId: pcE.id, actionId: a.id });
+    await settle();
+  }
+
   // Turn flow
   p1.events.length = 0;
   await p1.send('combat/next', { entryId: pcE.id });

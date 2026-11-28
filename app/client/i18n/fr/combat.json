@@ -865,5 +865,11 @@
   "Tells you who has a lock on you or your vehicles.": "Révèle qui vous verrouille, vous ou vos véhicules.",
   "Suppress Noise": "Supprimer le bruit",
   "Each hit reduces the noise to your vehicles by 1 for this Combat Turn.": "Chaque succès réduit de 1 le bruit vers vos véhicules pour ce tour de combat.",
-  "Your slaved drones and vehicles get your net hits as dice against that target this Combat Turn.": "Vos drones et véhicules asservis gagnent vos succès nets en dés contre cette cible pour ce tour de combat."
+  "Your slaved drones and vehicles get your net hits as dice against that target this Combat Turn.": "Vos drones et véhicules asservis gagnent vos succès nets en dés contre cette cible pour ce tour de combat.",
+  "Cover nearby: good — needs Take Cover (Simple Action)": "Couvert à proximité : bon — il faut se mettre à couvert (action simple)",
+  "Cover nearby: partial — needs Take Cover (Simple Action)": "Couvert à proximité : partiel — il faut se mettre à couvert (action simple)",
+  "Prone at 20 m or more: good cover without Take Cover": "À terre à 20 m ou plus : bon couvert sans se mettre à couvert",
+  "The shooter had no line of sight (blind fire −6)": "Le tireur n’avait pas de ligne de vue (tir à l’aveugle −6)",
+  "{attacker}’s shot hits the cover of {target} (barrier, SR5 p. 197).": "Le tir de {attacker} touche le couvert de {target} (barrière, SR5 p. 197).",
+  "blind fire": "tir à l’aveugle"
 }

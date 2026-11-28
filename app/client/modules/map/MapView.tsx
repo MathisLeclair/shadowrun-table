@@ -5,7 +5,8 @@ import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, openSheet, toast, type UIState } from '../../lib/ui-store.ts';
 import { derive } from '/shared/sr5.ts';
 import {
-  buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, type VisionContext,
+  buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, coverBetween,
+  type VisionContext, type CoverInfo,
 } from '/shared/vision.ts';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
 import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type Point } from './renderer.ts';
@@ -14,7 +15,7 @@ import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
 import { setTarget, setAimPoint, PENDING } from '../combat/attack-common.ts';
-import { cellDistance, rangeFor, rangeClass, rangeReport, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
+import { cellDistance, rangeFor, rangeClass, rangeReport, PRONE_STATUS, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
 import { isUnarmed, isLauncherProfile, launcherRounds } from '../sheet/inventory.ts';
 import type { Actor, Blast, GameMap, GameView, MapDoor, Template, Token, ViewActor, Weapon, WallDoor, DoorState } from '../../../shared/types.ts';
 import './map.css';
@@ -153,6 +154,15 @@ type Measure = { from: Cell; to: Cell; tokenId: string | null; dragging: boolean
 const RULER_COLOR = '#3fd6d0';
 /** Width of the ruler panel (map.css .map-ruler-panel). */
 const RULER_PANEL_W = 300;
+/** Cover of a target as a word: 'none' | 'partial' | 'good' | 'noLos' (CSS classes map-cover-*, line colours). */
+const coverKey = (c: CoverInfo): string => (!c.los ? 'noLos' : c.level);
+const COVER_COLORS: Record<string, string> = { none: '#3fd67a', partial: '#e0a63f', good: '#f08a3c', noLos: '#9aa8b6' };
+const coverColor = (c: CoverInfo): string => COVER_COLORS[coverKey(c)];
+/** « partial cover » / « good cover » / « no line of sight », '' with no cover. */
+function coverText(c: CoverInfo): string {
+  if (!c.los) return t('no line of sight');
+  return c.level === 'good' ? t('good cover') : c.level === 'partial' ? t('partial cover') : '';
+}
 /** Colour class of a ruler line: short green, medium amber, long orange, extreme / out of range / too close red. */
 const rulerClass = (l: RangeReportLine): string => (l.beyond || l.tooClose ? 'out' : l.band || 'out');
 interface MoveInfo {
@@ -293,6 +303,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   }, [map, preview, tintUnseen, actors, isGM, lookup]);
 
   const grid = useMemo(() => buildGrid(map), [map]);
+  const coverOf = (from: Token, to: Token): CoverInfo =>
+    coverBetween(map, from, to, { grid, targetProne: (to.status || []).includes(PRONE_STATUS), metersPerCell: Number(map.metersPerCell) || 1 });
   const combat = game.combat;
   const turnTokenId = combat?.active ? (combat.entries || []).find((e) => e.id === combat.currentId)?.tokenId || null : null;
   const inCombat = !!combat?.active && (!combat.mapId || combat.mapId === map.id);
@@ -304,6 +316,12 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     : (map.tokens || []).find((tt) => ownsToken(tt)) || null;
   const mpc = Number(map.metersPerCell) || 1;
   const targetMeters: number | null = targetTok && attackerTok ? cellDistance(attackerTok, targetTok, mpc) : null;
+  // Line of sight and cover of the target (shared/vision.ts coverBetween) on this viewer's map: a player's masked map reveals nothing
+  // new (a visible target's surroundings are visible). The server computes its own at the roll (atk.cover).
+  const targetCover = useMemo<CoverInfo | null>(
+    () => (targetTok && attackerTok && targetTok.id !== attackerTok.id ? coverOf(attackerTok, targetTok) : null),
+    [targetTok?.id, targetTok?.x, targetTok?.y, targetTok?.status, attackerTok?.id, attackerTok?.x, attackerTok?.y, grid],
+  );
   const aimHere = ui.aimPoint && ui.aimPoint.mapId === map.id ? ui.aimPoint : null;
   const attacksSlice = game.attacks;
   // Explosion markers fade at the end of their Combat Turn (1 min outside combat); clouds stay until the end of the fight.
@@ -322,8 +340,14 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       if (!from || !a.targetTokenId) continue;
       lines.push({ from: from.id, to: a.targetTokenId, color: a.status === 'soak' ? '#e0663f' : '#e05c5c', dashed: a.status === 'defense', label: a.status === 'soak' ? `${a.modifiedDv}${a.type}` : null });
     }
+    // Attacker → target: green (clear), amber (partial cover), orange (good cover), dashed grey (no line of sight).
+    if (targetTok && attackerTok && targetCover) {
+      const c = targetCover;
+      lines.push({ from: attackerTok.id, to: targetTok.id, color: coverColor(c), dashed: !c.los });
+    }
     if (!targetTok && !aimHere && !blasts.length && !lines.length) return null;
     return {
+      cover: targetCover && targetCover.blockers.length ? { color: coverColor(targetCover), blockers: targetCover.blockers } : null,
       targetTokenId: targetTok?.id || null,
       targetLabel: targetTok ? (targetMeters !== null ? `${targetTok.name} · ${targetMeters} m` : targetTok.name) : null,
       aim: aimHere ? { x: aimHere.x, y: aimHere.y } : null,
@@ -332,7 +356,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       blasts: blasts.map((b) => ({ ...b, label: blastLabel(b) })),
       lines,
     };
-  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, actors]);
+  }, [attacksSlice, mapBlasts, map.id, map.tokens, targetTok, aimHere, attackerTok, targetMeters, targetCover, actors]);
 
   const scene = useMemo<MapScene>(
     () => ({
@@ -883,7 +907,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     const actor = tok?.actorId ? actors[tok.actorId] : null;
     const mine = !!tok && (isGM || ownsToken(tok)) && hasSheet(actor);
     const lines = mine && hasSheet(actor) ? rangeReport(actor.weapons, actor, meters) : [];
-    if (!mine) return null;
+    // From one token to another: the target's line of sight and cover (as in the target banner).
+    const end = tok ? (map.tokens || []).find((tt) => tt.id !== tok.id && !tt.hidden && m.to.x >= tt.x && m.to.x < tt.x + (tt.size || 1) && m.to.y >= tt.y && m.to.y < tt.y + (tt.size || 1)) || null : null;
+    const cover = tok && end ? coverOf(tok, end) : null;
+    if (!mine && !cover) return null;
     // Next to the end point; flipped to its left near the right edge, kept inside the map pane vertically.
     const p = r.toScreen(m.to.x + 1, m.to.y);
     const flip = p.x + 10 + RULER_PANEL_W > r.cssW;
@@ -899,7 +926,12 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         <div className="map-ruler-head">
           📏 {tRich(t('{name} → {m} m'), { name: <strong key="name">{tok!.name}</strong>, m: meters })}
         </div>
-        {lines.length ? (
+        {cover && end && (
+          <div className={'map-ruler-line map-cover-' + coverKey(cover)}>
+            {t('{name}: {cover}', { name: end.name, cover: coverText(cover) || t('no cover') })}
+          </div>
+        )}
+        {!mine ? null : lines.length ? (
           lines.map((l) => (
             <div key={l.weaponId || l.name} className={'map-ruler-line ' + rulerClass(l)}>
               {l.beyond
@@ -912,7 +944,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         ) : (
           <div className="map-ruler-line faint">{t('No ready ranged weapon')}</div>
         )}
-        <div className="map-ruler-foot">{t('+ environment at the roll')}</div>
+        {mine && <div className="map-ruler-foot">{t('+ environment at the roll')}</div>}
       </div>
     );
   }
@@ -956,6 +988,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
               <>
                 🎯 {tRich(t('Target: {name}'), { name: <strong key="name">{targetTok.name}</strong> })}
                 {targetMeters !== null ? ` · ${targetMeters} m` : ''}
+                {targetCover && coverText(targetCover) ? <span className={'map-cover-' + coverKey(targetCover)}> · {coverText(targetCover)}</span> : null}
               </>
             ) : null}
             {aimHere ? (

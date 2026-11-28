@@ -1,8 +1,9 @@
 // Map tools (no server): node tools/test-map-tools.ts  (exit code ≠ 0 on failure)
 // The ruler's weapon bands (shared/combat.ts rangeReport, Range Table SR5 p. 185) and its distance (cellDistance, the value attack rolls
-// use). Shared with #65 (line of sight / cover).
+// use); line of sight and cover between two cells (shared/vision.ts coverBetween, SR5 p. 189-190).
 import assert from 'node:assert/strict';
 import { rangeReport, cellDistance, type WeaponLike } from '../shared/combat.ts';
+import { coverBetween, type VisionMap, type VisionWall } from '../shared/vision.ts';
 import { blankActor, normalizeActor } from '../client/modules/sheet/sheet-data.ts';
 import type { Actor } from '../shared/types.ts';
 
@@ -92,6 +93,49 @@ test('the ruler meters are cellDistance: a diagonal, and metersPerCell 2', () =>
   // The band follows that distance: 10 m with a heavy pistol = medium range.
   assert.equal(one(predator, cellDistance({ x: 2, y: 2 }, { x: 5, y: 6 }, 2)).band, 'medium');
   assert.equal(one(predator, cellDistance({ x: 0, y: 0 }, { x: 3, y: 4 }, 1)).band, 'short');
+});
+
+console.log('Cover (coverBetween)');
+const mk = (rows: string[], walls: VisionWall[] = []): VisionMap => ({ width: rows[0].length, height: rows.length, tiles: rows, walls });
+const OPEN = ['............', '............', '............', '............', '............'];
+const with1 = (x: number, y: number, ch: string) => OPEN.map((row, j) => (j === y ? row.slice(0, x) + ch + row.slice(x + 1) : row));
+const A = { x: 1, y: 2 }, B = { x: 8, y: 2 };
+const cov = (m: VisionMap, a = A, b = B, o = {}) => {
+  const r = coverBetween(m, a, b, o);
+  return [r.level, r.reason, r.los];
+};
+test('clear corridor: no cover', () => {
+  assert.deepEqual(cov(mk(OPEN)), ['none', 'clear', true]);
+});
+test('crates next to the target: good cover; a counter hiding two rays: partial', () => {
+  const crates = mk(OPEN.map((row, j) => (j >= 1 && j <= 3 ? row.slice(0, 7) + 'c' + row.slice(8) : row)));
+  assert.deepEqual(cov(crates), ['good', 'obstacle', true]);
+  const r = coverBetween(crates, A, B);
+  assert.equal(r.obscured, 5);
+  assert.deepEqual(r.blockers, [{ x: 7, y: 2 }]);
+  const counter = coverBetween(mk(with1(7, 1, '=')), { x: 1, y: 0 }, B);
+  assert.deepEqual([counter.level, counter.obscured], ['partial', 2]);
+});
+test('a crate next to the attacker: no cover (the shooter leans over it)', () => {
+  assert.deepEqual(cov(mk(OPEN.map((row, j) => (j >= 1 && j <= 3 ? row.slice(0, 2) + 'c' + row.slice(3) : row)))), ['none', 'clear', true]);
+});
+test('a wall: no line of sight; a foliage edge: partial', () => {
+  assert.deepEqual(cov(mk(OPEN.map((row) => row.slice(0, 5) + '#' + row.slice(6)))), ['good', 'noLos', false]);
+  const trees = coverBetween(mk(with1(7, 1, 't')), { x: 1, y: 0 }, B);
+  assert.deepEqual([trees.level, trees.obscured, trees.los], ['partial', 2, true]);
+});
+test('a sight segment (full: no LOS; short: cover) and a window segment (move only) next to the target counted as low', () => {
+  assert.deepEqual(cov(mk(OPEN, [{ x1: 5, y1: 0, x2: 5, y2: 5 }])), ['good', 'noLos', false]);
+  const short = coverBetween(mk(OPEN, [{ x1: 5, y1: 1, x2: 5, y2: 2.5 }]), A, B);
+  assert.deepEqual([short.level, short.reason, short.obscured], ['good', 'wall', 3]);
+  assert.deepEqual(cov(mk(OPEN, [{ x1: 8, y1: 0, x2: 8, y2: 5, move: true, sight: false }])), ['good', 'obstacle', true]);
+  assert.deepEqual(cov(mk(OPEN, [{ x1: 2, y1: 0, x2: 2, y2: 5, move: true, sight: false }])), ['none', 'clear', true], 'window next to the attacker');
+});
+test('prone target: good cover at 25 m, none at 10 m with no obstacle', () => {
+  const wide = mk(['..............................', '..............................', '..............................']);
+  assert.deepEqual(cov(wide, { x: 1, y: 1 }, { x: 26, y: 1 }, { targetProne: true, metersPerCell: 1 }), ['good', 'prone', true]);
+  assert.deepEqual(cov(wide, { x: 1, y: 1 }, { x: 11, y: 1 }, { targetProne: true, metersPerCell: 1 }), ['none', 'clear', true]);
+  assert.deepEqual(cov(wide, { x: 1, y: 1 }, { x: 11, y: 1 }, { targetProne: true, metersPerCell: 2 }), ['good', 'prone', true], '10 cells × 2 m');
 });
 
 console.log(failures ? `\n${failures} failure(s)` : '\nAll map tool tests passed');

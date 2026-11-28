@@ -1273,6 +1273,17 @@ export interface Template
 export type CombatEntryKind = 'pc' | 'npc' | 'ic' | 'agent' | 'drone';
 
 /** Action categories (SR5 p. 163): an Action Phase allows 1 Free + 2 Simple or 1 Complex; Interrupts cost initiative. */
+/** Cover of an attack's target read from the map (SR5 p. 189-190; shared/vision.ts coverBetween). A suggestion: the defender ticks the chips. */
+export interface AttackCover {
+  level: 'none' | 'partial' | 'good';
+  /** false: the shooter has no line of sight (Blind Fire, SR5 p. 178). */
+  los: boolean;
+  /** Rays (of 5) obscured. */
+  obscured: number;
+  /** Why: 'clear' | 'obstacle' | 'wall' | 'prone' (prone target at 20 m or more, no Take Cover needed) | 'noLos'. */
+  reason?: 'clear' | 'obstacle' | 'wall' | 'prone' | 'noLos';
+}
+
 export type PhaseActionType = 'free' | 'simple' | 'complex' | 'interrupt';
 
 /** An action taken in the current Initiative Pass (the action counter of the tracker, see shared/combat.ts). */
@@ -1287,6 +1298,8 @@ export interface SpentAction {
   auto?: boolean;
   /** Interrupt actions: initiative paid. */
   cost?: number;
+  /** PHASE_ACTIONS id when counted from the menu ('take-cover': the token's « à couvert » status follows it). */
+  actionId?: string;
   /** It went over what the Action Phase allows (kept, shown as a warning). */
   over?: boolean;
 }
@@ -1387,6 +1400,8 @@ export interface Attack {
   actionDefense?: number;
   noDamage?: boolean;
   range?: { band: string; meters: number };
+  /** Ranged attack with both tokens on the map: line of sight and cover of the target read from the map (shared/vision.ts coverBetween). */
+  cover?: AttackCover;
   /** Blast / gas: distance to the landing point in metres. */
   meters?: number;
   toxinId?: string;

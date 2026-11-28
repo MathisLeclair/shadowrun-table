@@ -36,6 +36,10 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
     minigrenades the sheet does not list, the one matching `ammoKind` first); without `profileId` the loaded or first
     sheet round, none → refused (« Choisis la minigrenade tirée »).
   - Ranged weapon + attacker token on the map → range / environment modifier line.
+  - Ranged attack at a character's token, both tokens on the map (not blasts, vehicles or test actions): `Attack.cover =
+    { level: 'none'|'partial'|'good', los, obscured, reason }` from `coverBetween` (target prone = token status « à
+    terre »); `los: false` → Blind Fire (`environmentFor({ blind })`), see [rules/combat.md](../rules/combat.md#defense-sr5-p-188).
+    Combat spells (47-magic → `addSpellAttack`) get no cover.
   - Natural attack (`weapon.natural`, a spirit's powers — [magic.md](magic.md)): `Attack.natural = { power, element }`;
     refused while the spirit is not materialized. Elemental Attack range bands come from `natural.rangeStep` (range class
     `natural` of `rangeFor`).
@@ -47,11 +51,14 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
     `missed`). Returns the roll + `attackId` / `blast`.
 - `attack/defend` (owner of the target, GM for NPCs) `{ attackId, options: ['dodge'|'parry'|'block'|'full'|'agile'|
   'acrobatic'|'perceptive'|'pretty'], situations: ['cover-partial'|'cover-good'|'running'|'prone'|'in-melee'|'vehicle'],
-  modifier, explode }`: net ≤ 0 → `missed`; no damage code → `done`; else `soak` with DV + net hits. A hit by a
+  modifier, explode }`: net ≤ 0 → `missed` (net 0 with a cover chip: « the shot hits the cover » log note); no damage
+  code → `done`; else `soak` with DV + net hits. Defense prefill: `coverSituation(atk.cover, target token status)`
+  (shared/combat.ts) — the cover chip is ticked by default when the target took cover (« à couvert ») or is prone at
+  20 m+; the client sends the chips as usual (the defender may untick them). A hit by a
   natural attack logs its element (SR5 170-171) and Engulf's follow-up rule; a melee hit on a materialized critter with
   Energy Aura adds a `soak` attack against the attacker (DV MAG × 2, AP −MAG, « Energy Aura », SR5 396).
 - `attack/soak` `{ attackId, modifier, explode }`; a `toxin` attack's soak is the Toxin Resistance Test.
-- GM: `attack/auto` (defense then soak without options), `attack/resolve { outcome: 'missed'|'damage', amount, type }`,
+- GM: `attack/auto` (defense then soak without options, the cover situation of `coverSituation` ticked), `attack/resolve { outcome: 'missed'|'damage', amount, type }`,
   `attack/clear { all?, blasts? }`, `attack/removeBlast` (also in the GM's cell menu), `attack/removeAffliction {
   actorId, afflictionId }`; attacker or GM: `attack/cancel`.
 - `pruneExpired` (shared/combat.ts) drops ran-out blasts and afflictions at each attack, new Combat Turn and combat end;
