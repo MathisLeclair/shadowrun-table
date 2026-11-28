@@ -10,11 +10,11 @@ import {
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
 import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type Point } from './renderer.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
-import { tRich } from '../sheet/common.tsx';
+import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
 import { setTarget, setAimPoint, PENDING } from '../combat/attack-common.ts';
-import { cellDistance, rangeFor, rangeClass, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID } from '/shared/combat.ts';
+import { cellDistance, rangeFor, rangeClass, rangeReport, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
 import { isUnarmed, isLauncherProfile, launcherRounds } from '../sheet/inventory.ts';
 import type { Actor, Blast, GameMap, GameView, MapDoor, Template, Token, ViewActor, Weapon, WallDoor, DoorState } from '../../../shared/types.ts';
 import './map.css';
@@ -148,6 +148,13 @@ export default function MapView({ game }: GameProps) {
 }
 
 type Cell = { x: number; y: number };
+/** A ruler measure (cells); `tokenId` = the token it started on. */
+type Measure = { from: Cell; to: Cell; tokenId: string | null; dragging: boolean };
+const RULER_COLOR = '#3fd6d0';
+/** Width of the ruler panel (map.css .map-ruler-panel). */
+const RULER_PANEL_W = 300;
+/** Colour class of a ruler line: short green, medium amber, long orange, extreme / out of range / too close red. */
+const rulerClass = (l: RangeReportLine): string => (l.beyond || l.tooClose ? 'out' : l.band || 'out');
 interface MoveInfo {
   meters: number;
   step: number;
@@ -227,6 +234,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     <Toggle label={t('Detailed scenery')} title={t('Textured floors and drawn furniture (cars, beds, sofas…) — this browser only')} value={detailedTiles} onChange={toggleTileStyle} />
   );
   const hoverWallRef = useRef<string | null>(null);
+  // Ruler (local only, nothing sent): drag to measure; the last measure stays until the next press or Esc.
+  const [ruler, setRuler] = useState(false);
+  const [measure, setMeasure] = useState<Measure | null>(null);
+  const measureRef = useRef<Measure | null>(null);
+  const [, setViewTick] = useState(0);
   const selected = useMemo(() => new Set<string>(ui.selectedTokenIds || []), [ui.selectedTokenIds]);
   const own = useMemo(() => new Set(me.characterIds || []), [me.characterIds]);
   const ownsToken = (tt: Token | null | undefined) => !!tt?.actorId && own.has(tt.actorId);
@@ -240,6 +252,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     setMenu(null);
     setPlacing(null);
     dragRef.current = null;
+    measureRef.current = null;
+    setMeasure(null);
     rRef.current?.setOverlay({});
     if ((ui.selectedTokenIds || []).length) setUI({ selectedTokenIds: [] });
   }, [map.id]);
@@ -388,6 +402,14 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       const tag = target?.tagName || '';
       if (/INPUT|TEXTAREA|SELECT/.test(tag) || target?.isContentEditable) return;
       if (document.querySelector('.modal-backdrop')) return;
+      if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        toggleRuler();
+        return;
+      }
+      if (e.key === 'Escape' && rulerRef.current) {
+        toggleRuler(false);
+        return;
+      }
       if (e.key === 'Escape') {
         setMenu(null);
         setPlacing(null);
@@ -461,11 +483,62 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     return findPath(map, tok, to, { grid, blockers, occupied, allowed: view.known });
   };
 
+  // ---------------- ruler ----------------
+  const rulerRef = useRef(ruler);
+  rulerRef.current = ruler;
+  /** Draw a measure: segment cell centre to cell centre, « 18.5 m » at the end (cellDistance: the distance attack rolls use). */
+  const drawMeasure = (m: Measure | null) => {
+    measureRef.current = m;
+    setMeasure(m);
+    const r = rRef.current;
+    if (!r) return;
+    if (!m) return r.setOverlay({});
+    const meters = cellDistance(m.from, m.to, mpc);
+    r.setOverlay({
+      segment: { x1: m.from.x + 0.5, y1: m.from.y + 0.5, x2: m.to.x + 0.5, y2: m.to.y + 0.5, color: RULER_COLOR },
+      hoverCell: m.from, hoverColor: RULER_COLOR,
+      pathLabel: t('{m} m', { m: meters }), pathColor: RULER_COLOR, labelAt: { x: m.to.x + 0.5, y: m.to.y - 0.45 },
+    });
+  };
+  function toggleRuler(on?: boolean) {
+    const next = on ?? !rulerRef.current;
+    setRuler(next);
+    rulerRef.current = next;
+    dragRef.current = null;
+    hoverWallRef.current = null;
+    if (next) {
+      setMenu(null);
+      setPlacing(null);
+    }
+    drawMeasure(null);
+  }
+  const clampCell = (info: MapPointerInfo): Cell => ({ x: Math.max(0, Math.min(map.width - 1, info.cx)), y: Math.max(0, Math.min(map.height - 1, info.cy)) });
+  // The panel follows the end point when the view pans / zooms.
+  useEffect(() => {
+    const r = rRef.current;
+    if (!r || !measure) return;
+    const prev = r.onViewChange;
+    r.onViewChange = () => {
+      prev?.();
+      setViewTick((n) => n + 1);
+    };
+    return () => {
+      if (rRef.current) rRef.current.onViewChange = prev;
+    };
+  }, [!!measure]);
+
   // ---------------- pointer handlers ----------------
   const handlers: MapHandlers & { onContext: (info: MapPointerInfo) => void } = {
     onDown(info) {
       setMenu(null);
       const r = rRef.current;
+      if (r && rulerRef.current) {
+        // A measure starts on the pressed cell, or on a token's own cell (the distance attack rolls use).
+        const tok = r.tokenAt(info.fx, info.fy);
+        const from = tok ? { x: tok.x, y: tok.y } : clampCell(info);
+        drawMeasure({ from, to: from, tokenId: tok?.id || null, dragging: true });
+        return true;
+      }
       if (!r || placing) return false;
       if (info.alt && !isGM) return false;
       const tok = r.tokenAt(info.fx, info.fy);
@@ -497,6 +570,13 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       return false;
     },
     onMove(info) {
+      const m = measureRef.current;
+      if (rulerRef.current) {
+        if (!m?.dragging) return;
+        const to = clampCell(info);
+        if (to.x !== m.to.x || to.y !== m.to.y) drawMeasure({ ...m, to });
+        return;
+      }
       const d = dragRef.current;
       const r = rRef.current;
       if (!d || !r) return;
@@ -525,6 +605,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       r.setOverlay({ ghosts, path: dx || dy ? path : null, pathColor: mv.color, pathLabel: dx || dy ? mv.label + (isGM && info.alt ? ' · ' + t('walls ignored') : '') : null, labelAt: { x: tx + 0.5, y: ty - 0.45 } });
     },
     onUp(info, moved) {
+      if (rulerRef.current) {
+        const m = measureRef.current;
+        if (m) drawMeasure({ ...m, to: moved ? clampCell(info) : m.to, dragging: false });
+        return;
+      }
       const d = dragRef.current;
       dragRef.current = null;
       const r = rRef.current;
@@ -560,11 +645,17 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       }
     },
     onCancel() {
+      if (rulerRef.current) {
+        const m = measureRef.current;
+        if (m) drawMeasure({ ...m, dragging: false });
+        return;
+      }
       dragRef.current = null;
       rRef.current?.setOverlay({});
     },
     onClick(info) {
       setMenu(null);
+      if (rulerRef.current) return;
       if (info.alt) {
         ping(info);
         return;
@@ -603,10 +694,12 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       if (isGM && selected.size) setUI({ selectedTokenIds: [] });
     },
     onDblClick(info) {
+      if (rulerRef.current) return;
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (tok?.actorId && actors[tok.actorId] && (isGM || ownsToken(tok) || tok.disposition === 'pc')) openSheet(tok.actorId);
     },
     onContext(info) {
+      if (rulerRef.current) return;
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (info.cx < 0 || info.cy < 0 || info.cx >= map.width || info.cy >= map.height) {
         if (!tok) return;
@@ -616,6 +709,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       setMenu({ x: info.sx, y: info.sy, tokenId: tok?.id || null, wallDoorId: wd?.id || null, cell: { x: info.cx, y: info.cy }, fx: info.fx, fy: info.fy });
     },
     onLongPress(info) {
+      if (rulerRef.current) return; // touch: a press without moving measures nothing, never pings
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (tok && ((isGM && !view.preview) || ownsToken(tok))) return handlers.onContext(info);
       ping(info);
@@ -624,6 +718,12 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     onHover(info) {
       const r = rRef.current;
       if (!r) return;
+      if (rulerRef.current) {
+        // The hover-wall overlay would wipe the ruler: skipped while measuring.
+        if (tipRef.current) setTip((tipRef.current = null));
+        r.canvas.style.cursor = 'crosshair';
+        return;
+      }
       if (!info) {
         if (tipRef.current) setTip((tipRef.current = null));
         if (hoverWallRef.current && !placing) {
@@ -678,6 +778,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   ];
   const myTokens = (map.tokens || []).filter(ownsToken);
   const turnEntry = combat?.active ? (combat.entries || []).find((e) => e.id === combat.currentId) || null : null;
+
+  const rulerButton = (
+    <IconButton icon="📏" className={'map-ruler-btn' + (ruler ? ' on' : '')} aria-pressed={ruler} title={ruler ? t('Ruler on — drag to measure (M or Esc: off)') : t('Ruler: measure a distance and your weapons’ range (M)')} onClick={() => toggleRuler()} />
+  );
 
   const gmToolbar = (
     <div className={'map-toolbar' + (toolsOpen ? '' : ' collapsed')}>
@@ -749,6 +853,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           </Button>
         </>
       )}
+      {rulerButton}
       <IconButton icon="⌖" title={t('Re-center the map')} onClick={() => rRef.current?.fit()} />
     </div>
   );
@@ -763,9 +868,54 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       ))}
       {isImageMap(map) && <Toggle label={t('Grid')} title={t("Subtle grid over the image")} value={showGrid} onChange={setShowGrid} />}
       {tileStyleToggle}
+      {rulerButton}
       <IconButton icon="⌖" title={t('Re-center the map')} onClick={() => rRef.current?.fit()} />
     </div>
   );
+
+  /** Ruler panel: distance, and the range bands of the ready ranged weapons when the measure starts on a token you control. */
+  function rulerPanel() {
+    const m = measure;
+    const r = rRef.current;
+    if (!m || !r || (m.from.x === m.to.x && m.from.y === m.to.y)) return null;
+    const meters = cellDistance(m.from, m.to, mpc);
+    const tok = m.tokenId ? (map.tokens || []).find((tt) => tt.id === m.tokenId) || null : null;
+    const actor = tok?.actorId ? actors[tok.actorId] : null;
+    const mine = !!tok && (isGM || ownsToken(tok)) && hasSheet(actor);
+    const lines = mine && hasSheet(actor) ? rangeReport(actor.weapons, actor, meters) : [];
+    if (!mine) return null;
+    // Next to the end point; flipped to its left near the right edge, kept inside the map pane vertically.
+    const p = r.toScreen(m.to.x + 1, m.to.y);
+    const flip = p.x + 10 + RULER_PANEL_W > r.cssW;
+    const left = flip ? r.toScreen(m.to.x, m.to.y).x - 10 : p.x + 10;
+    const top = Math.max(8, Math.min(p.y, r.cssH - 40 - 22 * (lines.length + 2)));
+    const weaponName = (l: RangeReportLine) => {
+      const w = (hasSheet(actor) ? actor.weapons : []).find((x) => x.id === l.weaponId);
+      return w ? itemLabel(w) : l.name;
+    };
+    const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '+0');
+    return (
+      <div className={'map-ruler-panel' + (flip ? ' flip' : '')} style={{ left: Math.round(left) + 'px', top: Math.round(top) + 'px' }}>
+        <div className="map-ruler-head">
+          📏 {tRich(t('{name} → {m} m'), { name: <strong key="name">{tok!.name}</strong>, m: meters })}
+        </div>
+        {lines.length ? (
+          lines.map((l) => (
+            <div key={l.weaponId || l.name} className={'map-ruler-line ' + rulerClass(l)}>
+              {l.beyond
+                ? t('{weapon} — out of range (max {m} m)', { weapon: weaponName(l), m: l.max ?? '?' })
+                : l.tooClose
+                  ? t('{weapon} — too close (min {m} m)', { weapon: weaponName(l), m: l.min ?? '?' })
+                  : t('{weapon} — {band} {mod}', { weapon: weaponName(l), band: t(l.label), mod: signed(l.mod) })}
+            </div>
+          ))
+        ) : (
+          <div className="map-ruler-line faint">{t('No ready ranged weapon')}</div>
+        )}
+        <div className="map-ruler-foot">{t('+ environment at the roll')}</div>
+      </div>
+    );
+  }
 
   const attackPreset = () => {
     if (!attacking) return null;
@@ -843,9 +993,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       )}
       {!isGM && (
         <div className="map-hint">
-          {t('Drag your token to move · click another token: target it · click a nearby door: open/close · double-click: sheet · Alt+click or long press: ping')}
+          {t('Drag your token to move · click another token: target it · click a nearby door: open/close · double-click: sheet · Alt+click or long press: ping · M: ruler')}
         </div>
       )}
+      {ruler && rulerPanel()}
       {isGM && drawer && <BestiaryDrawer game={game} opts={spawnOpts} setOpts={setSpawnOpts} placing={placing} setPlacing={setPlacing} onClose={() => setDrawer(false)} />}
       {tip && (
         <div className="map-tip" style={{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }}>

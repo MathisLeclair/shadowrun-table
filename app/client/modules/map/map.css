@@ -154,3 +154,16 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
   .maplib-preview { grid-template-columns: 1fr; }
   .maplib-preview-canvas { min-height: 45vh; }
 }
+
+/* ruler (MapView: 📏 / M) — colours of the movement label: short green, medium amber, long orange, extreme / out of range red */
+.map-ruler-btn.on { color: var(--cyan); background: #0f2626; box-shadow: 0 0 0 1px var(--cyan-d) inset; }
+.map-ruler-panel { position: absolute; z-index: 6; pointer-events: none; width: max-content; max-width: 300px; padding: 7px 10px; font-size: 12px; background: rgba(12, 16, 21, .94); border: 1px solid var(--cyan-d); border-radius: 8px; box-shadow: 0 8px 20px #000a; display: flex; flex-direction: column; gap: 2px; }
+.map-ruler-panel.flip { transform: translateX(-100%); }
+.map-ruler-head { color: var(--text); margin-bottom: 2px; }
+.map-ruler-head strong { color: var(--cyan); }
+.map-ruler-line { font-family: var(--mono); font-size: 11.5px; }
+.map-ruler-line.short { color: var(--green); }
+.map-ruler-line.medium { color: var(--amber); }
+.map-ruler-line.long { color: #f08a3c; }
+.map-ruler-line.extreme, .map-ruler-line.out { color: var(--red); }
+.map-ruler-foot { color: var(--faint); font-size: 10.5px; margin-top: 2px; }

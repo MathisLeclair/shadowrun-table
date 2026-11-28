@@ -87,6 +87,23 @@ removeDoor`, walls `maps/addWall|updateWall|removeWall|setWalls`, lights `maps/a
 toggleLight`, `maps/addRegion|updateRegion|removeRegion`, `maps/addNote|updateNote|removeNote`. Library actions
 (`maps/fromLibrary`…): [map-library.md](map-library.md).
 
+## Ruler
+
+« 📏 » in the GM and player toolbars (next to « ⌖ »), or key `M` (ignored in inputs and modals); `Esc` or a second
+click leaves it. Local only (`MapView.tsx` state, nothing sent, nobody else sees it). In ruler mode a press starts a
+measure on the pressed cell (on a token: its own cell) and a drag (mouse or touch) moves the end; tokens are not
+moved, selected or targeted, and clicks, double-clicks, context menus, long-press pings and the hover-wall overlay are
+skipped. The last measure stays until the next press or `Esc`; cells are clamped to the map.
+
+- Distance: `cellDistance` (straight line between cell centres × `metersPerCell`, 0.1 m) — the value attack rolls use
+  for the range line, never the movement path length. Drawn with `MapOverlay.segment` and `pathLabel` « 18.5 m ».
+- Weapon bands: when the measure starts on a token the user controls with a sheet (GM: any; players: `ownsToken`), the
+  `map-ruler-panel` next to the end point lists `rangeReport(actor.weapons, actor, meters)` (`shared/combat.ts`: ready
+  ranged weapons, not vehicle-mounted, longest range first, at most 4): « Ares Predator V — medium range −1 », « … —
+  too close (min 5 m) », « … — out of range (max 60 m) », and « + environment at the roll » (light depends on the
+  target cell, computed by the server). Colours: short green, medium amber, long orange, extreme / out of range red.
+- Players measure on their masked map: only coordinates are used, fogged cells stay fogged.
+
 ## Segment walls and image backgrounds
 
 Maps imported from Foundry VTT keep their artwork. They use the same Map schema plus:
