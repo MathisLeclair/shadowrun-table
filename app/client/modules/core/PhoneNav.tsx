@@ -1,9 +1,10 @@
 // Phone navigation (narrow screens, ≤ 900px; core-owned, wired in app.tsx): a bottom tab bar
-// Map · Sheet · Dice · Initiative · More, the dock tabs shown as a full-height sheet above the main pane, and the
-// « More » sheet with the other tabs, the language and Log out. Desktop keeps the top tabs and the right dock.
+// Map · My turn (players) · Sheet · Dice · Initiative · More, the dock tabs shown as a full-height sheet above the main pane, and the
+// « More » sheet with the other tabs, « keep the screen on », the language and Log out. Desktop keeps the top tabs and the right dock.
 // Docs: docs/modules/workspace.md (« Phone »).
 import { useEffect } from 'react';
-import { cx, LangSwitch } from '../../lib/ui.tsx';
+import { cx, LangSwitch, Toggle } from '../../lib/ui.tsx';
+import { useKeepAwake, setKeepAwake } from './PhoneAlerts.tsx';
 import { setUI } from '../../lib/ui-store.ts';
 import { logout } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
@@ -12,7 +13,7 @@ import type { WsTab } from './Workspace.tsx';
 import './phone.css';
 
 // ︎: text presentation, so phones don't swap these symbols for colour emoji.
-const ICON = { map: '⌖', sheet: '☰', dice: '⚄︎', combat: '⚔︎', more: '⋯' };
+const ICON = { map: '⌖', turn: '◉', sheet: '☰', dice: '⚄︎', combat: '⚔︎', more: '⋯' };
 
 /** Ids of the main tabs that sit on the bar itself (the rest go under « More »). */
 const SHEET_IDS = ['sheet', 'characters'];
@@ -45,9 +46,11 @@ function badgeOf(game: GameView, list: WsTab[]): string | number | null {
 
 export function PhoneNav(props: PhoneNavProps) {
   const { game, tabs, docks, current, dockOpen, dockTab, moreOpen, setMoreOpen } = props;
+  const awake = useKeepAwake();
   const mapTab = tabs.find((tb) => tb.id === 'map');
+  const turnTab = tabs.find((tb) => tb.id === 'turn'); // players: « My turn » (sheet/TurnPage.tsx)
   const sheetTab = tabs.find((tb) => SHEET_IDS.includes(tb.id));
-  const barMain = [mapTab, sheetTab].filter((tb): tb is WsTab => !!tb);
+  const barMain = [mapTab, turnTab, sheetTab].filter((tb): tb is WsTab => !!tb);
   const barDocks = BAR_DOCKS.map((id) => docks.find((d) => d.id === id)).filter((d): d is WsTab => !!d);
   const moreMain = tabs.filter((tb) => !barMain.includes(tb));
   const moreDocks = docks.filter((d) => !barDocks.includes(d));
@@ -133,6 +136,9 @@ export function PhoneNav(props: PhoneNavProps) {
                 );
               })}
             </div>
+            <div className="pnav-more-opts">
+              <Toggle value={awake} onChange={setKeepAwake} label={t('Keep the screen on')} title={t('While the table is open on this phone')} />
+            </div>
             <div className="pnav-more-foot">
               <LangSwitch value={props.lang} onChange={props.onLang} />
               <span className="grow" />
@@ -145,6 +151,7 @@ export function PhoneNav(props: PhoneNavProps) {
       )}
       <nav className="pnav" aria-label={t('Navigation')}>
         {mapTab && item('main:map', ICON.map, t(mapTab.label), () => showMain('map'), mapTab.badge?.(game))}
+        {turnTab && item('main:turn', ICON.turn, t('My turn'), () => showMain('turn'))}
         {sheetTab && item('main:' + sheetTab.id, ICON.sheet, sheetLabel, () => showMain(sheetTab.id), sheetTab.badge?.(game))}
         {barDocks.map((d) => item('dock:' + d.id, d.id === 'log' ? ICON.dice : ICON.combat, d.id === 'log' ? t('Dice') : t(d.label), () => showDock(d.id), d.badge?.(game)))}
         {item('more', ICON.more, t('More'), () => setMoreOpen(!moreOpen), moreBadge)}

@@ -1,0 +1,44 @@
+/* « My turn » screen (TurnPage.tsx, phones). Classes prefixed with turn-. */
+.turn-page { padding: 10px 10px 70px; } /* room for the floating sound button */
+.turn { display: flex; flex-direction: column; gap: 10px; max-width: 640px; margin: 0 auto; }
+.turn-chars { margin-bottom: 8px; }
+.turn-head { display: flex; align-items: center; gap: 10px; }
+.turn-name { font-weight: 700; color: var(--pc, var(--cyan)); font-size: 16px; letter-spacing: .5px; }
+.turn-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.turn-card .section-title { margin: 0; }
+.turn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.turn-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.turn-edge { display: inline-flex; align-items: center; gap: 6px; }
+
+.turn-init.now { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset, 0 0 18px #3fd6d033; }
+.turn-init-row { display: flex; align-items: center; gap: 12px; }
+.turn-big { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+.turn-big-val { font: 700 30px/1 var(--mono); color: var(--cyan); }
+.turn-big-label { font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
+.turn-init-status { font-weight: 700; }
+
+/* Big touch targets: monitor boxes, Edge pips, buttons. */
+.turn .sh-box { min-width: 30px; min-height: 30px; }
+.turn .sh-pip { width: 26px; height: 26px; }
+.turn .btn { min-height: 40px; }
+.turn .btn-sm { min-height: 36px; }
+.turn .icon-btn { width: 40px; height: 40px; }
+
+.turn-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.turn-pin { display: flex; flex-direction: column; gap: 4px; }
+.turn-pin-btn { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; color: var(--text); font: 600 14px var(--sans); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.turn-pin-btn:active:not(:disabled) { background: var(--cyan-d); border-color: var(--cyan); }
+.turn-pin-btn:disabled { opacity: .6; }
+.turn-pin.busy .turn-pin-btn { border-color: var(--cyan); animation: blink 1s infinite; }
+.turn-pin-icon { font-size: 20px; color: var(--cyan); flex: none; }
+.turn-pin-name { overflow-wrap: anywhere; }
+.turn-pin-edit { display: flex; justify-content: space-between; }
+
+.turn-last { display: flex; align-items: flex-start; gap: 10px; background: var(--bg2); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px; }
+.turn-last-hits { display: flex; flex-direction: column; align-items: center; min-width: 52px; }
+.turn-last-hits b { font: 900 30px/1 var(--mono); color: var(--green); }
+.turn-last-hits span { font-size: 11px; color: var(--dim); }
+
+.turn-weapon { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.turn-weapon:first-of-type { border-top: none; }
+.turn-weapon-name { font-weight: 600; }

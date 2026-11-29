@@ -246,7 +246,7 @@ function Shell() {
   const narrow = useNarrow();
   const [moreOpen, setMoreOpen] = useState(false);
   const role = game?.me.role;
-  const tabs = game && role ? mainTabs.filter((tb) => tb.roles.includes(role) && (!tb.visible || tb.visible(game))) : [];
+  const tabs = game && role ? mainTabs.filter((tb) => tb.roles.includes(role) && (!tb.phoneOnly || narrow) && (!tb.visible || tb.visible(game))) : [];
   const current = tabs.find((tb) => tb.id === (ui.mainTab || layout.main)) || tabs[0];
   // Phone: a tab asked for from anywhere (a link in the log, « show on the map »…) comes out from under the dock.
   const shownTab = useRef(current?.id);
@@ -535,6 +535,20 @@ async function initialLang(): Promise<string> {
   }
   return browserLang();
 }
+
+/** « Add to home screen »: the web app manifest of this table (opens straight into it, full screen) and the iOS icon. */
+function linkAppManifest() {
+  if (DISPLAY_TOKEN || POPOUT_TAB) return; // a display link or a pop-out window is not the app to install
+  const link = (rel: string, href: string) => {
+    const el = document.createElement('link');
+    el.rel = rel;
+    el.href = href;
+    document.head.appendChild(el);
+  };
+  link('manifest', TABLE ? `/t/${encodeURIComponent(TABLE)}/manifest.webmanifest` : '/manifest.webmanifest');
+  link('apple-touch-icon', '/icons/apple-touch-icon.png');
+}
+linkAppManifest();
 
 const Route = /^\/admin\/?$/.test(location.pathname) ? AdminRoot : TABLE ? (DISPLAY_TOKEN ? DisplayApp : App) : TablePicker;
 const [first] = await Promise.all([initialLang(), loadDictionaries()]);

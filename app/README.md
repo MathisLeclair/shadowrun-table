@@ -39,6 +39,18 @@ Any tab can sit next to another: split the screen, float a panel or pop it out t
 
 For games around a real table. **Settings → Table displays** creates a link; open it on a TV, a screen built into the table or a projector. No login: the link is the key. The screen shows a read-only view safe for players: the map as the party sees it (or as one chosen runner sees it), initiative, a handout revealed to everyone, public rolls. Everything is driven live from the GM's laptop: panes side by side or stacked, rotation (90/180°) for a screen laid flat, blank screen during a reveal, an initiative strip during combat, whether this screen plays the sound. In the map, right-click a cell → **Show on the table displays** to centre the screens there. Renew a link to change its address, or delete it to cut it off. Up to 8 per table.
 
+## Playing from a phone
+
+Made for in-person games: the shared screen runs the table display, each player keeps their character on their phone.
+
+- **Bottom bar**: Map · My turn · Sheet · Dice · Initiative · More. Dice and Initiative slide up over the page (✕ or tap again to close). **More** has every other tab, the language, **Keep the screen on** and Log out.
+- **My turn**: Physical / Stun monitors, wound modifier, Edge, your initiative and the actions of this pass (« Your turn! » when it comes up), afflictions, ready weapons with ammo and an **Attack** button, and your **pinned rolls**.
+- **Pinned rolls**: open any roll from your sheet (a skill, an attribute test, a weapon) and tap **📌**. On **My turn**, one tap rolls it with the usual modifiers; a weapon opens the roll dialog for the target. **Edit** to reorder or unpin.
+- **Defending**: when you are attacked, a big **Defend** / **Resist** button pops up above the bar, and the phone vibrates (Android). It also vibrates when your turn comes up.
+- The map opens zoomed on your token; pinch to zoom, drag to pan or move your token, long-press for the token / cell menu.
+- The screen stays on while the table is open (turn it off in **More**). After the phone sleeps, the table reconnects by itself.
+- **Add to home screen** (browser menu): the table then opens full screen, straight into it, with its own icon.
+
 ## Language
 
 English and French. Everyone picks their own: the **EN / FR** switch in the top bar (also on the login screen, the table picker and `/admin`). The GM sets the table's default language in **Settings → Table language** (players who never chose follow it). Story content (campaign, handouts, names typed by the GM) is not translated. Missing translations are listed in **Settings → Translations**.

@@ -869,6 +869,8 @@ export class MapRenderer {
   lastPos: Map<string, Point>;
   mapId: string | null;
   fitPending: boolean;
+  /** Automatic fits (new map, first size) centre on this cell instead when it returns one (phones: your token). */
+  autoFocus: (() => { x: number; y: number; scale: number } | null) | null = null;
   dirty: boolean;
   lastAmbient: number;
   keys: RendererKeys;
@@ -922,7 +924,7 @@ export class MapRenderer {
     this.cssH = Math.max(1, h);
     this.canvas.width = Math.round(this.cssW * this.dpr);
     this.canvas.height = Math.round(this.cssH * this.dpr);
-    if (this.fitPending && this.scene?.map) this.fit();
+    if (this.fitPending && this.scene?.map) this.autoFit();
     this.dirty = true;
   }
 
@@ -932,6 +934,12 @@ export class MapRenderer {
   }
   toScreen(x: number, y: number): Point {
     return { x: this.view.x + x * this.view.scale, y: this.view.y + y * this.view.scale };
+  }
+  /** The automatic first view of a map: `autoFocus` when it gives a cell, else the whole map. */
+  autoFit() {
+    const f = this.scene?.map && this.cssW >= 10 && this.cssH >= 10 ? this.autoFocus?.() : null;
+    if (f) this.centerOn(f.x, f.y, f.scale);
+    else this.fit();
   }
   fit() {
     const map = this.scene?.map;
@@ -1031,7 +1039,7 @@ export class MapRenderer {
       this.anims.clear();
       this.lastPos.clear();
       for (const t of map.tokens || []) this.lastPos.set(t.id, { x: t.x, y: t.y });
-      if (this.cssW > 10) this.fit();
+      if (this.cssW > 10) this.autoFit();
     } else if (prevMap !== map) {
       this.trackMoves(map);
     }
@@ -1381,7 +1389,7 @@ export class MapRenderer {
     const sc = this.scene!;
     const map = sc?.map;
     if (!map || !map.width || !map.height) return;
-    if (this.fitPending && this.cssW > 10) this.fit();
+    if (this.fitPending && this.cssW > 10) this.autoFit();
     this.ensureLayers();
     const { scale, x: vx, y: vy } = this.view;
     const th = THEMES[map.theme] || THEMES.street;

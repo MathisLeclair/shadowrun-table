@@ -1214,6 +1214,24 @@ export interface ActorSpirit {
 }
 
 /** PC or spawned NPC (`state.actors[id]`). Derived numbers are never stored: use derive()/deriveFull(). */
+/** A roll pinned on the phone « My turn » screen (shared/pinned-rolls.ts): a roll preset, recomputed at roll time. */
+export interface PinnedRoll {
+  id: string;
+  /** Name shown on the button (« Predator burst »). */
+  name: string;
+  skillId?: string;
+  attr?: string;
+  attr2?: string;
+  /** Attribute-only test key (ROLL_TESTS: composure, defense…). */
+  test?: string;
+  /** Weapon attack: opens the roll dialog on that weapon (target, fire mode). */
+  weaponId?: string;
+  useSpec?: boolean;
+  matrixLimit?: string;
+  /** Label sent with the roll (English key or a name), as the roll dialog does. */
+  label?: string;
+}
+
 export interface Actor {
   id: ActorId;
   type: ActorType;
@@ -1232,6 +1250,8 @@ export interface Actor {
   concept?: string;
   /** Image URL (/uploads/…, /assets/…, https://…). */
   portrait?: string;
+  /** Rolls pinned by the player for the phone « My turn » screen. */
+  pinnedRolls?: PinnedRoll[];
   /** Token color '#rrggbb'. */
   color?: string;
   /** Markdown. */

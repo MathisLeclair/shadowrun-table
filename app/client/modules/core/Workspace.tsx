@@ -5,7 +5,7 @@
 // tabs underneath (map canvas…) don't re-render on every pointer move. Docs: docs/modules/workspace.md.
 import { useEffect, useRef, useState, type ComponentType, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { cx } from '../../lib/ui.tsx';
-import { getUI, setUI, setMainTabGuard, NARROW, isNarrow } from '../../lib/ui-store.ts';
+import { getUI, setUI, setMainTabGuard, isNarrow, useNarrow } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { getLayout, setLayout, useLayout, popOut } from '../../lib/layout-store.ts';
 import {
@@ -44,22 +44,8 @@ export interface WsTab {
   badge?: (game: GameView) => string | number | null;
 }
 
-/** Hook: true on narrow screens (phones), where only the main pane is shown. */
-export function useNarrow(): boolean {
-  const [n, set] = useState(isNarrow);
-  useEffect(() => {
-    let mq: MediaQueryList;
-    try {
-      mq = window.matchMedia(NARROW);
-    } catch {
-      return;
-    }
-    const on = () => set(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return n;
-}
+/** Hook: true on narrow screens (phones), where only the main pane is shown (lib/ui-store.ts). */
+export { useNarrow };
 
 // The main area element (set by <Workspace>): floating panels are placed inside it.
 let areaEl: HTMLElement | null = null;

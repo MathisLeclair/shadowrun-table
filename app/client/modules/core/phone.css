@@ -36,3 +36,5 @@
 .shell-narrow .ws-dock-head .ws-btn { width: 40px; height: 40px; font-size: 16px; margin-bottom: 0; }
 .shell-narrow .ws-dock-head { align-items: center; }
 .shell-narrow .dock-tabs .tab { padding: 11px 12px; }
+.pnav-more-opts { padding: 4px 16px 10px; }
+.pnav-more-opts .toggle { min-height: 36px; }

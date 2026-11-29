@@ -552,6 +552,27 @@ app.get('/api/tables', (req, res) => {
   });
 });
 
+// Web app manifest (« Add to home screen » on a phone): /t/<slug>/manifest.webmanifest opens that table full screen,
+// /manifest.webmanifest the table picker. The client links the right one at boot (app.tsx); icons: client/icons/.
+function sendManifest(res: Response, name: string, short: string, startUrl: string, lang: string) {
+  res.type('application/manifest+json').setHeader('Cache-Control', 'no-cache');
+  res.send(JSON.stringify({
+    name, short_name: short.slice(0, 24), lang, start_url: startUrl, scope: startUrl, display: 'standalone', orientation: 'any',
+    background_color: '#0b0e12', theme_color: '#0b0e12',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  }));
+}
+app.get('/manifest.webmanifest', (req, res) => sendManifest(res, 'Shadowrun Table', 'Shadowrun', '/', 'fr'));
+app.get('/t/:slug/manifest.webmanifest', (req, res) => {
+  const t = tableBySlug(req.params.slug);
+  if (!t) return res.status(404).json(errorBody('Table not found'));
+  sendManifest(res, `${t.meta.name} — Shadowrun`, t.meta.name, `/t/${t.meta.slug}/`, t.info().lang || 'fr');
+});
+
 const noTable = (req: Request, res: Response) => {
   const meta = req.srHint ? listMetas().find((m) => m.slug === req.srHint) : null;
   if (meta?.archived) return res.status(410).json(errorBody('This table is archived', null, { code: 'archived' }));
