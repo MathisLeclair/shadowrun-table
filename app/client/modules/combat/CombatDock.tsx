@@ -7,6 +7,7 @@ import { t, tn, tk } from '../../lib/i18n.ts';
 import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safeDerive, MonitorBar, rollTooltip, parseDamageInput } from './combat-common.tsx';
 import ActionCounter from './ActionCounter.tsx';
 import ChasePanel from './ChasePanel.tsx';
+import { openLoot } from '../shop/loot-open.ts';
 import { GearDockMenu } from '../sheet/gear-actions.tsx';
 import { EffectIcons } from '../sheet/effects.tsx';
 import { phaseUsage, phaseLeft } from '../../../shared/combat.ts';
@@ -349,6 +350,11 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
               <Button small variant="ghost" title={t('Open the sheet')} onClick={() => openSheet(e.actorId)}>
                 {t('Sheet')}
               </Button>
+              {actor.type === 'npc' && (
+                <Button small variant="ghost" title={t('Open a loot pool from what this NPC carries')} onClick={() => e.actorId && openLoot([e.actorId])}>
+                  {t('Loot…')}
+                </Button>
+              )}
             </div>
           )}
         </div>

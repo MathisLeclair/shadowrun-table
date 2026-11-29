@@ -6,9 +6,12 @@ import { toast, openSheet } from '../../lib/ui-store.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import { nuyen, gradeLabel, timeAgo, STATUS_LABEL, STATUS_COLOR, FLAG_LABEL, FLAG_COLOR } from './common.tsx';
 import { durText } from './avail.tsx';
+import { FenceSummary } from './Fence.tsx';
 import type { Actor, GameView, OrderLine, ShopOrder } from '../../../shared/types.ts';
 
-const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)') };
+const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)'), fence: tk('Fencing') };
+/** Money comes in (resale, fencing) rather than going out. */
+const incoming = (k: string) => k === 'sell' || k === 'fence';
 const kindLabel = (k: string) => (KIND_LABEL[k] ? t(KIND_LABEL[k]) : k);
 /** Who placed the order: the server stores 'MJ' for the GM, else the player's name. */
 const byLabel = (by: string | undefined) => (by === 'MJ' ? t('GM') : by || '?');
@@ -26,9 +29,11 @@ function Lines({ order }: { order: ShopOrder }) {
             {l.rating ? <span className="muted"> {t('rtg {n}', { n: l.rating })}</span> : null}
             {l.grade && l.grade !== 'standard' ? <span className="muted"> {gradeLabel(l.grade)}</span> : null}
             {l.qty > 1 ? <span className="muted"> ×{l.qty}</span> : null}
+            {l.lootFrom ? <span className="faint"> · {t('taken from {name}', { name: l.lootFrom })}</span> : null}
           </span>
+          {l.hot ? <Badge color="red">{t('hot')}</Badge> : null}
           {l.legality === 'F' ? <Badge color="red">F</Badge> : l.legality === 'R' ? <Badge color="amber">R</Badge> : null}
-          {l.availValue !== undefined && order.kind !== 'sell' ? (
+          {l.availValue !== undefined && !incoming(order.kind) ? (
             <span className="faint small mono" title={t('Availability')}>
               {t('A{n}', { n: l.availValue })}
             </span>
@@ -74,7 +79,8 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
   const [busy, setBusy] = useState(false);
   const have = Number(actor?.nuyen) || 0;
   const amount = total === '' ? null : Number(total);
-  const after = order.kind === 'sell' ? have + (amount || 0) : have - (amount || 0);
+  const after = incoming(order.kind) ? have + (amount || 0) : have - (amount || 0);
+  const deal = order.fenceId ? (game.shop?.fences || []).find((d) => d.id === order.fenceId) : null;
   const karma = order.kind === 'karma';
   const karmaHave = Number(actor?.karma) || 0;
   const karmaAfter = karmaHave - (Number(order.karma) || 0);
@@ -93,7 +99,7 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
     <div className="card shop-order pending">
       <div className="spread row wrap">
         <div className="row wrap gap-s">
-          <Badge color={order.kind === 'sell' ? 'cyan' : 'magenta'}>{kindLabel(order.kind)}</Badge>
+          <Badge color={order.kind === 'fence' ? 'violet' : order.kind === 'sell' ? 'cyan' : 'magenta'}>{kindLabel(order.kind)}</Badge>
           <button className="shop-link" onClick={() => actor && openSheet(actor.id)}>
             {actor?.name || t('Deleted character')}
           </button>
@@ -108,6 +114,9 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
         </div>
       </div>
       <Lines order={order} />
+      {deal ? <FenceSummary deal={deal} /> : null}
+      {order.barter ? <div className="small">{t('In exchange for: « {service} »', { service: order.barter })}</div> : null}
+      {order.flags?.includes('hotSin') ? <div className="small red">{t('Hot goods paid into a SIN account: a trail for whoever looks.')}</div> : null}
       <div className="row wrap shop-order-foot">
         {karma ? (
           actor && (
@@ -118,7 +127,7 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
         ) : (
           <>
             <label className="row gap-s small">
-              {order.kind === 'sell' ? t('Payment') : t('Total')}
+              {incoming(order.kind) ? t('Payment') : t('Total')}
               <input className="input shop-price-input" type="number" min="0" value={total} placeholder="¥" onChange={(e) => setTotal(e.target.value)} />
             </label>
             {actor && (
@@ -132,7 +141,7 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
         <Button
           small
           variant="primary"
-          disabled={busy || (karma ? karmaAfter < 0 : (order.kind === 'sell' && amount === null) || (order.kind !== 'sell' && after < 0))}
+          disabled={busy || (karma ? karmaAfter < 0 : (incoming(order.kind) && amount === null) || (!incoming(order.kind) && after < 0))}
           onClick={() => resolve(true)}
         >
           {t('Approve')}
@@ -192,7 +201,7 @@ export default function Orders({ game, actor }: OrdersProps) {
             </div>
             <Lines order={o} />
             <div className="right">
-              <span className="muted small">{o.kind === 'sell' ? t('Offered:') : t('Total:')} </span>
+              <span className="muted small">{incoming(o.kind) ? t('Offered:') : t('Total:')} </span>
               <strong className="mono">{o.kind === 'karma' ? t('{n} karma', { n: o.karma }) : o.total === null || o.total === undefined ? t('to be set') : nuyen(o.total)}</strong>
             </div>
           </div>
@@ -238,14 +247,14 @@ export default function Orders({ game, actor }: OrdersProps) {
                     {o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
                     {o.gmNote ? <div className="faint">« {o.gmNote} »</div> : null}
                   </td>
-                  <td className={'num-cell small' + (o.kind === 'sell' ? ' green' : '')}>
+                  <td className={'num-cell small' + (incoming(o.kind) ? ' green' : '')}>
                     {o.kind === 'karma'
                       ? t('{n} karma', { n: `−${o.karma}` })
                       : o.kind === 'give'
                         ? t('free')
                         : o.total === null || o.total === undefined
                           ? '—'
-                          : `${o.kind === 'sell' ? '+' : '−'}${nuyen(o.total)}`}
+                          : `${incoming(o.kind) ? '+' : '−'}${nuyen(o.total)}`}
                   </td>
                   <td>
                     <Badge color={STATUS_COLOR[o.status] || 'dim'}>{STATUS_LABEL[o.status] ? t(STATUS_LABEL[o.status]) : o.status}</Badge>

@@ -270,8 +270,15 @@ export function gradeLabel(g: string | null | undefined): string {
 // Constant tables hold English UI keys (tk): render with t(STATUS_LABEL[s]) / t(FLAG_LABEL[f]).
 export const STATUS_LABEL: Record<string, string> = { pending: tk('Pending'), approved: tk('fem::Approved'), denied: tk('Denied'), done: tk('status::Done'), cancelled: tk('Cancelled') };
 export const STATUS_COLOR: Record<string, BadgeColor> = { pending: 'amber', approved: 'green', denied: 'red', done: 'cyan', cancelled: 'dim' };
-export const FLAG_LABEL: Record<string, string> = { restricted: tk('Restricted'), forbidden: tk('Forbidden'), avail: tk('Avail > limit'), price: tk('Price to be set') };
-export const FLAG_COLOR: Record<string, BadgeColor> = { restricted: 'amber', forbidden: 'red', avail: 'magenta', price: 'cyan' };
+export const FLAG_LABEL: Record<string, string> = {
+  restricted: tk('Restricted'), forbidden: tk('Forbidden'), avail: tk('Avail > limit'), price: tk('Price to be set'),
+  // resales and fence deals (issue #105)
+  loot: tk('Looted'), hot: tk('Hot goods'), hotSin: tk('Hot goods → SIN account'), glitch: tk('Glitch: unwanted attention'), insult: tk('Glitch: buyer insulted'),
+  critGlitch: tk('Critical glitch'), standard: tk('Standard goods'), sinBurned: tk('SIN burned'),
+};
+export const FLAG_COLOR: Record<string, BadgeColor> = {
+  restricted: 'amber', forbidden: 'red', avail: 'magenta', price: 'cyan', loot: 'violet', hot: 'red', hotSin: 'red', glitch: 'amber', insult: 'amber', critGlitch: 'red', standard: 'dim', sinBurned: 'red',
+};
 
 export function timeAgo(ts: Timestamp): string {
   const d = Date.now() - ts;

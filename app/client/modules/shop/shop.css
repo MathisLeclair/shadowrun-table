@@ -197,3 +197,25 @@
 .shop-slot-acc .grow { min-width: 0; overflow-wrap: anywhere; }
 .shop-slot-acc.off b { color: var(--dim); text-decoration: line-through; }
 .shop-slot-move { width: auto; padding: 3px 6px; font-size: 12px; }
+
+/* Loot pools (issue #105, Loot.tsx) */
+.shop-loot { display: grid; grid-template-columns: 240px 1fr; gap: 14px; align-items: start; }
+.shop-loot-list { position: sticky; top: 0; }
+.shop-loot-pool { display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer; color: var(--text); font: 13px var(--sans); }
+.shop-loot-pool.on { border-color: var(--cyan-d); background: var(--panel2); }
+.shop-loot-table td { vertical-align: middle; }
+.shop-loot-table tr.on td { background: var(--panel2); }
+.shop-loot-result { border-bottom: 1px solid var(--line2); padding: 2px 0; }
+.shop-loot-avail { width: 90px; }
+
+/* Fencing (issue #105, Fence.tsx) */
+.shop-fence-page { align-items: start; }
+.shop-fence-items { display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow: auto; }
+.shop-fence-item { padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.shop-fence-item.on { background: var(--panel2); }
+.shop-fence-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0; }
+
+@media (max-width: 760px) {
+  .shop-loot { grid-template-columns: 1fr; }
+  .shop-loot-list { position: static; }
+}

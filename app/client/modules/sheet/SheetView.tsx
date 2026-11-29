@@ -5,6 +5,7 @@ import { Button, Tabs, Toggle, Badge, TextInput, NumberInput, Select, Empty, con
 import { send, api } from '../../lib/net.ts';
 import { usePortraitCrop } from '../../lib/ImageCrop.tsx';
 import { setUI, toast } from '../../lib/ui-store.ts';
+import { openLoot } from '../shop/loot-open.ts';
 import { derive, METATYPES } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, fmtNuyen, metatypeLabel } from '../../lib/i18n.ts';
@@ -178,6 +179,9 @@ function GmToolbar({ s }: { s: SheetCtx }) {
     <div className="row wrap gap-s">
       <Button small variant="ghost" onClick={dup}>{t('Duplicate')}</Button>
       <Button small variant="ghost" onClick={exp}>{t('Export')}</Button>
+      {actor.type === 'npc' && <Button small variant="ghost" title={t('Open a loot pool from what this NPC carries')} onClick={() => { setUI({ sheetActorId: null }); openLoot([actor.id]); }}>
+        {actor.npc?.looted ? t('Loot… (searched)') : t('Loot…')}
+      </Button>}
       {actor.type === 'pc' && <Button small variant="ghost" onClick={() => s.update({ retired: !actor.retired })}>
         {actor.retired ? t('Reactivate') : t('Retire')}
       </Button>}

@@ -82,6 +82,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `36-demolitions.ts` | `sheet/` (charges.tsx) | [modules/demolitions.md](modules/demolitions.md), [rules/demolitions.md](rules/demolitions.md) |
 | `37-social.ts` | `social/` | [modules/social.md](modules/social.md), [rules/social.md](rules/social.md) |
 | `40-shop.ts` | `shop/` | [shop](modules/shop.md), [shop upgrades](modules/shop-upgrades.md) |
+| `41-loot.ts` | `shop/` (Loot.tsx, loot-open.ts) | [loot](modules/loot.md) |
 | `45-matrix.ts` | `matrix/` | [modules/matrix.md](modules/matrix.md) |
 | `47-magic.ts` | `magic/` | [modules/magic.md](modules/magic.md) |
 | `50-training.ts` | `training/` | [modules/training.md](modules/training.md) |

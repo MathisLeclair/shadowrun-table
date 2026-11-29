@@ -68,6 +68,22 @@ export function SettingsPanel({ game }: GameProps) {
               <NumberInput value={s.availFree || 0} min={0} max={40} onChange={(v) => settings({ availFree: v })} />
             </Field>
           </div>
+          <div className="row wrap gap-l">
+            <Field label={t('Sales need GM approval')} hint={t('Resales to the shop; fence deals always wait for the GM')}>
+              <Select
+                value={s.saleApproval || 'never'}
+                onChange={(v) => settings({ saleApproval: v })}
+                options={[
+                  { value: 'never' as const, label: t('Never — by the approval rule above') },
+                  { value: 'loot' as const, label: t('Looted items only') },
+                  { value: 'always' as const, label: t('Always — every resale') },
+                ]}
+              />
+            </Field>
+            <Field label={t('Default fence buyer (Professional Rating)')} hint={t('Haggle: buyer’s pool 2 × PR + 2, Social limit PR + 3')}>
+              <NumberInput value={s.fenceRating ?? 3} min={0} max={12} onChange={(v) => settings({ fenceRating: v })} />
+            </Field>
+          </div>
         </div>
       </Panel>
       <Panel title={t('Open sections')}>

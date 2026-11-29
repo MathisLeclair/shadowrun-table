@@ -28,6 +28,33 @@ Text checked against the core PDF (SR5 p. 418 « Black Market Goods », « Conta
   targetQuote)` adds the target's availability and keeps the stricter legality.
 - Selling pays back `sellRate` (default 50 %) of the price paid (`paid`, else `cost`); included parts are worth 0.
 
+## Fencing (SR5 p. 418-419)
+
+Rules as summarized in issue #105 (SR5 p. 418-419; Run Faster p. 148, 174, 222); code `server/modules/40-shop.ts`
+(« Fencing »). The listed value is the item's full value (`paid`, else the catalog price, installed parts included).
+- **Standard goods** (legal, no Availability rating) can't be fenced for more than « a couple of nuyen »: a fence, a
+  contact or the syndicate refuses them unless they are hot loot, and then pays 2 ¥ per unit at most
+  (`STANDARD_GOODS_PRICE`). The app points to the flat resale instead.
+- **Find a buyer**: Extended Etiquette + Charisma [Social] (threshold 10), interval = the Delivery Times table by the
+  bundle's total value (≤ 100 ¥ 6 h, ≤ 1 000 ¥ 1 day, ≤ 10 000 ¥ 2 days, ≤ 100 000 ¥ 1 week, more 1 month). The highest
+  Availability of the bundle rolls as a **Teamwork Test**: its hits add dice to the runner's pool and +1 to the limit if
+  it scored (SR5 p. 49). Each interval after the first loses one die (extended test, SR5 p. 48). The buyer is found after
+  (intervals × interval) of game time. A glitch flags unwanted attention (authorities or others) for the GM; a critical
+  glitch fails the search (status `failed`, start over).
+- **Haggle**: Opposed Negotiation + Charisma [Social], runner vs buyer. Offer = 25 % of the listed value + 5 % per net
+  hit of the runner, − 5 % per net hit of the buyer (kept within 0–100 %). The runner accepts, or walks away and starts
+  over with another buyer. A glitch insults the buyer (flag `insult`: the deal may be off « or worse », GM's call).
+- **The buyer**: the GM names an NPC actor or a bestiary template (their Negotiation + Charisma pool and Social limit),
+  else a default buyer of Professional Rating PR (`shop.fenceRating`, 3). House approximation for that buyer: Charisma =
+  Negotiation = Willpower = PR + 1 → pool 2 × PR + 2, Social limit PR + 3.
+- **Through a contact** (p. 419): no test, 5 % of the value × the contact's Loyalty.
+- **Made Man** (Run Faster p. 148, quality `Made Man`): the syndicate fences at 30 %. **Pawn shop / thrift store**
+  (Run Faster p. 222): 15 %, legal goods only, not hot. **Barter** (Run Faster p. 174): goods given to a contact as
+  payment for a service; the GM sets their value at the review.
+- Every fence deal ends in an order the GM reviews (approve, change the price, refuse, note the glitch consequence);
+  hot goods paid into a SIN account are flagged.
+- Not implemented: spending the search time on the downtime calendar (the time is shown, like the availability tests).
+
 ## Lifestyle cost
 
 `shared/lifestyle.ts monthlyCost()`, Chummer's order: (baseCost × (1 + Σ baseOnly %/100) + Σ cost of non-'Contracts'
