@@ -117,7 +117,43 @@ export function connect(onUnauthorized: (info?: UnauthorizedInfo) => void): Sock
   });
   // The server revoked this session (user removed, state imported…): back to the login screen.
   socket.on('unauthorized', (info: UnauthorizedInfo) => onUnauthorized?.(info)); // info.reason: 'demo-reset' (demo table wiped)…
+  watchWake(socket);
   return socket;
+}
+
+/**
+ * Phones: a socket dropped while the screen was off waits for its next reconnection attempt (up to several seconds of
+ * backoff), and one left open may be dead without knowing it yet. When the page comes back after a long time hidden,
+ * or the network comes back, reconnect at once (a fresh connection also brings a fresh state).
+ */
+let wakeCleanup: (() => void) | null = null;
+function watchWake(s: Socket) {
+  wakeCleanup?.();
+  let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+  const revive = (fresh: boolean) => {
+    if (!s.active) return; // closed on purpose (logout, session revoked): the next connect() watches its own socket
+    if (!s.connected) s.connect();
+    else if (fresh) {
+      s.disconnect();
+      s.connect();
+    }
+  };
+  const vis = () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      return;
+    }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    revive(away > 60_000);
+  };
+  const online = () => revive(false);
+  document.addEventListener('visibilitychange', vis);
+  window.addEventListener('online', online);
+  wakeCleanup = () => {
+    document.removeEventListener('visibilitychange', vis);
+    window.removeEventListener('online', online);
+  };
 }
 
 function setConn(v: boolean) {

@@ -58,9 +58,13 @@ interface MapCanvasProps {
   scene: MapScene | null;
   handlers?: MapHandlers | null;
   className?: string;
+  /** First view of a map: centre on this cell (and zoom to `scale` px per cell) instead of fitting the whole map. */
+  autoFocus?: () => { x: number; y: number; scale: number } | null;
 }
 
-export function MapCanvas({ rendererRef, scene, handlers, className: klass = '' }: MapCanvasProps) {
+export function MapCanvas({ rendererRef, scene, handlers, className: klass = '', autoFocus }: MapCanvasProps) {
+  const focusRef = useRef(autoFocus);
+  focusRef.current = autoFocus;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hRef = useRef<MapHandlers>(handlers || {});
@@ -72,6 +76,7 @@ export function MapCanvas({ rendererRef, scene, handlers, className: klass = '' 
     const wrap = wrapRef.current!;
     const r = new MapRenderer(canvas);
     localRef.current = r;
+    r.autoFocus = () => focusRef.current?.() ?? null;
     if (rendererRef) rendererRef.current = r;
     // Layout size, not the bounding box: a rotated parent (table display laid flat) swaps the box's width and height.
     const fitWrap = () => r.resize(wrap.clientWidth, wrap.clientHeight);

@@ -22,6 +22,7 @@ import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts'
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { recordAction } from '../lib/combat-actions.ts';
+import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
 import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
 import { adoptSeedContainers } from '../lib/foundry/containers.ts';
@@ -168,6 +169,12 @@ function sanitizeTop(key: string, value: unknown, actor: Actor, ctx: ActionConte
     case 'publicAwareness':
     case 'age':
       return clampInt(value, -1e9, 1e9);
+    case 'pinnedRolls': {
+      if (value === null) return null;
+      const list = sanitizePinnedRolls(value, () => uid('pin'));
+      if (!list) ctx.fail('Invalid format for {field}', { field: key });
+      return list.length ? list : null;
+    }
     default:
       return value;
   }

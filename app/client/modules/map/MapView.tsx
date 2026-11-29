@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { createPortal } from 'react-dom';
 import { Button, IconButton, Select, Toggle, Badge, SearchBox, NumberInput, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
-import { useUI, setUI, openSheet, toast, type UIState } from '../../lib/ui-store.ts';
+import { useUI, setUI, openSheet, toast, isNarrow, type UIState } from '../../lib/ui-store.ts';
 import { openSocial } from '../social/common.tsx';
 import { openLoot } from '../shop/loot-open.ts';
 import StealthModal from './StealthModal.tsx';
@@ -443,6 +443,14 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     },
     []
   );
+
+  // ---------------- phone: open on your own token ----------------
+  // At « fit » a token is a few pixels wide on a phone: a player's first view of a map is centred on their token.
+  const phoneFocus = () => {
+    if (isGM || !isNarrow()) return null;
+    const tok = (map.tokens || []).find((tt) => ownsToken(tt) && !tt.hidden);
+    return tok ? { x: tok.x + ((tok.size || 1) - 1) / 2, y: tok.y + ((tok.size || 1) - 1) / 2, scale: 34 } : null;
+  };
 
   // ---------------- focus convention: setUI({ focusTokenId }) ----------------
   useEffect(() => {
@@ -1010,7 +1018,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
 
   return (
     <div className="map-root" onContextMenu={(e) => e.preventDefault()}>
-      <MapCanvas rendererRef={rRef} scene={scene} handlers={handlers} className={placing ? 'placing' : ''} />
+      <MapCanvas rendererRef={rRef} scene={scene} handlers={handlers} className={placing ? 'placing' : ''} autoFocus={phoneFocus} />
       {isGM ? gmToolbar : playerToolbar}
       <div className="map-banners">
         {map.movementLocked && <div className="map-banner warn">⊘ {t('Movement locked by the GM')}</div>}

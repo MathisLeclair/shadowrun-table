@@ -4,12 +4,12 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 import { Button, Tabs, Toggle, Badge, TextInput, NumberInput, Select, Empty, confirmAction } from '../../lib/ui.tsx';
 import { send, api } from '../../lib/net.ts';
 import { usePortraitCrop } from '../../lib/ImageCrop.tsx';
-import { setUI, toast } from '../../lib/ui-store.ts';
+import { setUI, toast, useNarrow } from '../../lib/ui-store.ts';
 import { openLoot } from '../shop/loot-open.ts';
-import { derive, METATYPES } from '/shared/sr5.ts';
+import { derive, attr, METATYPES } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, fmtNuyen, metatypeLabel } from '../../lib/i18n.ts';
-import { isGM, ownsActor, isRestricted, ownerOf, actorStatus, statusColor, statusLabel, Avatar, fmtNum, cssVars } from './common.tsx';
+import { isGM, ownsActor, isRestricted, ownerOf, actorStatus, statusColor, statusLabel, Avatar, fmtNum, cssVars, MiniBar, damageLabel } from './common.tsx';
 import { RollDialog } from './RollDialog.tsx';
 import { SummaryTab } from './tab-summary.tsx';
 import { SkillsTab } from './tab-skills.tsx';
@@ -203,7 +203,20 @@ function RestrictedView({ actor }: { actor: NpcStub | Actor }) {
   </div>;
 }
 
+/** Phone: condition monitors, wound modifier and Edge, kept at the top with the tabs while the sheet scrolls. */
+function PhoneMonitor({ s }: { s: SheetCtx }) {
+  const c = s.actor.condition || {};
+  const edgeMax = attr(s.actor, 'EDG');
+  return <div className="sh-phone-mon">
+    <MiniBar value={c.physical || 0} max={s.dm.physicalMonitor} kind="physical" label={damageLabel('P')} />
+    <MiniBar value={c.stun || 0} max={s.dm.stunMonitor} kind="stun" label={damageLabel('S')} />
+    {s.dm.woundModifier ? <span className="badge badge-red" title={t('Wound modifier')}>{s.dm.woundModifier}</span> : null}
+    <span className="badge badge-magenta" title={t('Edge')}>{t('Edge')} {s.actor.edge?.current ?? edgeMax}/{edgeMax}</span>
+  </div>;
+}
+
 export default function SheetView({ game, actorId }: { game: GameView; actorId: string }) {
+  const narrow = useNarrow();
   const [tab, setTab] = useState('summary');
   const [edit, setEdit] = useState(false);
   const [rollPreset, setRollPreset] = useState<RollPreset | null>(null);
@@ -260,9 +273,12 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
   return <div className={'sh-sheet' + (s.edit ? ' sh-editing' : '')} style={cssVars({ '--pc': actor.color || '#3fd6d0' })}>
     {gm && <GmToolbar s={s} />}
     <Header s={s} game={game} />
-    {own && <ChummerSheetBar game={game} actor={actor} />}{!own && !gm && <div className="sh-readonly muted small">{t('Teammate\'s sheet — read only.')}</div>}
-    <Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} />
+    {own && !narrow && <ChummerSheetBar game={game} actor={actor} />}{!own && !gm && <div className="sh-readonly muted small">{t('Teammate\'s sheet — read only.')}</div>}
+    {narrow
+      ? <div className="sh-sticky"><PhoneMonitor s={s} /><Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} /></div>
+      : <Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} />}
     <div className="sh-body" key={current}>{body()}</div>
+    {own && narrow && <div className="sh-chummer-bottom"><ChummerSheetBar game={game} actor={actor} /></div>}
     {rollPreset && <RollDialog key={rollPreset._k} game={game} actor={actor} preset={rollPreset} onClose={() => setRollPreset(null)} />}
   </div>;
 }
