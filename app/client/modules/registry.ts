@@ -4,6 +4,7 @@ import MapView from './map/MapView.tsx';
 import MapsPage from './map/MapsPage.tsx';
 import SheetViewImpl from './sheet/SheetView.tsx';
 import MySheet from './sheet/MySheet.tsx';
+import TurnPage from './sheet/TurnPage.tsx';
 import CharactersPage from './sheet/CharactersPage.tsx';
 import LogDock from './sheet/LogDock.tsx';
 import BestiaryPage from './combat/BestiaryPage.tsx';
@@ -34,6 +35,7 @@ import StealthPrompt from './map/StealthPrompt.tsx';
 import Dice3D from './sheet/Dice3D.tsx';
 import RollDrama from './sheet/RollDrama.tsx';
 import { unreadHandouts } from './campaign/common.tsx';
+import PhoneAlerts from './core/PhoneAlerts.tsx';
 import { tk } from '../lib/i18n.ts';
 import type { ComponentType } from 'react';
 import type { GameProps } from '../lib/net.ts';
@@ -49,6 +51,8 @@ export interface TabEntry {
   badge?: (game: GameView) => string | number | null;
   /** Shown only when this returns true (default: always). */
   visible?: (game: GameView) => boolean;
+  /** Only on narrow screens (phones: bottom tab bar, core/PhoneNav.tsx). */
+  phoneOnly?: boolean;
 }
 
 const pending = (list: Array<{ status: string }> | null | undefined) => (list || []).filter((r) => r.status === 'pending').length || null;
@@ -57,6 +61,7 @@ const pending = (list: Array<{ status: string }> | null | undefined) => (list ||
 export const mainTabs: TabEntry[] = [
   { id: 'map', label: tk('Map'), icon: '⌖', roles: ['gm', 'player'], component: MapView },
   { id: 'sheet', label: tk('My sheet'), icon: '☰', roles: ['player'], component: MySheet },
+  { id: 'turn', label: tk('My turn'), icon: '◉', roles: ['player'], component: TurnPage, phoneOnly: true },
   { id: 'characters', label: tk('Characters'), icon: '☰', roles: ['gm'], component: CharactersPage },
   { id: 'bestiary', label: tk('Bestiary'), icon: '☠', roles: ['gm'], component: BestiaryPage },
   { id: 'maps', label: tk('Maps'), icon: '▦', roles: ['gm'], component: MapsPage },
@@ -86,7 +91,7 @@ export const dockTabs: TabEntry[] = [
 export const SheetView: ComponentType<GameProps & { actorId: string }> = SheetViewImpl;
 
 /** Mounted once for every user, outside the tabs (audio playback, overlays…). */
-export const globalComponents: ComponentType<GameProps>[] = [AudioEngine, BookViewer, AttackTray, Dice3D, RevealPrompt, SocialModalHost, SocialPrompt, RollDrama, GearAlerts, StealthPrompt]; // BookViewer: rulebook drawer (openBook() from anywhere); AttackTray: defend / soak prompts; Dice3D: 3D dice overlay; RevealPrompt: GM picks what a Matrix Perception reveals; SocialModalHost: social test dialog (openSocial()); SocialPrompt: GM settles the players' social tests; RollDrama: glitch / Edge effects (after Dice3D: it waits for the dice to land); GearAlerts: biomonitor toasts; StealthPrompt: GM rolls the observers of a Sneaking check
+export const globalComponents: ComponentType<GameProps>[] = [AudioEngine, BookViewer, AttackTray, Dice3D, RevealPrompt, SocialModalHost, SocialPrompt, RollDrama, GearAlerts, StealthPrompt, PhoneAlerts]; // BookViewer: rulebook drawer (openBook() from anywhere); AttackTray: defend / soak prompts; Dice3D: 3D dice overlay; RevealPrompt: GM picks what a Matrix Perception reveals; SocialModalHost: social test dialog (openSocial()); SocialPrompt: GM settles the players' social tests; RollDrama: glitch / Edge effects (after Dice3D: it waits for the dice to land); GearAlerts: biomonitor toasts; StealthPrompt: GM rolls the observers of a Sneaking check; PhoneAlerts: phone wake lock and vibrations
 
-/** Mounted in pop-out windows (?pane=<tab>): the same minus the audio player (the main window plays the ambience). */
-export const popoutGlobalComponents: ComponentType<GameProps>[] = globalComponents.filter((C) => C !== AudioEngine);
+/** Mounted in pop-out windows (?pane=<tab>): the same minus the audio player (the main window plays the ambience) and the phone alerts. */
+export const popoutGlobalComponents: ComponentType<GameProps>[] = globalComponents.filter((C) => C !== AudioEngine && C !== PhoneAlerts);

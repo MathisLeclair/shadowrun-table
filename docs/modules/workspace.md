@@ -21,6 +21,77 @@ The layout (main tab, split tab / side / ratio, floating panels, dock width) is 
 (`localStorage['sr.layout.<slug>']`). Narrow screens (≤ 900px) show the main pane only; the stored layout comes back on
 a wide screen.
 
+## Phone (narrow screens, ≤ 900px)
+
+`NARROW` / `isNarrow()` in `lib/ui-store.ts` (the CSS media queries use the same width), `useNarrow()` in
+`Workspace.tsx`. On a narrow screen the shell (`app.tsx`) switches to the phone layout, `client/modules/core/PhoneNav.tsx`
+and `phone.css`:
+
+- **Compact top bar**: logo, table name (cut with …), connection dot, name pill. No top tabs, no split / dock / log out
+  buttons (they live in the bottom bar and its « More » sheet).
+- **Bottom tab bar** `.pnav`: Map · My turn (players) · Sheet (Characters for the GM) · Dice (dock tab `log`) ·
+  Initiative (dock tab `combat`) · More. Badges: a tab's own badge; « More » sums the badges of the tabs inside it (`●`
+  if one is not a number). The active item is the open dock tab, else the main tab, else « More ».
+- **The dock is a sheet**: between the two bars, full width, with a ✕. It starts closed on a phone (`dockOpen` defaults
+  to `!isNarrow()`). Tapping Dice / Initiative again closes it; picking a main tab closes it; a module that switches
+  the main tab (`goTab`, `setUI({ mainTab })`: a link in the log, « show on the map ») closes it too, so the tab asked
+  for is not hidden under it.
+- **« More » sheet**: every other main tab and dock tab (GM: Sounds, Assistant) as big tiles, « Keep the screen on »,
+  the language switch and Log out. Escape or a tap outside closes it.
+- Split / floating / pop-out panes are desktop-only (hidden on narrow screens). Fixed elements near the bottom edge
+  (`.audio-float`, `.atk-tray`, toasts) sit above the bar with `var(--pnav-b)` (bar height + safe-area inset).
+- Landscape phones (height ≤ 500px) get a shorter top bar and bar (icon and label side by side).
+- Touch screens at that width (`pointer: coarse`) get bigger buttons, inputs (16 px text: no iOS zoom), toggles and
+  tabs (`styles.css`).
+
+### « My turn » (players)
+
+`client/modules/sheet/TurnPage.tsx`, registered as a main tab with `phoneOnly: true` (`registry.ts`: only on narrow
+screens; the shell filters it out on desktop). One screen per character (tabs when a player has several): condition
+monitors and wound modifier, Edge, the initiative card when a fight is on (score, « Your turn! », Combat Turn / pass,
+the action counter of `ActionCounter.tsx` with its « + Action » menu, « Order » opens the Initiative sheet), afflictions
+and timed effects, **pinned rolls**, the ready weapons (damage, AP, modes, ammo, reload, Attack → roll dialog).
+
+**Pinned rolls**: 📌 in a roll dialog pins it on the character (`actor.pinnedRolls`, see
+[dice.md](dice.md)). On « My turn », one tap rolls a skill / attribute pin (result card with the dice, the glitch badges
+and Second Chance); a weapon pin opens the roll dialog. « Edit »: move up / down, unpin.
+
+### Alerts and session
+
+- `PhoneAlerts.tsx` (global component, not in pop-out windows): on a narrow screen it holds a **screen wake lock**
+  (`lib/wake-lock.ts`, shared with the table display) unless the player turned « Keep the screen on » off (per browser,
+  `localStorage['sr.phone.awake']`). It **vibrates** (`navigator.vibrate`, Android browsers; iOS has no Vibration
+  API) when the current initiative entry becomes one of your characters, and when a new attack waits for one of your
+  characters' defense or damage resistance (players only).
+- The attack tray (`AttackTray.tsx`) is full width above the bar on a phone, with a big « Defend » / « Resist »
+  button.
+- **Reconnect on wake** (`net.ts` `watchWake`): when the page comes back after more than a minute hidden, or the
+  network comes back, the socket reconnects at once instead of waiting for its backoff (a fresh connection brings a
+  fresh state).
+
+### Sheet and map
+
+- Sheet (`SheetView.tsx`, narrow): a condition strip (Physical / Stun bars, wound modifier, Edge) stays at the top with
+  the sheet tabs while the sheet scrolls; the Chummer import / export box moves to the bottom.
+- Map: a player's first view of a map is centred on their token at 34 px per cell (`MapCanvas` `autoFocus` →
+  `renderer.autoFit()`); ⌖ still fits the whole map, « ◎ name » centres on a token. Touch: one finger drags a token you
+  control or pans, two fingers pinch / pan, a long press opens the token / cell menu (or pings), as before.
+
+### Add to home screen
+
+The client links `/t/<slug>/manifest.webmanifest` at boot (`linkAppManifest()` in `app.tsx`; not on display links or
+pop-out windows). The server builds it (`server/index.ts`): name = the table's name, `start_url` / `scope` =
+`/t/<slug>/`, `display: standalone`, theme `#0b0e12`, icons `client/icons/` (192, 512, maskable 512, Apple touch
+180). `/manifest.webmanifest` is the table picker's. The page CSP (`default-src 'self'`) allows it. No service worker:
+the app needs the server anyway, and browsers install without one. `index.html` sets `viewport-fit=cover` (safe-area
+insets) and `theme-color`.
+
+Screenshots (demo table, 375–390 px): [map](../screenshots/phone/bar-map-375.png), [« More »](../screenshots/phone/more-375.png),
+[Dice sheet](../screenshots/phone/dice-375.png), [landscape](../screenshots/phone/landscape-844.png),
+[GM on a tablet, 768 px](../screenshots/phone/gm-more-768.png), [« My turn »](../screenshots/phone/turn-390.png),
+[a pinned roll](../screenshots/phone/turn-roll-390.png), [defense prompt](../screenshots/phone/defend-390.png),
+[sheet](../screenshots/phone/sheet-390.png).
+
 A **table display** ([display.md](display.md)) reuses the split view without the workspace UI: its panes (main + one
 split, side by side or stacked, ratio) are a `DisplayLayout` stored server-side on the display link, set by the GM in
 Settings → Table displays and pushed live (the display has no input). Only display-safe panes exist there: map,

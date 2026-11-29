@@ -224,3 +224,10 @@ button.cbt-act:hover { border-color: var(--red); text-decoration: line-through; 
 /* cover the map gives but the defender didn't take (Take Cover, SR5 p. 166) */
 .atk-cover-hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .atk-cover-chip { cursor: default; color: var(--amber); border-color: #6a4f1d; }
+
+/* Phone: above the bottom tab bar (core/phone.css) and the floating sound button. */
+@media (max-width: 900px) {
+  .atk-tray { left: 8px; right: 8px; width: auto; bottom: calc(var(--pnav-b) + 56px); max-height: calc(100dvh - var(--topbar-h) - var(--pnav-b) - 72px); }
+  /* Defend / resist: big buttons, on top of the dock and the pages. */
+  .atk-card.act .atk-card-actions .btn-primary { flex: 1 1 100%; min-height: 48px; font-size: 15px; }
+}
