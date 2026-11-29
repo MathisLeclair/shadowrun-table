@@ -8,11 +8,11 @@ import { deriveFull as derive, actorModifiers } from '../lib/modifiers.ts';
 import { icInitiative, agentInitiative, matrixInitiative } from '../../shared/matrix.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { uid, clamp, deepClone } from '../../shared/util.ts';
-import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS } from '../../shared/combat.ts';
+import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS, PRONE_STATUS, holdOn } from '../../shared/combat.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { vehicleOf } from '../lib/vehicles.ts';
 import { controlOf, droneInitiative, vehicleDestroyed } from '../../shared/vehicles.ts';
-import { thrownGearToWeapons } from './10-characters.ts';
+import { thrownGearToWeapons, performRoll } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, CombatEntry, CombatState, Disposition, GameMap, GameView, I18nMessage, I18nParams, I18nParamValue,
   InitMode, InitOptions, MapId, PhaseActionType, Point, ServerModule, SessionUser, SpentAction, TableState, Template, Token, UserId,
@@ -443,6 +443,24 @@ export function spendInitiative(ctx: ActionContext, actorId: ActorId, cost: unkn
   return e.score;
 }
 
+/**
+ * Lower an actor's Initiative Score without it being an action of theirs (Shake Up, SR5 p. 196). Returns the new score, or null
+ * outside combat. Below 0, the actor loses its last Action Phase of the pass (log note).
+ */
+export function loseInitiative(ctx: ActionContext, actorId: ActorId, cost: unknown, label: string): number | null {
+  const c = ctx.state.combat;
+  const n = Math.max(0, Math.round(Number(cost) || 0));
+  if (!c?.active || !n) return null;
+  const e = c.entries.find((x) => x.actorId === actorId && !x.out);
+  if (!e || e.toRoll) return null;
+  syncActors(ctx.state, c);
+  e.score -= n;
+  e.adjust = (e.adjust || 0) - n;
+  logCombat(ctx, tk('{name}: {label} ({delta} initiative → {score})'), { name: e.name, label: { t: label }, delta: `-${n}`, score: e.score }, { gmOnly: !!e.hidden });
+  sortEntries(ctx.state, c);
+  return e.score;
+}
+
 /** Key of the current Combat Turn (« once per turn » actions, defenses already made this turn) or null outside combat. */
 export function combatTurnKey(state: TableState): string | null {
   const c = state.combat;
@@ -816,6 +834,27 @@ type SpendPayload = { entryId?: string; actionId?: unknown; type?: unknown; labe
 type UnspendPayload = { entryId?: string; actionId?: unknown };
 
 /** The « à couvert » status of an entry's token on the fight's map (Take Cover, SR5 p. 166). */
+/**
+ * Stand Up (SR5 p. 166): the token is no longer prone. A wounded character first needs a Body + Willpower (2) test, wound
+ * modifiers applied (SR5 p. 166, Run & Gun p. 110); on a failure it stays down (the action is spent).
+ */
+function standUp(ctx: ActionContext, c: CombatState, e: CombatEntry): void {
+  const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
+  const tok = (map?.tokens || []).find((t) => (e.tokenId ? t.id === e.tokenId : !!e.actorId && t.actorId === e.actorId && !t.vehicleId));
+  if (!tok || !(tok.status || []).includes(PRONE_STATUS)) return;
+  const actor = e.actorId ? ctx.state.actors[e.actorId] : null;
+  if (actor && derive(actor).woundModifier < 0) {
+    const roll = performRoll(ctx, {
+      actorId: actor.id, attr: 'BOD', attr2: 'WIL', label: 'Stand up', limit: null, ...(e.hidden && ctx.isGM ? { secret: true } : {}),
+    }, { logExtra: { labelI18n: { key: tk('Stand up (BOD + WIL, threshold 2)') } } });
+    if (roll.hits < 2) {
+      logCombat(ctx, tk('{name} fails to stand up ({n} hit(s), threshold 2): still prone.'), { name: e.name, n: roll.hits }, { gmOnly: !!e.hidden });
+      return;
+    }
+  }
+  tok.status = (tok.status || []).filter((x) => x !== PRONE_STATUS);
+}
+
 function setCoverStatus(ctx: ActionContext, c: CombatState, e: CombatEntry, on: boolean): void {
   const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
   const tok = (map?.tokens || []).find((t) => (e.tokenId ? t.id === e.tokenId : !!e.actorId && t.actorId === e.actorId && !t.vehicleId));
@@ -1140,10 +1179,14 @@ const mod: ServerModule = {
         const kind = (def ? def.type : type) as PhaseActionType;
         if (!def && !SPEND_TYPES.includes(kind)) ctx.fail('Unknown action type');
         const text = str(label, 60).trim();
+        // A subdued character can't take actions that need movement (SR5 p. 195): no standing up before an Escape.
+        const hold = def?.id === 'stand-up' && e.actorId ? holdOn(ctx.state.attacks?.holds, e.actorId) : null;
+        if (hold?.kind === 'subdue') ctx.fail('{name} is held by {holder}: escape first', { name: hold.heldName, holder: hold.holderName });
         const res = recordAction(ctx, { entryId: e.id }, { type: kind, label: def ? { t: def.name } : text || { t: PHASE_ACTION_TYPES[kind] }, attack: !!def?.attack, ...(def ? { actionId: def.id } : {}) });
         if (!res) ctx.fail('Roll your initiative first');
         // Take Cover (SR5 p. 166): the token is « in cover » until it moves (20-maps) — the defense then counts the map's cover.
         if (def?.id === 'take-cover') setCoverStatus(ctx, c, e, true);
+        if (def?.id === 'stand-up') standUp(ctx, c, e);
         const params = { name: e.name, action: res.action.label, type: { t: TYPE_LOG_LABELS[kind] } };
         if (res.reason) logCombat(ctx, tk('{name}: {action} ({type}) — {reason}'), { ...params, reason: { t: res.reason } }, { gmOnly: !!e.hidden });
         else logCombat(ctx, tk('{name}: {action} ({type})'), params, { gmOnly: !!e.hidden });

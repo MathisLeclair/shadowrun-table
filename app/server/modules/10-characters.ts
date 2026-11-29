@@ -30,7 +30,7 @@ import {
   ammoFits, clipFits, reloadPlan, ammoKindOf, sameAmmoKind, parseAmmo, magazines, nextSlot, switchMagazine, ammoSlotCount,
 } from '../../client/modules/sheet/inventory.ts';
 import {
-  poolModifiers, limitFor, rollContext, cleanConditions, derivedWithModifiers, weaponAccuracy, checkedTest, woundsApply, importedItem,
+  poolModifiers, limitFor, rollContext, cleanConditions, derivedWithModifiers, weaponAccuracy, checkedTest, woundsApply, importedItem, RESIST_TESTS,
   MATRIX_LIMITS, MATRIX_LIMIT_SKILLS,
 } from '../../shared/modifiers.ts';
 import type {
@@ -1159,6 +1159,10 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   const hidden = !!payload.secret || (actor && actor.type === 'npc' && ctx.isGM && actor.hidden);
   const entry = ctx.log({ kind: 'roll', userId: ctx.user.id, author, text: label, roll, ...(hidden ? { gmOnly: true } : {}) });
   sfx(ctx, 'dice', hidden ? 'gm' : 'all');
+  // An affliction that lasts until the next action (Dirty Trick, SR5 p. 195) ends with this action test (not a defense / resistance).
+  if (actor && Array.isArray(actor.afflictions) && test !== 'defense' && !RESIST_TESTS.includes(test as string) && (skillId || A1 || test)) {
+    actor.afflictions = actor.afflictions.filter((a) => !(a?.nextAction && a.ts < ctx.now));
+  }
   return { ...roll, logId: entry.id, entry };
 }
 

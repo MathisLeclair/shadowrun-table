@@ -5,7 +5,7 @@ import { movementRate, vehicleStats } from '../../shared/vehicles.ts';
 import path from 'node:path';
 import { uid, deepClone } from '../../shared/util.ts';
 import { derive } from '../../shared/sr5.ts';
-import { IN_COVER_STATUS } from '../../shared/combat.ts';
+import { IN_COVER_STATUS, holdOn } from '../../shared/combat.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { displayEyes } from '../../shared/display.ts';
 import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
@@ -460,6 +460,9 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
     if (!userOwnsToken(ctx.user, token)) ctx.fail('This token isn\'t yours');
     if (ctx.state.scene?.activeMapId !== map.id) ctx.fail('The GM isn\'t showing this map');
     if (map.movementLocked) ctx.fail('The GM has locked movement');
+    // A subdued / clinched character can't move away (SR5 p. 195, Run & Gun p. 119): Escape first (the GM may still move it).
+    const hold = token.actorId && !token.vehicleId ? holdOn(ctx.state.attacks?.holds, token.actorId) : null;
+    if (hold) ctx.fail('{name} is held by {holder}: escape first', { name: hold.heldName, holder: hold.holderName });
     // Players may only walk through cells they know (explored or currently visible), around visible non-allied tokens.
     const n = map.width * map.height;
     const { visible } = visibilityForUser(map, ctx.user, ctx.state.actors, visionContext(map), effectsLookup());

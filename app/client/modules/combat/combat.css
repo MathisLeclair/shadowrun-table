@@ -224,3 +224,7 @@ button.cbt-act:hover { border-color: var(--red); text-decoration: line-through; 
 /* cover the map gives but the defender didn't take (Take Cover, SR5 p. 166) */
 .atk-cover-hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .atk-cover-chip { cursor: default; color: var(--amber); border-color: #6a4f1d; }
+
+/* Grapples in progress (Holds.tsx) and the GM's called shot setting */
+.atk-holds { padding: 6px 6px 0; display: flex; flex-direction: column; gap: 6px; }
+.atk-shot-settings { padding: 6px 0; }

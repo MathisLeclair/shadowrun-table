@@ -112,6 +112,10 @@ export interface AfflictionDef {
   turns?: number;
   /** Hours it lasts (paralysis: rest of the fight in combat, an hour outside). */
   hours?: number;
+  /** The dice count on action tests only (not defense / resistance tests). */
+  actionOnly?: boolean;
+  /** Ends after the actor's next action test (Dirty Trick). */
+  nextAction?: boolean;
 }
 /** The combat fields the expiry rules read. */
 export type CombatLike = Partial<Pick<CombatState, 'active' | 'startedAt' | 'round'>>;
@@ -575,6 +579,8 @@ export const AFFLICTIONS: Record<AfflictionKind, AfflictionDef> = {
   nauseous: { name: tk('Nauseous'), en: 'Nauseous', woundFactor: 2 },
   incapacitated: { name: tk('Incapacitated (nausea)'), en: 'Incapacitated (nausea)', turns: 3 },
   paralyzed: { name: tk('Paralyzed'), en: 'Paralyzed', dice: -2, hours: 1 },
+  // Dirty Trick (SR5 p. 195): −4 on the target's next action; dropped after its next action test, else at the end of the next Combat Turn.
+  dirtyTrick: { name: tk('Dirty Trick'), en: 'Dirty Trick', dice: -4, turns: 2, actionOnly: true, nextAction: true },
 };
 const LONG_MS = 10 * 60 * 1000; // 10 minutes (outside combat)
 const TURN_MS = 60 * 1000; // a few Combat Turns outside combat
@@ -803,17 +809,120 @@ export const COMBAT_ACTIONS: CombatActionDef[] = [
   { id: 'herding', name: tk('Herding'), en: 'Herding', kind: 'melee', type: 'complex', unlock: ['Herding', 'Ruse du Berger'], defense: 2, noDamage: true,
     source: 'RG', page: 121, note: tk('No damage: moves the opponent 1 m per net hit (the defender gets +2 dice).') },
   { id: 'subduing', name: tk('Subduing'), en: 'Subduing', kind: 'melee', type: 'complex', noDamage: true, source: 'SR5', page: 195,
-    note: tk('No damage: if STR + net hits exceeds the target\'s Physical limit, they are subdued.') },
+    note: tk('No damage: if STR + net hits exceeds the target\'s Physical limit, they are subdued (held). Against a target you hold: +2 dice, the net hits tighten the hold.') },
   { id: 'push', name: tk('Push'), en: 'Push', kind: 'melee', type: 'simple', noDamage: true, source: 'RG', page: 123,
     note: tk('Simple Action, no damage: the target is pushed out of reach.') },
   { id: 'clinch', name: tk('Clinch'), en: 'Clinch', kind: 'test', type: 'simple', unlock: ['Clinch', 'Accrochage'], attr: 'AGI', skillId: 'gymnastics', limit: 'physical',
-    noDamage: true, source: 'RG', page: 119, note: tk('AGI + Gymnastics vs REA + INT: Superior Position, the target cannot move away.') },
+    noDamage: true, source: 'RG', page: 119, note: tk('AGI + Gymnastics vs REA + INT: Superior Position (+2 dice against the target), the target cannot move away.') },
+  { id: 'escape', name: tk('Escape'), en: 'Escape', kind: 'test', type: 'complex', attr: 'STR', skillId: 'unarmed_combat', limit: 'physical', source: 'RG', page: 120,
+    note: tk('Unarmed Combat + STR [Physical], threshold = the hold\'s net hits: free of the hold.') },
   { id: 'kip-up', name: tk('Kip-Up'), en: 'Kip-Up', kind: 'test', type: 'simple', unlock: ['Kip-Up'], attr: 'AGI', skillId: 'gymnastics', limit: 'physical', threshold: 3,
     source: 'RG', page: 122, note: tk('AGI + Gymnastics (3): get up and immediately attack a nearby target.') },
   { id: 'reading-defense', name: tk('Reading the Defense'), en: 'Reading the Defense', kind: 'test', type: 'complex', attr: 'INT', weaponSkill: true, limit: 'mental', threshold: 3,
     source: 'RG', page: 123, note: tk('INT + weapon skill (3): +3 dice on the next melee attack against the target (−1 on a failure).') },
 ];
 export const ACTION_BY_ID: Record<string, CombatActionDef> = Object.fromEntries(COMBAT_ACTIONS.map((a) => [a.id, a]));
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Called shots at characters (SR5 p. 195-196): −4 dice and a Free Action (Call a Shot, p. 163) on top of the attack. One per
+// attack. Knockdown (p. 194), Subduing (p. 195) and the grapple holds (Run & Gun p. 119-120) follow.
+// ---------------------------------------------------------------------------------------------------------------------
+export type CalledShotId = 'vitals' | 'blast-out' | 'dirty-trick' | 'harder-knock' | 'knock-down' | 'shake-up' | 'split-damage' | 'trick-shot';
+export interface CalledShotDef {
+  id: CalledShotId;
+  name: string;
+  en: string;
+  /** Attack dice modifier. */
+  mod: number;
+  /** Extra DV (Vitals). */
+  dv?: number;
+  /** No damage: the effect alone. */
+  noDamage?: boolean;
+  /** Melee attacks only. */
+  melee?: boolean;
+  /** A Stun weapon only (Harder Knock). */
+  stunOnly?: boolean;
+  /** Out of combat, no target needed (Trick Shot). */
+  outOfCombat?: boolean;
+  note: string;
+  source: string;
+  page: number;
+}
+export const CALLED_SHOT_MOD = -4;
+export const CALLED_SHOTS: CalledShotDef[] = [
+  { id: 'vitals', name: tk('Vitals'), en: 'Vitals (Increase Damage)', mod: CALLED_SHOT_MOD, dv: 2, source: 'SR5', page: 195,
+    note: tk('Aim at a vulnerable spot: +2 DV.') },
+  { id: 'blast-out', name: tk('Blast Out of Hands'), en: 'Blast Out of Hands', mod: CALLED_SHOT_MOD, noDamage: true, source: 'SR5', page: 195,
+    note: tk('No damage: the target\'s weapon flies (net hits − 1) m away and is no longer ready.') },
+  { id: 'dirty-trick', name: tk('Dirty Trick'), en: 'Dirty Trick', mod: CALLED_SHOT_MOD, noDamage: true, source: 'SR5', page: 195,
+    note: tk('No damage: with 1+ net hit, the target gets −4 dice on its next action.') },
+  { id: 'harder-knock', name: tk('Harder Knock'), en: 'Harder Knock', mod: CALLED_SHOT_MOD, stunOnly: true, source: 'SR5', page: 195,
+    note: tk('A Stun weapon deals Physical damage, same DV.') },
+  { id: 'knock-down', name: tk('Knock Down'), en: 'Knock Down', mod: CALLED_SHOT_MOD, noDamage: true, melee: true, source: 'SR5', page: 195,
+    note: tk('Melee, no damage: STR + net hits above the target\'s Physical limit knocks it down. A glitch: both fall; a critical glitch: only the attacker.') },
+  { id: 'shake-up', name: tk('Shake Up'), en: 'Shake Up', mod: CALLED_SHOT_MOD, source: 'SR5', page: 196,
+    note: tk('On a hit, the target loses 5 Initiative, even if it resists all the damage.') },
+  { id: 'split-damage', name: tk('Splitting the Damage'), en: 'Splitting the Damage', mod: CALLED_SHOT_MOD, source: 'SR5', page: 196,
+    note: tk('Target armor above the AP: the damage is split between Physical and Stun (odd box to Stun); a DV under the armor: half damage, all Stun.') },
+  { id: 'trick-shot', name: tk('Trick Shot'), en: 'Trick Shot', mod: CALLED_SHOT_MOD, outOfCombat: true, source: 'SR5', page: 196,
+    note: tk('Out of combat: the hits become bonus dice on the next Intimidation test.') },
+];
+export const CALLED_SHOT_DEF_BY_ID: Record<string, CalledShotDef> = Object.fromEntries(CALLED_SHOTS.map((c) => [c.id, c]));
+
+/**
+ * Why this called shot can't be made (a UI key), or null. melee: a melee weapon; damageType: the weapon's; combat: a fight is
+ * running; target: a character is targeted; allowed: the table's list (undefined = all).
+ */
+export function calledShotBlock(def: CalledShotDef | null | undefined, o: { melee?: boolean; damageType?: string | null; combat?: boolean; target?: boolean; allowed?: string[] | null }): string | null {
+  if (!def) return tk('Unknown called shot');
+  if (o.allowed && !o.allowed.includes(def.id)) return tk('The GM does not allow this called shot');
+  if (def.melee && !o.melee) return tk('This called shot needs a melee attack');
+  if (def.stunOnly && o.damageType !== 'S') return tk('This called shot needs a Stun weapon');
+  if (def.outOfCombat) return o.combat ? tk('Trick Shot: out of combat only') : null;
+  if (!o.target) return tk('Choose a target for this called shot');
+  return null;
+}
+
+/** Knock Down / Subduing (SR5 p. 195): STR + net hits must exceed the defender's Physical limit. */
+export const beatsPhysicalLimit = (str: number, net: number, physicalLimit: number): boolean => num(str) + num(net) > num(physicalLimit);
+
+/**
+ * Knockdown after damage (SR5 p. 194): more boxes (Stun or Physical) from one attack than the Physical limit, or 10+ boxes,
+ * knock the target down. Gel rounds lower the Physical limit by 2 for this check (SR5 p. 434).
+ */
+export function knockedDown(boxes: number, physicalLimit: number, { gel = false }: { gel?: boolean } = {}): boolean {
+  const n = num(boxes);
+  if (n <= 0) return false;
+  return n >= 10 || n > num(physicalLimit) - (gel ? 2 : 0);
+}
+
+/** Gel rounds loaded (SR5 p. 434, « Gel Rounds »): the ammunition's name. */
+export const isGelAmmo = (ammo: { name?: string; nameFr?: string } | string | null | undefined): boolean =>
+  /\bgel\b/.test(norm(typeof ammo === 'string' ? ammo : [ammo?.name, ammo?.nameFr].filter(Boolean).join(' ')));
+
+/** Splitting the Damage (SR5 p. 196): needs armor above the attack's AP (as a positive number). */
+export const canSplitDamage = (armor: number, ap: number): boolean => num(armor) > Math.abs(Math.min(0, num(ap)));
+/**
+ * Boxes per track after Splitting the Damage (SR5 p. 196): half Physical, half Stun, the odd box to Stun; a modified DV under the
+ * modified armor: half the damage (rounded up), all Stun.
+ */
+export function splitDamage(boxes: number, modifiedDv: number, modifiedArmor: number): { P: number; S: number } {
+  const n = Math.max(0, num(boxes));
+  if (num(modifiedDv) < num(modifiedArmor)) return { P: 0, S: Math.ceil(n / 2) };
+  const P = Math.floor(n / 2);
+  return { P, S: n - P };
+}
+
+/** Grapple helpers (attacks.holds, Run & Gun p. 119-120). */
+type HoldLike = { holderId: string; heldId: string; kind: string; net: number; id: string };
+/** The hold on this character (it is subdued / clinched), if any. */
+export const holdOn = <H extends HoldLike>(holds: H[] | null | undefined, heldId: string | null | undefined): H | null => (holds || []).find((h) => h.heldId === heldId) || null;
+/** The hold of `holderId` on `heldId`, if any: Superior Position (+2 dice, Run & Gun p. 119). */
+export const holdBy = <H extends HoldLike>(holds: H[] | null | undefined, holderId: string | null | undefined, heldId: string | null | undefined): H | null =>
+  (holds || []).find((h) => h.holderId === holderId && h.heldId === heldId) || null;
+export const SUPERIOR_POSITION = 2;
+/** Token status of a subdued character (stored French value, « restrained »). */
+export const SUBDUED_STATUS = 'entravé';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Action economy (SR5 p. 163-167): in their Action Phase a character takes 2 Simple Actions or 1 Complex Action, and
