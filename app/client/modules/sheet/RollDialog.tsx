@@ -10,7 +10,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Button, IconButton, NumberInput, Toggle, promptText } from '../../lib/ui.tsx';
 import { canPin, findPin, togglePin } from './pinned.ts';
 import { send } from '../../lib/net.ts';
-import { attr, skillPool, SKILL_BY_ID, ATTR_LABELS, skillDefaultLimit, skillEn } from '/shared/sr5.ts';
+import { attr, skillPool, SKILL_BY_ID, ATTR_LABELS, skillDefaultLimit, skillEn, parseDamage } from '/shared/sr5.ts';
 import { rollContext, derivedWithModifiers, checkedTest, woundsApply, TEST_BY_LABEL, ROLL_TESTS, MATRIX_LIMIT_SKILLS } from '/shared/modifiers.ts';
 import { t, tk, tn, tIfKnown, attrShort, attrLabel, limitLabel } from '../../lib/i18n.ts';
 import { Overlay, DiceFaces, RollBadges, isGM, ownsActor, skillName, rollLabel } from './common.tsx';
@@ -23,7 +23,7 @@ import { itemLabel } from './common.tsx';
 import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
 import { ReloadDialog, fireSelectOptions, ammoKindLabel, actionLabel } from './weapon-ui.tsx';
 import { useUI, setUI, toast } from '../../lib/ui-store.ts';
-import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText } from '/shared/combat.ts';
+import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
 import { targetCandidates, attackMap, tokenOfActor, turnInfo } from '../combat/attack-common.ts';
@@ -193,6 +193,14 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // Called shot at a vehicle component (Run & Gun p. 115), when the target is a vehicle token.
   const [calledShot, setCalledShot] = useState('');
   const vShot = target?.token.vehicleId && weapon ? CALLED_SHOT_BY_ID[calledShot] || null : null;
+  // Called shot at a character (SR5 p. 195-196): the shots this attack can make (the table's list, melee, Stun weapon, out of combat).
+  const charShotOk = !!weapon && !target?.token.vehicleId && !isAreaWeapon(weapon) && action?.kind !== 'test' && actionId !== 'called-shot';
+  const shotCtx = { melee: weapon?.kind === 'melee', damageType: weapon && sheet ? parseDamage(weapon.damage, sheet).type : null, combat: !!game.combat?.active, target: !!target, allowed: game.attacks?.calledShots ?? null };
+  const charShots = charShotOk ? CALLED_SHOTS.filter((c) => !calledShotBlock(c, { ...shotCtx, target: true }) || (c.outOfCombat && !calledShotBlock(c, shotCtx))) : [];
+  const cShot = charShotOk ? charShots.find((c) => c.id === calledShot) || null : null;
+  const cShotBlock = cShot ? calledShotBlock(CALLED_SHOT_DEF_BY_ID[cShot.id], shotCtx) : null;
+  // Superior Position (Run & Gun p. 119): a melee attack at a character this one holds / clinches, +2 dice.
+  const superior = !!(target?.token.actorId && sheet && weapon?.kind === 'melee' && holdBy(game.attacks?.holds, sheet.id, target.token.actorId));
   const amap = canTarget ? attackMap(game) : null;
   // A mounted weapon fires from its vehicle's token when the vehicle is on the map.
   const myToken = amap && sheet ? (weapon?.vehicleId ? (amap.tokens || []).find((x) => x.actorId === sheet.id && x.vehicleId === weapon.vehicleId) : null) || tokenOfActor(amap, sheet.id) : null;
@@ -221,7 +229,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // Gas grenade: the toxin it holds (named in the grenade, else chosen here; CS by default).
   const gas = area && areaEffectOf(profile || weapon) === 'gas';
   const [toxinId, setToxinId] = useState(() => toxinFromText(profile || weapon) || 'cs');
-  const weaponActions = sheet && weapon ? actionsForWeapon(sheet, weapon, { allowLocked: gm, fireIds: usesAmmo(weapon) ? fireOptions(weapon).map((o) => o.id) : [] }) : [];
+  // The Called Shot action (+2 DV) is the « Vitals » called shot of the picker below; kept for a preset that names it.
+  const weaponActions = sheet && weapon ? actionsForWeapon(sheet, weapon, { allowLocked: gm, fireIds: usesAmmo(weapon) ? fireOptions(weapon).map((o) => o.id) : [] }).filter((a) => a.id !== 'called-shot' || a.id === actionId) : [];
   const turn = sheet ? turnInfo(game, sheet.id) : null;
   const usedOnce = !!(action?.once && turn?.once?.includes(action.id));
   const pickAction = (id: string) => {
@@ -291,6 +300,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   } else if (range?.mod) extraParts.push([`${t(range.label)} (${range.meters} m)`, range.mod]);
   if (action?.dice) extraParts.push([t(action.name), action.dice]);
   if (vShot) extraParts.push([t(vShot.label), vShot.mod]);
+  if (cShot) extraParts.push([t(cShot.name), cShot.mod]);
+  if (superior) extraParts.push([t('Superior Position'), SUPERIOR_POSITION]);
   const extra = extraParts.reduce((n, [, v]) => n + v, 0);
   const total = Math.max(0, prev.pool + pm.total + soakArmor + modifier + woundMod + extra + (explode ? edgeMax : 0));
   const label = presetLabel(actor, preset);
@@ -298,7 +309,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const canEdge = !!live && ownsActor(game, live.id) && edgeLeft > 0 && !!live.attributes;
   const edgeNeeded = (action?.edge || 0) + (explode ? 1 : 0);
   const edgeShort = edgeNeeded > 0 && edgeLeft < edgeNeeded;
-  const attackRoll = canTarget && (!!targetId || !!point || !!actionId);
+  const attackRoll = canTarget && (!!targetId || !!point || !!actionId || !!cShot);
 
   // Modifier lines of this test (dice pool + limit) and the switches that would change something.
   const lines: PanelLine[] = [...pm.lines.map((l) => ({ ...l, kind: 'pool' as const })), ...(lim?.lines || []).map((l) => ({ ...l, kind: 'limit' as const }))];
@@ -338,6 +349,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         else if (targetId) payload.targetTokenId = targetId;
         if (actionId) payload.actionId = actionId;
         if (vShot && targetId) payload.calledShot = vShot.id;
+        else if (cShot) payload.calledShot = cShot.id;
         if (round) payload.profileId = round.id;
         if (gas) payload.toxinId = toxinId;
         if (gm && amap) payload.mapId = amap.id;
@@ -433,6 +445,13 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
           <Select value={calledShot} onChange={setCalledShot} options={[{ value: '', label: t('— none —') }, ...VEHICLE_CALLED_SHOTS.map((x) => ({ value: x.id, label: `${t(x.label)} (${x.mod})` }))]} />
           {vShot && <span className="faint small">{t(vShot.note)} <BookRef source={vShot.source} page={vShot.page} /></span>}
         </div>}
+        {charShots.length > 0 && <div className="row wrap gap-s">
+          <span className="field-label">{t('Called shot')}</span>
+          <Select value={cShot?.id || ''} onChange={setCalledShot} options={[{ value: '', label: t('— none —') }, ...charShots.map((x) => ({ value: x.id, label: `${t(x.name)} (${x.mod})` }))]} />
+          {cShot && <span className="faint small">{t(cShot.note)} {t('Free Action.')} <BookRef source={cShot.source} page={cShot.page} /></span>}
+          {cShotBlock && <span className="error small">{t(cShotBlock)}</span>}
+        </div>}
+        {superior && <div className="faint small">{t('Superior Position: you hold this target, +2 dice.')} <BookRef source="RG" page={119} /></div>}
         {area && aim && <Toggle value={useAim} onChange={setUseAim} label={t('Aim at the point marked on the map ({x}, {y})', { x: aim.x, y: aim.y })} />}{area && !aim && <div className="faint small">{t('Tip: right-click the map → “Aim at this point” to throw at a cell.')}</div>}
         {area && blast && <div className="faint small">
           {gas

@@ -225,6 +225,10 @@ button.cbt-act:hover { border-color: var(--red); text-decoration: line-through; 
 .atk-cover-hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .atk-cover-chip { cursor: default; color: var(--amber); border-color: #6a4f1d; }
 
+/* Grapples in progress (Holds.tsx) and the GM's called shot setting */
+.atk-holds { padding: 6px 6px 0; display: flex; flex-direction: column; gap: 6px; }
+.atk-shot-settings { padding: 6px 0; }
+
 /* Phone: above the bottom tab bar (core/phone.css) and the floating sound button. */
 @media (max-width: 900px) {
   .atk-tray { left: 8px; right: 8px; width: auto; bottom: calc(var(--pnav-b) + 56px); max-height: calc(100dvh - var(--topbar-h) - var(--pnav-b) - 72px); }

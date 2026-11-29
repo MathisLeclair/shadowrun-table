@@ -1616,5 +1616,8 @@
   "−{n} Stun now, {stun} Stun unresisted in {duration}": "−{n} étourdissants maintenant, {stun} étourdissants sans résistance dans {duration}",
   "💊 {effect} takes effect on {name}.": "💊 {effect} agit sur {name}.",
   "taking effect…": "prend effet…",
-  "wearing off…": "se dissipe…"
+  "wearing off…": "se dissipe…",
+  "Free Action.": "Action gratuite.",
+  "Superior Position: you hold this target, +2 dice.": "Position supérieure : tu tiens cette cible, +2 dés.",
+  "{v} dice: next action": "{v} dés : prochaine action"
 }

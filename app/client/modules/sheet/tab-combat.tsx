@@ -217,7 +217,8 @@ function SpecialActions({ s }: { s: SheetCtx }) {
   const { actor } = s;
   const [showAll, setShowAll] = useState(false);
   const mine = unlockedActions(actor);
-  const common = COMBAT_ACTIONS.filter((a) => !a.unlock?.length);
+  // The Called Shot action is offered as the « Vitals » called shot of the roll window (with the other called shots).
+  const common = COMBAT_ACTIONS.filter((a) => !a.unlock?.length && a.id !== 'called-shot');
   const locked = s.gm ? COMBAT_ACTIONS.filter((a) => a.unlock?.length && !isUnlocked(a, actor)) : [];
   const use = (a: CombatAction) => {
     const w = a.kind === 'test' && !a.weaponSkill ? null : weaponFor(actor, a);

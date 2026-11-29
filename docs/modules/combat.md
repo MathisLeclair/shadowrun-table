@@ -50,3 +50,6 @@ Bestiary: `bestiary/create|update|delete|duplicate|fromActor|import|renameFolder
 remove|roll|rollAll|setScore|adjust|next|prev|newTurn|delay|act|seize|setMode|reveal|setOut|end`.
 Action counter (owner or GM): `combat/spend` `{ entryId, actionId }` (a `PHASE_ACTIONS` id) or `{ entryId, type, label? }`
 → `{ spent, over }`, logged; `combat/unspend` `{ entryId, actionId }` (the counted action's id).
+`stand-up` clears the token's prone status, after a Body + Willpower (2) test when the character is wounded, and is refused
+for a subdued character ([rules](../rules/combat.md#knockdown-sr5-p-194)). `loseInitiative()` lowers a score without
+counting an action (Shake Up).

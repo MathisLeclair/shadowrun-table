@@ -9,7 +9,8 @@ import { attr, derive } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
-import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS } from '/shared/combat.ts';
+import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn } from '/shared/combat.ts';
+import { HoldsPanel, myHolds } from './Holds.tsx';
 import { ownsActorId, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
 import { VehicleAttackDialog, FeedbackDialog } from './VehicleAttack.tsx';
@@ -35,6 +36,9 @@ type DialogState = { kind: 'defend' | 'soak'; attackId: string };
 function attackSummary(a: Attack): string {
   const bits: string[] = [];
   if (a.actionName) bits.push(t(a.actionName));
+  const shot = !a.vehicle && a.calledShot ? CALLED_SHOT_DEF_BY_ID[a.calledShot] : null;
+  if (shot) bits.push(t('called shot: {name}', { name: t(shot.name) }));
+  if (a.superior) bits.push(t('Superior Position'));
   if (a.weaponName) bits.push(wName(a.weaponName));
   if (a.kind === 'toxin') {
     bits.push(t('{toxin}, power {n}', { toxin: t((a.toxinId && TOXIN_BY_ID[a.toxinId]?.name) || ''), n: a.dv }));
@@ -67,9 +71,11 @@ function outcomeText(a: Attack): string {
     return [dmg, ...fx].filter(Boolean).join(' · ');
   }
   if (a.status === 'done') {
-    if (a.noDamage || a.dv === null) return tn(a.net || 0, 'success: {n} net hit', 'success: {n} net hits');
+    const down = a.knockdown ? ` · ${t('knocked down')}` : '';
+    if (a.noDamage || a.dv === null) return tn(a.net || 0, 'success: {n} net hit', 'success: {n} net hits') + down;
     if (!a.damage) return t('fully resisted');
-    return a.damageType === 'S' ? tn(a.damage, '{n} stun box', '{n} stun boxes') : tn(a.damage, '{n} physical box', '{n} physical boxes');
+    if (a.split) return `${tn(a.split.P, '{n} physical box', '{n} physical boxes')} + ${tn(a.split.S, '{n} stun box', '{n} stun boxes')}${down}`;
+    return (a.damageType === 'S' ? tn(a.damage, '{n} stun box', '{n} stun boxes') : tn(a.damage, '{n} physical box', '{n} physical boxes')) + down;
   }
   return '';
 }
@@ -105,7 +111,8 @@ export default function AttackTray({ game }: GameProps) {
     [list, hidden, gm, game.me, now]
   );
   const open = dialog ? list.find((a) => a.id === dialog.attackId) : null;
-  if (!rows.length && !open) return null;
+  const holds = myHolds(game);
+  if (!rows.length && !open && !holds.length) return null;
   const hide = (id: string) => setHidden(new Set([...hidden, id]));
   const toAct = rows.filter((a) => PENDING.has(a.status) && ownsActorId(game, a.targetId));
   const pendingCount = toAct.length;
@@ -132,6 +139,7 @@ export default function AttackTray({ game }: GameProps) {
           <IconButton icon={collapsed ? '▴' : '▾'} title={collapsed ? t('Expand') : t('Collapse')} onClick={() => setCollapsed(!collapsed)} />
         </span>
       </div>
+      {!collapsed && <HoldsPanel game={game} />}
       {!collapsed && (
         <div className="atk-tray-list">
           {rows.map((a) => {
@@ -335,7 +343,9 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   const coverDefault = coverSituation(atk.cover, targetStatus);
   const coverHint = atk.cover && atk.cover.level !== 'none' && !coverDefault && !targetStatus.includes(IN_COVER_STATUS) ? atk.cover.level : null;
   const [options, setOptions] = useState<Set<string>>(() => new Set());
-  const [situations, setSituations] = useState<Set<string>>(() => new Set(coverDefault ? [coverDefault] : []));
+  // A subdued defender counts as prone (SR5 p. 195), like the server's auto defense.
+  const subdued = holdOn(game.attacks?.holds, atk.targetId)?.kind === 'subdue';
+  const [situations, setSituations] = useState<Set<string>>(() => new Set([...(coverDefault ? [coverDefault] : []), ...(subdued ? ['prone'] : [])]));
   const [modifier, setModifier] = useState(0);
   const [explode, setExplode] = useState(false);
   const [busy, setBusy] = useState(false);
