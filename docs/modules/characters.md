@@ -54,7 +54,8 @@ Player permissions on their own actor: condition, edge.current, armor equipped/l
 the GM raises a quantity)/notes/active/location, weapon notes/equipped/location/ammoLoaded (lower only), containers
 (inventory/*), fire & reload (weapon/*), gear actions (gear/use, gear/restock — `Gear.uses`, the uses left before a
 restock, is lowered by players only through these actions; the GM edits it, see [gear-actions.md](gear-actions.md)),
-notes, portrait, bio, color, contacts notes. Attributes/skills/karma/nuyen/
+notes, portrait, bio, color, contacts notes, pinned rolls (`pinnedRolls`, the phone « My turn » screen: see
+[workspace.md](workspace.md#phone-narrow-screens--900px)). Attributes/skills/karma/nuyen/
 qualities change only via GM edit, shop, or training.
 
 Players' view of actors: own PCs without `gmNotes` and NPC tactics/loot, run stamps without `questId` / `sessionId`; other PCs also without `notes`, `history` (empty) and `bankPrimary`; visible NPCs
