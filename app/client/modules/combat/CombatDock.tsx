@@ -7,6 +7,7 @@ import { t, tn, tk } from '../../lib/i18n.ts';
 import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safeDerive, MonitorBar, rollTooltip, parseDamageInput } from './combat-common.tsx';
 import ActionCounter from './ActionCounter.tsx';
 import ChasePanel from './ChasePanel.tsx';
+import { CalledShotSettings } from './Holds.tsx';
 import { GearDockMenu } from '../sheet/gear-actions.tsx';
 import { EffectIcons } from '../sheet/effects.tsx';
 import { phaseUsage, phaseLeft } from '../../../shared/combat.ts';
@@ -95,6 +96,10 @@ function Idle({ game, isGM, selected }: { game: GameView; isGM: boolean; selecte
           </Button>
         </div>
         <div className="cbt-legend">{t('NPCs roll their initiative automatically; runners roll their own.')}</div>
+        <details className="small">
+          <summary>{t('Called shots allowed at this table')}</summary>
+          <CalledShotSettings game={game} />
+        </details>
       </div>
     </div>
   );
@@ -416,6 +421,7 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
 export default function CombatDock({ game }: GameProps) {
   const ui = useUI();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [shotSettings, setShotSettings] = useState(false);
   const isGM = game.me.role === 'gm';
   const c: CombatState = game.combat || ({ active: false, entries: [] } as unknown as CombatState);
   const selectedAll: string[] = ui.selectedTokenIds || [];
@@ -459,6 +465,7 @@ export default function CombatDock({ game }: GameProps) {
         </div>
         {isGM && (
           <div className="cbt-tools">
+            <IconButton icon="◎" title={t('Called shots allowed at this table')} onClick={() => setShotSettings(!shotSettings)} />
             <IconButton icon="↶" title={t('Undo the last turn change')} onClick={() => act('combat/prev')} />
             <IconButton icon="✕" title={t('End the combat')} onClick={end} />
           </div>
@@ -493,6 +500,7 @@ export default function CombatDock({ game }: GameProps) {
         </div>
       )}
 
+      {isGM && shotSettings && <CalledShotSettings game={game} />}
       <ChasePanel game={game} />
       {myCurrent && <YourTurn e={myCurrent} />}
       {myToRoll.map((e) => (

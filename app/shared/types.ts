@@ -1043,7 +1043,7 @@ export interface ActorMagic {
   extraPP?: number;
 }
 
-export type AfflictionKind = 'disoriented' | 'nauseous' | 'incapacitated' | 'paralyzed';
+export type AfflictionKind = 'disoriented' | 'nauseous' | 'incapacitated' | 'paralyzed' | 'dirtyTrick';
 
 /** Expiry of a lasting effect: end of a Combat Turn ('startedAt:round'), end of a fight (startedAt), or a time. */
 export type EffectUntil = { round: string } | { combat: number } | { ts: Timestamp };
@@ -1059,6 +1059,8 @@ export interface Affliction {
   until: EffectUntil;
   /** Paralyzed: the Power left beat Reaction — no physical action at all for the hour (SR5 p. 409); otherwise only −2 dice. */
   full?: boolean;
+  /** Ends after the actor's next roll (Dirty Trick, SR5 p. 195: −4 on the target's next action). */
+  nextAction?: boolean;
 }
 
 /** Timed effect (`actor.effects`, written only by 35-gear): a drug, a slap patch, a crash, or a GM custom effect. */
@@ -1564,8 +1566,21 @@ export interface Attack {
   vehicle?: { vehicleId: string; name: string };
   /** Electrical damage: a vehicle takes it as Physical (SR5 p. 199). */
   electric?: boolean;
-  /** Called shot at a vehicle component (Run & Gun p. 115): its id in shared/vehicles.ts VEHICLE_CALLED_SHOTS. */
+  /**
+   * Called shot: at a vehicle component (Run & Gun p. 115, `vehicle` set): its id in shared/vehicles.ts VEHICLE_CALLED_SHOTS;
+   * at a character (SR5 p. 195-196): its id in shared/combat.ts CALLED_SHOTS.
+   */
   calledShot?: string;
+  /** The attack roll glitched ('glitch') or critically glitched ('critical'): Knock Down makes the attacker fall (SR5 p. 195). */
+  glitch?: 'glitch' | 'critical';
+  /** Gel rounds: the target's Physical limit is 2 lower for knockdown (SR5 p. 434). */
+  gel?: boolean;
+  /** Splitting the Damage (SR5 p. 196): the boxes that went to each track. */
+  split?: { P: number; S: number };
+  /** The attack knocked the target down (prone, SR5 p. 194-195). */
+  knockdown?: boolean;
+  /** Superior Position (Run & Gun p. 119): the attacker holds / clinches the target, +2 dice. */
+  superior?: boolean;
   /** The attacker rams with this vehicle of `attackerId` (SR5 p. 203): melee, DV from the Ramming Damage Table, AP −6. */
   ram?: { vehicleId: string; name: string; metersPerTurn: number };
   /** Biofeedback of a jumped-in rigger (half the vehicle's boxes, dumpshock): resisted with WIL + Firewall, no armor (SR5 p. 229, 266). */
@@ -1648,12 +1663,35 @@ export interface AttacksState {
   blasts: Blast[];
   /** GM only. */
   turn: Record<ActorId, AttackTurnRecord>;
+  /** Grapples in progress: subdued / clinched characters (SR5 p. 195, Run & Gun p. 119-120). */
+  holds?: Hold[];
+  /** Called shots at characters the table allows (shared/combat.ts CALLED_SHOTS ids); absent = all. GM setting. */
+  calledShots?: string[];
+}
+
+/**
+ * A grapple (`attacks.holds`): `holderId` subdues (Subduing, SR5 p. 195) or clinches (Run & Gun p. 119) `heldId`. `net`: the hold's
+ * net hits, the threshold of an Escape test (Run & Gun p. 120). The holder has Superior Position (+2 dice against the held).
+ */
+export interface Hold {
+  id: string;
+  kind: 'subdue' | 'clinch';
+  holderId: ActorId;
+  holderName: string;
+  heldId: ActorId;
+  heldName: string;
+  net: number;
+  mapId: MapId | null;
+  ts: Timestamp;
+  gmOnly?: boolean;
 }
 
 /** `view.attacks` of a player: no `turn`, plus their own characters' turn records. */
 export interface AttacksView {
   list: Attack[];
   blasts: Blast[];
+  holds?: Hold[];
+  calledShots?: string[];
   turn?: Record<ActorId, AttackTurnRecord>;
   myTurn?: Record<ActorId, Omit<AttackTurnRecord, 'key'>>;
 }
@@ -3268,7 +3306,7 @@ export interface Effect {
 }
 
 /** Modifier types: catalog effect types plus the ones shared/modifiers.ts makes (weapon accessories, afflictions). */
-export type ModifierType = EffectType | 'weaponPool' | 'woundFactor';
+export type ModifierType = EffectType | 'weaponPool' | 'woundFactor' | 'actionTests';
 
 /** A modifier collected from an actor's items (collectModifiers). */
 export interface Modifier {

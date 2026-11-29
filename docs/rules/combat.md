@@ -122,3 +122,55 @@ SR5 p. 189), fire mode, action, area −2, reach difference, −1 per defense al
 
 BOD + max(0, armor + AP) against the modified DV (DV + the attack's net hits); damage = modified DV − hits, Stun when
 the DV is below the modified armor (`finalDamageType`). Armor counted: [modifiers-stacking.md](modifiers-stacking.md#armor).
+
+## Called shots at characters (SR5 p. 195-196)
+
+Picked in the roll window (« Called shot », character targets; vehicle components: [vehicles](vehicles.md)). Each costs
+**−4 dice** and a **Free Action** (Call a Shot, p. 163: counted by the tracker, `call-shot`); one per attack. Data:
+`CALLED_SHOTS` / `calledShotBlock()` in `shared/combat.ts`. The GM chooses which ones the table allows (`attack/settings`,
+« Called shots allowed at this table » in the combat dock); all by default.
+
+| id | effect as applied |
+|---|---|
+| `vitals` | +2 DV (the old « Called Shot (damage) » special action, still accepted from a preset) |
+| `blast-out` | no damage; on a hit the target's ready weapon (a gun first, not natural / unarmed) flies (net hits − 1) m away and is stowed (`equipped: false`). No map marker. |
+| `dirty-trick` | no damage; with 1+ net hit, affliction `dirtyTrick`: −4 dice on the target's next **action** test (modifier type `actionTests`: not defense or resistance tests), dropped after that roll, else at the end of the next Combat Turn |
+| `harder-knock` | Stun weapons only: the damage is Physical, same DV |
+| `knock-down` | melee only, no damage: STR + net hits > the defender's Physical limit → prone. Attack glitch: the attacker falls too; critical glitch: only the attacker falls (even on a miss) |
+| `shake-up` | on a hit: −5 Initiative Score (not counted as an action of the target); below 0, a log note that it loses its last Action Phase |
+| `split-damage` | only if the target's armor beats the AP (modified armor > 0, checked at the roll): boxes split Physical / Stun, the odd box to Stun; a modified DV under the modified armor: half the boxes (rounded up), all Stun (`atk.split`) |
+| `trick-shot` | out of combat only, no target: a log line « +N dice on the next Intimidation test » (the GM applies the dice) |
+
+Page split between 195 and 196 follows the issue's range; the PDFs were not at hand when this was written (check and fix
+the `page` fields if a shot sits on the other page).
+
+## Knockdown (SR5 p. 194)
+
+After the soak (and direct combat spells, and the GM's « resolve by hand »): more boxes from one attack (Stun or Physical,
+both halves of a split) than the target's Physical limit (with its modifiers), or 10+ boxes, put the token **prone** (status
+« à terre », log line, `atk.knockdown`). **Gel rounds** (ammunition named « gel », SR5 p. 434): the limit is 2 lower for this
+check. Toxins, biofeedback and astral damage do not knock down.
+
+**Standing up** (tracker « Stand up », SR5 p. 166): clears the prone status. A wounded character (wound modifier < 0) first
+rolls Body + Willpower (2), wound modifiers applied; on a failure it stays prone (the action is still spent). A subdued
+character can't stand up.
+
+## Grappling (SR5 p. 195, Run & Gun p. 119-120)
+
+Holds live in `attacks.holds` (`Hold`: holder, held, kind, net hits). A character is held by one opponent at a time.
+- **Subduing** (Complex, melee, no damage): on a hit, STR + net hits > the defender's Physical limit → a `subdue` hold of
+  `net` (token status « entravé »). The subdued character can't move its token (players; the GM still can), can't Stand Up,
+  and counts as prone: « Defender prone » is ticked by default in its defense.
+- **Superior Position** (Run & Gun p. 119): the holder's melee attacks against the held get +2 dice.
+- **While holding** (the holder; the Complex Action per Action Phase is a log reminder): tighten = Subduing again (+2, the net
+  hits add to the hold; a defense that wins subtracts, 0 frees); hurt = `attack/grapple op: damage`, Stun DV = STR, armor
+  applies, no attack test (a soak attack; a Complex Action counted); knock down = the Knock Down called shot (+2 from the
+  position); let go.
+- **Clinch** (R&G p. 119, unlocked by the technique): on success a `clinch` hold (Superior Position, the target can't move
+  its token away). Subduing from a clinch turns it into a subdue hold.
+- **Escape** (Complex, R&G p. 120, a common special action): Unarmed Combat + STR [Physical], threshold = the hold's net
+  hits; hits ≥ threshold end the hold.
+
+Not implemented yet (left to the GM): Throw Person, Push / Shove positions, the Reversal interrupt, the Run & Gun called
+shots (Break Weapon, Disarm, Entanglement, Feint, Reversal, Specific Target), the « Location, Location, Location » table
+(R&G p. 112-115), ammo-specific called shots (R&G p. 118) and Multiple Attacks (SR5 p. 196).

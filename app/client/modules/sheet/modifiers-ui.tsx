@@ -146,6 +146,8 @@ export function effectText(m: SheetModifier): string {
       return tg === 'smartlink' ? t('Smartlink') : tg === 'unarmedPhysical' ? t('Unarmed attacks deal Physical damage') : tg === 'ambidextrous' ? t('No off-hand penalty') : tg === 'controlRig' ? t('Works as a control rig') : tg === 'painEditor' ? t('Works as a pain editor') : tg === 'lowLightVision' ? t('Low-Light Vision') : tg === 'thermographicVision' ? t('Thermographic Vision') : String(tg);
     case 'allTests':
       return t('{v} dice: every test', { v: v(m) });
+    case 'actionTests':
+      return t('{v} dice: next action', { v: v(m) });
     case 'personaAttribute':
       return t('{v} {attr} (living persona)', { v: v(m), attr: MATRIX_ATTR_LABELS[tg] ? t(MATRIX_ATTR_LABELS[tg]) : tg });
     case 'accuracy':

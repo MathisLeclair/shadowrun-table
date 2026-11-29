@@ -25,7 +25,12 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
   `effect`, `until` ({ round: 'startedAt:round' } | { combat: startedAt } | { ts }), `toxinId`.
 - `attacks.turn: { [actorId]: { key: combatTurnKey, defended, boosts: [defense option ids paid for the turn], once:
   [action ids] } }` — GM only.
-- `actor.afflictions: [{ id, kind, source, sourceEn, ts, until }]` (characters' actors).
+- `actor.afflictions: [{ id, kind, source, sourceEn, ts, until, nextAction? }]` (characters' actors); `nextAction` (Dirty
+  Trick) ends after the actor's next action test (10-characters `performRoll`).
+- `attacks.holds: [Hold]` grapples in progress (subdue / clinch, holder, held, net hits); `attacks.calledShots?: [ids]` the
+  called shots at characters the GM allows (absent = all). Players see the holds between visible characters.
+- Attack fields of called shots / grapples: `calledShot` (a `CALLED_SHOTS` id for a character, a `VEHICLE_CALLED_SHOTS` id
+  with `vehicle`), `glitch: 'glitch'|'critical'`, `gel`, `split: { P, S }`, `knockdown`, `superior`.
 
 ## Actions
 
@@ -49,6 +54,11 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
   - Area weapon + point (or the target token's cell) → scatter, then a `soak` attack for each token with a sheet in
     reach of the blast; gas → a `toxin` attack per token in the cloud. Otherwise: a `defense` attack (0 hits =
     `missed`). Returns the roll + `attackId` / `blast`.
+  - Called shot at a character `{ calledShot }` (SR5 p. 195-196, [rules](../rules/combat.md#called-shots-at-characters-sr5-p-195-196)):
+    refused when `calledShotBlock` says so (melee only, Stun weapon, out of combat, the table's list), with the « Called
+    Shot » action, an area weapon or a test action; Splitting the Damage needs armor above the AP. −4 line, a Free Action
+    `call-shot` on the tracker. Trick Shot: no attack, a log line. Superior Position +2 when the attacker holds the target.
+  - `actionId: 'escape'`: only for a held character; hits ≥ the hold's net hits end it (`escaped` in the reply).
 - `attack/defend` (owner of the target, GM for NPCs) `{ attackId, options: ['dodge'|'parry'|'block'|'full'|'agile'|
   'acrobatic'|'perceptive'|'pretty'], situations: ['cover-partial'|'cover-good'|'running'|'prone'|'in-melee'|'vehicle'],
   modifier, explode }`: net ≤ 0 → `missed` (net 0 with a cover chip: « the shot hits the cover » log note); no damage
@@ -57,7 +67,14 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
   20 m+; the client sends the chips as usual (the defender may untick them). A hit by a
   natural attack logs its element (SR5 170-171) and Engulf's follow-up rule; a melee hit on a materialized critter with
   Energy Aura adds a `soak` attack against the attacker (DV MAG × 2, AP −MAG, « Energy Aura », SR5 396).
-- `attack/soak` `{ attackId, modifier, explode }`; a `toxin` attack's soak is the Toxin Resistance Test.
+  After the defense: the called shot's effect on a hit (`applyCharacterShot`), a glitched Knock Down (`knockDownGlitch`),
+  Subduing / Clinch holds (`resolveGrapple`).
+- `attack/soak` `{ attackId, modifier, explode }`; a `toxin` attack's soak is the Toxin Resistance Test. Splitting the Damage
+  splits the boxes; then the knockdown check (`checkKnockdown`, also after direct spells and `attack/resolve`).
+- `attack/grapple { holdId, op: 'damage'|'release' }` (the holder's owner or the GM): Stun DV = STR soak attack (subdue
+  holds; a Complex Action counted), or let go. `attack/settings { calledShots: [ids] | null }` (GM).
+- Test hook: `SR_ATTACK_TEST=1` enables `attack/testDice { rolls: [[faces]…] }`: the next attack / defense / soak rolls of
+  this module use these dice (one list per roll, cycled).
 - GM: `attack/auto` (defense then soak without options, the cover situation of `coverSituation` ticked), `attack/resolve { outcome: 'missed'|'damage', amount, type }`,
   `attack/clear { all?, blasts? }`, `attack/removeBlast` (also in the GM's cell menu), `attack/removeAffliction {
   actorId, afflictionId }`; attacker or GM: `attack/cancel`.
@@ -77,5 +94,7 @@ vehicle's monitor, a jumped-in rigger's biofeedback (`Attack.feedback`); blasts 
 - Client: `ui.targetTokenId` (players: click another token; everyone: token menu « Cibler »), `ui.aimPoint` (cell menu
   « Viser ce point »); the map draws `scene.combatMarks` (reticle, aimed point + blast preview ring, attack arrows,
   blasts with DV rings — `renderer.drawCombatMarks`) and a target banner with « Attaquer » (RollDialog). RollDialog:
-  « Action » / « Cible » / « Munition » for weapon attacks → `attack/roll`. The sheet's Combat tab lists the unlocked
-  « Actions spéciales » (« Utiliser »). `AttackTray` (global): defend / soak prompts, results, GM shortcuts.
+  « Action » / « Cible » / « Munition » / « Called shot » for weapon attacks → `attack/roll`. The sheet's Combat tab lists the unlocked
+  « Actions spéciales » (« Utiliser »). `AttackTray` (global): defend / soak prompts, results, GM shortcuts, and the holds the user takes part in
+(`combat/Holds.tsx`: Hurt (STR) / Let go for the holder, Escape for the held). Combat dock (GM): ◎ = called shots allowed.
+Map: a held player's token can't be moved (20-maps `doMove`).

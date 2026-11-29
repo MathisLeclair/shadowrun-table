@@ -174,6 +174,8 @@ interface AfflictionDef {
   en: string;
   dice?: number;
   woundFactor?: number;
+  /** The dice count on action tests only (not defense / resistance): Dirty Trick. */
+  actionOnly?: boolean;
 }
 
 /** Item lists → catalog files of the effects index (data/catalog/effects.json). */
@@ -612,7 +614,7 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
     const untilTs = (a?.until as { ts?: number } | undefined)?.ts;
     if (!def || (untilTs !== undefined && now > untilTs)) continue;
     const source: ModifierSource = { list: 'afflictions', itemId: a.id, name: a.sourceEn ? `${def.en} (${a.sourceEn})` : def.en, nameFr: a.source ? `${def.name} (${a.source})` : def.name };
-    if (def.dice) out.push({ id: `afflictions:${a.id}:dice`, source, type: 'allTests', target: null, value: def.dice, condition: null });
+    if (def.dice) out.push({ id: `afflictions:${a.id}:dice`, source, type: def.actionOnly ? 'actionTests' : 'allTests', target: null, value: def.dice, condition: null });
     if (def.woundFactor) out.push({ id: `afflictions:${a.id}:wounds`, source, type: 'woundFactor', target: null, value: def.woundFactor, condition: null });
   }
   // Sustained spells (47-magic writes these mirrors of state.magic.sustained): −2 dice on every test per spell the actor
@@ -865,6 +867,8 @@ export function concernsPool(m: CollectedModifier, ctx: RollContext): boolean {
       return !!ctx.weaponId && m.target === ctx.weaponId;
     case 'allTests': // every skill / attribute test but resistance tests (afflictions)
       return !!(ctx.skillId || ctx.knowledgeType || ctx.attrs?.length || ctx.test) && !RESIST_TESTS.includes(ctx.test as string);
+    case 'actionTests': // the tests of an action: not resistance or defense tests (Dirty Trick, SR5 p. 195)
+      return !!(ctx.skillId || ctx.knowledgeType || ctx.attrs?.length || ctx.test) && !RESIST_TESTS.includes(ctx.test as string) && ctx.test !== 'defense';
     case 'matrixAction': {
       if (!ctx.actionId || !m.target) return false;
       const t = norm(m.target).replace(/[^a-z0-9]/g, '');
