@@ -22,10 +22,38 @@ export interface UIState {
   [key: string]: any;
 }
 
+/** Phone / narrow-screen layout (bottom tab bar, the dock as a full-screen sheet): same width as the CSS media queries. */
+export const NARROW = '(max-width: 900px)';
+export function isNarrow(): boolean {
+  try {
+    return window.matchMedia(NARROW).matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Hook: true on narrow screens (phones), re-rendering when the width crosses NARROW. */
+export function useNarrow(): boolean {
+  const [n, set] = useState(isNarrow);
+  useEffect(() => {
+    let mq: MediaQueryList;
+    try {
+      mq = window.matchMedia(NARROW);
+    } catch {
+      return;
+    }
+    const on = () => set(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return n;
+}
+
 const ui: UIState = {
   mainTab: null, // id of the main tab shown
   dockTab: 'log', // id of the right dock tab
-  dockOpen: true,
+  dockOpen: !isNarrow(), // on a phone the dock covers the main pane: closed at start
+
   sheetActorId: null, // actor sheet open in the modal (null = closed)
   viewMapId: null, // GM: map currently displayed (defaults to scene.activeMapId)
   selectedTokenIds: [], // map selection

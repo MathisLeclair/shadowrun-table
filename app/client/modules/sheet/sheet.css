@@ -420,3 +420,15 @@ tr.sh-skill:hover .sh-die-btn { color: var(--pc); }
 .sh-alt { color: var(--amber); font-size: .8em; }
 .ld-roll-mods { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
 .sh-stat-extra { position: absolute; bottom: 3px; right: 3px; display: flex; }
+
+/* 📌 pin button of the roll dialog (pinned rolls, « My turn » screen on a phone). */
+.sh-rd-pin { filter: grayscale(1); opacity: .55; }
+.sh-rd-pin.on { filter: none; opacity: 1; border-color: var(--cyan-d); }
+
+/* Phone (narrow screens): condition strip sticky with the tabs, Chummer box at the bottom (SheetView.tsx). */
+.sh-sticky { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+.sh-mysheet .sh-sticky { background: var(--bg); }
+.sh-sticky .sh-tabs { position: static; }
+.sh-phone-mon { display: flex; align-items: center; gap: 6px; padding: 6px 0 4px; }
+.sh-phone-mon .sh-minibar { flex: 1 1 0; height: 22px; }
+.sh-chummer-bottom { margin-top: 24px; }

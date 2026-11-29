@@ -128,7 +128,7 @@ export const PLAYER_ITEM_FIELDS: Partial<Record<ItemListName, string[]>> = {
 };
 
 /** Top-level actor keys a player may change on their own actor. */
-export const PLAYER_ACTOR_KEYS: string[] = ['condition', 'edge', 'notes', 'bio', 'portrait', 'color', 'concept'];
+export const PLAYER_ACTOR_KEYS: string[] = ['condition', 'edge', 'notes', 'bio', 'portrait', 'color', 'concept', 'pinnedRolls'];
 
 /** Nested objects merged one level deep by actor/update. */
 export const MERGE_KEYS: string[] = ['attributes', 'augmented', 'initiative', 'monitors', 'condition', 'edge', 'matrix', 'npc', 'vision'];

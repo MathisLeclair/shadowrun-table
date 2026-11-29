@@ -11,33 +11,7 @@ import DisplayMap from './DisplayMap.tsx';
 import { InitiativePane, InitiativeStrip, RollsPane, HandoutView, shownHandout } from './panes.tsx';
 import type { DisplayPane, DisplayView, GameView } from '../../../shared/types.ts';
 import './display.css';
-
-/** Keep the screen awake while the display is visible (Screen Wake Lock API, where the browser has it). */
-function useWakeLock() {
-  useEffect(() => {
-    const nav = navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } };
-    if (!nav.wakeLock) return;
-    let lock: { release(): Promise<void> } | null = null;
-    let alive = true;
-    const take = () => {
-      if (document.visibilityState !== 'visible') return;
-      nav.wakeLock!.request('screen').then(
-        (l) => {
-          if (alive) lock = l;
-          else l.release().catch(() => {});
-        },
-        () => {}
-      );
-    };
-    take();
-    document.addEventListener('visibilitychange', take); // the lock is dropped when the tab is hidden
-    return () => {
-      alive = false;
-      document.removeEventListener('visibilitychange', take);
-      lock?.release().catch(() => {});
-    };
-  }, []);
-}
+import { useWakeLock } from '../../lib/wake-lock.ts';
 
 /** Small corner buttons (full screen) that show while the mouse moves, then fade. */
 function CornerTools() {

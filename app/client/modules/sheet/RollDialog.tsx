@@ -7,7 +7,8 @@
 //     modifiers of their own or without wound modifier — kept only on their own attributes, shared/modifiers.js checkedTest),
 //     weaponId? (attack: limit = Accuracy + accessories, accessory dice), matrixLimit? ('attack'|'sleaze'|'dataProcessing'|'firewall') }
 import { useMemo, useState, type ReactNode } from 'react';
-import { Button, NumberInput, Toggle } from '../../lib/ui.tsx';
+import { Button, IconButton, NumberInput, Toggle, promptText } from '../../lib/ui.tsx';
+import { canPin, findPin, togglePin } from './pinned.ts';
 import { send } from '../../lib/net.ts';
 import { attr, skillPool, SKILL_BY_ID, ATTR_LABELS, skillDefaultLimit, skillEn, parseDamage } from '/shared/sr5.ts';
 import { rollContext, derivedWithModifiers, checkedTest, woundsApply, TEST_BY_LABEL, ROLL_TESTS, MATRIX_LIMIT_SKILLS } from '/shared/modifiers.ts';
@@ -21,7 +22,7 @@ import { Select } from '../../lib/ui.tsx';
 import { itemLabel } from './common.tsx';
 import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
 import { ReloadDialog, fireSelectOptions, ammoKindLabel, actionLabel } from './weapon-ui.tsx';
-import { useUI, setUI } from '../../lib/ui-store.ts';
+import { useUI, setUI, toast } from '../../lib/ui-store.ts';
 import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
@@ -370,7 +371,18 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
     } catch {}
   };
 
-  return <Overlay title={t('Roll — {label}', { label: shownLabel })} onClose={onClose} width={480}>
+  // 📌 Pin this roll on the phone « My turn » screen (owner only; pinned rolls: pinned.ts).
+  const pinnable = !!sheet && ownsActor(game, sheet.id) && canPin(initialPreset);
+  const pinned = pinnable && live ? findPin(live, preset) : null;
+  const pin = async () => {
+    if (!live) return;
+    const name = pinned ? pinned.name : await promptText(t('Name of the pinned roll (« My turn » screen on a phone)'), shownLabel);
+    if (!pinned && !name?.trim()) return;
+    togglePin(live, preset, name || '').then(() => toast(pinned ? t('Roll unpinned') : t('Roll pinned to « My turn »'), 'success'), () => {});
+  };
+  const pinButton = pinnable ? <IconButton icon="📌" className={'sh-rd-pin' + (pinned ? ' on' : '')} aria-pressed={!!pinned} title={pinned ? t('Unpin this roll') : t('Pin this roll (one tap on the phone « My turn » screen)')} onClick={pin} /> : null;
+
+  return <Overlay title={t('Roll — {label}', { label: shownLabel })} onClose={onClose} width={480} actions={pinButton}>
     <div className="sh-rd">
       {(actor || preset.skillId || testRef) && <div className="row wrap gap-s muted small">
         {actor ? <span>{actor.name}</span> : null}{preset.skillId ? <SkillRef id={preset.skillId} /> : null}{testRef ? <BookRef source={testRef.source} page={testRef.page} /> : null}

@@ -35,7 +35,8 @@ export function damageText(actor: Actor, dmg: string | null | undefined): string
 }
 
 /** Toxin effects in progress (actor.afflictions, shared/combat.js AFFLICTIONS) — the GM can end one early. */
-function Afflictions({ s }: { s: SheetCtx }) {
+/** Active afflictions (stunned, blinded…) as badges; the GM can end one. Also on the phone « My turn » screen. */
+export function Afflictions({ s }: { s: Pick<SheetCtx, 'actor' | 'game' | 'gm'> }) {
   const now = Date.now();
   const list = (s.actor.afflictions || []).filter((a) => a && (AFFLICTIONS as Record<string, unknown>)[a.kind] && stillActive(a.until, s.game.combat, now));
   if (!list.length) return null;

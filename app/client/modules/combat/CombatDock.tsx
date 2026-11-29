@@ -2,7 +2,7 @@
 import { useState, type MouseEvent, type SyntheticEvent } from 'react';
 import { Button, IconButton, Badge, Select, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
-import { useUI, setUI, openSheet, toast } from '../../lib/ui-store.ts';
+import { useUI, setUI, openSheet, toast, isNarrow } from '../../lib/ui-store.ts';
 import { t, tn, tk } from '../../lib/i18n.ts';
 import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safeDerive, MonitorBar, rollTooltip, parseDamageInput } from './combat-common.tsx';
 import ActionCounter from './ActionCounter.tsx';
@@ -200,7 +200,7 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
 
   const focus = () => {
     // On phones the dock covers the map: close it so the focused token is visible.
-    if (e.tokenId) setUI({ focusTokenId: e.tokenId, mainTab: 'map', ...(window.innerWidth <= 900 ? { dockOpen: false } : {}) });
+    if (e.tokenId) setUI({ focusTokenId: e.tokenId, mainTab: 'map', ...(isNarrow() ? { dockOpen: false } : {}) });
     else if (matrixE) setUI({ mainTab: 'matrix' });
     else if (isGM && viewActor) openSheet(e.actorId);
   };

@@ -41,6 +41,11 @@ limit to use instead of the skill's own) and `limitBonus` (named lines added to 
 `dice/secondChance { logId }` = Edge « Seconde chance »: reroll every die that is not a hit (refused on SIN checks and
 on rolls without hits, e.g. contact reach rolls).
 
+**Pinned rolls** (#102): the roll dialog's 📌 (owner, presets that name a skill, an attribute test or a weapon, without
+caller-made pool lines) saves the preset on the actor (`actor.pinnedRolls`, cleaned by `shared/pinned-rolls.ts`, at most
+16). The phone « My turn » screen rolls a skill / attribute pin in one tap with the same `dice/roll` payload as the
+dialog (computed limit, wounds, this browser's situational switches); a weapon pin opens the dialog (target, fire mode).
+
 ## 3D dice
 
 `client/modules/sheet/Dice3D.tsx` + `dice3d.css`, client only: every new log entry with `roll.dice` is thrown as CSS

@@ -84,6 +84,11 @@ initiative, a revealed handout, public rolls. The GM drives it live from Setting
 screen, blank screen for a reveal, « show on the displays » to centre it on a spot. Links can be renewed or revoked at
 any time.
 
+### 📱 Phone at the table
+Players keep their character on their phone while the shared screen runs the table display: a bottom tab bar, a
+« My turn » screen (monitors, Edge, initiative and actions, ready weapons) with one-tap pinned rolls, a big defend
+button when attacked, vibrations on your turn, the screen kept awake, and « Add to home screen » for a full-screen app.
+
 ### 🎧 Ambience
 Synced music and ambiences for the whole table: built-in generative tracks, your own playlists, scenes and an SFX
 board.
