@@ -5,6 +5,7 @@ import { Button, IconButton, Select, Toggle, Badge, SearchBox, NumberInput, conf
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, openSheet, toast, isNarrow, type UIState } from '../../lib/ui-store.ts';
 import { openSocial } from '../social/common.tsx';
+import { openLoot } from '../shop/loot-open.ts';
 import StealthModal from './StealthModal.tsx';
 import { derive } from '/shared/sr5.ts';
 import {
@@ -1209,6 +1210,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           {!multi && tok.actorId && (
             <button className="map-menu-item" onClick={act(() => setTarget(tok.id))} title={t('Target of the selected token\'s attacks')}>
               {ui.targetTokenId === tok.id ? t('Stop targeting') : '🎯 ' + t('verb::Target')}
+            </button>
+          )}
+          {targets.some((tt) => tt.actorId && actors[tt.actorId]?.type === 'npc') && (
+            <button className="map-menu-item" onClick={act(() => openLoot([...new Set(targets.filter((tt) => tt.actorId && actors[tt.actorId]?.type === 'npc').map((tt) => tt.actorId!))]))}>
+              💰 {multi ? t('Loot the bodies…') : t('Loot…')}
             </button>
           )}
           <button className="map-menu-item" onClick={act(() => updateTokens(ids, { hidden: !allHidden }))}>

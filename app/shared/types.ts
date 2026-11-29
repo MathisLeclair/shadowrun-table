@@ -318,6 +318,24 @@ export interface RollRecord extends RollResult {
   range?: { band: string; meters: number };
   /** Vehicle tests (34-vehicles): the vehicle, the test, its threshold and outcome. */
   vehicle?: VehicleRollInfo;
+  /** Fencing rolls (40-shop): the deal and the step. */
+  fence?: FenceRollInfo;
+}
+
+/** `roll.fence` of a fencing roll (40-shop, SR5 p. 418-419). */
+export interface FenceRollInfo {
+  dealId: string;
+  step: 'search' | 'haggle';
+  /** Search: interval number (1, 2…). */
+  interval?: number;
+  /** Search: Availability teamwork dice and their hits. */
+  helpDice?: number[];
+  helpHits?: number;
+  /** Haggle: the buyer's dice, hits, name ('' = the default buyer of Professional Rating `buyerRating`). */
+  buyerDice?: number[];
+  buyerHits?: number;
+  buyer?: string;
+  buyerRating?: number;
 }
 
 /** `roll.vehicle` of a vehicle test. */
@@ -407,6 +425,18 @@ export interface ItemBase extends BookRefFields {
   categoryEn?: string;
   /** Chummer <extra> / GM pick of a « select… » effect (skill, attribute, text…). */
   choice?: string | null;
+  /** Taken from a loot pool (41-loot): where it came from, and whether it is hot. */
+  loot?: LootOrigin;
+}
+
+/** Origin of a looted item (`item.loot`, written by 41-loot `loot/give`). */
+export interface LootOrigin {
+  /** Name of the NPC it was taken from (or of the pool: « Safe », « Car trunk »). */
+  from: string;
+  ts: Timestamp;
+  poolId?: string;
+  /** Hot goods (corp-issued, serial-tagged…): fenced only, never resold to the shop (40-shop). */
+  hot?: boolean;
 }
 
 /** Inventory location: 'on' (« Sur soi », implicit) or a container id. */
@@ -973,6 +1003,8 @@ export interface NpcInfo {
   loot?: string;
   /** Their PAN on the Matrix (GM only): absent / 'online' (not stored), 'silent' = running silent, 'offline' = wireless off. */
   pan?: 'online' | 'silent' | 'offline';
+  /** Searched by the runners: time of the last loot hand-out from this NPC (41-loot). */
+  looted?: Timestamp;
 }
 
 /** Downtime training in progress (`actor.training`, owner: 50-training.js). */
@@ -1917,7 +1949,9 @@ export interface SceneState {
 export type Legality = '' | 'R' | 'F';
 export type ShopApproval = 'never' | 'restricted' | 'always';
 export type AvailTestMode = 'required' | 'helper' | 'off';
-export type OrderKind = 'buy' | 'sell' | 'give' | 'karma';
+export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence';
+/** When a resale (`shop/sell`) waits for the GM: never (shop approval rules only), looted items only, always. */
+export type SaleApproval = 'never' | 'loot' | 'always';
 export type OrderStatus = 'pending' | 'approved' | 'denied' | 'done' | 'cancelled';
 
 /** GM-curated item / fixer deal. */
@@ -2009,6 +2043,9 @@ export interface OrderLine {
   availTest?: OrderLineAvailTest;
   /** Overpay surcharge per unit (included in the total). */
   surcharge?: number;
+  /** Sell / fence lines: the item is hot loot, and where it was looted. */
+  hot?: boolean;
+  lootFrom?: string;
 }
 
 export interface ShopOrder {
@@ -2031,6 +2068,142 @@ export interface ShopOrder {
   resolvedTs?: Timestamp;
   /** Account paid with / credited (a SIN id or `'cash'`; `shared/bank.ts`). */
   account?: string;
+  /** Fence orders: the deal (`shop.fences`) with the rolls and the computed price. */
+  fenceId?: string;
+  /** Barter (fence orders): the service the runner wants in exchange. */
+  barter?: string;
+}
+
+/** How a runner gets rid of goods (SR5 p. 418-419, Run Faster p. 148, 174, 222). */
+export type FenceMethod = 'fence' | 'contact' | 'madeMan' | 'pawn' | 'barter';
+/** searching → found → offer (fence); offer at once (contact, Made Man, pawn, barter); → pending (order) → done / denied. */
+export type FenceStatus = 'searching' | 'found' | 'offer' | 'pending' | 'done' | 'denied' | 'cancelled' | 'failed';
+
+/** One item of a fence deal. */
+export interface FenceItem {
+  list: 'weapons' | 'armor' | 'augmentations' | 'gear' | 'vehicles';
+  itemId: string;
+  name: string;
+  qty: number;
+  /** Listed value per unit (100 %, installed parts included); null = unknown (barter only). */
+  value: number | null;
+  avail: number;
+  legality: Legality;
+  hot?: boolean;
+  /** Legal goods without an Availability (SR5 p. 418): a fence pays a couple of nuyen at most. */
+  standard?: boolean;
+  lootFrom?: string;
+}
+
+/** One interval of the Extended Etiquette test (live hits read from the log entry). */
+export interface FenceSearchRoll {
+  logId: string;
+  hits: number;
+  glitch?: boolean;
+  critGlitch?: boolean;
+  helpHits?: number;
+}
+
+/** A fencing deal (`shop.fences`, max 200; players see their own actors' only). */
+export interface FenceDeal {
+  id: string;
+  ts: Timestamp;
+  actorId: ActorId;
+  userId: UserId;
+  method: FenceMethod;
+  items: FenceItem[];
+  /** Total listed value (standard goods at their couple of nuyen). */
+  value: number;
+  status: FenceStatus;
+  contactId?: string;
+  contactName?: string;
+  loyalty?: number;
+  /** Step 1, find a buyer: Extended Etiquette + CHA [Social] (10, interval = Delivery Times by value). */
+  search?: {
+    threshold: number;
+    intervalHours: number;
+    /** Highest Availability of the bundle: Teamwork dice. */
+    avail: number;
+    rolls: FenceSearchRoll[];
+    /** In-game time when the buyer was found (intervals × interval). */
+    foundHours?: number;
+  };
+  /** Step 2, haggle: Opposed Negotiation + CHA [Social]. */
+  haggle?: {
+    logId: string;
+    hits: number;
+    /** '' = the default buyer of Professional Rating `buyerRating`. */
+    buyer: string;
+    buyerRating?: number;
+    buyerPool: number;
+    buyerLimit: number;
+    buyerHits: number;
+    net: number;
+    glitch?: boolean;
+    critGlitch?: boolean;
+  };
+  /** The GM's pick for the haggle: an NPC actor / bestiary template by name, or a Professional Rating (default: `shop.fenceRating`). */
+  buyerName?: string;
+  buyerRating?: number;
+  /** Buyers tried (walking away from an offer starts a new search). */
+  buyers: number;
+  /** Percent of the listed value offered; null = the GM sets the value (barter). */
+  pct?: number | null;
+  offer?: number | null;
+  orderId?: string;
+  /** 'glitch' (search: unwanted attention), 'insult' (haggle glitch), 'critGlitch', 'hot', 'standard'. */
+  flags?: string[];
+}
+
+/** The buyer of the haggle (GM's pick): an NPC actor or a bestiary template, else the default buyer of `shop.fenceRating`. */
+export interface FenceBuyer {
+  name: string;
+  pool: number;
+  limit: number;
+}
+
+// =====================================================================================================================
+// Loot — owner: 41-loot.ts
+// =====================================================================================================================
+
+/** An actor list loot items go to. */
+export type LootList = 'weapons' | 'armor' | 'gear' | 'vehicles';
+
+/** One line of a loot pool: an item (snapshot taken from an NPC, a catalog item or a custom one) or nuyen. */
+export interface LootLine {
+  id: string;
+  kind: 'item' | 'nuyen';
+  list?: LootList;
+  /** Item snapshot (fresh ids when handed out). */
+  item?: Weapon | Armor | Gear | Vehicle;
+  /** Units (gear stacks, grenades) or nuyen. */
+  qty: number;
+  hot?: boolean;
+  /** NPC name (or pool name) shown as « taken from ». */
+  from: string;
+  /** The NPC and its item: removed from the NPC when handed out. */
+  sourceActorId?: ActorId;
+  sourceItemId?: string;
+  /** A player claimed this line of a shared pool; the GM confirms. */
+  claim?: { actorId: ActorId; userId: UserId; ts: Timestamp };
+}
+
+/** A loot pool (`state.loot.pools`): opened and edited by the GM, handed out by the GM or claimed by the players. */
+export interface LootPool {
+  id: string;
+  ts: Timestamp;
+  name: string;
+  /** NPCs it was opened from. */
+  sourceActorIds: ActorId[];
+  /** GM note (the templates' « Loot » text). Stripped for players. */
+  note?: string;
+  lines: LootLine[];
+  /** On the party table: players see it and claim lines. */
+  shared?: boolean;
+}
+
+export interface LootState {
+  pools: LootPool[];
 }
 
 /** Stored availability test (max 300; players see their own actors' only). */
@@ -2106,6 +2279,11 @@ export interface ShopState {
   restored?: ActorId[];
   /** Player view only: who can run an availability search for each of their runners. */
   contactSearch?: Record<ActorId, ContactSheet[]>;
+  /** When a resale needs the GM (fence deals always do). */
+  saleApproval: SaleApproval;
+  /** Professional Rating of the default fence buyer (haggle). */
+  fenceRating: number;
+  fences: FenceDeal[];
 }
 
 // =====================================================================================================================
@@ -3502,6 +3680,8 @@ export interface TableState {
   displays?: Record<string, DisplayLink>;
   /** Switched-on devices that act on the map: jammers, white noise generators (35-gear). */
   gear?: GearState;
+  /** Loot pools (41-loot). */
+  loot?: LootState;
 }
 
 /**
@@ -3564,6 +3744,8 @@ export interface GameView {
   display?: DisplayView;
   /** Device zones (35-gear); players: zones whose carrier token they see, plus their own. */
   gear?: GearState;
+  /** Loot pools (41-loot); players: the pools shared with the party, without the GM note. */
+  loot?: LootState;
 }
 
 // =====================================================================================================================

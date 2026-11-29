@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import './shop.css';
 import { Button, Tabs, Select, Badge, Empty } from '../../lib/ui.tsx';
 import { useServerEvent, type GameProps } from '../../lib/net.ts';
-import { toast } from '../../lib/ui-store.ts';
+import { toast, useUI, setUI } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { useShopCatalog, useCart, useShopActors, nuyen } from './common.tsx';
 import { pricedCart } from './Cart.tsx';
@@ -14,6 +14,8 @@ import Inventory from './Inventory.tsx';
 import Customize from './Customize.tsx';
 import Orders from './Orders.tsx';
 import { SettingsPanel, SpecialsPanel } from './GmPanels.tsx';
+import Loot from './Loot.tsx';
+import Fence from './Fence.tsx';
 
 // Remember tab & selected actor across tab switches.
 const memo: { tab: string; actorId: string | null } = { tab: 'store', actorId: null };
@@ -33,6 +35,15 @@ export default function ShopPage({ game }: GameProps) {
     memo.actorId = id;
     setActorRaw(id);
   };
+
+  // Another screen asked for a tab (« Loot… » on an NPC, « Fence… » on an item): show it once.
+  const ui = useUI();
+  useEffect(() => {
+    if (!ui.shopTab) return;
+    setTab(ui.shopTab);
+    if (ui.shopActorId) setActor(ui.shopActorId);
+    setUI({ shopTab: null, shopActorId: null });
+  }, [ui.shopTab]);
 
   // Default / fallback actor.
   useEffect(() => {
@@ -70,6 +81,8 @@ export default function ShopPage({ game }: GameProps) {
         { id: 'customize', label: t('Customize weapons') },
         { id: 'inventory', label: t('PC inventory') },
         { id: 'orders', label: t('Orders'), badge: pending || null },
+        { id: 'loot', label: t('Loot'), badge: (game.loot?.pools || []).length || null },
+        { id: 'fence', label: t('Fence') },
         { id: 'specials', label: t('Cabana’s deals'), badge: (game.shop.specials || []).length || null },
         { id: 'settings', label: t('Settings') },
       ]
@@ -78,6 +91,8 @@ export default function ShopPage({ game }: GameProps) {
         { id: 'customize', label: t('Customize weapons') },
         { id: 'inventory', label: t('My inventory') },
         { id: 'orders', label: t('My orders'), badge: pending || null },
+        ...((game.loot?.pools || []).length ? [{ id: 'loot', label: t('Loot'), badge: (game.loot?.pools || []).length }] : []),
+        { id: 'fence', label: t('Fence') },
       ];
   const current = tabs.some((x) => x.id === tab) ? tab : 'store';
 
@@ -126,6 +141,8 @@ export default function ShopPage({ game }: GameProps) {
         {current === 'customize' && <Customize game={game} actor={actor} catalog={catalog} />}
         {current === 'inventory' && <Inventory game={game} actor={actor} catalog={catalog} />}
         {current === 'orders' && <Orders game={game} actor={actor} />}
+        {current === 'loot' && <Loot game={game} catalog={catalog} poolId={ui.lootPoolId || null} />}
+        {current === 'fence' && <Fence game={game} actor={actor} catalog={catalog} preset={ui.fencePreset || null} />}
         {current === 'specials' && isGM && <SpecialsPanel game={game} />}
         {current === 'settings' && isGM && <SettingsPanel game={game} />}
       </div>

@@ -80,6 +80,7 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
       <div className="sh-inv-sub">
         {categoryLabel(it) ? <span className="faint small sh-inv-cat" title={categoryLabel(it)}>{categoryLabel(it)}</span> : null}
         <ItemRef item={it} />
+        {it.loot ? <span className="faint small sh-inv-nowrap" title={it.loot.hot ? t('Hot goods: only a fence will take them') : undefined}>{it.loot.hot ? '🔥 ' : ''}{t('taken from {name}', { name: it.loot.from })}</span> : null}
       </div>
     </div>
     {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{list === 'gear' ? <DeviceBadge item={it as Gear} /> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => v && move(v)} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY))]} />}

@@ -42,7 +42,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   map: ['server/modules/20-maps.ts', 'server/modules/22-maplib.ts', 'server/modules/26-stealth.ts', 'server/lib/maplib.ts', 'shared/vision.ts', 'shared/maplib.ts', 'shared/locks.ts', 'shared/perception.ts'],
   sheet: ['server/modules/10-characters.ts', 'server/modules/35-gear.ts', 'shared/sr5.ts', 'shared/modifiers.ts', 'shared/gear-actions.ts', 'server/modules/34-heal.ts', 'shared/healing.ts', 'server/lib/downtime.ts', 'shared/drugs.ts', 'server/lib/gear-effects.ts', 'server/lib/augment.ts', 'server/lib/modifiers.ts'],
   combat: ['server/modules/30-combat.ts', 'server/modules/33-attacks.ts', 'server/modules/34-vehicles.ts', 'server/lib/vehicles.ts', 'shared/combat.ts', 'shared/vehicles.ts'],
-  shop: ['server/modules/40-shop.ts'],
+  shop: ['server/modules/40-shop.ts', 'server/modules/41-loot.ts'],
   matrix: ['server/modules/45-matrix.ts', 'shared/matrix.ts'],
   magic: ['server/modules/47-magic.ts', 'shared/magic.ts', 'server/lib/traditions.ts'],
   notes: ['server/modules/75-notes.ts'],

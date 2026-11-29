@@ -13,7 +13,7 @@ import {
   vehicleModFit, vehicleModEffects, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
   AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge,
 } from '../../client/modules/shop/rules.ts';
-import { rollDice } from '../../shared/sr5.ts';
+import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
 import { HOME_LAYOUTS, homeLayout, homeMoveCost } from '../../shared/home.ts';
@@ -31,7 +31,7 @@ import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
-  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle,
+  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval,
 } from '../../shared/types.ts';
 
 /** Catalog entries, owned items and their sub-items are read generically here (fields differ per catalog file / actor list). */
@@ -147,6 +147,9 @@ function defaults(): ShopState {
     specials: [],
     orders: [],
     availTests: [],
+    saleApproval: 'never',
+    fenceRating: 3,
+    fences: [],
   };
 }
 
@@ -808,8 +811,8 @@ function findSub(ctx: ActionContext, it: Loose, list: string, subId: unknown): L
   return s;
 }
 
-function applySell(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void {
-  const line = order.items[0];
+/** Take a sold line (an item, part of a gear stack, or an installed part) out of the actor's inventory. Returns the item. */
+function removeSoldLine(ctx: ActionContext, actor: ShopActor, line: OrderLine): Loose {
   const it = findOwned(ctx, actor, line.list, line.itemId);
   const list = line.list as string;
   if (line.subId) {
@@ -836,11 +839,161 @@ function applySell(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void
       delete actor.matrix.gearId;
     }
   }
+  return it;
+}
+
+function applySell(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void {
+  const line = order.items[0];
+  const it = removeSoldLine(ctx, actor, line);
   actor.nuyen = (Number(actor.nuyen) || 0) + order.total!;
   const item = line.subId ? lineText({ name: line.name, target: { name: it.name } }) : lineText({ name: line.name, qty: line.qty });
   if (order.account && !canPayWith(actor, order.account)) order.account = defaultAccount(actor);
   history(actor, tk('Resale: {item}'), { item }, order.total!, 0, order.account);
   shopLog(ctx, actor.id, tk('{actor} sells {item} — {cost}'), { actor: actor.name, item, cost: nuyen(order.total) });
+  notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
+}
+
+// ---------------------------------------------------------------------------
+// Fencing (SR5 p. 418-419; Run Faster p. 148 Made Man, p. 174 barter, p. 222 pawn shop)
+// ---------------------------------------------------------------------------
+const FENCE_LISTS: FenceItem['list'][] = ['weapons', 'armor', 'augmentations', 'gear', 'vehicles'];
+const FENCE_METHODS: FenceMethod[] = ['fence', 'contact', 'madeMan', 'pawn', 'barter'];
+const ACTIVE_FENCE: FenceStatus[] = ['searching', 'found', 'offer', 'pending'];
+const SALE_APPROVALS: SaleApproval[] = ['never', 'loot', 'always'];
+const MAX_FENCES = 200;
+/** Find a buyer: Extended Etiquette + Charisma [Social] (10, Delivery Time interval) — SR5 p. 418. */
+const FENCE_THRESHOLD = 10;
+/** « Standard goods […] can't be fenced for more than a couple of nuyen » (SR5 p. 418). */
+const STANDARD_GOODS_PRICE = 2;
+/** Rates of the methods without a haggle (percent of the listed value; contact: × Loyalty). */
+const FENCE_RATES = { contact: 5, madeMan: 30, pawn: 15 } as const;
+/** Made Man quality (Run Faster p. 148): the syndicate fences stolen goods at 30 %. */
+const MADE_MAN_ID = '45be40cc-a21a-4771-b47d-a532ea60b205';
+
+/** Availability and legality of an owned item: its catalog entry, else its own `avail` text (custom loot); known = one of them exists. */
+function ownedAvail(it: Loose): { value: number; legality: Legality; known: boolean } {
+  const e = catalogOf(it);
+  if (e) {
+    try {
+      const q = quote(e.item, { rating: it.rating, grade: it.grade });
+      return { value: Number(q.availValue) || 0, legality: (q.legality || '') as Legality, known: true };
+    } catch {}
+  }
+  if (it.avail) {
+    const a = parseAvailString(it.avail);
+    return { value: a.value, legality: a.legality as Legality, known: true };
+  }
+  return { value: 0, legality: '', known: false };
+}
+
+/** Is this item already up for sale (a pending resale / fence order, or a fence deal in progress)? */
+function itemBusy(shop: ShopState, actorId: ActorId, itemId: string): boolean {
+  if (shop.orders.some((o) => o.status === 'pending' && o.actorId === actorId && o.items.some((l) => (l.subId || l.itemId) === itemId))) return true;
+  return (shop.fences || []).some((d) => d.actorId === actorId && ACTIVE_FENCE.includes(d.status) && d.items.some((x) => x.itemId === itemId));
+}
+
+const hasMadeMan = (actor: ShopActor): boolean => (Array.isArray(actor.qualities) ? actor.qualities : []).some((q: Loose) => q && (q.catalogId === MADE_MAN_ID || /\bmade man\b/.test(fold(q.name)) || /\bmade man\b/.test(fold(q.nameEn))));
+
+/** What a buyer pays for one line at `pct` %: standard goods are worth a couple of nuyen at most (except at a pawn shop). */
+function lineOffer(l: FenceItem, pct: number, method: FenceMethod): number {
+  const v = Number(l.value) || 0;
+  if (l.standard && method !== 'pawn') return Math.min(v, STANDARD_GOODS_PRICE) * l.qty;
+  return Math.round((v * l.qty * pct) / 100);
+}
+const fenceOffer = (deal: Pick<FenceDeal, 'items' | 'method'>, pct: number): number => deal.items.reduce((s, l) => s + lineOffer(l, pct, deal.method), 0);
+
+/**
+ * The haggle's buyer: the GM's pick (an NPC actor, else a bestiary template, by name: their Negotiation + Charisma and
+ * Social limit), else a default buyer of Professional Rating PR (house approximation: Charisma = Negotiation = PR + 1,
+ * Willpower PR + 1 → pool 2 × PR + 2, Social limit PR + 3).
+ */
+function fenceBuyer(state: TableState, deal: FenceDeal): FenceBuyer & { rating?: number } {
+  const key = fold(deal.buyerName);
+  if (key) {
+    const src: Loose | undefined =
+      Object.values(state.actors || {}).find((a) => a && a.type === 'npc' && fold(a.name) === key) || Object.values(state.bestiary || {}).find((tp) => tp && fold(tp.name) === key);
+    if (src?.attributes) return { name: String(src.name), pool: Math.max(0, skillPool(src, 'negotiation').pool), limit: Math.max(1, derive(src).limits.social) };
+  }
+  const pr = clampInt(deal.buyerRating ?? state.shop.fenceRating, 0, 12, 3);
+  return { name: '', rating: pr, pool: 2 * pr + 2, limit: pr + 3 };
+}
+
+/** Bring a deal up to date with its rolls' live hits (Edge « Second Chance » rerolls a log entry in place). */
+function liveFence(state: TableState, deal: FenceDeal): FenceDeal {
+  const entry = (id: string) => (state.log || []).find((x) => x.id === id);
+  if (deal.search && ['searching', 'found', 'failed'].includes(deal.status)) {
+    for (const r of deal.search.rolls) {
+      const e = entry(r.logId);
+      if (typeof e?.roll?.hits === 'number') Object.assign(r, { hits: e.roll.hits, glitch: !!e.roll.glitch, critGlitch: !!e.roll.critGlitch });
+    }
+    settleSearch(deal);
+  }
+  if (deal.haggle && deal.status === 'offer') {
+    const e = entry(deal.haggle.logId);
+    if (typeof e?.roll?.hits === 'number' && e.roll.hits !== deal.haggle.hits) {
+      deal.haggle.hits = e.roll.hits;
+      deal.haggle.net = deal.haggle.hits - deal.haggle.buyerHits;
+      deal.pct = haggledPct(deal.haggle.net);
+      deal.offer = fenceOffer(deal, deal.pct);
+    }
+  }
+  return deal;
+}
+
+/** 25 % of the listed value, ± 5 % per net hit (SR5 p. 419). */
+const haggledPct = (net: number): number => Math.max(0, Math.min(100, 25 + 5 * net));
+
+const addFlag = (deal: { flags?: string[] }, f: string) => (deal.flags = [...new Set([...(deal.flags || []), f])]);
+
+/** Search outcome: a critical glitch fails the extended test; 10 hits find a buyer after (intervals × interval) in game. */
+function settleSearch(deal: FenceDeal): void {
+  const s = deal.search!;
+  const total = s.rolls.reduce((n, r) => n + (Number(r.hits) || 0), 0);
+  if (s.rolls.some((r) => r.glitch)) addFlag(deal, 'glitch');
+  if (s.rolls.some((r) => r.critGlitch)) {
+    addFlag(deal, 'critGlitch');
+    deal.status = 'failed';
+    delete s.foundHours;
+  } else if (total >= s.threshold) {
+    deal.status = 'found';
+    s.foundHours = s.rolls.length * s.intervalHours;
+  } else {
+    deal.status = 'searching';
+    delete s.foundHours;
+  }
+}
+
+const searchTotal = (deal: FenceDeal): number => (deal.search?.rolls || []).reduce((n, r) => n + (Number(r.hits) || 0), 0);
+
+function pushFence(shop: ShopState, deal: FenceDeal): void {
+  shop.fences.push(deal);
+  if (shop.fences.length > MAX_FENCES) {
+    // Drop the oldest finished deals first; never the ones in progress.
+    let excess = shop.fences.length - MAX_FENCES;
+    shop.fences = shop.fences.filter((d) => !(excess > 0 && !ACTIVE_FENCE.includes(d.status) && excess--));
+  }
+}
+
+/** A deal the user may act on (the actor's owner or the GM), with live hits. */
+function ownDeal(ctx: ActionContext, dealId: unknown): FenceDeal {
+  const deal = (ctx.state.shop.fences || []).find((d) => d.id === dealId);
+  if (!deal) return ctx.fail('Deal not found');
+  if (!ctx.owns(deal.actorId)) ctx.fail('That is not your character');
+  return liveFence(ctx.state, deal);
+}
+
+/** Items of a deal as one translatable list « Ares Predator V, Medkit ×2 ». */
+const fenceItemsParam = (deal: Pick<FenceDeal, 'items'>): ParamItem[] => deal.items.map((l) => lineText({ name: l.name, qty: l.qty }));
+
+/** Approved fence order: the items leave the inventory, the money comes in (cash or the chosen account). */
+function applyFence(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void {
+  for (const line of order.items) removeSoldLine(ctx, actor, line);
+  const total = Number(order.total) || 0;
+  actor.nuyen = (Number(actor.nuyen) || 0) + total;
+  if (order.account && !canPayWith(actor, order.account)) order.account = defaultAccount(actor);
+  const items = summary(order.items);
+  history(actor, order.barter ? tk('Bartered: {items}') : tk('Fenced: {items}'), { items }, total, 0, order.account);
+  shopLog(ctx, actor.id, order.barter ? tk('{actor} barters {items} — {cost}') : tk('{actor} fences {items} — {cost}'), { actor: actor.name, items, cost: nuyen(total) });
   notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
 }
 
@@ -1081,6 +1234,35 @@ interface SettingsPayload {
   availTest?: string;
   availFree?: number;
   categories?: Record<string, boolean>;
+  saleApproval?: string;
+  fenceRating?: number;
+}
+interface FencePayload {
+  actorId?: ActorId;
+  items?: Array<{ list?: unknown; itemId?: unknown; qty?: unknown }>;
+  method?: string;
+  contactId?: string;
+}
+interface FenceRollPayload {
+  dealId?: string;
+  useSpec?: boolean;
+  /** Edge: Push the Limit. */
+  explode?: boolean;
+  modifier?: number;
+}
+interface FenceAcceptPayload {
+  dealId?: string;
+  /** Payment account (a SIN id or 'cash'). */
+  account?: unknown;
+  /** Barter: the service wanted in exchange. */
+  barter?: string;
+}
+interface FenceBuyerPayload {
+  dealId?: string;
+  /** NPC actor / bestiary template name ('' = the default buyer). */
+  name?: string;
+  /** Professional Rating of the default buyer. */
+  rating?: number | null;
 }
 interface AddSpecialPayload {
   special?: Loose;
@@ -1167,6 +1349,23 @@ function moveHome(ctx: ActionContext, { actorId, lifestyleId, layout, x, y, acco
   return { layout: lf.home?.layout ?? null, place: lf.place ?? null, fee, mapId: lf.home?.mapId ?? null };
 }
 
+/**
+ * Loot pools (41-loot): the items a catalog line delivers (GM, no price, no rules), built as a purchase would build them
+ * — weapons with their included accessories, armor, gear stacks (ammunition by the pack), vehicles. Implants, upgrades
+ * and lifestyles cannot be loot (the GM adds a custom item instead).
+ */
+export function catalogLootItems(ctx: ActionContext, raw: CartLine): Array<{ list: 'weapons' | 'armor' | 'gear' | 'vehicles'; item: Loose }> {
+  const scratch: ShopActor = { id: '__loot', name: 'loot', attributes: { ESS: 6 }, weapons: [], armor: [], augmentations: [], gear: [], vehicles: [] };
+  const ref = str(raw?.ref, 120);
+  const entry = INDEX.get(ref);
+  if (!entry) return ctx.fail('Item not in the catalog');
+  if (isUpgradeFile(entry.file) || ['lifestyles', 'cyberware', 'bioware'].includes(entry.file)) ctx.fail('This item cannot go in a loot pool');
+  const line = resolveLine(ctx, { ref, qty: raw.qty, rating: raw.rating, grade: raw.grade }, scratch);
+  addLine(ctx, scratch, line, {});
+  fillActorRefs(scratch);
+  return (['weapons', 'armor', 'gear', 'vehicles'] as const).flatMap((list) => (scratch[list] as Loose[]).map((item) => ({ list, item })));
+}
+
 const mod: ServerModule = {
   name: 'shop',
 
@@ -1181,6 +1380,8 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.specials)) shop.specials = [];
     if (!Array.isArray(shop.orders)) shop.orders = [];
     if (!Array.isArray(shop.availTests)) shop.availTests = [];
+    if (!Array.isArray(shop.fences)) shop.fences = [];
+    if (!SALE_APPROVALS.includes(shop.saleApproval)) shop.saleApproval = d.saleApproval;
     if (!AVAIL_TEST_MODES.includes(shop.availTest)) shop.availTest = d.availTest;
     if (!Array.isArray(shop.removedSeedIds)) shop.removedSeedIds = [];
     const seed = readSeed<{ specials?: ShopSpecial[] }>('shop.json', { specials: [] }) || {};
@@ -1355,24 +1556,30 @@ const mod: ServerModule = {
           value = subValue(s) || null;
         } else {
           if (list === 'weapons' && it.augId) ctx.fail('Weapon built into an implant: sell the implant itself');
+          // Hot goods (corp-issued, serial-tagged loot) are fenced, never resold over the counter.
+          if (it.loot?.hot && !ctx.isGM) ctx.fail('{item} is hot: only a fence will take it', { item: it.name });
           const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
           if (have < 1) ctx.fail('No copy left to sell');
           n = list === 'gear' ? clampInt(qty ?? have, 1, have, 1) : 1;
           value = itemValue(list as string, it);
         }
-        const key = subId || itemId;
+        const key = String(subId || itemId);
         if (ctx.state.shop.orders.some((o) => o.status === 'pending' && o.kind === 'sell' && (o.items[0]?.subId || o.items[0]?.itemId) === key)) ctx.fail('A resale of this item is already waiting for the GM');
+        if (itemBusy(shop, actor.id, key)) ctx.fail('{item} is already up for sale', { item: name });
         let total = value === null ? null : Math.round(value * n * (Number(shop.sellRate) || 0) / 100);
         if (ctx.isGM && price !== undefined && price !== null && price !== '') total = Math.max(0, int(price));
         if (ctx.isGM && total === null) ctx.fail('Unknown price: enter a resale amount');
         // unitCost null = unknown value (the GM sets the price).
         const line = { list, itemId, name, qty: n, rating: it.rating ?? null, unitCost: value === null ? null : Math.round(value * (Number(shop.sellRate) || 0) / 100) } as OrderLine;
+        if (it.loot) Object.assign(line, { lootFrom: it.loot.from, ...(it.loot.hot ? { hot: true } : {}) });
         if (subId) Object.assign(line, { subId, target: { list, itemId, name: it.name } });
         const order: ShopOrder = {
           id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'sell',
-          items: [line], total, status: 'pending', flags: total === null ? ['price'] : [], account: acc,
+          items: [line], total, status: 'pending', flags: [...(total === null ? ['price'] : []), ...(it.loot ? ['loot'] : [])], account: acc,
         };
-        if (!ctx.isGM && (shop.approval === 'always' || total === null)) {
+        // GM review of resales (setting « sales need GM approval »): always, or looted items only.
+        const review = shop.saleApproval === 'always' || (shop.saleApproval === 'loot' && !!it.loot);
+        if (!ctx.isGM && (shop.approval === 'always' || total === null || review)) {
           pushOrder(shop, order);
           const item = lineText(line);
           if (total !== null) shopLog(ctx, actorId as ActorId, tk('{actor} offers to sell {item} — {cost} (awaiting the GM)'), { actor: actor.name, item, cost: nuyen(total) });
@@ -1465,9 +1672,14 @@ const mod: ServerModule = {
           order.status = 'denied';
           order.resolvedTs = ctx.now;
           releaseTests(shop, order.id); // the item was found: the runner keeps the search for another try
+          const deal = order.fenceId ? (shop.fences || []).find((d) => d.id === order.fenceId) : null;
+          if (deal) deal.status = 'denied';
           if (actor) {
             const p = { actor: actor.name, items: summary(order.items), note: order.gmNote || '' };
-            if (order.kind === 'sell') {
+            if (order.kind === 'fence') {
+              if (order.gmNote) shopLog(ctx, actor.id, tk('Deal refused for {actor}: {items} — « {note} »'), p);
+              else shopLog(ctx, actor.id, tk('Deal refused for {actor}: {items}'), p);
+            } else if (order.kind === 'sell') {
               if (order.gmNote) shopLog(ctx, actor.id, tk('Order denied for {actor}: resale of {items} — « {note} »'), p);
               else shopLog(ctx, actor.id, tk('Order denied for {actor}: resale of {items}'), p);
             } else if (order.gmNote) shopLog(ctx, actor.id, tk('Order denied for {actor}: {items} — « {note} »'), p);
@@ -1481,6 +1693,11 @@ const mod: ServerModule = {
         if (order.kind === 'sell') {
           if (order.total === null || order.total === undefined) ctx.fail('Enter the resale amount');
           applySell(ctx, actor, order);
+        } else if (order.kind === 'fence') {
+          if (order.total === null || order.total === undefined) ctx.fail('Enter the resale amount');
+          applyFence(ctx, actor, order);
+          const deal = order.fenceId ? (shop.fences || []).find((d) => d.id === order.fenceId) : null;
+          if (deal) Object.assign(deal, { status: 'done', offer: order.total });
         } else if (order.kind === 'karma') {
           const l = order.items[0];
           applyMartial(ctx, actor, martialPlan(ctx, actor, l.ref, l.techniqueIds), { free: false });
@@ -1508,7 +1725,225 @@ const mod: ServerModule = {
         order.status = 'cancelled';
         order.resolvedTs = ctx.now;
         releaseTests(ctx.state.shop, order.id);
+        const deal = order.fenceId ? (ctx.state.shop.fences || []).find((d) => d.id === order.fenceId) : null;
+        if (deal && deal.status === 'pending') deal.status = 'cancelled';
         return { status: 'cancelled' };
+      },
+    },
+
+    // Fencing (SR5 p. 418-419): open a deal on owned items. { actorId, items: [{ list, itemId, qty? }], method, contactId? }
+    // method: 'fence' (find a buyer, then haggle), 'contact' (5 % × Loyalty, no test), 'madeMan' (30 %, Run Faster p. 148),
+    // 'pawn' (15 %, legal clean goods, Run Faster p. 222), 'barter' (to a contact for a service, the GM sets the value, RF p. 174).
+    'shop/fence': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, items, method, contactId }: FencePayload) {
+        const actor = getActor(ctx, actorId);
+        const shop = ctx.state.shop;
+        if (!ctx.isGM && !shop.open) ctx.fail('Cabana can’t be reached right now');
+        const m = FENCE_METHODS.includes(method as FenceMethod) ? (method as FenceMethod) : ctx.fail('Unknown fencing method');
+        if (!Array.isArray(items) || !items.length) ctx.fail('Choose what to fence');
+        if (items.length > 20) ctx.fail('Too many items (20 max)');
+        const seen = new Set<string>();
+        const lines: FenceItem[] = items.map((raw) => {
+          const list = str(raw?.list, 20) as FenceItem['list'];
+          const itemId = str(raw?.itemId, 80);
+          if (!FENCE_LISTS.includes(list)) ctx.fail('Invalid list');
+          if (seen.has(itemId)) ctx.fail('This item is listed twice');
+          seen.add(itemId);
+          const it = findOwned(ctx, actor, list, itemId);
+          if (list === 'weapons' && it.augId) ctx.fail('Weapon built into an implant: sell the implant itself');
+          if (list === 'weapons' && it.natural) ctx.fail('{item} cannot be sold', { item: it.name });
+          if (itemBusy(shop, actor.id, it.id)) ctx.fail('{item} is already up for sale', { item: it.name });
+          const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
+          if (have < 1) ctx.fail('No copy of {item} left to sell', { item: it.name });
+          const av = ownedAvail(it);
+          const value = itemValue(list, it);
+          return {
+            list, itemId: it.id, name: it.name, qty: list === 'gear' ? clampInt(raw?.qty ?? have, 1, have, 1) : 1, value: value === null ? null : Math.round(value * 100) / 100,
+            avail: av.value, legality: av.legality, ...(it.loot?.hot ? { hot: true } : {}), ...(av.known && av.value <= 0 && !av.legality ? { standard: true } : {}),
+            ...(it.loot?.from ? { lootFrom: String(it.loot.from) } : {}),
+          };
+        });
+        if (m !== 'barter') {
+          const unknown = lines.find((l) => l.value === null);
+          if (unknown) ctx.fail('{item}: unknown value — barter it with a contact (the GM sets the value)', { item: unknown.name });
+        }
+        if (m === 'pawn') {
+          const bad = lines.find((l) => l.hot || l.legality);
+          if (bad) ctx.fail('{item}: a pawn shop only buys legal, clean goods', { item: bad.name });
+        } else if (m !== 'barter') {
+          const bad = lines.find((l) => l.standard && !l.hot);
+          if (bad) ctx.fail('{item} is standard goods: a fence pays a couple of nuyen at most — resell it to the shop instead', { item: bad.name });
+        }
+        if (m === 'madeMan' && !ctx.isGM && !hasMadeMan(actor)) ctx.fail('{name} is not a Made Man (Run Faster p. 148)', { name: actor.name });
+        let contact: Contact | undefined;
+        if (m === 'contact' || m === 'barter') {
+          contact = (Array.isArray(actor.contacts) ? actor.contacts : []).find((c: Contact) => c && c.id === String(contactId ?? ''));
+          if (!contact) ctx.fail('Choose a contact');
+        }
+        const value = lines.reduce((n, l) => n + (Number(l.value) || 0) * l.qty, 0);
+        const deal: FenceDeal = { id: ctx.uid('fen'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, method: m, items: lines, value: Math.round(value), status: 'offer', buyers: 1 };
+        if (lines.some((l) => l.hot)) addFlag(deal, 'hot');
+        if (lines.some((l) => l.standard) && m !== 'pawn') addFlag(deal, 'standard');
+        if (contact) Object.assign(deal, { contactId: contact.id, contactName: contact.name, loyalty: clampInt(contact.loyalty, 0, 6, 0) });
+        if (m === 'fence') {
+          deal.status = 'searching';
+          // Interval = Delivery Times table by value; the highest Availability of the bundle helps as a Teamwork Test.
+          deal.search = { threshold: FENCE_THRESHOLD, intervalHours: availBaseHours(value), avail: Math.max(0, ...lines.map((l) => l.avail)), rolls: [] };
+        } else {
+          const pct = m === 'contact' ? FENCE_RATES.contact * (deal.loyalty || 0) : m === 'madeMan' ? FENCE_RATES.madeMan : m === 'pawn' ? FENCE_RATES.pawn : null;
+          deal.pct = pct;
+          deal.offer = pct === null ? null : fenceOffer(deal, pct);
+        }
+        pushFence(shop, deal);
+        return { dealId: deal.id, status: deal.status, pct: deal.pct ?? null, offer: deal.offer ?? null };
+      },
+    },
+
+    // Step 1, one interval of the Extended Etiquette + Charisma [Social] Test (threshold 10): { dealId, useSpec?, explode?, modifier? }.
+    // The bundle's Availability rolls as a Teamwork Test (its hits add dice, +1 limit); each further interval −1 die (SR5 p. 48).
+    'shop/fenceSearch': {
+      role: 'any',
+      handler(ctx: ActionContext, { dealId, useSpec, explode, modifier }: FenceRollPayload) {
+        const deal = ownDeal(ctx, dealId);
+        if (deal.method !== 'fence' || deal.status !== 'searching' || !deal.search) return ctx.fail('No buyer to look for on this deal');
+        const actor = getActor(ctx, deal.actorId);
+        const n = deal.search.rolls.length;
+        const help = deal.search.avail > 0 ? rollDice(Math.min(40, deal.search.avail)) : null;
+        const helpHits = help?.hits || 0;
+        const bonus = [...(helpHits ? [{ label: 'Availability teamwork', value: helpHits }] : []), ...(n ? [{ label: 'extended test', value: -n }] : [])];
+        const label = `Fencing — find a buyer (${n + 1})`;
+        const r = performRoll(
+          ctx,
+          { actorId: actor.id, skillId: 'etiquette', useSpec: !!useSpec, explode: !!explode, modifier, label },
+          {
+            bonus, limitBonus: helpHits ? [{ label: 'teamwork', value: 1 }] : [],
+            logExtra: { labelI18n: { key: tk('Fencing — find a buyer ({n})'), params: { n: n + 1 } }, fence: { dealId: deal.id, step: 'search', interval: n + 1, helpDice: help?.dice || [], helpHits } },
+          },
+        );
+        deal.search.rolls.push({ logId: r.logId, hits: r.hits, ...(r.glitch ? { glitch: true } : {}), ...(r.critGlitch ? { critGlitch: true } : {}), ...(helpHits ? { helpHits } : {}) });
+        settleSearch(deal);
+        if (r.glitch) ctx.emitTo('gm', 'sfx', { id: 'notify' });
+        return { status: deal.status, total: searchTotal(deal), threshold: deal.search.threshold, hours: deal.search.rolls.length * deal.search.intervalHours, logId: r.logId };
+      },
+    },
+
+    // Step 2, haggle once a buyer is found: Opposed Negotiation + Charisma [Social], runner vs buyer. Offer = 25 % of the listed
+    // value + 5 % per net hit of the runner, − 5 % per net hit of the buyer (SR5 p. 419). { dealId, useSpec?, explode?, modifier? }
+    'shop/fenceHaggle': {
+      role: 'any',
+      handler(ctx: ActionContext, { dealId, useSpec, explode, modifier }: FenceRollPayload) {
+        const deal = ownDeal(ctx, dealId);
+        if (deal.method !== 'fence' || deal.status !== 'found') return ctx.fail('Find a buyer first');
+        const actor = getActor(ctx, deal.actorId);
+        const buyer = fenceBuyer(ctx.state, deal);
+        const b = rollDice(Math.max(0, buyer.pool), { limit: buyer.limit });
+        const label = 'Fencing — haggle';
+        const r = performRoll(
+          ctx,
+          { actorId: actor.id, skillId: 'negotiation', useSpec: !!useSpec, explode: !!explode, modifier, label },
+          { logExtra: { labelI18n: { key: tk('Fencing — haggle') }, fence: { dealId: deal.id, step: 'haggle', buyerDice: b.dice, buyerHits: b.hits, buyer: buyer.name, ...(buyer.rating !== undefined ? { buyerRating: buyer.rating } : {}) } } },
+        );
+        const net = r.hits - b.hits;
+        deal.haggle = {
+          logId: r.logId, hits: r.hits, buyer: buyer.name, ...(buyer.rating !== undefined ? { buyerRating: buyer.rating } : {}), buyerPool: buyer.pool, buyerLimit: buyer.limit,
+          buyerHits: b.hits, net, ...(r.glitch ? { glitch: true } : {}), ...(r.critGlitch ? { critGlitch: true } : {}),
+        };
+        // A glitch insults the buyer: the deal may be off « or worse » — the GM decides at the review.
+        if (r.glitch) addFlag(deal, 'insult');
+        if (r.critGlitch) addFlag(deal, 'critGlitch');
+        deal.pct = haggledPct(net);
+        deal.offer = fenceOffer(deal, deal.pct);
+        deal.status = 'offer';
+        return { status: deal.status, net, pct: deal.pct, offer: deal.offer, buyerHits: b.hits, logId: r.logId };
+      },
+    },
+
+    // Walk away from an offer: back to step 1 with another buyer. { dealId }
+    'shop/fenceWalk': {
+      role: 'any',
+      handler(ctx: ActionContext, { dealId }: FenceRollPayload) {
+        const deal = ownDeal(ctx, dealId);
+        if (deal.method !== 'fence' || deal.status !== 'offer' || !deal.search) return ctx.fail('No offer to turn down');
+        deal.search.rolls = [];
+        delete deal.search.foundHours;
+        delete deal.haggle;
+        delete deal.pct;
+        delete deal.offer;
+        deal.flags = (deal.flags || []).filter((f) => f === 'hot' || f === 'standard');
+        deal.buyers = (deal.buyers || 1) + 1;
+        deal.status = 'searching';
+        return { status: deal.status, buyers: deal.buyers };
+      },
+    },
+
+    // Accept the offer: a pending order for the GM's final review (items, origin, rolls, price). { dealId, account?, barter? }
+    'shop/fenceAccept': {
+      role: 'any',
+      handler(ctx: ActionContext, { dealId, account, barter }: FenceAcceptPayload) {
+        const deal = ownDeal(ctx, dealId);
+        if (deal.status !== 'offer') return ctx.fail('No offer to accept');
+        const actor = getActor(ctx, deal.actorId);
+        const acc = askedAccount(ctx, actor, account);
+        const service = str(barter, 300);
+        if (deal.method === 'barter' && !service) ctx.fail('Say what you want from {contact} in exchange', { contact: deal.contactName || '?' });
+        const pct = deal.pct ?? null;
+        const lines: OrderLine[] = deal.items.map((l) => {
+          const it = findOwned(ctx, actor, l.list, l.itemId);
+          if (l.list === 'gear' && Math.max(0, int(it.qty ?? 1, 0)) < l.qty) ctx.fail('Only {n} {item} left', { n: int(it.qty ?? 1, 0), item: it.name });
+          const total = pct === null ? null : lineOffer(l, pct, deal.method);
+          return {
+            list: l.list, itemId: l.itemId, name: l.name, qty: l.qty, rating: it.rating ?? null, unitCost: total === null ? null : Math.round((total / l.qty) * 100) / 100,
+            ...(l.hot ? { hot: true } : {}), ...(l.lootFrom ? { lootFrom: l.lootFrom } : {}),
+          } as OrderLine;
+        });
+        const total = pct === null ? null : fenceOffer(deal, pct);
+        const hot = deal.items.some((l) => l.hot);
+        const flags = [...new Set([...(deal.flags || []).filter((f) => f !== 'hot'), ...(hot ? ['hot'] : []), ...(hot && acc !== 'cash' ? ['hotSin'] : []), ...(total === null ? ['price'] : [])])];
+        const order: ShopOrder = {
+          id: ctx.uid('ord'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'fence',
+          items: lines, total, status: 'pending', flags, account: acc, fenceId: deal.id, ...(service && deal.method === 'barter' ? { barter: service } : {}),
+        };
+        pushOrder(ctx.state.shop, order);
+        deal.status = 'pending';
+        deal.orderId = order.id;
+        const items = fenceItemsParam(deal);
+        if (total === null) shopLog(ctx, actor.id, tk('{actor} offers {items} in barter (awaiting the GM)'), { actor: actor.name, items });
+        else shopLog(ctx, actor.id, tk('{actor} fences {items} — {cost} (awaiting the GM)'), { actor: actor.name, items, cost: nuyen(total) });
+        ctx.emitTo('gm', 'sfx', { id: 'notify' });
+        return { status: 'pending', orderId: order.id, total };
+      },
+    },
+
+    // Drop a deal (owner or GM); a deal waiting for the GM cancels its order. { dealId }
+    'shop/fenceCancel': {
+      role: 'any',
+      handler(ctx: ActionContext, { dealId }: FenceRollPayload) {
+        const deal = ownDeal(ctx, dealId);
+        if (!ACTIVE_FENCE.includes(deal.status) && deal.status !== 'failed') return ctx.fail('This deal is closed');
+        if (deal.orderId) {
+          const order = ctx.state.shop.orders.find((o) => o.id === deal.orderId);
+          if (order && order.status === 'pending') Object.assign(order, { status: 'cancelled', resolvedTs: ctx.now });
+        }
+        deal.status = 'cancelled';
+        return { status: deal.status };
+      },
+    },
+
+    // GM: who buys (before the haggle): { dealId, name? (NPC actor / bestiary template), rating? (default buyer's Professional Rating) }
+    'shop/fenceBuyer': {
+      role: 'gm',
+      handler(ctx: ActionContext, { dealId, name, rating }: FenceBuyerPayload) {
+        const deal = ownDeal(ctx, dealId);
+        if (!['searching', 'found'].includes(deal.status)) ctx.fail('The buyer is already set for this deal');
+        const nm = str(name, 120);
+        if (nm) deal.buyerName = nm;
+        else delete deal.buyerName;
+        if (rating === null || rating === undefined) delete deal.buyerRating;
+        else deal.buyerRating = clampInt(rating, 0, 12, 3);
+        const b = fenceBuyer(ctx.state, deal);
+        if (nm && !b.name) ctx.fail('No NPC or bestiary template named « {name} »', { name: nm });
+        return { buyer: b };
       },
     },
 
@@ -1545,6 +1980,11 @@ const mod: ServerModule = {
           shop.availTest = p.availTest as ShopState['availTest'];
         }
         if (p.availFree !== undefined) shop.availFree = clampInt(p.availFree, 0, 40, 0);
+        if (p.saleApproval !== undefined) {
+          if (!SALE_APPROVALS.includes(p.saleApproval as SaleApproval)) ctx.fail('Unknown approval mode');
+          shop.saleApproval = p.saleApproval as SaleApproval;
+        }
+        if (p.fenceRating !== undefined) shop.fenceRating = clampInt(p.fenceRating, 0, 12, 3);
         if (p.categories && typeof p.categories === 'object') {
           for (const [k, v] of Object.entries(p.categories)) if (SHOP_FILES.includes(k as CatalogFile)) shop.categories[k as CatalogFile] = !!v;
         }
@@ -1678,6 +2118,7 @@ const mod: ServerModule = {
     const mine = new Set(user.characterIds || []);
     view.shop.orders = (view.shop.orders || []).filter((o) => o.userId === user.id || mine.has(o.actorId));
     view.shop.availTests = (view.shop.availTests || []).filter((x) => mine.has(x.actorId));
+    view.shop.fences = (view.shop.fences || []).filter((d) => mine.has(d.actorId));
     // Who can search for each of the player's runners (bestiary / NPC stats are not in a player's view).
     view.shop.contactSearch = {};
     for (const id of mine) {

@@ -184,6 +184,23 @@ const state = {
   actors: {
     pc_jane: baseActor('pc_jane', 'Jane', { nuyen: 100000, attributes: { BOD: 2, AGI: 6, REA: 7, STR: 2, WIL: 3, LOG: 4, INT: 5, CHA: 8, EDG: 3, MAG: 5, ESS: 6 } }),
     pc_bricks: baseActor('pc_bricks', 'Bricks', { nuyen: 500, matrix: { device: 'Vieux deck', rating: 1, attack: 1, sleaze: 1, dataProcessing: 1, firewall: 1, programs: ['Browse'] } }),
+    // Fencing (issue #105): looted goods, standard goods, an item of unknown value, a contact.
+    pc_fence: baseActor('pc_fence', 'Fixit', {
+      nuyen: 0,
+      attributes: { BOD: 3, AGI: 3, REA: 3, STR: 3, WIL: 4, LOG: 4, INT: 4, CHA: 6, EDG: 3, ESS: 6 },
+      skills: [{ id: 'etiquette', rating: 6 }, { id: 'negotiation', rating: 6 }],
+      contacts: [{ id: 'c_marco', name: 'Marco', connection: 4, loyalty: 3 }],
+      weapons: [{ id: 'f_pred', name: 'Ares Predator V', catalogId: '971c711b-db32-4339-9203-865ef38f350e', category: 'Heavy Pistols', kind: 'ranged', skill: 'pistols', accuracy: 5, damage: '8P', ap: -1, mode: 'SA', rc: 0, ammo: '15(c)', reach: 0, loot: { from: 'Guard', ts: 1, hot: true } }],
+      armor: [
+        { id: 'f_jacket', name: 'Armor Jacket', catalogId: '36a4cd30-c32c-44d0-847a-0c15fb51072a', rating: 12, equipped: false },
+        { id: 'f_coat', name: 'Lined Coat', catalogId: '013b9f3f-533b-4545-aa51-c6cf8d50f3b6', rating: 9, equipped: false, loot: { from: 'Guard', ts: 1 } },
+      ],
+      gear: [
+        { id: 'f_supplies', name: 'Medkit Supplies', catalogId: '76aca45d-0d4f-45a3-a532-c47ac0b26b89', category: 'Biotech', qty: 2 },
+        { id: 'f_chip', name: 'Prototype chip', category: 'Data', qty: 1, paid: 5000, avail: '12F', loot: { from: 'Guard', ts: 1, hot: true } },
+        { id: 'f_box', name: 'Mystery box', category: 'Misc', qty: 1 },
+      ],
+    }),
   },
 };
 
@@ -268,6 +285,7 @@ try {
   const gm = await client(srv.url, await login(srv.url, { role: 'gm', password: 'lazarus' }));
   const jane = await client(srv.url, await login(srv.url, { role: 'player', name: 'Baptiste', characterId: 'pc_jane' }));
   const bricks = await client(srv.url, await login(srv.url, { role: 'player', name: 'Sploadie', characterId: 'pc_bricks' }));
+  const fixit = await client(srv.url, await login(srv.url, { role: 'player', name: 'Fence tester', characterId: 'pc_fence' }));
   await settle();
   const A = (c: TestClient, id: string) => c.state.actors[id];
 
@@ -737,6 +755,111 @@ try {
   const availFr = await renderI18n(availRolls, 'availability roll label');
   ok(availFr.every((x) => /^Disponibilité — /.test(x)), 'French availability label');
 
+  console.log('• fencing (SR5 p. 418-419)');
+  {
+    const F = (c: TestClient) => A(c, 'pc_fence');
+    const deal = (id: string) => gm.state.shop.fences.find((d) => d.id === id)!;
+    await gm.send('shop/updateSettings', { approval: 'restricted' });
+    ok(gm.state.shop.saleApproval === 'never' && gm.state.shop.fenceRating === 3 && Array.isArray(gm.state.shop.fences), 'fencing defaults');
+    // Standard goods (legal, no Availability) are worth a couple of nuyen to a fence; a pawn shop takes them at 15 %.
+    await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'fence', items: [{ list: 'gear', itemId: 'f_supplies' }] }), /standard goods/, 'standard goods: no fence');
+    await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'pawn', items: [{ list: 'weapons', itemId: 'f_pred' }] }), /pawn shop only buys legal, clean goods/, 'pawn shop: no hot / restricted goods');
+    let fr = await fixit.send('shop/fence', { actorId: 'pc_fence', method: 'pawn', items: [{ list: 'gear', itemId: 'f_supplies' }] });
+    ok(fr.status === 'offer' && fr.pct === 15 && fr.offer === 30, `pawn shop: 15 % of 2 × 100 ¥ = 30 ¥ (${fr.offer})`);
+    await fixit.send('shop/fenceCancel', { dealId: fr.dealId });
+    await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'madeMan', items: [{ list: 'weapons', itemId: 'f_pred' }] }), /not a Made Man/, 'Made Man needs the quality');
+    await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'fence', items: [{ list: 'gear', itemId: 'f_box' }] }), /unknown value/, 'unknown value: barter only');
+    await rejects(jane.send('shop/fence', { actorId: 'pc_fence', method: 'contact', contactId: 'c_marco', items: [{ list: 'weapons', itemId: 'f_pred' }] }), /not your character/, 'only the owner fences');
+    // Hot goods: never resold over the counter.
+    await rejects(fixit.send('shop/sell', { actorId: 'pc_fence', list: 'gear', itemId: 'f_chip' }), /hot: only a fence/, 'hot goods cannot be resold');
+
+    // Through a contact: 5 % × Loyalty, no test (p. 419), then the GM's final review.
+    fr = await fixit.send('shop/fence', { actorId: 'pc_fence', method: 'contact', contactId: 'c_marco', items: [{ list: 'weapons', itemId: 'f_pred' }] });
+    ok(fr.status === 'offer' && fr.pct === 15 && fr.offer === 109, `contact Loyalty 3: 15 % of 725 ¥ = 109 ¥ (${fr.offer})`);
+    await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'contact', contactId: 'c_marco', items: [{ list: 'weapons', itemId: 'f_pred' }] }), /already up for sale/, 'one deal per item');
+    let acc = await fixit.send('shop/fenceAccept', { dealId: fr.dealId });
+    await settle();
+    let ord = gm.state.shop.orders.find((o) => o.id === acc.orderId)!;
+    ok(acc.status === 'pending' && ord.kind === 'fence' && ord.total === 109 && ord.fenceId === fr.dealId && ord.flags!.includes('hot') && !ord.flags!.includes('hotSin'), `pending fence order for the GM (${JSON.stringify(ord.flags)})`);
+    ok(ord.items[0].hot && ord.items[0].lootFrom === 'Guard', 'the order shows the origin');
+    ok(deal(fr.dealId).status === 'pending' && F(gm).weapons.some((w) => w.id === 'f_pred') && F(gm).nuyen === 0, 'nothing paid before the GM approves');
+    await gm.send('shop/resolve', { orderId: acc.orderId, approve: true, total: 150 });
+    await settle();
+    ok(F(gm).nuyen === 150 && !F(gm).weapons.some((w) => w.id === 'f_pred') && deal(fr.dealId).status === 'done', 'GM approves at a changed price: paid, item gone');
+    ok(F(gm).history.some((h) => h.i18n?.key === 'Fenced: {items}' && h.nuyen === 150), 'history « Fenced »');
+
+    // Fence: find a buyer (Extended Etiquette + CHA [Social], 10, interval = 2 days for 5 000 ¥, Availability 12 helps), then haggle.
+    let found = '';
+    for (let attempt = 0; attempt < 5 && !found; attempt++) {
+      fr = await fixit.send('shop/fence', { actorId: 'pc_fence', method: 'fence', items: [{ list: 'gear', itemId: 'f_chip' }] });
+      const d0 = deal(fr.dealId) || (await settle(), deal(fr.dealId));
+      await settle();
+      ok(fr.status === 'searching' && deal(fr.dealId).search!.intervalHours === 48 && deal(fr.dealId).search!.avail === 12 && deal(fr.dealId).search!.threshold === 10, `search: threshold 10, 2-day interval, Availability 12 teamwork (${JSON.stringify(d0?.search)})`);
+      if (!attempt) await rejects(fixit.send('shop/fenceHaggle', { dealId: fr.dealId }), /Find a buyer first/, 'no haggle before a buyer is found');
+      let s: { status: string; total: number; hours: number; logId: string } | null = null;
+      for (let i = 0; i < 12; i++) {
+        s = await fixit.send('shop/fenceSearch', { dealId: fr.dealId });
+        if (s!.status !== 'searching') break;
+      }
+      await settle();
+      if (s!.status === 'found') found = fr.dealId;
+      else await fixit.send('shop/fenceCancel', { dealId: fr.dealId }).catch(() => {});
+    }
+    ok(!!found, 'a buyer is found');
+    const d = deal(found);
+    const rolls = d.search!.rolls;
+    ok(d.status === 'found' && rolls.reduce((n, x) => n + x.hits, 0) >= 10 && d.search!.foundHours === rolls.length * 48, `buyer found after ${d.search!.foundHours} h (${rolls.length} intervals)`);
+    const logs = rolls.map((x) => gm.state.log.find((e) => e.id === x.logId)!.roll!);
+    ok(logs.every((x, i) => x.fence?.dealId === found && x.fence.step === 'search' && x.fence.interval === i + 1 && x.limitLabel === 'social'), 'search rolls logged with the deal');
+    ok(logs.every((x, i) => !i || /extended test −\d/.test(x.breakdown!)) && logs.every((x) => !x.fence!.helpHits || new RegExp(`Availability teamwork \\+${x.fence!.helpHits}`).test(x.breakdown!)), `extended test penalty and teamwork dice in the pool (${logs.map((x) => x.breakdown).join(' | ')})`);
+    await rejects(fixit.send('shop/fenceBuyer', { dealId: found, rating: 0 }), /GM|MJ|allowed|réservé/i, 'players do not pick the buyer');
+    await rejects(gm.send('shop/fenceBuyer', { dealId: found, name: 'Nobody here' }), /No NPC or bestiary template/, 'unknown buyer refused');
+    const b = await gm.send('shop/fenceBuyer', { dealId: found, rating: 0 });
+    ok(b.buyer.pool === 2 && b.buyer.limit === 3, `default buyer PR 0: 2 dice, Social limit 3 (${JSON.stringify(b.buyer)})`);
+    const hg = await fixit.send('shop/fenceHaggle', { dealId: found });
+    await settle();
+    const dh = deal(found);
+    ok(hg.status === 'offer' && dh.pct === Math.max(0, Math.min(100, 25 + 5 * hg.net)) && dh.offer === Math.round((5000 * dh.pct!) / 100), `haggle: 25 % ± 5 % per net hit (net ${hg.net} → ${dh.pct} % = ${dh.offer} ¥)`);
+    ok(dh.haggle!.buyerPool === 2 && gm.state.log.find((e) => e.id === hg.logId)!.roll!.fence!.step === 'haggle', 'haggle roll logged with the buyer');
+    await fixit.send('shop/fenceWalk', { dealId: found });
+    await settle();
+    ok(deal(found).status === 'searching' && deal(found).search!.rolls.length === 0 && deal(found).buyers === 2 && !deal(found).haggle, 'walking away: back to step 1 with another buyer');
+    await fixit.send('shop/fenceCancel', { dealId: found });
+    await settle();
+    ok(deal(found).status === 'cancelled', 'deal dropped');
+    ok(!jane.state.shop.fences.some((x) => x.actorId === 'pc_fence') && fixit.state.shop.fences.length > 0, 'players see their own deals only');
+
+    // Barter (Run Faster p. 174): the GM sets the value.
+    fr = await fixit.send('shop/fence', { actorId: 'pc_fence', method: 'barter', contactId: 'c_marco', items: [{ list: 'gear', itemId: 'f_box' }] });
+    ok(fr.status === 'offer' && fr.offer === null, 'barter: no price');
+    await rejects(fixit.send('shop/fenceAccept', { dealId: fr.dealId }), /in exchange/, 'barter needs the service asked for');
+    acc = await fixit.send('shop/fenceAccept', { dealId: fr.dealId, barter: 'Fake SIN rating 3' });
+    await settle();
+    ord = gm.state.shop.orders.find((o) => o.id === acc.orderId)!;
+    ok(ord.total === null && ord.barter === 'Fake SIN rating 3' && ord.flags!.includes('price'), 'barter order waits for the GM’s value');
+    await rejects(gm.send('shop/resolve', { orderId: acc.orderId, approve: true }), /Enter the resale amount/, 'GM must value a barter');
+    await gm.send('shop/resolve', { orderId: acc.orderId, approve: true, total: 0 });
+    await settle();
+    ok(!F(gm).gear.some((g) => g.id === 'f_box') && F(gm).history.some((h) => h.i18n?.key === 'Bartered: {items}'), 'barter approved: the item goes, logged');
+    // Refused deal: the item stays.
+    fr = await fixit.send('shop/fence', { actorId: 'pc_fence', method: 'contact', contactId: 'c_marco', items: [{ list: 'armor', itemId: 'f_jacket' }] });
+    acc = await fixit.send('shop/fenceAccept', { dealId: fr.dealId });
+    await gm.send('shop/resolve', { orderId: acc.orderId, approve: false, note: 'Marco smells a setup' });
+    await settle();
+    ok(deal(fr.dealId).status === 'denied' && F(gm).armor.some((a) => a.id === 'f_jacket'), 'GM refuses: the item stays');
+
+    // GM review of resales: looted items only.
+    await rejects(gm.send('shop/updateSettings', { saleApproval: 'bogus' }), /Unknown approval mode/, 'unknown sale approval refused');
+    await gm.send('shop/updateSettings', { saleApproval: 'loot' });
+    let sr = await fixit.send('shop/sell', { actorId: 'pc_fence', list: 'armor', itemId: 'f_coat' });
+    await settle();
+    const so = gm.state.shop.orders.find((o) => o.id === sr.orderId)!;
+    ok(sr.status === 'pending' && so.flags!.includes('loot') && so.items[0].lootFrom === 'Guard', 'looted item: the resale waits for the GM');
+    sr = await fixit.send('shop/sell', { actorId: 'pc_fence', list: 'armor', itemId: 'f_jacket' });
+    ok(sr.status === 'done', 'a bought item sells at once');
+    await gm.send('shop/updateSettings', { saleApproval: 'never' });
+  }
+
   console.log('• i18n');
   const shopLog = gm.state.log.filter((e) => e.kind === 'shop');
   ok(shopLog.some((x) => / buys: /.test(x.text)), 'English shop log (stored)');
@@ -752,6 +875,7 @@ try {
   gm.close();
   jane.close();
   bricks.close();
+  fixit.close();
 } catch (err) {
   failures++;
   console.error('Test crashed:', err);

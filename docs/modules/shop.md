@@ -4,9 +4,9 @@
 |---|---|
 | server | `server/modules/40-shop.ts` (owner of `state.shop`) |
 | rules | `client/modules/shop/rules.ts` (pure, shared with the server and the character creator) |
-| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots) |
+| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md)) |
 | catalog | `data/catalog/*.json` built by `tools/build-catalog.ts` (`npm run build:catalog`) |
-| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests) |
+| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing) |
 
 Upgrades (accessories, armor / vehicle mods, lifestyle options, martial arts): [shop-upgrades.md](shop-upgrades.md).
 Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delivery, legality, sell rate):
@@ -17,11 +17,13 @@ Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delive
 `ShopState`, `ShopOrder`, `OrderLine`, `AvailTest`, `ShopSpecial`, `ContactSheet` in types.ts. Facts the types don't
 say:
 - Settings: `markup` (percent), `sellRate` (50: percent of price paid back), `maxAvail` (12), `allowRestricted`,
-  `allowForbidden`, `approval: 'never'|'restricted'|'always'` (when a purchase needs GM approval), `availTest:
+  `allowForbidden`, `approval: 'never'|'restricted'|'always'` (when a purchase needs GM approval), `saleApproval:
+  'never'|'loot'|'always'` (when a resale needs the GM besides `approval: 'always'`: never, looted items only, always),
+  `fenceRating` (3: Professional Rating of the default fence buyer), `availTest:
   'required'|'helper'|'off'`, `availFree` (items with Availability ≤ availFree need no test), `categories` (which
   catalogs are on sale).
 - `specials` = GM-curated items / fixer deals (`{ id, name, category, cost, avail, stock, notes, stats?, catalogRef? }`).
-- `orders[].kind`: 'buy'|'sell'|'give'|'karma'; `status`: 'pending'|'approved'|'denied'|'done'|'cancelled'; lines may
+- `orders[].kind`: 'buy'|'sell'|'give'|'karma'|'fence'; `status`: 'pending'|'approved'|'denied'|'done'|'cancelled'; lines may
   carry `target`, `mount`, `subId`, `karma`, `techniqueIds`, `availTest`, `surcharge`; `flags` (e.g. `rent`), `gmNote`.
 - `availTests` (max 300; players see their actors' only); `restored` (historic Chummer upgrades already restored, GM
   view only); `contactSearch` (player view only, below).
@@ -66,9 +68,47 @@ No fee or Availability cap: the GM adds a price by hand if wanted. Contact dossi
 - `'shop/cancel'` (owner or GM) cancels a pending order. Transient event `'shop:resolved'` `{ orderId, status, note }`
   is sent to the actor's owners when the GM approves/denies.
 - Selling: gear can only be sold up to its current `qty` (≥ 1); implant weapons (`augId`) are not sellable (sell the
-  augmentation).
+  augmentation). Hot loot (`item.loot.hot`) cannot be resold by players (« only a fence will take it »); a resale of a
+  looted item carries `lootFrom` / `hot` on its line and the flag `loot`. An item already in a pending resale / fence
+  order or an open fence deal cannot be sold again.
 - Actions: `shop/buy|availTest|give|sell|removeUpgrade|setAccessory|resolve|cancel|martialArt|updateSettings|addSpecial|
-  updateSpecial|removeSpecial|payLifestyle|chooseHome|clearOrders`.
+  updateSpecial|removeSpecial|payLifestyle|chooseHome|clearOrders`., fencing `shop/fence|fenceSearch|
+  fenceHaggle|fenceWalk|fenceAccept|fenceCancel|fenceBuyer` (below).
+
+## Fencing
+
+Rules with book and page: [rules/availability-and-shop.md](../rules/availability-and-shop.md#fencing-sr5-p-418-419).
+UI: shop tab « Fence » (`Fence.tsx`), reached from « Fence… » on an inventory line; the GM reviews in « Orders ».
+
+`shop.fences: FenceDeal[]` (max 200, finished deals dropped first; players see their own actors' deals):
+`{ id, ts, actorId, userId, method: 'fence'|'contact'|'madeMan'|'pawn'|'barter', items: FenceItem[], value, status,
+contactId?, contactName?, loyalty?, search?, haggle?, buyerName?, buyerRating?, buyers, pct?, offer?, orderId?, flags? }`.
+`FenceItem` = `{ list, itemId, name, qty, value (unit, 100 %, installed parts included), avail, legality, hot?, standard?,
+lootFrom? }`. Availability comes from the item's catalog entry, else its own `avail` text (custom loot); an item with
+neither is not « standard goods ».
+
+Status: `searching` → `found` → `offer` (fence); `offer` at once for the other methods; → `pending` (order) → `done` /
+`denied`; `cancelled`; `failed` (critical glitch on the search).
+
+| action | who | payload |
+|---|---|---|
+| `shop/fence` | owner / GM | `{ actorId, items: [{ list, itemId, qty? }] (≤ 20), method, contactId? (contact, barter) }` → `{ dealId, status, pct, offer }` |
+| `shop/fenceSearch` | owner / GM | `{ dealId, useSpec?, explode?, modifier? }`: one interval of the extended test (`performRoll` Etiquette, log `roll.fence = { dealId, step: 'search', interval, helpDice, helpHits }`) |
+| `shop/fenceHaggle` | owner / GM | same payload, once `found`: Negotiation vs the buyer (`roll.fence.step = 'haggle'`, buyer dice / hits / name) |
+| `shop/fenceWalk` | owner / GM | `{ dealId }`: turn the offer down, back to `searching` with a new buyer (`buyers + 1`) |
+| `shop/fenceAccept` | owner / GM | `{ dealId, account?, barter? (the service asked, required for a barter) }` → a pending order `kind: 'fence'` |
+| `shop/fenceCancel` | owner / GM | `{ dealId }` (cancels its pending order) |
+| `shop/fenceBuyer` | GM | `{ dealId, name? (NPC actor / bestiary template), rating? }` before the haggle |
+
+- Live hits: the search and haggle rolls are read back from their log entries (Edge « Second Chance »), like the
+  availability tests.
+- Fence order (`ShopOrder.kind 'fence'`, `fenceId`, `barter?`): lines `{ list, itemId, name, qty, unitCost (offer per
+  unit), hot?, lootFrom? }`, flags from the deal plus `hot`, `hotSin` (hot goods paid into a SIN account), `price`
+  (barter). **Every fence order waits for the GM**, whatever `saleApproval` says: the review card shows the items, their
+  origin, the rolls (`FenceSummary`) and the computed price; the GM approves (optionally at another price, 0 for a
+  barter paid with the service), refuses (the deal becomes `denied`, the items stay) or adds a note (glitch
+  consequences). On approval the items leave the inventory (`removeSoldLine`, shared with `shop/sell`) and the money
+  goes to the chosen account; history « Fenced: {items} » / « Bartered: {items} ».
 
 ## Catalog files
 

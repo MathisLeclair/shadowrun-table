@@ -29,7 +29,7 @@ isolated server (own port, temp state dir, seeds applied).
 
 ## Ports per test file
 
-From the code (`startServer({ port })`; several files take `SR_TEST_PORT`, `test-shop.ts` `SHOP_TEST_PORT`,
+From the code (`startServer({ port })`; several files take `SR_TEST_PORT`, `test-shop.ts` `SHOP_TEST_PORT`, `test-loot.ts` `LOOT_TEST_PORT`,
 `test-sins.ts` `SINS_TEST_PORT`, `test-contacts.ts` `CONTACTS_TEST_PORT` to override). Files that share a port must not
 run at the same time.
 
@@ -79,7 +79,8 @@ run at the same time.
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
 | `test-stealth.ts` | 3220 | [maps](modules/maps.md#sneaking) |
-| `test-shop.ts` | 3250 | [shop](modules/shop.md) |
+| `test-shop.ts` | 3250 (fencing included) | [shop](modules/shop.md) |
+| `test-loot.ts` | 3480 (`LOOT_TEST_PORT`) | [loot](modules/loot.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
 | `test-demolitions.ts` | 3680 | [demolitions](modules/demolitions.md) |
 | `test-sins.ts` | 3960 — same as `test-demo.ts` | [contacts-sins](modules/contacts-sins.md) |

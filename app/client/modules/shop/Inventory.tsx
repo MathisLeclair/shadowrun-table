@@ -3,7 +3,7 @@
 import { Fragment, useState } from 'react';
 import { Button, IconButton, Panel, Empty, NumberInput, Badge, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
-import { toast, openSheet } from '../../lib/ui-store.ts';
+import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk, tn, tIfKnown, itemName } from '../../lib/i18n.ts';
 import { costBreakdown } from '/shared/lifestyle.ts';
 import { MOUNT_LABELS } from './rules.ts';
@@ -80,6 +80,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
     (shop.orders || []).filter((o) => o.status === 'pending' && o.kind === 'sell').map((o) => o.items[0]?.subId || o.items[0]?.itemId)
   );
   const canSell = isGM || shop.open;
+  const fencing = new Set((shop.fences || []).filter((d) => d.actorId === actor.id && ['searching', 'found', 'offer', 'pending'].includes(d.status)).flatMap((d) => d.items.map((l) => l.itemId)));
 
   const sell = async (list: string, it: OwnedItem, sub?: OwnedItem) => {
     const have = list === 'gear' && !sub ? Math.max(1, Number(it.qty) || 1) : 1;
@@ -192,7 +193,8 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                     const have = L.id === 'gear' ? Math.max(0, Number(it.qty ?? 1) || 0) : 1;
                     const n = L.id === 'gear' ? Math.min(have, Math.max(1, qtys[it.id] || have)) : 1;
                     const resale = value === null || builtin || have < 1 ? null : Math.round((value * n * rate) / 100);
-                    const pending = pendingSales.has(it.id);
+                    const pending = pendingSales.has(it.id) || fencing.has(it.id);
+                    const hot = !!it.loot?.hot; // hot loot: a fence only (players)
                     return (
                       <Fragment key={it.id}>
                         <tr>
@@ -200,7 +202,9 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                             <div className="shop-row-name">
                               {it.name}
                               {L.id === 'gear' && have > 1 ? <span className="muted"> ×{have}</span> : null} <ItemRef item={it} />
+                              {hot ? <> <Badge color="red" title={t('Hot goods: only a fence will take them')}>{t('hot')}</Badge></> : null}
                             </div>
+                            {it.loot ? <div className="faint small">{t('taken from {name}', { name: it.loot.from })}</div> : null}
                             <div className="faint small">{L.detail(it)}</div>
                           </td>
                           <td className="num-cell small" title={t('Estimated resale value')}>
@@ -219,9 +223,20 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                             {builtin || have < 1 ? null : pending ? (
                               <Badge color="amber">{t('Resale pending')}</Badge>
                             ) : (
-                              <Button small variant="ghost" disabled={!canSell} title={canSell ? t('Sell to Cabana') : t('Cabana can’t be reached')} onClick={() => sell(L.id, it)}>
-                                {t('Sell')}
-                              </Button>
+                              <>
+                                <Button small variant="ghost" disabled={!canSell} title={t('Sell on the black market (SR5 p. 418)')} onClick={() => setUI({ shopTab: 'fence', fencePreset: { list: L.id, itemId: it.id } })}>
+                                  {t('Fence…')}
+                                </Button>
+                                <Button
+                                  small
+                                  variant="ghost"
+                                  disabled={!canSell || (hot && !isGM)}
+                                  title={hot && !isGM ? t('Hot goods: only a fence will take them') : canSell ? t('Sell to Cabana') : t('Cabana can’t be reached')}
+                                  onClick={() => sell(L.id, it)}
+                                >
+                                  {t('Sell')}
+                                </Button>
+                              </>
                             )}
                           </td>
                         </tr>
