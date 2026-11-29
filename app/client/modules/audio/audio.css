@@ -135,3 +135,6 @@
 .audio-dock .audio-sfx { min-height: 62px; font-size: 11px; padding: 6px 4px; }
 .audio-dock .audio-sfx-icon { font-size: 21px; }
 .audio-dock-foot { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* Phone: above the bottom tab bar (core/phone.css). */
+@media (max-width: 900px) { .audio-unlock, .audio-float { bottom: calc(var(--pnav-b) + 10px); } }

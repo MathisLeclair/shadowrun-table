@@ -21,6 +21,31 @@ The layout (main tab, split tab / side / ratio, floating panels, dock width) is 
 (`localStorage['sr.layout.<slug>']`). Narrow screens (≤ 900px) show the main pane only; the stored layout comes back on
 a wide screen.
 
+## Phone (narrow screens, ≤ 900px)
+
+`NARROW` / `isNarrow()` in `lib/ui-store.ts` (the CSS media queries use the same width), `useNarrow()` in
+`Workspace.tsx`. On a narrow screen the shell (`app.tsx`) switches to the phone layout, `client/modules/core/PhoneNav.tsx`
+and `phone.css`:
+
+- **Compact top bar**: logo, table name (cut with …), connection dot, name pill. No top tabs, no split / dock / log out
+  buttons (they live in the bottom bar and its « More » sheet).
+- **Bottom tab bar** `.pnav`: Map · Sheet (Characters for the GM) · Dice (dock tab `log`) · Initiative (dock tab
+  `combat`) · More. Badges: a tab's own badge; « More » sums the badges of the tabs inside it (`●` if one is not a
+  number). The active item is the open dock tab, else the main tab, else « More ».
+- **The dock is a sheet**: between the two bars, full width, with a ✕. It starts closed on a phone (`dockOpen` defaults
+  to `!isNarrow()`). Tapping Dice / Initiative again closes it; picking a main tab closes it; a module that switches
+  the main tab (`goTab`, `setUI({ mainTab })`: a link in the log, « show on the map ») closes it too, so the tab asked
+  for is not hidden under it.
+- **« More » sheet**: every other main tab and dock tab (GM: Sounds, Assistant) as big tiles, the language switch and
+  Log out. Escape or a tap outside closes it.
+- Split / floating / pop-out panes are desktop-only (hidden on narrow screens). Fixed elements near the bottom edge
+  (`.audio-float`, `.atk-tray`, toasts) sit above the bar with `var(--pnav-b)` (bar height + safe-area inset).
+- Landscape phones (height ≤ 500px) get a shorter top bar and bar (icon and label side by side).
+
+Screenshots (demo table, 375 px): [map](../screenshots/phone/bar-map-375.png), [« More »](../screenshots/phone/more-375.png),
+[Dice sheet](../screenshots/phone/dice-375.png), [landscape](../screenshots/phone/landscape-844.png),
+[GM on a tablet, 768 px](../screenshots/phone/gm-more-768.png).
+
 A **table display** ([display.md](display.md)) reuses the split view without the workspace UI: its panes (main + one
 split, side by side or stacked, ratio) are a `DisplayLayout` stored server-side on the display link, set by the GM in
 Settings → Table displays and pushed live (the display has no input). Only display-safe panes exist there: map,

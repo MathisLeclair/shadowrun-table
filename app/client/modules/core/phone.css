@@ -1,0 +1,38 @@
+/* Phone navigation (PhoneNav.tsx): bottom tab bar and the « More » sheet. Only rendered on narrow screens. */
+.pnav { grid-area: nav; display: flex; align-items: stretch; background: rgba(11,14,18,.98); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 60; }
+.pnav-item { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; border: none; color: var(--dim); font: 600 11px var(--sans); cursor: pointer; padding: 4px 2px; -webkit-tap-highlight-color: transparent; position: relative; }
+.pnav-item:active { background: var(--panel2); }
+.pnav-item.active { color: var(--cyan); }
+.pnav-item.active::before { content: ''; position: absolute; top: 0; left: 22%; right: 22%; height: 2px; background: var(--cyan); border-radius: 0 0 2px 2px; box-shadow: 0 0 8px var(--cyan); }
+.pnav-icon { position: relative; font-size: 20px; line-height: 1; }
+.pnav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pnav-badge { background: var(--magenta); color: #fff; border-radius: 10px; padding: 0 5px; font: 700 10px/16px var(--sans); min-width: 16px; text-align: center; }
+.pnav-icon .pnav-badge { position: absolute; top: -6px; left: 70%; }
+/* Landscape phone: icon and label side by side in a shorter bar. */
+@media (max-height: 500px) {
+  .pnav-item { flex-direction: row; gap: 6px; font-size: 12px; }
+  .pnav-icon { font-size: 17px; }
+}
+
+.pnav-more-backdrop { position: fixed; inset: 0 0 var(--pnav-b) 0; z-index: 55; background: #000a; display: flex; flex-direction: column; justify-content: flex-end; animation: pnavFade .15s ease; }
+.pnav-more { background: var(--panel); border-top: 1px solid var(--line2); border-radius: 14px 14px 0 0; max-height: calc(100% - 24px); overflow: auto; box-shadow: 0 -12px 40px #000c; animation: pnavUp .18s ease; }
+.pnav-more-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 4px 16px; }
+.pnav-more-title { color: var(--cyan); font-weight: 700; letter-spacing: 1px; text-transform: uppercase; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pnav-more-head .icon-btn { width: 40px; height: 40px; font-size: 17px; }
+.pnav-more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; padding: 8px 12px 12px; }
+.pnav-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; padding: 8px 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font: 600 12.5px var(--sans); cursor: pointer; text-align: center; -webkit-tap-highlight-color: transparent; }
+.pnav-tile:active { background: var(--panel3); }
+.pnav-tile.active { border-color: var(--cyan); color: var(--cyan); background: #0f2626; }
+.pnav-tile-icon { font-size: 22px; line-height: 1; color: var(--cyan); }
+.pnav-tile-label { overflow-wrap: anywhere; }
+.pnav-tile .pnav-badge { position: absolute; top: 6px; right: 6px; }
+.pnav-more-foot { display: flex; align-items: center; gap: 10px; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
+.pnav-more-foot .lang-opt { min-width: 44px; min-height: 36px; }
+.pnav-logout { min-height: 40px; }
+@keyframes pnavUp { from { transform: translateY(30px); opacity: 0; } }
+@keyframes pnavFade { from { opacity: 0; } }
+
+/* The dock on a phone: its close button and tabs sized for a thumb. */
+.shell-narrow .ws-dock-head .ws-btn { width: 40px; height: 40px; font-size: 16px; margin-bottom: 0; }
+.shell-narrow .ws-dock-head { align-items: center; }
+.shell-narrow .dock-tabs .tab { padding: 11px 12px; }

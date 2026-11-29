@@ -32,6 +32,7 @@ app/
   client/index.html      page shell, loads app.tsx (Vite)                               (core-owned)
   client/app.tsx         shell: login, top tabs, right dock, sheet modal, toasts, pop-out window (?pane=)  (core-owned)
   client/modules/core/Workspace.tsx  multi-view: split pane, floating panels, tab menu, dock grip — see modules/workspace.md (core-owned)
+  client/modules/core/PhoneNav.tsx   phone layout: bottom tab bar, dock as a sheet, « More » sheet — see modules/workspace.md (core-owned)
   client/lib/layout.ts   pure layout moves (split, floats, dock width); layout-store.ts: stored layout, popOut()  (core-owned)
   client/styles.css      global theme + shared classes                                   (core-owned)
   client/lib/net.ts      useGame(), send(), on()/useServerEvent(), api(), upload(), useCatalog() (core-owned)

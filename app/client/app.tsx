@@ -7,10 +7,11 @@ import { useEffect, useRef, useState, type ComponentType, type CSSProperties, ty
 import { createRoot } from 'react-dom/client';
 import { Button, Badge, Modal, Tabs, LangSwitch } from './lib/ui.tsx';
 import { connect, getToken, setToken, useGame, useConnected, logout, api, send, TABLE, DISPLAY_TOKEN, type GameProps } from './lib/net.ts';
-import { useUI, setUI, toast, useLang } from './lib/ui-store.ts';
+import { useUI, getUI, setUI, toast, useLang } from './lib/ui-store.ts';
 import { t, tn, errorText, getLang, setLang, isLang, storedLang, storeLang, browserLang, expectUserLang, loadDictionaries } from './lib/i18n.ts';
 import { mainTabs, dockTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
-import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, useDockWidth } from './modules/core/Workspace.tsx';
+import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
+import { PhoneNav } from './modules/core/PhoneNav.tsx';
 import { POPOUT_TAB, useLayout } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
 import type { GameView } from '../shared/types.ts';
@@ -242,35 +243,59 @@ function Shell() {
   const shellRef = useRef<HTMLDivElement>(null);
   const dockW = useDockWidth();
   const layout = useLayout();
-  if (!game) return <div className="loading">{t('Connecting to the Matrix…')}</div>;
-  const role = game.me.role;
-  const tabs = mainTabs.filter((tb) => tb.roles.includes(role) && (!tb.visible || tb.visible(game)));
-  const docks = dockTabs.filter((tb) => tb.roles.includes(role));
+  const narrow = useNarrow();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const role = game?.me.role;
+  const tabs = game && role ? mainTabs.filter((tb) => tb.roles.includes(role) && (!tb.visible || tb.visible(game))) : [];
   const current = tabs.find((tb) => tb.id === (ui.mainTab || layout.main)) || tabs[0];
+  // Phone: a tab asked for from anywhere (a link in the log, « show on the map »…) comes out from under the dock.
+  const shownTab = useRef(current?.id);
+  useEffect(() => {
+    if (current?.id === shownTab.current) return;
+    shownTab.current = current?.id;
+    if (narrow && getUI().dockOpen) setUI({ dockOpen: false });
+  }, [current?.id]);
+  if (!game || !role || !current) return <div className="loading">{t('Connecting to the Matrix…')}</div>;
+  const docks = dockTabs.filter((tb) => tb.roles.includes(role));
   const dock = docks.find((tb) => tb.id === ui.dockTab) || docks[0];
   const Dock = dock?.component;
+  const connDot = <span className={'conn ' + (online ? 'on' : 'off')} title={online ? t('Connected') : t('Disconnected — reconnecting…')}></span>;
+  const pill = <Badge color={role === 'gm' ? 'magenta' : 'cyan'}>{role === 'gm' ? t('GM') : game.me.name}</Badge>;
 
   // key=lang on the page, dock and sheet: a language switch remounts them, so nothing cached keeps the old language.
   return (
-    <div ref={shellRef} className={'shell' + (ui.dockOpen ? '' : ' dock-closed')} style={{ '--dock-w': `${dockW}px` } as CSSProperties}>
+    <div
+      ref={shellRef}
+      className={'shell' + (ui.dockOpen ? '' : ' dock-closed') + (narrow ? ' shell-narrow' : '')}
+      style={{ '--dock-w': `${dockW}px` } as CSSProperties}
+    >
       <header className="topbar">
         <div className="brand" title={t('Table: {slug}', { slug: game.config.table?.slug || TABLE || '' })}>
           <div className="logo-mark small"></div>
-          <span>{game.config.campaignName}</span>
+          <span className="brand-name">{game.config.campaignName}</span>
         </div>
-        <TopTabs game={game} tabs={tabs} current={current} />
-        <div className="topbar-right">
-          <SplitButton tabs={tabs} current={current} />
-          <LangSwitch value={lang} onChange={pickLangLoggedIn} />
-          <span className={'conn ' + (online ? 'on' : 'off')} title={online ? t('Connected') : t('Disconnected — reconnecting…')}></span>
-          <Badge color={role === 'gm' ? 'magenta' : 'cyan'}>{role === 'gm' ? t('GM') : game.me.name}</Badge>
-          <button className="icon-btn" title={ui.dockOpen ? t('Hide the panel') : t('Show the panel')} onClick={() => setUI({ dockOpen: !ui.dockOpen })}>
-            {ui.dockOpen ? '⇥' : '⇤'}
-          </button>
-          <button className="icon-btn" title={t('Log out')} onClick={logout}>
-            ⏻
-          </button>
-        </div>
+        {narrow ? (
+          <div className="topbar-right">
+            {connDot}
+            {pill}
+          </div>
+        ) : (
+          <>
+            <TopTabs game={game} tabs={tabs} current={current} />
+            <div className="topbar-right">
+              <SplitButton tabs={tabs} current={current} />
+              <LangSwitch value={lang} onChange={pickLangLoggedIn} />
+              {connDot}
+              {pill}
+              <button className="icon-btn" title={ui.dockOpen ? t('Hide the panel') : t('Show the panel')} onClick={() => setUI({ dockOpen: !ui.dockOpen })}>
+                {ui.dockOpen ? '⇥' : '⇤'}
+              </button>
+              <button className="icon-btn" title={t('Log out')} onClick={logout}>
+                ⏻
+              </button>
+            </div>
+          </>
+        )}
       </header>
       {game.ui?.announcement && <div className="announcement">{game.ui.announcement}</div>}
       <main className="main">
@@ -287,11 +312,30 @@ function Shell() {
               onChange={(id) => setUI({ dockTab: id })}
             />
             <DockPopButton tab={dock.id} />
+            {narrow && (
+              <button type="button" className="icon-btn ws-btn" title={t('Close')} aria-label={t('Close')} onClick={() => setUI({ dockOpen: false })}>
+                ✕
+              </button>
+            )}
           </div>
           <div className="dock-body">
             <Dock key={lang} game={game} />
           </div>
         </aside>
+      )}
+      {narrow && (
+        <PhoneNav
+          game={game}
+          tabs={tabs}
+          docks={docks}
+          current={current}
+          dockOpen={ui.dockOpen}
+          dockTab={dock?.id || ''}
+          moreOpen={moreOpen}
+          setMoreOpen={setMoreOpen}
+          lang={lang}
+          onLang={pickLangLoggedIn}
+        />
       )}
       <SheetModal game={game} lang={lang} />
       {globalComponents.map((C, i) => (
