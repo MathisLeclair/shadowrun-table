@@ -15,6 +15,7 @@ import {
   clampFloat,
   clampDock,
   removeTab,
+  popTab,
   whereIs,
   FLOAT_MIN,
   FLOAT_KEEP,
@@ -127,6 +128,16 @@ t('removeTab (pop-out) and dock width', () => {
   eq(clampDock(100), DOCK_W.min);
   eq(clampDock(5000), DOCK_W.max);
   eq(clampDock(700, 1000), 600);
+});
+t('popTab: another tab leaves split/floats, the main tab hands over the main pane', () => {
+  const s = openSplit(L0, 'map', 'sheet');
+  eq(popTab(s, 'map', 'sheet', ['map', 'sheet']), { main: 'map', layout: removeTab(s, 'sheet') });
+  const p = popTab(s, 'map', 'map', ['map', 'sheet', 'matrix']);
+  eq([p.main, p.layout.split], ['sheet', null], 'split tab takes the main pane');
+  const f = openFloat(L0, 'map', 'matrix', area).layout;
+  const q = popTab(f, 'map', 'map', ['map', 'matrix', 'notes']);
+  eq([q.main, q.layout.floats.length], ['matrix', 0], 'first other visible tab, out of the floats');
+  eq(popTab(L0, 'map', 'map', ['map']).main, 'map', 'no other tab: unchanged');
 });
 
 console.log(`\n${ok} ok, ${ko} failed`);

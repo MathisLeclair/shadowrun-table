@@ -199,5 +199,8 @@
   "Crop area: drag to move, wheel or + / − to zoom, arrows to nudge": "Zone de recadrage : glissez pour déplacer, molette ou + / − pour zoomer, flèches pour ajuster",
   "Could not load this image": "Impossible de charger cette image",
   "Drag to frame the face; the circle shows the map token. Saved as a square image.": "Glissez pour cadrer le visage ; le cercle montre le pion sur la carte. Enregistré en image carrée.",
-  "Recrop": "Recadrer"
+  "Recrop": "Recadrer",
+  "Bring its window to the front": "Mettre sa fenêtre au premier plan",
+  "Bring back to this window": "Ramener dans cette fenêtre",
+  "In its own window · click: bring it to the front · right-click: bring it back here": "Dans sa propre fenêtre · clic : la mettre au premier plan · clic droit : la ramener ici"
 }
