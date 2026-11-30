@@ -1,6 +1,6 @@
 # Relationship board — design (issue #112)
 
-Status: **planned**. Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
+Status: **partly built** (#113 GM board done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
 facts move to `docs/modules/relations.md` and this page keeps only what is still to do.
 
 Goal: the GM sees the campaign as a web — NPCs, runners, corporations, gangs, places, projects and plot threads, and
@@ -89,22 +89,11 @@ to them (with `playerLabel`, `playerBody`, the image only when `revealImage`), o
 ends they can see**, never `body`, `notes`, `ref` ids, `actIds` or `tags`. The party board goes to every player and
 the GM.
 
-## GM board — *#113*
+## GM board — *#113, done*
 
-- Module `74-relations.ts`, `state.relations`, types in `shared/types.ts`, `shared/relations.ts` (kinds, link kinds
-  with label + colour + default direction, validation).
-- Actions: `relations/addNode`, `updateNode`, `deleteNode` (drops its links), `moveNodes` (batch `[{ id, x, y }]` ≤ 200,
-  sent on drag stop, never per frame), `addLink`, `updateLink`, `deleteLink`.
-- Campaign sub-tab « Connections »: React Flow canvas (pan, zoom, fit view, minimap, controls), custom node card
-  (portrait or kind icon, label, subtitle, status: dead = struck through and greyed), edges coloured by link kind, an
-  arrow when directed, the label on the edge.
-- Add a node: free (person, org, place, thing, event) or **from campaign data** — picker over NPC/PC actors, bestiary
-  templates, maps, districts, quests, threads (already-placed ones greyed out). A ref node shows the live name and
-  portrait of what it points to; a deleted target leaves the node with its last label and a « missing » badge.
-- Draw a link by dragging from a node handle to another node; then the link panel (kind, label, direction, notes).
-- Side panel for the selected node / link: edit fields (`TextInput`, commits on blur), markdown body, delete
-  (`confirmAction`), buttons « Open sheet » / « Open map » / « Open quest » for ref nodes.
-- Layout saved per node; new nodes land at the centre of the viewport.
+Built 2026-11-30: `74-relations.ts`, `state.relations`, the « Connections » sub-tab, cards from campaign data,
+links, side panel, saved layout. Facts: [modules/relations.md](../modules/relations.md). The sections below are still
+to build.
 
 ## Automatic links and navigation — *#114*
 
