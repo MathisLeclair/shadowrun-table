@@ -2715,6 +2715,15 @@ export interface RelNode {
   x: number;
   y: number;
   ts: Timestamp;
+  /** Players who see it: 'all' or user ids ([] = hidden). */
+  revealedTo: 'all' | UserId[];
+  revealedAt?: Timestamp;
+  /** What players call it ('' = the card's name): « Mr. Johnson » for « Dorian Ashe ». ≤ 80. */
+  playerLabel: string;
+  /** What players know, markdown ≤ 5000 (the GM notes are never sent). */
+  playerBody: string;
+  /** Players see the card's image. */
+  revealImage: boolean;
 }
 
 /** A connection between two cards. */
@@ -2730,6 +2739,11 @@ export interface RelLink {
   /** GM notes, markdown ≤ 5000. */
   notes: string;
   ts: Timestamp;
+  /** Players who see it (and only when they see both ends). */
+  revealedTo: 'all' | UserId[];
+  revealedAt?: Timestamp;
+  /** What players read on it ('' = the label, else the kind's name). ≤ 80. */
+  playerLabel: string;
 }
 
 /** `state.relations`. */
@@ -2737,6 +2751,41 @@ export interface RelationsState {
   nodes: Record<string, RelNode>;
   links: Record<string, RelLink>;
   settings: { autoLinks: boolean };
+}
+
+/** A card as a player receives it (revealed to them only). */
+export interface PlayerRelNode {
+  id: string;
+  kind: RelNodeKind;
+  /** playerLabel, else the card's name. */
+  label: string;
+  /** playerBody. */
+  body: string;
+  /** Only when the GM reveals the image. */
+  image: string;
+  status: RelStatus;
+  x: number;
+  y: number;
+  revealedAt: Timestamp;
+}
+
+/** A link as a player receives it (revealed to them, both ends visible). */
+export interface PlayerRelLink {
+  id: string;
+  from: string;
+  to: string;
+  kind: RelLinkKind;
+  /** playerLabel, else the GM label ('' = the kind's name). */
+  label: string;
+  directed: boolean;
+  revealedAt: Timestamp;
+}
+
+/** `view.relations` of a player: their investigation board. */
+export interface PlayerRelationsView {
+  player: true;
+  nodes: Record<string, PlayerRelNode>;
+  links: Record<string, PlayerRelLink>;
 }
 
 // =====================================================================================================================
@@ -3864,8 +3913,8 @@ export interface GameView {
   training: TrainingState;
   audio: AudioState;
   campaign: Campaign | PlayerCampaignView;
-  /** GM only (players: none until reveals, #116). */
-  relations?: RelationsState;
+  /** GM: the whole board; players: what was revealed to them. */
+  relations?: RelationsState | PlayerRelationsView;
   notes: NotesView;
   matrix: MatrixView;
   magic: MagicView;

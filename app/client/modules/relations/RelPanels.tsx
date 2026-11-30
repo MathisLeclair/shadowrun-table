@@ -6,7 +6,7 @@ import { t, tk } from '../../lib/i18n.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, linkKindDef, nodeKindDef, refInfo, type DerivedLink, type DerivedReason } from '/shared/relations.ts';
 import { MdEditor } from '../campaign/common.tsx';
-import { REF_TYPE_LABELS, cardImage, cardMissing, cardName, openLabel, openRef, refSource } from './common.tsx';
+import { REF_TYPE_LABELS, cardImage, cardMissing, cardName, openLabel, openRef, refSource, relationsOf } from './common.tsx';
 import type { Selection } from './RelationsBoard.tsx';
 import type { GameView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
@@ -23,7 +23,7 @@ export function NodePanel({ game, node, onSelect, openCampaign }: NodePanelProps
   const name = cardName(game, node);
   const image = cardImage(game, node);
   const missing = cardMissing(game, node);
-  const rel = game.relations!;
+  const rel = relationsOf(game)!;
   const links = Object.values(rel.links).filter((l) => l.from === node.id || l.to === node.id);
   const acts = (game.campaign as { acts?: Array<{ id: string; title: string }> }).acts || [];
   const refName = node.ref ? refInfo(refSource(game), node.ref).name || node.refName || '' : '';
@@ -115,6 +115,22 @@ export function NodePanel({ game, node, onSelect, openCampaign }: NodePanelProps
         <MdEditor value={node.body} rows={6} initialMode={node.body ? 'preview' : 'edit'} placeholder={t('Who they are, what they want, what they hide…')} onSave={(body) => patch({ body })} />
       </Field>
 
+      <div className="rel-section-title">{t('Players')}</div>
+      <RevealControls game={game} revealedTo={node.revealedTo} nodeIds={[node.id]} />
+      <Field label={t('Name players see')} hint={t('Empty: the card’s name')}>
+        <TextInput value={node.playerLabel} placeholder={name} onChange={(playerLabel) => patch({ playerLabel })} maxLength={80} />
+      </Field>
+      <Field label={t('What players know')}>
+        <MdEditor
+          value={node.playerBody}
+          rows={4}
+          initialMode={node.playerBody ? 'preview' : 'edit'}
+          placeholder={t('Shown on their investigation board when you reveal the card.')}
+          onSave={(playerBody) => patch({ playerBody })}
+        />
+      </Field>
+      {image && <Toggle value={node.revealImage} onChange={(revealImage) => patch({ revealImage })} label={t('Show the image to players')} />}
+
       <div className="rel-section-title">{t('Links ({n})', { n: links.length })}</div>
       {!links.length && <div className="faint small">{t('Drag the knob on the right of the card onto another card.')}</div>}
       <ul className="rel-link-list">
@@ -163,7 +179,7 @@ interface LinkPanelProps {
 }
 
 export function LinkPanel({ game, link, onSelect }: LinkPanelProps) {
-  const rel = game.relations!;
+  const rel = relationsOf(game)!;
   const from = rel.nodes[link.from];
   const to = rel.nodes[link.to];
   const def = linkKindDef(link.kind);
@@ -203,6 +219,11 @@ export function LinkPanel({ game, link, onSelect }: LinkPanelProps) {
       <Field label={t('GM notes')}>
         <MdEditor value={link.notes} rows={5} initialMode={link.notes ? 'preview' : 'edit'} placeholder={t('How they know each other, what is at stake…')} onSave={(notes) => patch({ notes })} />
       </Field>
+      <div className="rel-section-title">{t('Players')}</div>
+      <RevealControls game={game} revealedTo={link.revealedTo} linkIds={[link.id]} ends={[from, to].filter((n): n is RelNode => !!n)} />
+      <Field label={t('Label players see')} hint={t('Empty: the label above')}>
+        <TextInput value={link.playerLabel} placeholder={link.label || t(def.label)} onChange={(playerLabel) => patch({ playerLabel })} maxLength={80} />
+      </Field>
       <div className="rel-panel-foot">
         <Button
           small
@@ -237,7 +258,7 @@ interface AutoLinkPanelProps {
 
 /** An automatic link: where it comes from, and « Make it a real link » to label it, change it or reveal it later. */
 export function AutoLinkPanel({ game, link, onSelect }: AutoLinkPanelProps) {
-  const rel = game.relations!;
+  const rel = relationsOf(game)!;
   const from = rel.nodes[link.from];
   const to = rel.nodes[link.to];
   const label = t(link.label.key, link.label.params);
@@ -268,6 +289,69 @@ export function AutoLinkPanel({ game, link, onSelect }: AutoLinkPanelProps) {
         {t('Make it a real link')}
       </Button>
       <p className="faint small">{t('A real link can be labelled, coloured and given notes. The automatic one is then no longer drawn.')}</p>
+    </div>
+  );
+}
+
+const sees = (to: 'all' | string[], userId: string) => to === 'all' || to.includes(userId);
+
+interface RevealProps {
+  game: GameView;
+  revealedTo: 'all' | string[];
+  nodeIds?: string[];
+  linkIds?: string[];
+  /** A link's two cards: revealing the link reveals the hidden ones too (after a confirmation). */
+  ends?: RelNode[];
+}
+
+/** Who sees a card or a link, and the buttons to reveal it (to all or one player) or hide it again. */
+function RevealControls({ game, revealedTo, nodeIds = [], linkIds = [], ends = [] }: RevealProps) {
+  const players = Object.values(game.users || {}).filter(Boolean);
+  const reveal = async (to: 'all' | string[]) => {
+    const targets = to === 'all' ? players.map((u) => u.id) : to;
+    const hidden = ends.filter((n) => targets.some((u) => !sees(n.revealedTo, u)));
+    if (hidden.length && !(await confirmAction(t('This also reveals: {names}. Continue?', { names: hidden.map((n) => cardName(game, n)).join(', ') })))) return;
+    const res = await send<{ notified?: string[] }>('relations/reveal', { nodeIds, linkIds, to }).catch(() => null);
+    if (res) toast(res.notified?.length ? t('Revealed on the investigation board') : t('Those players already see it'), res.notified?.length ? 'success' : 'info');
+  };
+  const hide = (from?: string[]) => send('relations/hide', { nodeIds, linkIds, ...(from ? { from } : {}) }).catch(() => {});
+  if (!players.length) return <div className="faint small">{t('No players at this table yet.')}</div>;
+  const none = revealedTo !== 'all' && !revealedTo.length;
+  return (
+    <div className="rel-reveal">
+      <div className="small muted">
+        {revealedTo === 'all' ? t('Revealed to all players') : none ? t('Hidden from players') : t('Revealed to some players')}
+      </div>
+      <div className="rel-acts">
+        {players.map((u) => {
+          const on = sees(revealedTo, u.id);
+          return (
+            <button
+              key={u.id}
+              type="button"
+              className={cx('rel-chip', on && 'on')}
+              aria-pressed={on}
+              title={on ? t('Hide from {name}', { name: u.name }) : t('Reveal to {name}', { name: u.name })}
+              onClick={() => (on ? hide([u.id]) : reveal([u.id]))}
+            >
+              {on ? '◉ ' : '○ '}
+              {u.name}
+            </button>
+          );
+        })}
+      </div>
+      <div className="row gap-s">
+        {revealedTo !== 'all' && (
+          <Button small variant="primary" onClick={() => reveal('all')}>
+            {t('Reveal to all')}
+          </Button>
+        )}
+        {!none && (
+          <Button small variant="ghost" onClick={() => hide()}>
+            {t('Hide from everyone')}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

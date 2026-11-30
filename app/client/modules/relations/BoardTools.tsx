@@ -3,6 +3,7 @@ import { Button, Select, Toggle, cx } from '../../lib/ui.tsx';
 import { t } from '../../lib/i18n.ts';
 import { usePersistent } from '../campaign/common.tsx';
 import { REL_LINK_KINDS, REL_NODE_KINDS } from '/shared/relations.ts';
+import { relationsOf } from './common.tsx';
 import type { GameView, RelNode, RelNodeKind } from '../../../shared/types.ts';
 
 export interface BoardFilter {
@@ -54,7 +55,7 @@ interface FilterBarProps {
 }
 
 export function FilterBar({ game, filter: f, setFilter, matches, hasSelection, onFind }: FilterBarProps) {
-  const rel = game.relations!;
+  const rel = relationsOf(game)!;
   const acts = (game.campaign as { acts?: Array<{ id: string; title: string }> }).acts || [];
   const tags = [...new Set(Object.values(rel.nodes).flatMap((n) => n.tags))].sort((a, b) => a.localeCompare(b));
   return (

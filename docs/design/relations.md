@@ -1,6 +1,6 @@
 # Relationship board — design (issue #112)
 
-Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
+Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools, #116 player reveals done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
 facts move to `docs/modules/relations.md` and this page keeps only what is still to do.
 
 Goal: the GM sees the campaign as a web — NPCs, runners, corporations, gangs, places, projects and plot threads, and
@@ -105,16 +105,10 @@ threads and maps. Facts: [modules/relations.md](../modules/relations.md#automati
 Built 2026-11-30: search, filters, focus mode, « Tidy up », legend. Facts:
 [modules/relations.md](../modules/relations.md#finding-your-way).
 
-## Player reveals — *#116*
+## Player reveals — *#116, done*
 
-- `relations/reveal { nodeIds, linkIds, to: 'all' | UserId[] }` and `relations/hide`: revealing a link reveals its
-  hidden ends with it (the GM confirms in the UI first, listing them).
-- GM board: reveal state on each card (eye icon: hidden / some players / all), « player view » preview toggle that
-  draws the board as a chosen player sees it.
-- Dossiers gets an « Investigation board » section: read-only React Flow board (pan, zoom, tap a card for its
-  `playerBody`), positions from the GM layout; works at phone width (touch pan/zoom).
-- Unread: new reveals raise the Dossiers badge (`relationsReadAt` in the UI store, like handouts) and post one log line
-  per reveal batch (« The board was updated: 2 new leads »).
+Built 2026-11-30: `relations/reveal|hide`, player texts, the « Players » panel section, « player view » preview, the
+Dossiers investigation board and its unread badge. Facts: [modules/relations.md](../modules/relations.md#reveals-gm).
 
 ## Party board — *#117*
 

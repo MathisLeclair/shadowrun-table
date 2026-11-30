@@ -3,11 +3,20 @@
 import { Button } from '../../lib/ui.tsx';
 import { goTab, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
-import { refInfo, nodeName, type RefSource } from '/shared/relations.ts';
-import type { GameView, RelNode, RelRef, RelRefType, RelationsState } from '../../../shared/types.ts';
+import { isPlayerRelations, refInfo, nodeName, type RefSource } from '/shared/relations.ts';
+import type { GameView, PlayerRelationsView, RelNode, RelRef, RelRefType, RelationsState } from '../../../shared/types.ts';
 
-/** The GM's board (undefined for players until reveals). */
-export const relationsOf = (game: GameView): RelationsState | undefined => game.relations;
+/** The GM's board (undefined for players). */
+export function relationsOf(game: GameView): RelationsState | undefined {
+  const r = game.relations;
+  return r && !isPlayerRelations(r) ? r : undefined;
+}
+
+/** A player's investigation board (undefined for the GM). */
+export function playerBoardOf(game: GameView): PlayerRelationsView | undefined {
+  const r = game.relations;
+  return r && isPlayerRelations(r) ? r : undefined;
+}
 
 export const refSource = (game: GameView): RefSource => game as unknown as RefSource;
 
@@ -117,4 +126,24 @@ export function ShowOnBoardButton({ refTo, small = true }: { refTo: RelRef; smal
       {t('Show on board')}
     </Button>
   );
+}
+
+/** localStorage key: when this player last looked at their investigation board (cards revealed later are « new »). */
+export const boardSeenKey = (userId: string) => `sr.relations.seen.${userId}`;
+
+export function boardSeenAt(userId: string): number {
+  try {
+    return Number(localStorage.getItem(boardSeenKey(userId))) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Cards revealed to this player since they last looked at their board (added to the « Dossiers » tab badge). */
+export function unreadBoard(game: GameView | null | undefined): number {
+  if (!game || game.me?.role !== 'player') return 0;
+  const board = playerBoardOf(game);
+  if (!board) return 0;
+  const seen = boardSeenAt(game.me.id);
+  return Object.values(board.nodes).filter((n) => n.revealedAt > seen).length;
 }

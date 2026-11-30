@@ -1,114 +1,22 @@
 // GM relationship board (Campaign « Connections »): React Flow canvas of cards and links, side panel to edit the
 // selection, dialog to add cards. Positions are local while dragging and saved on drag stop (relations/moveNodes).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Handle, Position, BaseEdge, EdgeLabelRenderer, ConnectionMode, MarkerType,
-  applyNodeChanges, useConnection, useInternalNode, useReactFlow,
-  type Connection, type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps, type InternalNode,
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-import './relations.css';
-import { Button, Empty, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
+import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, ConnectionMode, MarkerType, applyNodeChanges, useReactFlow, type Connection, type NodeChange } from '@xyflow/react';
+import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
+import { Button, Empty, Select, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
 import { setUI, useUI } from '../../lib/ui-store.ts';
 import { send } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
-import { REL_STATUSES, cardMatches, deriveLinks, forceLayout, freeSpot, linkKindDef, neighbourhood, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
+import { cardMatches, deriveLinks, forceLayout, freeSpot, linkKindDef, neighbourhood, playerRelations, revealState, type DerivedLink } from '/shared/relations.ts';
 import { cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
 import { refInfo } from '/shared/relations.ts';
 import { AutoLinkPanel, LinkPanel, NodePanel } from './RelPanels.tsx';
 import AddNodeModal from './AddNodeModal.tsx';
 import { FilterBar, Legend, cardVisible, useBoardFilter } from './BoardTools.tsx';
-import type { GameView, RelLink, RelNode } from '../../../shared/types.ts';
-
-type CardData = { node: RelNode; name: string; image: string; missing: boolean };
-type CardFlowNode = Node<CardData, 'card'>;
-/** A stored link, or an automatic one (`derived`, drawn dashed, never stored). */
-type LinkData = { link?: RelLink; derived?: DerivedLink; label: string; offset: number };
-type LinkFlowEdge = Edge<LinkData, 'link'>;
+import type { GameView, RelNode } from '../../../shared/types.ts';
+import { PlayerBoard } from './PlayerBoard.tsx';
 
 export type Selection = { type: 'node' | 'link' | 'auto'; id: string } | null;
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------------------------------------------------
-function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
-  const connection = useConnection();
-  const { node, name, image, missing } = data;
-  const kind = nodeKindDef(node.kind);
-  return (
-    <div className={cx('rel-card', `rk-${node.kind}`, `rs-${node.status}`, selected && 'sel')} title={node.subtitle ? `${name} — ${node.subtitle}` : name}>
-      {/* Drop zone covering the whole card while a link is being drawn; the knob on the right starts one. */}
-      <Handle type="target" position={Position.Left} className={cx('rel-drop', connection.inProgress && 'on')} isConnectableStart={false} />
-      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{kind.icon}</span>}
-      <div className="rel-card-text">
-        <div className="rel-card-name">{name}</div>
-        {node.subtitle && <div className="rel-card-sub">{node.subtitle}</div>}
-        {(node.status !== 'active' || missing) && (
-          <div className="rel-card-flags">
-            {node.status !== 'active' && <span className={cx('rel-flag', `rs-${node.status}`)}>{t(statusLabel(node.status))}</span>}
-            {missing && <span className="rel-flag missing">{t('missing')}</span>}
-          </div>
-        )}
-      </div>
-      <Handle type="source" position={Position.Right} className="rel-knob" title={t('Drag to another card to link them')} />
-    </div>
-  );
-}
-const statusLabel = (s: string) => REL_STATUSES.find((x) => x.id === s)?.label || 'Active';
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Link: straight between the card borders, bent when several links join the same two cards.
-// ---------------------------------------------------------------------------------------------------------------------
-function center(n: InternalNode) {
-  const w = n.measured.width ?? 0;
-  const h = n.measured.height ?? 0;
-  return { x: n.internals.positionAbsolute.x + w / 2, y: n.internals.positionAbsolute.y + h / 2, w, h };
-}
-/** Where the segment from the card centre toward `to` leaves the card's box. */
-function borderPoint(n: InternalNode, to: { x: number; y: number }) {
-  const c = center(n);
-  const dx = to.x - c.x;
-  const dy = to.y - c.y;
-  if (!dx && !dy) return { x: c.x, y: c.y };
-  const s = Math.min(dx ? c.w / 2 / Math.abs(dx) : Infinity, dy ? c.h / 2 / Math.abs(dy) : Infinity);
-  return { x: c.x + dx * s, y: c.y + dy * s };
-}
-
-function LinkEdge({ id, source, target, data, selected, markerEnd, style }: EdgeProps<LinkFlowEdge>) {
-  const s = useInternalNode(source);
-  const tn = useInternalNode(target);
-  if (!s || !tn || !data) return null;
-  const cs = center(s);
-  const ct = center(tn);
-  // Normal of the source → target line, in a direction that does not depend on which end is the source, so parallel
-  // links of the same pair fan out on both sides.
-  const flip = source < target ? 1 : -1;
-  const len = Math.hypot(ct.x - cs.x, ct.y - cs.y) || 1;
-  const nx = (-(ct.y - cs.y) / len) * flip;
-  const ny = ((ct.x - cs.x) / len) * flip;
-  const off = data.offset;
-  const ctrl = { x: (cs.x + ct.x) / 2 + nx * off * 2, y: (cs.y + ct.y) / 2 + ny * off * 2 };
-  const a = borderPoint(s, off ? ctrl : ct);
-  const b = borderPoint(tn, off ? ctrl : cs);
-  const path = off ? `M ${a.x} ${a.y} Q ${ctrl.x} ${ctrl.y} ${b.x} ${b.y}` : `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-  const lx = off ? 0.25 * a.x + 0.5 * ctrl.x + 0.25 * b.x : (a.x + b.x) / 2;
-  const ly = off ? 0.25 * a.y + 0.5 * ctrl.y + 0.25 * b.y : (a.y + b.y) / 2;
-  return (
-    <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={18} />
-      {data.label && (
-        <EdgeLabelRenderer>
-          <div className={cx('rel-edge-label', selected && 'sel')} style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, borderColor: String(style?.stroke || '') }}>
-            {data.label}
-          </div>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  );
-}
-
-const nodeTypes = { card: CardNode };
-const edgeTypes = { link: LinkEdge };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Board
@@ -124,7 +32,10 @@ function toFlowNode(game: GameView, n: RelNode, selected: boolean): CardFlowNode
     type: 'card',
     position: { x: n.x, y: n.y },
     selected,
-    data: { node: n, name: cardName(game, n), image: cardImage(game, n), missing: cardMissing(game, n) },
+    data: {
+      kind: n.kind, status: n.status, name: cardName(game, n), subtitle: n.subtitle, image: cardImage(game, n), missing: cardMissing(game, n),
+      reveal: revealState(n.revealedTo), editable: true,
+    },
   };
 }
 
@@ -162,6 +73,13 @@ function Board({ game, openCampaign }: BoardProps) {
   // Filters hide cards; search and focus fade the others.
   const [filter, setFilter] = useBoardFilter();
   const [legend, setLegend] = useState(false);
+  /** « Player view »: the board as this player sees it ('' = the GM board). */
+  const [asPlayer, setAsPlayer] = useState('');
+  const players = Object.values(game.users || {}).filter(Boolean); // view.users lists the players only
+  const preview = useMemo(
+    () => (asPlayer ? playerRelations(refSource(game), rel, asPlayer) : null),
+    [asPlayer, rel, game.actors, game.bestiary, game.maps, game.campaign],
+  );
   const fkey = JSON.stringify([filter.hiddenKinds, filter.hideGone, filter.act, filter.tag]);
   const visible = useMemo(() => new Set(Object.values(rel.nodes).filter((n) => cardVisible(n, filter)).map((n) => n.id)), [rel.nodes, fkey]);
   const matchIds = useMemo(
@@ -179,18 +97,7 @@ function Board({ game, openCampaign }: BoardProps) {
   );
 
   const edges = useMemo<LinkFlowEdge[]>(() => {
-    // Parallel links of the same pair get offsets 0, ±1, ±2… (×24 px).
-    const pairs = new Map<string, RelLink[]>();
-    for (const l of Object.values(rel.links)) {
-      const key = [l.from, l.to].sort().join('|');
-      if (!pairs.has(key)) pairs.set(key, []);
-      pairs.get(key)!.push(l);
-    }
-    const offsets = new Map<string, number>();
-    for (const list of pairs.values()) {
-      list.sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
-      list.forEach((l, i) => offsets.set(l.id, list.length === 1 ? 0 : (i - (list.length - 1) / 2) * 24));
-    }
+    const offsets = linkOffsets(Object.values(rel.links));
     const stored: LinkFlowEdge[] = Object.values(rel.links).map((l) => {
       const def = linkKindDef(l.kind);
       const selected = sel?.type === 'link' && sel.id === l.id;
@@ -200,7 +107,7 @@ function Board({ game, openCampaign }: BoardProps) {
         source: l.from,
         target: l.to,
         selected,
-        data: { link: l, label: l.label || t(def.label), offset: offsets.get(l.id) || 0 },
+        data: { label: l.label || t(def.label), offset: offsets.get(l.id) || 0 },
         style: { stroke: def.color, strokeWidth: selected ? 3.5 : 2, strokeDasharray: def.dashed ? '6 4' : undefined },
         markerEnd: l.directed ? { type: MarkerType.ArrowClosed, color: def.color, width: 18, height: 18 } : undefined,
       };
@@ -320,6 +227,13 @@ function Board({ game, openCampaign }: BoardProps) {
         <Button small variant={legend ? 'primary' : 'ghost'} onClick={() => setLegend(!legend)}>
           {t('Legend')}
         </Button>
+        <Select<string>
+          className="rel-filter-select"
+          value={asPlayer}
+          onChange={setAsPlayer}
+          title={t('See the board as a player sees it (what you revealed to them)')}
+          options={[{ value: '', label: t('GM view') }, ...players.map((u) => ({ value: u.id, label: t('Player view: {name}', { name: u.name }) }))]}
+        />
         <Toggle
           value={rel.settings.autoLinks}
           onChange={(autoLinks) => send('relations/settings', { autoLinks }).catch(() => {})}
@@ -328,6 +242,19 @@ function Board({ game, openCampaign }: BoardProps) {
         />
         <span className="faint small rel-hint">{t('Drag the knob on the right of a card onto another card to link them.')}</span>
       </div>
+      {preview && (
+        <div className="rel-preview-note small">
+          {t('Player view: what {name} sees on their investigation board (Dossiers). Read only.', { name: game.users?.[asPlayer]?.name || '?' })}
+        </div>
+      )}
+      {preview ? (
+        <div className="rel-main">
+          <div className="rel-canvas">
+            <PlayerBoard view={preview} />
+          </div>
+        </div>
+      ) : (
+        <>
       <FilterBar game={game} filter={filter} setFilter={setFilter} matches={matchIds?.size || 0} hasSelection={sel?.type === 'node'} onFind={findFirst} />
       <div className="rel-main">
         <div className="rel-canvas" ref={wrap}>
@@ -361,7 +288,7 @@ function Board({ game, openCampaign }: BoardProps) {
           >
             <Background gap={24} size={1} />
             <Controls showInteractive={false} />
-            <MiniMap pannable zoomable nodeColor={(n) => `var(--rel-${(n as CardFlowNode).data.node.kind})`} maskColor="rgba(11, 14, 18, 0.7)" />
+            <MiniMap pannable zoomable nodeColor={(n) => `var(--rel-${(n as CardFlowNode).data.kind})`} maskColor="rgba(11, 14, 18, 0.7)" />
           </ReactFlow>
           {legend && (
             <div className="rel-legend-wrap">
@@ -382,6 +309,8 @@ function Board({ game, openCampaign }: BoardProps) {
           </aside>
         )}
       </div>
+        </>
+      )}
       {adding && (
         <AddNodeModal
           game={game}

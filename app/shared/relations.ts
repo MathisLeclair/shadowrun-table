@@ -1,7 +1,7 @@
 // Relationship board (Campaign « Connections »): node kinds, link kinds, statuses, limits and what a node's `ref`
 // points to. Pure: used by the server (74-relations.ts) and the browser (client/modules/relations/).
 // See docs/modules/relations.md.
-import type { GameView, RelLinkKind, RelNodeKind, RelRef, RelRefType, RelStatus, TableState } from './types.ts';
+import type { GameView, PlayerRelationsView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelRef, RelRefType, RelStatus, TableState } from './types.ts';
 
 /** Marks an English UI key for tools/i18n-check.ts (translated by the client with t()). */
 const tk = (s: string): string => s;
@@ -455,4 +455,52 @@ export function cardMatches(name: string, card: { subtitle?: string; tags?: stri
   const q = fold(needle);
   if (!q) return true;
   return fold(`${name} ${card.subtitle || ''} ${(card.tags || []).join(' ')}`).includes(q);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Player reveals (#116)
+// ---------------------------------------------------------------------------------------------------------------------
+export const REL_PLAYER_LIMITS = { label: 80, body: 5000 } as const;
+
+const revealedFor = (to: 'all' | string[] | undefined, userId: string): boolean => to === 'all' || (Array.isArray(to) && to.includes(userId));
+
+/**
+ * The investigation board of one player: the cards revealed to them (player name, what they know, the image only when
+ * revealed, never the GM notes, subtitle, tags, acts or what the card points to), and the links revealed to them whose
+ * two ends they see. Used by the server filter and by the GM's « player view » preview.
+ */
+export function playerRelations(src: RefSource, rel: { nodes: Record<string, RelNodeLike>; links: Record<string, RelLinkLike> }, userId: string): PlayerRelationsView {
+  const nodes: PlayerRelationsView['nodes'] = {};
+  for (const n of Object.values(rel.nodes || {})) {
+    if (!revealedFor(n.revealedTo, userId)) continue;
+    nodes[n.id] = {
+      id: n.id,
+      kind: n.kind,
+      label: n.playerLabel || nodeName(src, n),
+      body: n.playerBody || '',
+      image: n.revealImage ? n.image || refInfo(src, n.ref).image : '',
+      status: n.status,
+      x: n.x,
+      y: n.y,
+      revealedAt: n.revealedAt || n.ts || 0,
+    };
+  }
+  const links: PlayerRelationsView['links'] = {};
+  for (const l of Object.values(rel.links || {})) {
+    if (!revealedFor(l.revealedTo, userId) || !nodes[l.from] || !nodes[l.to]) continue;
+    links[l.id] = { id: l.id, from: l.from, to: l.to, kind: l.kind, label: l.playerLabel || l.label || '', directed: l.directed, revealedAt: l.revealedAt || l.ts || 0 };
+  }
+  return { player: true, nodes, links };
+}
+
+type RelNodeLike = Pick<RelNode, 'id' | 'kind' | 'label' | 'ref' | 'refName' | 'image' | 'status' | 'x' | 'y' | 'ts' | 'revealedTo' | 'revealedAt' | 'playerLabel' | 'playerBody' | 'revealImage'>;
+type RelLinkLike = Pick<RelLink, 'id' | 'from' | 'to' | 'kind' | 'label' | 'directed' | 'ts' | 'revealedTo' | 'revealedAt' | 'playerLabel'>;
+
+/** Is this view a player's board (not the GM's state)? */
+export const isPlayerRelations = (v: unknown): v is PlayerRelationsView => !!v && (v as PlayerRelationsView).player === true;
+
+/** Reveal state of a card or link for the GM's badges. */
+export function revealState(to: 'all' | string[] | undefined): 'all' | 'some' | 'none' {
+  if (to === 'all') return 'all';
+  return Array.isArray(to) && to.length ? 'some' : 'none';
 }
