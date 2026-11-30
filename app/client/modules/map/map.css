@@ -168,6 +168,28 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
 .map-ruler-line.extreme, .map-ruler-line.out { color: var(--red); }
 .map-ruler-foot { color: var(--faint); font-size: 10.5px; margin-top: 2px; }
 
+/* drawings (MapView: ✎ / D) — the draw bar on the left edge, vertically centred, scrolls when the map is short */
+.map-draw-bar { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 5; width: 112px; max-height: calc(100% - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(12, 16, 21, .92); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(4px); }
+.map-draw-grid { display: grid; gap: 4px; }
+.map-draw-grid.tools, .map-draw-grid.widths { grid-template-columns: repeat(3, 1fr); }
+.map-draw-grid.colors { grid-template-columns: repeat(4, 1fr); }
+.map-draw-grid.layers { grid-template-columns: 1fr 1fr; }
+.map-draw-btn { min-height: 28px; padding: 2px 4px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line2); color: var(--dim); font: 600 14px var(--sans); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; line-height: 1.1; }
+.map-draw-btn:hover:not(:disabled) { color: var(--text); border-color: var(--cyan-d); }
+.map-draw-btn.on { color: var(--cyan); border-color: var(--cyan); background: #0f2626; }
+.map-draw-btn.gm.on { color: var(--magenta); border-color: var(--magenta); background: #2a1020; }
+.map-draw-btn:disabled { opacity: .35; cursor: not-allowed; }
+.map-draw-btn.wide { font-size: 11.5px; min-height: 26px; }
+.map-draw-btn.danger:not(:disabled) { color: #ffb3b3; }
+.map-draw-grid.layers .map-draw-btn { font-size: 11.5px; }
+.map-draw-width { display: block; width: 70%; border-radius: 4px; }
+.map-draw-swatch { height: 20px; border-radius: 50%; border: 2px solid transparent; background: var(--sw); cursor: pointer; box-shadow: 0 0 6px color-mix(in srgb, var(--sw) 55%, transparent); }
+.map-draw-swatch.on { border-color: #fff; }
+.map-draw-swatch:disabled { opacity: .3; cursor: not-allowed; box-shadow: none; }
+.map-draw-sep { height: 1px; background: var(--line2); margin: 1px 0; }
+.map-draw-bar .toggle { font-size: 11.5px; color: var(--dim); }
+@media (max-width: 700px) { .map-draw-bar { max-height: calc(100% - 120px); } }
+
 /* Door locks (locks.tsx): LockDialog and the GM lock fields. */
 .map-lock-steps { padding: 4px 0; }
 .map-lock-step { align-items: center; cursor: pointer; }
@@ -199,3 +221,4 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
 .map-stealth-banner-x { background: none; border: 0; color: inherit; cursor: pointer; opacity: 0.7; }
 .map-stealth-banner-x:hover { opacity: 1; }
 .map-stealth-line { margin-top: 2px; }
+.map-draw-banner-pan { color: var(--dim); font-weight: 500; }

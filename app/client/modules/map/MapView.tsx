@@ -13,16 +13,17 @@ import {
   pointSegmentDistance, type VisionContext, type CoverInfo,
 } from '/shared/vision.ts';
 import { LockDialog, type LockDoor } from './locks.tsx';
+import { DRAW_COLORS, DRAW_WIDTHS, FILLABLE, MAX_RAW_POINTS, MAX_TEXT, canErase, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
 import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
-import { t, tk, compare } from '../../lib/i18n.ts';
+import { t, tk, tn, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
 import { setTarget, setAimPoint, PENDING } from '../combat/attack-common.ts';
 import { cellDistance, rangeFor, rangeClass, rangeReport, PRONE_STATUS, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
 import { isUnarmed, isLauncherProfile, launcherRounds } from '../sheet/inventory.ts';
-import type { Actor, Blast, GameMap, GameView, MapDoor, Template, Token, ViewActor, Weapon, WallDoor, DoorState } from '../../../shared/types.ts';
+import type { Actor, Blast, DrawingKind, DrawingLayer, GameMap, GameView, MapDoor, MapDrawing, Template, Token, ViewActor, Weapon, WallDoor, DoorState } from '../../../shared/types.ts';
 import './map.css';
 
 void rangeFor; // imported by the original module (kept for parity), unused
@@ -78,6 +79,7 @@ function playerSideMap(map: GameMap): GameMap {
       return { ...w, door: { ...w.door, kind: 'door', state: w.door.state === 'locked' ? 'closed' : w.door.state } };
     }),
     notes: [],
+    drawings: (map.drawings || []).filter((d) => d.layer === 'party'),
     regions: (map.regions || []).filter((r) => !r.gmOnly),
     lights: (map.lights || []).filter((l) => l.on !== false),
   };
@@ -201,6 +203,8 @@ interface MenuState {
   y: number;
   tokenId: string | null;
   wallDoorId: string | null;
+  /** A drawing under the pointer that this user may erase. */
+  drawingId: string | null;
   cell: Cell;
   fx: number;
   fy: number;
@@ -215,6 +219,46 @@ interface MapViewState {
 }
 /** A door the pointer is on: tile door, or segment door (wall id + its door). */
 type DoorTarget = (MapDoor | (WallDoor & { id: string })) & { id: string };
+
+/** Draw mode tools: the drawing kinds, the laser pointer (transient) and the eraser. */
+type DrawTool = DrawingKind | 'laser' | 'eraser';
+/** The gesture in progress in draw mode. */
+interface DrawGesture {
+  tool: DrawTool;
+  points: DrawPoint[];
+  /** Laser: id of the stroke, points already sent, chunk timer. */
+  laserId?: string;
+  sent: number;
+  timer?: ReturnType<typeof setInterval>;
+  /** Eraser: drawings already erased by this sweep. */
+  erased?: Set<string>;
+}
+/** A drawing sent and not back from the server yet (shown in the overlay meanwhile). */
+interface PendingDrawing {
+  shape: DrawingShape & { layer: DrawingLayer };
+  id: string | null;
+}
+const DRAW_TOOLS: Array<{ id: DrawTool; icon: string; label: string }> = [
+  { id: 'pen', icon: '✎', label: tk('Pen') },
+  { id: 'arrow', icon: '➚', label: tk('Arrow') },
+  { id: 'line', icon: '╱', label: tk('Line') },
+  { id: 'rect', icon: '▭', label: tk('Rectangle') },
+  { id: 'circle', icon: '◯', label: tk('Circle') },
+  { id: 'text', icon: 'T', label: tk('Text label') },
+  { id: 'laser', icon: '✦', label: tk('Laser pointer (fades after a few seconds)') },
+  { id: 'eraser', icon: '⌫', label: tk('Eraser') },
+];
+const DRAW_HINT: Record<DrawTool, string> = {
+  pen: tk('Drag to draw'),
+  arrow: tk('Drag from the start to the tip (Shift: 45° steps)'),
+  line: tk('Drag from one end to the other (Shift: 45° steps)'),
+  rect: tk('Drag from one corner to the other (Shift: square)'),
+  circle: tk('Drag from the centre to the edge'),
+  text: tk('Click where the label goes'),
+  laser: tk('Drag to point: the stroke fades after a few seconds'),
+  eraser: tk('Click or sweep over a drawing to erase it'),
+};
+const WIDTH_LABELS = [tk('Thin'), tk('Medium'), tk('Thick')];
 
 interface LiveMapProps {
   game: GameView;
@@ -255,6 +299,18 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const [ruler, setRuler] = useState(false);
   const [measure, setMeasure] = useState<Measure | null>(null);
   const measureRef = useRef<Measure | null>(null);
+  // Draw mode (« ✎ » or D): drawings are shared through the server (maps/draw…), laser strokes are relayed and fade.
+  const [drawOn, setDrawOn] = useState(false);
+  const drawOnRef = useRef(drawOn);
+  drawOnRef.current = drawOn;
+  const [drawTool, setDrawTool] = useState<DrawTool>('pen');
+  const [drawColor, setDrawColor] = useState<string>(isGM ? DRAW_COLORS[1] : DRAW_COLORS[0]);
+  const [drawWidth, setDrawWidth] = useState<number>(DRAW_WIDTHS[1]);
+  const [drawFill, setDrawFill] = useState(false);
+  const [drawLayer, setDrawLayer] = useState<DrawingLayer>('party');
+  const drawRef = useRef<DrawGesture | null>(null);
+  const pendingRef = useRef<PendingDrawing[]>([]);
+  const laserIdsRef = useRef(new Set<string>());
   const [, setViewTick] = useState(0);
   const selected = useMemo(() => new Set<string>(ui.selectedTokenIds || []), [ui.selectedTokenIds]);
   const own = useMemo(() => new Set(me.characterIds || []), [me.characterIds]);
@@ -296,6 +352,9 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     dragRef.current = null;
     measureRef.current = null;
     setMeasure(null);
+    if (drawRef.current?.timer) clearInterval(drawRef.current.timer);
+    drawRef.current = null;
+    pendingRef.current = [];
     rRef.current?.setOverlay({});
     if ((ui.selectedTokenIds || []).length) setUI({ selectedTokenIds: [] });
   }, [map.id]);
@@ -443,6 +502,18 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     },
     []
   );
+  useServerEvent(
+    'maps/laser',
+    (l: { mapId: string; id: string; name: string; color: string; points: DrawPoint[]; done: boolean } | null) => {
+      if (!l || l.mapId !== mapRef.current.id || laserIdsRef.current.has(l.id)) return; // your own strokes are drawn as you go
+      rRef.current?.addLaser(l.id, l.points || [], l.color, l.name, l.done);
+    },
+    []
+  );
+  // The laser chunk timer never outlives the map.
+  useEffect(() => () => {
+    if (drawRef.current?.timer) clearInterval(drawRef.current.timer);
+  }, []);
 
   // ---------------- phone: open on your own token ----------------
   // At « fit » a token is a few pixels wide on a phone: a player's first view of a map is centred on their token.
@@ -489,8 +560,21 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         toggleRuler();
         return;
       }
+      if ((e.key === 'd' || e.key === 'D') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        drawKeys.current.toggle();
+        return;
+      }
       if (e.key === 'Escape' && rulerRef.current) {
         toggleRuler(false);
+        return;
+      }
+      if (e.key === 'Escape' && drawOnRef.current) {
+        drawKeys.current.toggle(false);
+        return;
+      }
+      if (drawOnRef.current && (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        drawKeys.current.undo();
         return;
       }
       if (e.key === 'Escape') {
@@ -592,6 +676,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     if (next) {
       setMenu(null);
       setPlacing(null);
+      if (drawOnRef.current) {
+        if (drawRef.current?.timer) clearInterval(drawRef.current.timer);
+        drawRef.current = null;
+        setDrawOn((drawOnRef.current = false));
+      }
     }
     drawMeasure(null);
   }
@@ -610,9 +699,187 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     };
   }, [!!measure]);
 
+  // ---------------- drawings ----------------
+  // Draw mode: the left button / one finger draws with the tool; right-drag, Space+drag or two fingers pan, the wheel
+  // zooms. Players draw on the party layer of the shown map when the GM allows it (map.playersDraw); the laser and
+  // the eraser (their own drawings) always work.
+  const canDraw = isGM || map.playersDraw !== false;
+  const tool: DrawTool = !canDraw && drawTool !== 'laser' && drawTool !== 'eraser' ? 'laser' : drawTool;
+  const mayErase = (d: MapDrawing) => canErase(d, me);
+  const myDrawings = (map.drawings || []).filter((d) => d.by === me.id);
+  const layerNow: DrawingLayer = isGM ? drawLayer : 'party';
+  const fillNow = (kind: DrawTool) => drawFill && FILLABLE.includes(kind as DrawingKind);
+  /** The shape of a gesture (drawing tools only). */
+  const shapeOf = (g: DrawGesture): DrawingShape & { layer: DrawingLayer } => ({
+    kind: g.tool as DrawingKind, points: g.points, color: drawColor, width: drawWidth, layer: layerNow, ...(fillNow(g.tool) ? { fill: true } : {}),
+  });
+  /** Draw-mode overlay: the drawings sent and not back yet, the one in progress, the eraser's target. */
+  const drawOverlay = (hoverDrawingId: string | null = null) => {
+    const g = drawRef.current;
+    const shapes = pendingRef.current.map((p) => p.shape);
+    if (g && g.tool !== 'laser' && g.tool !== 'eraser' && g.points.length > 1) shapes.push(shapeOf(g));
+    rRef.current?.setOverlay(shapes.length || hoverDrawingId ? { drawings: shapes, hoverDrawingId } : {});
+  };
+  // A sent drawing leaves the overlay once the map has it (the new state may come before or after the reply).
+  const settlePending = () => {
+    if (!pendingRef.current.length) return;
+    const have = new Set((mapRef.current.drawings || []).map((d) => d.id));
+    const before = pendingRef.current.length;
+    pendingRef.current = pendingRef.current.filter((p) => !p.id || !have.has(p.id));
+    if (pendingRef.current.length !== before) drawOverlay();
+  };
+  useEffect(settlePending, [map.drawings]);
+  const sendDrawing = (shape: DrawingShape & { layer: DrawingLayer }) => {
+    const entry: PendingDrawing = { shape, id: null };
+    pendingRef.current.push(entry);
+    drawOverlay();
+    send<string>('maps/draw', { mapId, drawing: shape }).then(
+      (id) => {
+        entry.id = id;
+        settlePending();
+      },
+      () => {
+        pendingRef.current = pendingRef.current.filter((p) => p !== entry);
+        drawOverlay();
+      },
+    );
+  };
+  /** End of a shape: Shift snaps lines and arrows to 45° steps and makes rectangles square. */
+  const shapeEnd = (kind: DrawTool, a: DrawPoint, info: MapPointerInfo): DrawPoint => {
+    const dx = info.fx - a[0], dy = info.fy - a[1];
+    if (!info.shift) return [info.fx, info.fy];
+    if (kind === 'rect') {
+      const s = Math.max(Math.abs(dx), Math.abs(dy));
+      return [a[0] + Math.sign(dx || 1) * s, a[1] + Math.sign(dy || 1) * s];
+    }
+    if (kind === 'line' || kind === 'arrow') {
+      const step = Math.PI / 4;
+      const ang = Math.round(Math.atan2(dy, dx) / step) * step;
+      const len = Math.hypot(dx, dy);
+      return [a[0] + Math.cos(ang) * len, a[1] + Math.sin(ang) * len];
+    }
+    return [info.fx, info.fy];
+  };
+  /** Laser: send the points drawn since the last chunk (every 120 ms while drawing, `done` when the pointer is lifted). */
+  const flushLaser = (g: DrawGesture, done: boolean) => {
+    if (!g.laserId) return;
+    const fresh = g.points.slice(g.sent);
+    if (!fresh.length && !done) return;
+    g.sent = g.points.length;
+    send('maps/laser', { mapId, id: g.laserId, points: fresh.length ? fresh : g.points.slice(-1), color: drawColor, done }, { silent: true }).catch(quiet);
+  };
+  const endLaser = (g: DrawGesture) => {
+    if (g.timer) clearInterval(g.timer);
+    flushLaser(g, true);
+    rRef.current?.addLaser(g.laserId!, [], drawColor, '', true);
+  };
+  const eraseAt = (info: MapPointerInfo) => {
+    const g = drawRef.current;
+    const d = rRef.current?.drawingAt(info.sx, info.sy, mayErase);
+    if (!d || g?.erased?.has(d.id)) return;
+    g?.erased?.add(d.id);
+    send('maps/eraseDrawing', { mapId, id: d.id }).catch(quiet);
+  };
+  const placeLabel = async (info: MapPointerInfo) => {
+    if (!canDraw) return;
+    const at: DrawPoint = [info.fx, info.fy];
+    const text = await promptText(t('Label (at most {n} characters)', { n: MAX_TEXT }));
+    if (text && text.trim()) sendDrawing({ kind: 'text', points: [at], color: drawColor, width: drawWidth, layer: layerNow, text: text.trim().slice(0, MAX_TEXT) });
+  };
+  const undoDrawing = () => {
+    const last = myDrawings[myDrawings.length - 1];
+    if (last) send('maps/eraseDrawing', { mapId, id: last.id }).catch(quiet);
+  };
+  const clearDrawings = async (scope: 'all' | 'players' | 'mine') => {
+    const msg =
+      scope === 'all' ? t('Erase every drawing on this map (the players’ and the GM layer too)?')
+      : scope === 'players' ? t('Erase the players’ drawings on this map?')
+      : t('Erase all your drawings on this map?');
+    if (!(await confirmAction(msg))) return;
+    send<number>('maps/clearDrawings', { mapId, scope }).then((n) => toast(tn(n || 0, '{n} drawing erased', '{n} drawings erased')), quiet);
+  };
+  function toggleDraw(on?: boolean) {
+    const next = on ?? !drawOnRef.current;
+    if (drawRef.current?.tool === 'laser') endLaser(drawRef.current);
+    drawRef.current = null;
+    if (next && rulerRef.current) toggleRuler(false);
+    setDrawOn(next);
+    drawOnRef.current = next;
+    if (next) {
+      setMenu(null);
+      setPlacing(null);
+      dragRef.current = null;
+      hoverWallRef.current = null;
+    }
+    rRef.current?.setOverlay({});
+  }
+  const drawKeys = useRef({ toggle: toggleDraw, undo: undoDrawing });
+  drawKeys.current = { toggle: toggleDraw, undo: undoDrawing };
+  const pickTool = (id: DrawTool) => {
+    setDrawTool(id);
+    drawRef.current = null;
+    drawOverlay();
+  };
+
+  const drawDown = (info: MapPointerInfo): boolean => {
+    setMenu(null);
+    if (tool === 'text') return false; // a click places the label, a drag pans
+    if (tool === 'eraser') {
+      drawRef.current = { tool, points: [], sent: 0, erased: new Set() };
+      eraseAt(info);
+      return true;
+    }
+    const p: DrawPoint = [info.fx, info.fy];
+    if (tool === 'laser') {
+      const laserId = 'lz' + Math.random().toString(36).slice(2, 10);
+      laserIdsRef.current.add(laserId);
+      const g: DrawGesture = { tool, points: [p], sent: 0, laserId };
+      g.timer = setInterval(() => flushLaser(g, false), 120);
+      drawRef.current = g;
+      rRef.current?.addLaser(laserId, [p], drawColor);
+      return true;
+    }
+    drawRef.current = { tool, points: [p], sent: 0 };
+    return true;
+  };
+  const drawMove = (info: MapPointerInfo) => {
+    const g = drawRef.current;
+    if (!g) return;
+    if (g.tool === 'eraser') return eraseAt(info);
+    const p: DrawPoint = [info.fx, info.fy];
+    if (g.tool === 'pen' || g.tool === 'laser') {
+      const last = g.points[g.points.length - 1];
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) * (rRef.current?.view.scale || 32) < 2.5) return;
+      if (g.tool === 'laser') {
+        g.points.push(p);
+        rRef.current?.addLaser(g.laserId!, [p], drawColor);
+        return;
+      }
+      if (g.points.length >= MAX_RAW_POINTS) return;
+      g.points.push(p);
+    } else g.points = [g.points[0], shapeEnd(g.tool, g.points[0], info)];
+    drawOverlay();
+  };
+  const drawUp = (moved: boolean) => {
+    const g = drawRef.current;
+    drawRef.current = null;
+    if (!g) return;
+    if (g.tool === 'laser') return endLaser(g);
+    if (g.tool === 'eraser' || !moved || g.points.length < 2) return drawOverlay(); // a tap draws nothing
+    sendDrawing(shapeOf(g));
+  };
+  const drawCancel = () => {
+    const g = drawRef.current;
+    drawRef.current = null;
+    if (g?.tool === 'laser') endLaser(g);
+    drawOverlay();
+  };
+
   // ---------------- pointer handlers ----------------
   const handlers: MapHandlers & { onContext: (info: MapPointerInfo) => void } = {
+    keepHold: () => drawOnRef.current,
     onDown(info) {
+      if (drawOnRef.current) return drawDown(info);
       setMenu(null);
       const r = rRef.current;
       if (r && rulerRef.current) {
@@ -653,6 +920,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       return false;
     },
     onMove(info) {
+      if (drawOnRef.current) return drawMove(info);
       const m = measureRef.current;
       if (rulerRef.current) {
         if (!m?.dragging) return;
@@ -688,6 +956,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       r.setOverlay({ ghosts, path: dx || dy ? path : null, pathColor: mv.color, pathLabel: dx || dy ? mv.label + (isGM && info.alt ? ' · ' + t('walls ignored') : '') : null, labelAt: { x: tx + 0.5, y: ty - 0.45 } });
     },
     onUp(info, moved) {
+      if (drawOnRef.current) return drawUp(moved);
       if (rulerRef.current) {
         const m = measureRef.current;
         if (m) drawMeasure({ ...m, to: moved ? clampCell(info) : m.to, dragging: false });
@@ -728,6 +997,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       }
     },
     onCancel() {
+      if (drawOnRef.current) return drawCancel();
       if (rulerRef.current) {
         const m = measureRef.current;
         if (m) drawMeasure({ ...m, dragging: false });
@@ -738,6 +1008,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     },
     onClick(info) {
       setMenu(null);
+      if (drawOnRef.current) {
+        if (tool === 'text') placeLabel(info);
+        return;
+      }
       if (rulerRef.current) return;
       if (info.alt) {
         ping(info);
@@ -777,22 +1051,23 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       if (isGM && selected.size) setUI({ selectedTokenIds: [] });
     },
     onDblClick(info) {
-      if (rulerRef.current) return;
+      if (rulerRef.current || drawOnRef.current) return;
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (tok?.actorId && actors[tok.actorId] && (isGM || ownsToken(tok) || tok.disposition === 'pc')) openSheet(tok.actorId);
     },
     onContext(info) {
-      if (rulerRef.current) return;
+      if (rulerRef.current || drawOnRef.current) return;
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (info.cx < 0 || info.cy < 0 || info.cx >= map.width || info.cy >= map.height) {
         if (!tok) return;
       }
       if (isGM && tok && !selected.has(tok.id)) setUI({ selectedTokenIds: [tok.id] });
       const wd = !tok && (!isGM || !view.preview) ? rRef.current?.wallDoorAt(info.sx, info.sy) : null;
-      setMenu({ x: info.sx, y: info.sy, tokenId: tok?.id || null, wallDoorId: wd?.id || null, cell: { x: info.cx, y: info.cy }, fx: info.fx, fy: info.fy });
+      const drawing = !tok && !view.preview ? rRef.current?.drawingAt(info.sx, info.sy, mayErase) : null;
+      setMenu({ x: info.sx, y: info.sy, tokenId: tok?.id || null, wallDoorId: wd?.id || null, drawingId: drawing?.id || null, cell: { x: info.cx, y: info.cy }, fx: info.fx, fy: info.fy });
     },
     onLongPress(info) {
-      if (rulerRef.current) return; // touch: a press without moving measures nothing, never pings
+      if (rulerRef.current || drawOnRef.current) return; // touch: a press without moving measures / draws nothing, never pings
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (tok && ((isGM && !view.preview) || ownsToken(tok))) return handlers.onContext(info);
       ping(info);
@@ -805,6 +1080,15 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         // The hover-wall overlay would wipe the ruler: skipped while measuring.
         if (tipRef.current) setTip((tipRef.current = null));
         r.canvas.style.cursor = 'crosshair';
+        return;
+      }
+      if (drawOnRef.current) {
+        if (tipRef.current) setTip((tipRef.current = null));
+        r.canvas.style.cursor = tool === 'text' ? 'text' : 'crosshair';
+        if (tool === 'eraser' && !drawRef.current) {
+          const d = info ? r.drawingAt(info.sx, info.sy, mayErase) : null;
+          if ((d?.id || null) !== (r.overlay.hoverDrawingId || null)) drawOverlay(d?.id || null);
+        }
         return;
       }
       if (!info) {
@@ -863,7 +1147,10 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const turnEntry = combat?.active ? (combat.entries || []).find((e) => e.id === combat.currentId) || null : null;
 
   const rulerButton = (
-    <IconButton icon="📏" className={'map-ruler-btn' + (ruler ? ' on' : '')} aria-pressed={ruler} title={ruler ? t('Ruler on — drag to measure (M or Esc: off)') : t('Ruler: measure a distance and your weapons’ range (M)')} onClick={() => toggleRuler()} />
+    <>
+      <IconButton icon="📏" className={'map-ruler-btn' + (ruler ? ' on' : '')} aria-pressed={ruler} title={ruler ? t('Ruler on — drag to measure (M or Esc: off)') : t('Ruler: measure a distance and your weapons’ range (M)')} onClick={() => toggleRuler()} />
+      <IconButton icon="✎" className={'map-ruler-btn map-draw-toggle' + (drawOn ? ' on' : '')} aria-pressed={drawOn} title={drawOn ? t('Drawing on — D or Esc: stop') : t('Draw on the map: arrows, areas, labels, laser pointer (D)')} onClick={() => toggleDraw()} />
+    </>
   );
 
   const gmToolbar = (
@@ -956,6 +1243,98 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     </div>
   );
 
+  /** Draw bar (left edge): tools, colours, widths, fill, layer (GM), undo, clear, the players' switch (GM). */
+  function drawBar() {
+    const drawings = map.drawings || [];
+    const playersCount = drawings.filter((d) => d.by !== 'gm').length;
+    const shapeTool = tool !== 'laser' && tool !== 'eraser';
+    return (
+      <div className="map-draw-bar">
+        <div className="map-draw-grid tools">
+          {DRAW_TOOLS.map((d) => {
+            const off = !canDraw && d.id !== 'laser' && d.id !== 'eraser';
+            return (
+              <button
+                key={d.id}
+                className={'map-draw-btn' + (tool === d.id ? ' on' : '')}
+                disabled={off}
+                aria-pressed={tool === d.id}
+                title={off ? t('The GM has turned drawing off on this map') : t(d.label)}
+                onClick={() => pickTool(d.id)}
+              >
+                {d.icon}
+              </button>
+            );
+          })}
+        </div>
+        {/* Every row stays in place whatever the tool (the bar would jump under the pointer): unused ones are disabled. */}
+        <div className="map-draw-grid colors">
+          {DRAW_COLORS.map((c) => (
+            <button
+              key={c}
+              className={'map-draw-swatch' + (drawColor === c ? ' on' : '')}
+              style={{ '--sw': c } as CSSProperties}
+              disabled={tool === 'eraser'}
+              aria-pressed={drawColor === c}
+              aria-label={t('Colour')}
+              onClick={() => setDrawColor(c)}
+            />
+          ))}
+        </div>
+        <div className="map-draw-grid widths">
+          {DRAW_WIDTHS.map((w, i) => (
+            <button key={w} className={'map-draw-btn' + (drawWidth === w ? ' on' : '')} disabled={!shapeTool} aria-pressed={drawWidth === w} title={t(WIDTH_LABELS[i])} onClick={() => setDrawWidth(w)}>
+              <span className="map-draw-width" style={{ height: w + 'px', background: drawColor }} />
+            </button>
+          ))}
+        </div>
+        <button
+          className={'map-draw-btn wide' + (drawFill ? ' on' : '')}
+          disabled={!FILLABLE.includes(tool as DrawingKind)}
+          aria-pressed={drawFill}
+          title={t('Light fill inside the area')}
+          onClick={() => setDrawFill(!drawFill)}
+        >
+          {t('Fill')}
+        </button>
+        {isGM && (
+          <div className="map-draw-grid layers">
+            <button className={'map-draw-btn' + (drawLayer === 'party' ? ' on' : '')} disabled={!shapeTool} aria-pressed={drawLayer === 'party'} title={t('Everyone sees it, the table displays too')} onClick={() => setDrawLayer('party')}>
+              {t('Party')}
+            </button>
+            <button className={'map-draw-btn gm' + (drawLayer === 'gm' ? ' on' : '')} disabled={!shapeTool} aria-pressed={drawLayer === 'gm'} title={t('Prep notes only you can see (dashed)')} onClick={() => setDrawLayer('gm')}>
+              {t('GM')}
+            </button>
+          </div>
+        )}
+        <div className="map-draw-sep" />
+        <button className="map-draw-btn wide" disabled={!myDrawings.length} title={t('Undo your last drawing (Ctrl+Z)')} onClick={undoDrawing}>
+          ↶ {t('Undo')}
+        </button>
+        {isGM ? (
+          <>
+            <button className="map-draw-btn wide" disabled={!playersCount} title={t('Erase the players’ drawings on this map')} onClick={() => clearDrawings('players')}>
+              {t('Clear players')}
+            </button>
+            <button className="map-draw-btn wide danger" disabled={!drawings.length} title={t('Erase every drawing on this map')} onClick={() => clearDrawings('all')}>
+              {t('Clear all')}
+            </button>
+            <Toggle
+              label={t('Players draw')}
+              title={t('Players may draw on this map (the laser pointer always works)')}
+              value={map.playersDraw !== false}
+              onChange={(v) => send('maps/update', { mapId, patch: { playersDraw: v } }).catch(quiet)}
+            />
+          </>
+        ) : (
+          <button className="map-draw-btn wide" disabled={!myDrawings.length} title={t('Erase all your drawings on this map')} onClick={() => clearDrawings('mine')}>
+            {t('Clear mine')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   /** Ruler panel: distance, and the range bands of the ready ranged weapons when the measure starts on a token you control. */
   function rulerPanel() {
     const m = measure;
@@ -1040,6 +1419,18 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
             {tRich(t('Round {round} · {name}\'s turn'), { round: combat.round, name: <strong key="name">{turnEntry.hidden && !isGM ? '???' : turnEntry.name}</strong> })}
           </div>
         )}
+        {drawOn && (
+          <div className="map-banner info map-draw-banner">
+            <span>
+              {tool === 'laser' ? '✦' : tool === 'eraser' ? '⌫' : '✎'} {t(DRAW_HINT[tool])}
+              {!canDraw && tool === 'laser' ? ' · ' + t('the GM has turned drawing off on this map') : ''}
+              <span className="map-draw-banner-pan"> · {t('two fingers or right-drag: pan')}</span>
+            </span>
+            <button className="map-banner-x" onClick={() => toggleDraw(false)} title={t('Stop drawing (Esc)')}>
+              ✕
+            </button>
+          </div>
+        )}
         {placing && (
           <div className="map-banner info">
             {t('Click a cell to place “{name}” ×{n} · Shift+click: place several · Esc: cancel', { name: placing.name, n: spawnOpts.count })}
@@ -1093,6 +1484,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         </div>
       )}
       {ruler && rulerPanel()}
+      {drawOn && drawBar()}
       {isGM && drawer && <BestiaryDrawer game={game} opts={spawnOpts} setOpts={setSpawnOpts} placing={placing} setPlacing={setPlacing} onClose={() => setDrawer(false)} />}
       {tip && (
         <div className="map-tip" style={{ left: tip.x + 14 + 'px', top: tip.y + 14 + 'px' }}>
@@ -1306,12 +1698,19 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         🔓 {t('Bypass the lock…')}
       </button>
     ) : null;
+    const drawingHere = menu.drawingId ? (map.drawings || []).find((d) => d.id === menu.drawingId) : null;
+    const drawingItem = drawingHere ? (
+      <button className="map-menu-item danger" onClick={act(() => send('maps/eraseDrawing', { mapId, id: drawingHere.id }).catch(quiet))}>
+        ⌫ {drawingHere.kind === 'text' ? t('Erase the label “{text}”', { text: drawingHere.text || '' }) : t('Erase this drawing')}
+      </button>
+    ) : null;
     if (!isGM || view.preview) {
       return (
         <>
           <button className="map-menu-item" onClick={act(() => ping({ fx: menu.fx, fy: menu.fy }))}>
             {t('Ping here')}
           </button>
+          {drawingItem}
           {!view.preview && lockItem}
           {aimItems}
         </>
@@ -1329,6 +1728,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
         <button className="map-menu-item" onClick={act(() => ping({ fx: menu.fx, fy: menu.fy }))}>
           {t('Ping here')}
         </button>
+        {drawingItem}
         {inside && hasDisplays && map.id === game.scene?.activeMapId && (
           <button
             className="map-menu-item"

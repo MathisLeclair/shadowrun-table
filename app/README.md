@@ -17,7 +17,7 @@ Playing remotely (not on the same Wi-Fi)? Use a tunnel such as Tailscale, ZeroTi
 
 | Tab | GM | Players |
 |---|---|---|
-| **Map / Carte** | Live map: fog of war, line of sight, lights, doors (click to open/close/lock), drag tokens, spawn enemies from the bestiary, show a map to players, lock movement, player-view preview, stealth checks, explosives and devices on the map | Move their own token (path & distance in metres), open nearby doors, ping (Alt+click / long press), attack from the map |
+| **Map / Carte** | Live map: fog of war, line of sight, lights, doors (click to open/close/lock), drag tokens, spawn enemies from the bestiary, show a map to players, lock movement, player-view preview, stealth checks, explosives and devices on the map, drawings (arrows, areas, labels; party and GM layers) and a laser pointer | Move their own token (path & distance in metres), open nearby doors, ping (Alt+click / long press), draw and point with the laser (D), attack from the map |
 | **Characters / Personnages** · **My sheet / Ma fiche** | Every sheet, editable; end-of-session rewards (karma/nuyen); rest; Chummer import/export | Their full SR5 sheet: click a skill or weapon to roll, condition monitors, Edge, inventory with bags, gear that does something (medkits, drugs, patches), contacts and SINs, lifestyle |
 | **Bestiary / Bestiaire** | ~60 NPC templates (gangs, corp security, specialists, IC, critters, campaign cast); spawn onto the map; **enemy generator** (archetype × Professional Rating 0–6, optional lieutenant → bestiary and/or straight onto the map/initiative) | — |
 | **Maps / Cartes** | Map list + editor (tiles, walls, doors, lights, rooms, notes, image backgrounds), imported Foundry scenes, the server's map library | — |

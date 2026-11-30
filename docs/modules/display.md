@@ -58,7 +58,8 @@ GM's (`view.displays`, with tokens, and `view.displaysOnline`).
 
 Read-only: every socket action from a display is refused (`A table display is read-only`, also in `runAction`), and its
 token gives no HTTP access (`authUser` ignores it). `online` (people connected) leaves displays out. A display gets the
-`'all'` events (sfx, pings, `audio-stop`), never `'players'` ones. Displays survive a GM reset and an import (links
+`'all'` events (sfx, pings, laser strokes `maps/laser`, `audio-stop`), never `'players'` ones. Map drawings: the party
+layer only, like players ([maps.md](maps.md#drawings)). Displays survive a GM reset and an import (links
 kept, like sessions). Demo tables allow display links like any table.
 
 ## Vision

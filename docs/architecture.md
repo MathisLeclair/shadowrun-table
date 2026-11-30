@@ -114,6 +114,8 @@ const mod: ServerModule = {
     // role: 'gm' (default) | 'any'. Handler is synchronous, mutates ctx.state in place.
     // Return value is sent back to the caller (send() resolves with it). Throw via ctx.fail('Message FR {x}', { x }).
     'maps/moveToken': { role: 'any', handler(ctx, payload) {} },
+    // transient: true = the handler changes no state, it only emits (ui/ping, maps/laser): no save, no broadcast.
+    'maps/laser': { role: 'any', transient: true, handler(ctx, payload) {} },
   },
   // Optional. Mutate the player's view (a deep clone of state, already stripped of sessions/config/gm-only log).
   // Filters run in module filename order (20-maps before 30-combat, so combat can rely on the filtered view.maps).
@@ -137,7 +139,7 @@ emitTo(target, event, data), uid(prefix), now, displayName(), lang, t(key, param
   refuses them) and gets the player filters' view; see [display.md](modules/display.md).
 - `owns(actorId)` → GM, or the player controls that actor.
 - After every action the core saves to disk and broadcasts fresh views to everyone (debounced 30 ms). Never broadcast
-  state yourself.
+  state yourself. An action declared `transient: true` (it only emits events: pings, the laser pointer) skips both.
 - `emitTo(target, event, data)` sends a **transient** event (not stored): target = `'all' | 'gm' | 'players' | userId |
   userId[]`. Event payloads are typed by `ServerEvents`.
 - `log(entry)` appends to `state.log` (see [core.md](modules/core.md)) and returns it.

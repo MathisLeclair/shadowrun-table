@@ -10,7 +10,8 @@ import { derive } from '/shared/sr5.ts';
 import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
 import { drawDetailedMap } from './tileart.ts';
-import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role } from '../../../shared/types.ts';
+import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
+import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -156,12 +157,24 @@ export interface MapOverlay {
   segment?: { x1: number; y1: number; x2: number; y2: number; color?: string; dashed?: boolean };
   snap?: Point | null;
   animate?: boolean;
+  /** Drawings not on the map yet: the one being drawn, the ones sent and not back from the server. */
+  drawings?: Array<DrawingShape & { layer?: DrawingLayer }>;
+  /** Eraser: the drawing under the pointer (highlighted). */
+  hoverDrawingId?: string | null;
 }
 export interface MapPing {
   x: number;
   y: number;
   name?: string;
   color?: string;
+}
+/** Laser pointer stroke (transient): points so far, time of the last chunk, finished or not. */
+interface LaserStroke {
+  points: DrawPoint[];
+  color: string;
+  name: string;
+  last: number;
+  done: boolean;
 }
 interface ImageEntry {
   img: HTMLImageElement;
@@ -864,6 +877,10 @@ export class MapRenderer {
   sceneVer?: number;
   overlay: MapOverlay;
   pings: Array<MapPing & { start: number }>;
+  /** Laser pointer strokes by id (yours and the table's), faded out LASER_HOLD_MS + LASER_FADE_MS after their last point. */
+  lasers = new Map<string, LaserStroke>();
+  /** Screen boxes of the labels drawn by the last frame (eraser hit test). */
+  textBoxes = new Map<string, Rect>();
   images: Map<string, HTMLImageElement>;
   anims: Map<string, TokenAnim>;
   lastPos: Map<string, Point>;
@@ -1100,6 +1117,40 @@ export class MapRenderer {
   addPing(p: MapPing): void {
     this.pings.push({ ...p, start: performance.now() });
     this.dirty = true;
+  }
+  /** Add points to a laser stroke (created on its first chunk); `done` = the pointer was lifted, the stroke fades. */
+  addLaser(id: string, points: DrawPoint[], color: string, name = '', done = false): void {
+    const now = performance.now();
+    const cur = this.lasers.get(id);
+    if (cur) {
+      cur.points.push(...points);
+      cur.last = now;
+      cur.done = cur.done || done;
+    } else this.lasers.set(id, { points: points.slice(), color, name, last: now, done });
+    if (this.lasers.size > 40) this.lasers.delete(this.lasers.keys().next().value!);
+    this.dirty = true;
+  }
+
+  /** Line width (screen px) of a drawing width at the current zoom. */
+  drawLineWidth(width: number): number {
+    return width * Math.max(0.5, Math.min(2.5, this.view.scale / REF_SCALE));
+  }
+  /** The drawing under a screen point (topmost first), within a few pixels of its ink; GM-layer ones only for the GM layer. */
+  drawingAt(sx: number, sy: number, filter: ((d: MapDrawing) => boolean) | null = null): MapDrawing | null {
+    const list = this.scene?.map?.drawings || [];
+    const w = this.toWorld(sx, sy);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const d = list[i];
+      if ((d.layer === 'gm' && !this.scene?.gmLayer) || (filter && !filter(d))) continue;
+      if (d.kind === 'text') {
+        const b = this.textBoxes.get(d.id);
+        if (b && sx >= b.x - 3 && sx <= b.x + b.w + 3 && sy >= b.y - 3 && sy <= b.y + b.h + 3) return d;
+        continue;
+      }
+      const tolPx = Math.max(7, this.drawLineWidth(d.width) / 2 + 5);
+      if (drawingDistance(d, w.x, w.y) <= tolPx / this.view.scale) return d;
+    }
+    return null;
   }
 
   image(url: string | null | undefined): HTMLImageElement | null {
@@ -1356,7 +1407,7 @@ export class MapRenderer {
 
   // ---- loop ----
   needsAnimation(now: number): 'fast' | 'slow' | false {
-    if (this.anims.size || this.pings.length) return 'fast';
+    if (this.anims.size || this.pings.length || this.lasers.size) return 'fast';
     const sc = this.scene!;
     if (!sc?.map) return false;
     if (sc.turnTokenId || this.machinery.length || this.overlay?.animate || sc.combatMarks?.targetTokenId || sc.combatMarks?.aim || sc.combatMarks?.outlines?.length) return 'slow';
@@ -1603,6 +1654,10 @@ export class MapRenderer {
       }
     }
 
+    // drawings: above the fog (party planning shows on unexplored cells too), under the tokens
+    this.drawDrawings(ctx, map, sc);
+    for (const d of ov.drawings || []) this.drawShape(ctx, d, { alpha: 0.85 });
+
     // segment door icons (clickable)
     this.drawDoorIcons(ctx);
     if (imageMode && sc.gmLayer && imageStatus(bg!.url) === 'failed') {
@@ -1656,6 +1711,177 @@ export class MapRenderer {
           this.drawLabel(ctx, { x: pg.x, y: pg.y - 0.9 }, pg.name, col);
           ctx.globalAlpha = 1;
         }
+      }
+    }
+    if (this.lasers.size) this.drawLasers(ctx, now);
+  }
+
+  /** The map's drawings (GM layer only on the GM layer); remembers the label boxes for drawingAt(). */
+  drawDrawings(ctx: CanvasRenderingContext2D, map: GameMap, sc: MapScene): void {
+    this.textBoxes.clear();
+    const list = map.drawings || [];
+    if (!list.length) return;
+    const hover = this.overlay.hoverDrawingId || null;
+    const pad = 40;
+    for (const d of list) {
+      if (d.layer === 'gm' && !sc.gmLayer) continue;
+      // culling: skip what is entirely off screen (labels get a generous box, circles their radius)
+      const r = d.kind === 'circle' && d.points[1] ? Math.hypot(d.points[1][0] - d.points[0][0], d.points[1][1] - d.points[0][1]) : 0;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of d.points) {
+        x0 = Math.min(x0, x - r);
+        y0 = Math.min(y0, y - r);
+        x1 = Math.max(x1, x + r);
+        y1 = Math.max(y1, y + r);
+      }
+      const a = this.toScreen(x0, y0), b = this.toScreen(x1, y1);
+      const extra = d.kind === 'text' ? 400 : pad;
+      if (b.x < -extra || b.y < -pad || a.x > this.cssW + extra || a.y > this.cssH + pad) continue;
+      this.drawShape(ctx, d, { highlight: d.id === hover });
+    }
+  }
+
+  /** One drawing in screen space. GM-layer drawings are dashed; `highlight` = the eraser is on it. */
+  drawShape(ctx: CanvasRenderingContext2D, d: DrawingShape & { id?: string; layer?: DrawingLayer }, { alpha = 1, highlight = false }: { alpha?: number; highlight?: boolean } = {}): void {
+    const pts = d.points.map(([x, y]) => this.toScreen(x, y));
+    if (!pts.length) return;
+    const lw = this.drawLineWidth(d.width);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = d.color;
+    ctx.fillStyle = d.color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (highlight) {
+      ctx.shadowColor = '#e05c5c';
+      ctx.shadowBlur = 14;
+      ctx.globalAlpha = alpha * 0.55;
+    }
+    const dash = d.layer === 'gm' ? [Math.max(4, lw * 2.4), Math.max(3, lw * 1.8)] : [];
+    ctx.setLineDash(dash);
+    const p0 = pts[0], p1 = pts[pts.length - 1];
+    switch (d.kind) {
+      case 'pen': {
+        if (pts.every((p) => p.x === p0.x && p.y === p0.y)) {
+          ctx.beginPath();
+          ctx.arc(p0.x, p0.y, lw / 2, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        break;
+      }
+      case 'line':
+      case 'arrow': {
+        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        const head = d.kind === 'arrow' ? Math.max(10, lw * 3.2) : 0;
+        const cut = Math.min(head * 0.7, Math.hypot(p1.x - p0.x, p1.y - p0.y));
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x - Math.cos(ang) * cut, p1.y - Math.sin(ang) * cut);
+        ctx.stroke();
+        if (head) {
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p1.x - Math.cos(ang - 0.42) * head, p1.y - Math.sin(ang - 0.42) * head);
+          ctx.lineTo(p1.x - Math.cos(ang + 0.42) * head, p1.y - Math.sin(ang + 0.42) * head);
+          ctx.closePath();
+          ctx.fill();
+        }
+        break;
+      }
+      case 'rect': {
+        const x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y), w = Math.abs(p1.x - p0.x), h = Math.abs(p1.y - p0.y);
+        if (d.fill) {
+          ctx.fillStyle = rgba(d.color, 0.14);
+          ctx.fillRect(x, y, w, h);
+        }
+        ctx.strokeRect(x, y, w, h);
+        break;
+      }
+      case 'circle': {
+        const r = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        ctx.beginPath();
+        ctx.arc(p0.x, p0.y, r, 0, Math.PI * 2);
+        if (d.fill) {
+          ctx.fillStyle = rgba(d.color, 0.14);
+          ctx.fill();
+        }
+        ctx.stroke();
+        break;
+      }
+      case 'text': {
+        const text = d.text || '';
+        const size = Math.round((d.width >= 7 ? 21 : d.width >= 4 ? 16 : 13) * Math.max(0.6, Math.min(2.2, this.view.scale / REF_SCALE)));
+        ctx.font = `600 ${size}px Segoe UI, system-ui, sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(text).width;
+        const box = { x: p0.x - tw / 2 - 6, y: p0.y - size * 0.7, w: tw + 12, h: size * 1.4 };
+        ctx.setLineDash(dash.length ? [4, 3] : []);
+        ctx.fillStyle = 'rgba(5,7,10,0.72)';
+        ctx.strokeStyle = rgba(d.color, 0.7);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        rrect(ctx, box.x, box.y, box.w, box.h, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = d.color;
+        ctx.fillText(text, p0.x, p0.y + 0.5);
+        if (d.id) this.textBoxes.set(d.id, box);
+        break;
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Laser strokes: a glowing trail with a bright core, the author's name at the tip of the others' strokes. */
+  drawLasers(ctx: CanvasRenderingContext2D, now: number): void {
+    for (const [id, l] of this.lasers) {
+      const age = now - l.last;
+      // A stroke whose last chunk never came (sender gone) ends like a finished one.
+      const done = l.done || age > 4000;
+      if (done && age >= LASER_HOLD_MS + LASER_FADE_MS) {
+        this.lasers.delete(id);
+        continue;
+      }
+      const alpha = Math.max(0, done && age > LASER_HOLD_MS ? 1 - (age - LASER_HOLD_MS) / LASER_FADE_MS : 1);
+      const pts = l.points.map(([x, y]) => this.toScreen(x, y));
+      if (!pts.length) continue;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.strokeStyle = l.color;
+      ctx.shadowColor = l.color;
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      const tip = pts[pts.length - 1];
+      ctx.fillStyle = '#fff';
+      ctx.shadowColor = l.color;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, done ? 3 : 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      if (l.name) {
+        const last = l.points[l.points.length - 1];
+        ctx.globalAlpha = alpha;
+        this.drawLabel(ctx, { x: last[0], y: last[1] - 0.8 }, l.name, l.color);
+        ctx.globalAlpha = 1;
       }
     }
   }
