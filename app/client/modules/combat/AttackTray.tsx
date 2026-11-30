@@ -9,7 +9,7 @@ import { attr, derive } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
-import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn } from '/shared/combat.ts';
+import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
 import { HoldsPanel, myHolds } from './Holds.tsx';
 import { ownsActorId, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
@@ -37,8 +37,11 @@ function attackSummary(a: Attack): string {
   const bits: string[] = [];
   if (a.actionName) bits.push(t(a.actionName));
   const shot = !a.vehicle && a.calledShot ? CALLED_SHOT_DEF_BY_ID[a.calledShot] : null;
-  if (shot) bits.push(t('called shot: {name}', { name: t(shot.name) }));
+  const location = a.location ? HIT_LOCATION_BY_ID[a.location] : null;
+  if (shot && location) bits.push(t('called shot: {name} ({location})', { name: t(shot.name), location: t(location.name) }));
+  else if (shot) bits.push(t('called shot: {name}', { name: t(shot.name) }));
   if (a.superior) bits.push(t('Superior Position'));
+  if (a.feint) bits.push(t('after a feint: −{n} defense', { n: a.feint }));
   if (a.weaponName) bits.push(wName(a.weaponName));
   if (a.kind === 'toxin') {
     bits.push(t('{toxin}, power {n}', { toxin: t((a.toxinId && TOXIN_BY_ID[a.toxinId]?.name) || ''), n: a.dv }));
@@ -74,8 +77,11 @@ function outcomeText(a: Attack): string {
     const down = a.knockdown ? ` · ${t('knocked down')}` : '';
     if (a.noDamage || a.dv === null) return tn(a.net || 0, 'success: {n} net hit', 'success: {n} net hits') + down;
     if (!a.damage) return t('fully resisted');
-    if (a.split) return `${tn(a.split.P, '{n} physical box', '{n} physical boxes')} + ${tn(a.split.S, '{n} stun box', '{n} stun boxes')}${down}`;
-    return (a.damageType === 'S' ? tn(a.damage, '{n} stun box', '{n} stun boxes') : tn(a.damage, '{n} physical box', '{n} physical boxes')) + down;
+    // Specific Target effects (Run & Gun p. 112-115).
+    const fx = (a.hitEffects || []).map((e) => t(HIT_EFFECTS[e as HitEffectId]?.name || e)).join(', ');
+    const extra = down + (fx ? ` · ${fx}` : '');
+    if (a.split) return `${tn(a.split.P, '{n} physical box', '{n} physical boxes')} + ${tn(a.split.S, '{n} stun box', '{n} stun boxes')}${extra}`;
+    return (a.damageType === 'S' ? tn(a.damage, '{n} stun box', '{n} stun boxes') : tn(a.damage, '{n} physical box', '{n} physical boxes')) + extra;
   }
   return '';
 }
@@ -359,7 +365,9 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   }
   const names = unlockNames(actor);
   const melee = atk.kind === 'melee';
-  const plan = defenseLines(actor, atk, { options: [...options], situations: [...situations], prior: turn.defended, turnBoosts: turn.boosts });
+  // A pinned defender: −2 on every defense test (Run & Gun p. 112), as the server counts it.
+  const pinned = holdsOn(game.attacks?.holds, atk.targetId).some((h) => h.kind === 'pin');
+  const plan = defenseLines(actor, atk, { options: [...options], situations: [...situations], prior: turn.defended, turnBoosts: turn.boosts, pinned });
   let wound = 0;
   try {
     wound = derive(actor).woundModifier || 0;

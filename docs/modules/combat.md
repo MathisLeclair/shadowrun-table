@@ -37,7 +37,8 @@ Types `Template`, `CombatState`, `CombatEntry` in types.ts.
   at every pass and Combat Turn. `recordAction(ctx, { actorId | entryId | matrixKey }, spec)` of
   `server/lib/combat-actions.ts` appends to it (no import cycle: the characters module records reloads, attacks the
   weapon attacks, matrix the Matrix actions, `spendInitiative` / `combat/adjust` the interrupts). Over-budget actions
-  are kept with `over: true`, never refused. Visible to every player who sees the entry. Dock:
+  are kept with `over: true`, never refused; so is a Complex Action of a Winded character (« winded: no Complex Action »,
+  Run & Gun p. 112). `actionHooks` run after each recorded action (33-attacks: Bleedout's 1P, Run & Gun p. 114). Visible to every player who sees the entry. Dock:
   `client/modules/combat/ActionCounter.tsx` (pips, chips — click to take back — and the « + Action » menu on the
   acting / holding / opened entry; « End my turn » glows once every Simple / Complex Action is used).
 - Damage: `actor/damage` of the characters module ([characters.md](characters.md#actions)).
@@ -51,5 +52,5 @@ remove|roll|rollAll|setScore|adjust|next|prev|newTurn|delay|act|seize|setMode|re
 Action counter (owner or GM): `combat/spend` `{ entryId, actionId }` (a `PHASE_ACTIONS` id) or `{ entryId, type, label? }`
 → `{ spent, over }`, logged; `combat/unspend` `{ entryId, actionId }` (the counted action's id).
 `stand-up` clears the token's prone status, after a Body + Willpower (2) test when the character is wounded, and is refused
-for a subdued character ([rules](../rules/combat.md#knockdown-sr5-p-194)). `loseInitiative()` lowers a score without
-counting an action (Shake Up).
+for a subdued or buckled character ([rules](../rules/combat.md#knockdown-sr5-p-194)). `loseInitiative()` lowers a score without
+counting an action (Shake Up, a Stunned hit location).

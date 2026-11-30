@@ -14,10 +14,10 @@ import { ruleRef } from '/shared/bookrefs.ts';
 import { AmmoCell, ReadyToggle } from './weapon-ui.tsx';
 import { AccessoriesButton } from './accessories-ui.tsx';
 import { readyCount, isUnarmed, isGrenade, usesAmmo, fireOptions } from './inventory.ts';
-import { COMBAT_ACTIONS, unlockedActions, isUnlocked, AFFLICTIONS, stillActive } from '/shared/combat.ts';
+import { COMBAT_ACTIONS, unlockedActions, isUnlocked, AFFLICTIONS, stillActive, afflictionDice, type AfflictionDef } from '/shared/combat.ts';
 import { send } from '../../lib/net.ts';
 import type { ReactNode } from 'react';
-import type { Actor, Weapon } from '../../../shared/types.ts';
+import type { Actor, Affliction, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx } from './types.ts';
 import { ItemRef, SkillRef, RuleRef, BookRef } from '../books/BookRef.tsx';
 import { naturalAttackRule } from '/shared/magic.ts';
@@ -40,13 +40,28 @@ export function Afflictions({ s }: { s: Pick<SheetCtx, 'actor' | 'game' | 'gm'> 
   const now = Date.now();
   const list = (s.actor.afflictions || []).filter((a) => a && (AFFLICTIONS as Record<string, unknown>)[a.kind] && stillActive(a.until, s.game.combat, now));
   if (!list.length) return null;
-  const effect = (def: { dice?: number; woundFactor?: number }, full?: boolean): string => (full ? t('no physical action') : def.dice ? t('{n} dice on all tests', { n: def.dice }) : def.woundFactor ? t('wound modifiers ×{n}', { n: def.woundFactor }) : t('no actions'));
+  // What the effect does: its dice (shared/combat.ts afflictionDice: toxins, Dirty Trick, the called shots of Run & Gun p. 111-115),
+  // else its rule summary.
+  const effect = (a: Affliction, def: AfflictionDef): string => {
+    if (a.full) return t('no physical action');
+    if (a.kind === 'weakSide') return t('{n} on melee defense', { n: a.value ?? -1 });
+    const d = afflictionDice(a)[0];
+    if (d?.type === 'skillAttribute') return t('Agility {n}', { n: d.value });
+    if (d?.type === 'weaponPool') return t('{n} dice with that weapon', { n: d.value });
+    if (d?.condition) return t('{n} on hearing tests', { n: d.value });
+    if (d?.type === 'actionTests') return t('{n} dice on actions', { n: d.value });
+    if (d) return t('{n} dice on all tests', { n: d.value });
+    if (def.woundFactor) return t('wound modifiers ×{n}', { n: def.woundFactor });
+    if (def.note) return t(def.note);
+    return t('no actions');
+  };
   return <div className="row wrap gap-s">
     <span className="field-label">{t('Active effects')}</span>
     {list.map((a) => {
-      const def = (AFFLICTIONS as Record<string, { name: string; dice?: number; woundFactor?: number }>)[a.kind];
-      return <span className="badge badge-magenta" key={a.id} title={`${a.source ? t(a.source) + ' — ' : ''}${effect(def, a.full)}`}>
-        {t(def.name)} · {effect(def, a.full)}
+      const def = (AFFLICTIONS as Record<string, AfflictionDef>)[a.kind];
+      const both = def.paired && (a.count || 1) >= 2;
+      return <span className="badge badge-magenta" key={a.id} title={`${a.source ? t(a.source) + ' — ' : ''}${def.note ? t(def.note) : effect(a, def)}`}>
+        {both ? t('{name} (both sides)', { name: t(def.name) }) : t(def.name)} · {effect(a, def)}
         {s.gm && <>
           {' '}
           <button className="link" onClick={() => send('attack/removeAffliction', { actorId: s.actor.id, afflictionId: a.id }).catch(() => {})} title={t('End this effect')}>

@@ -116,6 +116,12 @@ export interface AfflictionDef {
   actionOnly?: boolean;
   /** Ends after the actor's next action test (Dirty Trick). */
   nextAction?: boolean;
+  /** What it does (UI key), shown on the sheet. */
+  note?: string;
+  /** Eyes, ears, arms: a second hit raises the instance's `count` to 2 (Run & Gun p. 113-114). */
+  paired?: boolean;
+  source?: string;
+  page?: number;
 }
 /** The combat fields the expiry rules read. */
 export type CombatLike = Partial<Pick<CombatState, 'active' | 'startedAt' | 'round'>>;
@@ -159,8 +165,10 @@ export interface CombatActionDef {
   name: string;
   en: string;
   kind: 'melee' | 'ranged' | 'any' | 'test';
-  type?: 'simple' | 'complex';
+  type?: 'simple' | 'complex' | 'interrupt';
   unlock?: string[];
+  /** Needs martial art training (any style), Run & Gun p. 124. */
+  martialArt?: boolean;
   dice?: number;
   defense?: number;
   dv?: number;
@@ -209,12 +217,16 @@ export interface DefenseAttack {
   actionDefense?: number;
   actionName?: string;
   reach?: number;
+  /** A Feint of the attacker used up by this attack (Run & Gun p. 111-112): the defender's dice penalty. */
+  feint?: number;
 }
 export interface DefenseLineOptions {
   options?: string[];
   situations?: string[];
   prior?: number;
   turnBoosts?: string[];
+  /** The defender is pinned (Called Shot: Pin, Run & Gun p. 112): −2 on every defense test. */
+  pinned?: boolean;
 }
 export interface DefenseLine {
   label: string;
@@ -581,7 +593,92 @@ export const AFFLICTIONS: Record<AfflictionKind, AfflictionDef> = {
   paralyzed: { name: tk('Paralyzed'), en: 'Paralyzed', dice: -2, hours: 1 },
   // Dirty Trick (SR5 p. 195): −4 on the target's next action; dropped after its next action test, else at the end of the next Combat Turn.
   dirtyTrick: { name: tk('Dirty Trick'), en: 'Dirty Trick', dice: -4, turns: 2, actionOnly: true, nextAction: true },
+  // Specific Target effects (Run & Gun p. 112-115): durations come from the hit (the attack's DV in Combat Turns, mostly).
+  slowed: { name: tk('Slowed'), en: 'Slowed', note: tk('Walk and Run rates halved, no Sprint.'), source: 'RG', page: 112 },
+  winded: { name: tk('Winded'), en: 'Winded', note: tk('No Complex Action.'), source: 'RG', page: 112 },
+  deafened: { name: tk('Deafened'), en: 'Deafened', paired: true, note: tk('One ear: −2 on hearing tests; both ears: −4 on all actions, no hearing Perception.'), source: 'RG', page: 113 },
+  blinded: { name: tk('Blinded'), en: 'Blinded', paired: true, note: tk('One eye: −4 on actions that need sight; both eyes: −8 on all actions, no visual Perception.'), source: 'RG', page: 113 },
+  brokenGrip: { name: tk('Broken Grip'), en: 'Broken Grip', paired: true, note: tk('Cannot hold anything in that hand; −1 per injured arm on Subduing and Clinch.'), source: 'RG', page: 113 },
+  weakSide: { name: tk('Weak Side'), en: 'Weak Side', note: tk('Penalty on melee defense tests.'), source: 'RG', page: 113 },
+  vomiting: { name: tk('Vomiting'), en: 'Vomiting', dice: -4, actionOnly: true, note: tk('−4 on all actions.'), source: 'RG', page: 113 },
+  buckled: { name: tk('Buckled'), en: 'Buckled', note: tk('Down on the ground: cannot stand up.'), source: 'RG', page: 113 },
+  slowDeath: { name: tk('Slow Death'), en: 'Slow Death', note: tk('Internal bleeding: 2S unresisted every minute until Medicine or First Aid + Logic [Mental] (16, 1 minute), or a Heal spell.'), source: 'RG', page: 113 },
+  bleedout: { name: tk('Bleedout'), en: 'Bleedout', note: tk('1P unresisted for every action but First Aid, until First Aid + Logic [Mental] (4) or a Heal spell.'), source: 'RG', page: 114 },
+  mute: { name: tk('Unable to Speak'), en: 'Unable to Speak', note: tk('Speech comes out as gibberish.'), source: 'RG', page: 114 },
+  oneArm: { name: tk('One-Armed Bandit'), en: 'One-Armed Bandit', note: tk('The arm is useless; −6 dice until it is healed (GM’s call on which actions).'), source: 'RG', page: 114 },
+  // Disarm that did not beat the Physical limit (Run & Gun p. 111): −net hits on the next attack with that weapon.
+  looseGrip: { name: tk('Shaken grip'), en: 'Shaken grip', turns: 2, nextAction: true, note: tk('Dice penalty on the next attack with that weapon.'), source: 'RG', page: 111 },
+  // Entanglement (Run & Gun p. 111): Agility lowered by the net hits until free.
+  entangled: { name: tk('Entangled'), en: 'Entangled', note: tk('Agility lowered until free (Escape Artist + Agility).'), source: 'RG', page: 111 },
 };
+
+/** A dice modifier an affliction gives (shared/modifiers.ts reads them). */
+export interface AfflictionDice {
+  type: 'allTests' | 'actionTests' | 'skill' | 'skillAttribute' | 'weaponPool';
+  target?: string;
+  value: number;
+  condition?: string;
+}
+/** The dice modifiers of one affliction (its kind, with the instance's count / value / weapon). */
+export function afflictionDice(a: { kind: string; value?: number; count?: number; weaponId?: string } | null | undefined): AfflictionDice[] {
+  const def = a ? (AFFLICTIONS as Record<string, AfflictionDef | undefined>)[a.kind] : undefined;
+  if (!a || !def) return [];
+  const v = num(a.value);
+  switch (a.kind) {
+    // One ear: −2 on hearing tests (the « Auditory Perception » switch); both: −4 on every action (Run & Gun p. 113).
+    case 'deafened':
+      return num(a.count) >= 2 ? [{ type: 'actionTests', value: -4 }] : [{ type: 'skill', target: 'perception', value: -2, condition: 'skills-active-perception-hearing' }];
+    // One eye: −4 on actions that need sight (most of them); both: −8 on every action (Run & Gun p. 113).
+    case 'blinded':
+      return [{ type: 'actionTests', value: num(a.count) >= 2 ? -8 : -4 }];
+    case 'entangled':
+      return v ? [{ type: 'skillAttribute', target: 'AGI', value: v }] : [];
+    case 'looseGrip':
+      return v && a.weaponId ? [{ type: 'weaponPool', target: a.weaponId, value: v }] : [];
+  }
+  return def.dice ? [{ type: def.actionOnly ? 'actionTests' : 'allTests', value: def.dice }] : [];
+}
+
+/**
+ * A lasting effect hit again (Run & Gun p. 112: « durations can be extended with multiple hits »): the new duration runs from
+ * the end of the old one. Rest of the fight wins; out of combat, the times add up.
+ */
+export function extendUntil(old: EffectUntil | null | undefined, fresh: EffectUntil, combat: CombatLike | null | undefined, now: number): EffectUntil {
+  if (!old) return fresh;
+  const o = old as { round?: string; combat?: number; ts?: number };
+  const f = fresh as { round?: string; combat?: number; ts?: number };
+  if (o.combat !== undefined || f.combat !== undefined) return o.combat !== undefined ? old : fresh;
+  if (o.round && f.round) {
+    const [os, or] = o.round.split(':').map(Number);
+    const [fs, fr] = f.round.split(':').map(Number);
+    if (os !== fs) return fresh;
+    const cur = combat?.round || 1;
+    const turns = fr - cur + 1;
+    return { round: `${fs}:${Math.max(or, cur - 1) + turns}` };
+  }
+  if (o.ts !== undefined && f.ts !== undefined) return { ts: Math.max(o.ts, now) + Math.max(0, f.ts - now) };
+  return fresh;
+}
+
+/**
+ * Add an affliction to a list (actor.afflictions) without doubling it (Run & Gun p. 112: the same effect does not stack): an
+ * effect already there is extended, a paired one (eyes, ears, arms) counts its second side, the worse dice stay. Returns the entry.
+ */
+export function addAffliction<A extends { kind: string; until: EffectUntil; count?: number; value?: number; weaponId?: string; ts: number }>(
+  list: A[], entry: A, combat: CombatLike | null | undefined, now: number,
+): A {
+  const def = (AFFLICTIONS as Record<string, AfflictionDef | undefined>)[entry.kind];
+  const old = list.find((a) => a.kind === entry.kind && (a.weaponId || '') === (entry.weaponId || '') && stillActive(a.until, combat, now));
+  if (!old) {
+    list.push(def?.paired ? { ...entry, count: entry.count || 1 } : entry);
+    return list[list.length - 1];
+  }
+  old.until = extendUntil(old.until, entry.until, combat, now);
+  if (def?.paired) old.count = Math.min(2, (old.count || 1) + (entry.count || 1));
+  if (entry.value !== undefined) old.value = Math.min(num(old.value), num(entry.value));
+  old.ts = entry.ts;
+  return old;
+}
 const LONG_MS = 10 * 60 * 1000; // 10 minutes (outside combat)
 const TURN_MS = 60 * 1000; // a few Combat Turns outside combat
 
@@ -816,6 +913,8 @@ export const COMBAT_ACTIONS: CombatActionDef[] = [
     noDamage: true, source: 'RG', page: 119, note: tk('AGI + Gymnastics vs REA + INT: Superior Position (+2 dice against the target), the target cannot move away.') },
   { id: 'escape', name: tk('Escape'), en: 'Escape', kind: 'test', type: 'complex', attr: 'STR', skillId: 'unarmed_combat', limit: 'physical', source: 'RG', page: 120,
     note: tk('Unarmed Combat + STR [Physical], threshold = the hold\'s net hits: free of the hold.') },
+  { id: 'reversal', name: tk('Reversal'), en: 'Reversal', kind: 'test', type: 'interrupt', martialArt: true, attr: 'AGI', skillId: 'unarmed_combat', limit: 'physical', ini: 7,
+    source: 'RG', page: 124, note: tk('Interrupt (−7 init.), held without Superior Position: Unarmed Combat + AGI, threshold = the hold\'s net hits: the roles are reversed.') },
   { id: 'kip-up', name: tk('Kip-Up'), en: 'Kip-Up', kind: 'test', type: 'simple', unlock: ['Kip-Up'], attr: 'AGI', skillId: 'gymnastics', limit: 'physical', threshold: 3,
     source: 'RG', page: 122, note: tk('AGI + Gymnastics (3): get up and immediately attack a nearby target.') },
   { id: 'reading-defense', name: tk('Reading the Defense'), en: 'Reading the Defense', kind: 'test', type: 'complex', attr: 'INT', weaponSkill: true, limit: 'mental', threshold: 3,
@@ -827,12 +926,13 @@ export const ACTION_BY_ID: Record<string, CombatActionDef> = Object.fromEntries(
 // Called shots at characters (SR5 p. 195-196): −4 dice and a Free Action (Call a Shot, p. 163) on top of the attack. One per
 // attack. Knockdown (p. 194), Subduing (p. 195) and the grapple holds (Run & Gun p. 119-120) follow.
 // ---------------------------------------------------------------------------------------------------------------------
-export type CalledShotId = 'vitals' | 'blast-out' | 'dirty-trick' | 'harder-knock' | 'knock-down' | 'shake-up' | 'split-damage' | 'trick-shot';
+export type CalledShotId = 'vitals' | 'blast-out' | 'dirty-trick' | 'harder-knock' | 'knock-down' | 'shake-up' | 'split-damage' | 'trick-shot'
+  | 'break-weapon' | 'disarm' | 'entanglement' | 'feint' | 'pin' | 'reversal' | 'specific';
 export interface CalledShotDef {
   id: CalledShotId;
   name: string;
   en: string;
-  /** Attack dice modifier. */
+  /** Attack dice modifier (Specific Target: the location's). */
   mod: number;
   /** Extra DV (Vitals). */
   dv?: number;
@@ -840,17 +940,32 @@ export interface CalledShotDef {
   noDamage?: boolean;
   /** Melee attacks only. */
   melee?: boolean;
+  /** Unarmed Combat attacks only (Disarm, Reversal). */
+  unarmed?: boolean;
+  /** A whip, chain or rope (Exotic Weapon, Entanglement). */
+  entangle?: boolean;
+  /** A bow or a throwing weapon (Pin). */
+  thrown?: boolean;
   /** A Stun weapon only (Harder Knock). */
   stunOnly?: boolean;
   /** Out of combat, no target needed (Trick Shot). */
   outOfCombat?: boolean;
+  /** Only against the opponent who holds you, without Superior Position (Reversal). */
+  held?: boolean;
+  /** Specific Target: a location of HIT_LOCATIONS gives the modifier, the DV limit and the effects. */
+  location?: boolean;
+  /**
+   * Needs martial art training (Run & Gun p. 111-112): the techniques that unlock it (English and French names, Chummer
+   * martialarts.xml), or true for any martial art style.
+   */
+  martialArt?: string[] | true;
   note: string;
   source: string;
   page: number;
 }
 export const CALLED_SHOT_MOD = -4;
 export const CALLED_SHOTS: CalledShotDef[] = [
-  { id: 'vitals', name: tk('Vitals'), en: 'Vitals (Increase Damage)', mod: CALLED_SHOT_MOD, dv: 2, source: 'SR5', page: 195,
+  { id: 'vitals', name: tk('Vitals'), en: 'Vitals (Increase Damage)', mod: CALLED_SHOT_MOD, dv: 2, source: 'SR5', page: 196,
     note: tk('Aim at a vulnerable spot: +2 DV.') },
   { id: 'blast-out', name: tk('Blast Out of Hands'), en: 'Blast Out of Hands', mod: CALLED_SHOT_MOD, noDamage: true, source: 'SR5', page: 195,
     note: tk('No damage: the target\'s weapon flies (net hits − 1) m away and is no longer ready.') },
@@ -866,21 +981,213 @@ export const CALLED_SHOTS: CalledShotDef[] = [
     note: tk('Target armor above the AP: the damage is split between Physical and Stun (odd box to Stun); a DV under the armor: half damage, all Stun.') },
   { id: 'trick-shot', name: tk('Trick Shot'), en: 'Trick Shot', mod: CALLED_SHOT_MOD, outOfCombat: true, source: 'SR5', page: 196,
     note: tk('Out of combat: the hits become bonus dice on the next Intimidation test.') },
+  // Run & Gun p. 111-112: the « More Called Shots ». Those that need martial art training keep the standard −4 (p. 135).
+  { id: 'break-weapon', name: tk('Break Weapon'), en: 'Break Weapon', mod: CALLED_SHOT_MOD, melee: true, noDamage: true, source: 'RG', page: 111,
+    martialArt: ['Called Shot (Break Weapon)', 'Coup ciblé (Briser l\'arme)'],
+    note: tk('Close combat: the target\'s weapon resists as a barrier (Structure 6, Armor 8); damaged, it loses 1 Accuracy (down to 3) or 1 Reach.') },
+  { id: 'disarm', name: tk('Disarm'), en: 'Disarm', mod: CALLED_SHOT_MOD, unarmed: true, melee: true, noDamage: true, source: 'RG', page: 111,
+    martialArt: ['Called Shot (Disarm)', 'Coup ciblé (Désarmer)'],
+    note: tk('Unarmed: STR + net hits above the target\'s Physical limit snatch its weapon (Ready Weapon to use it); otherwise −net hits on its next attack with it. A miss: +2 to its next attack at you with it.') },
+  { id: 'entanglement', name: tk('Entanglement'), en: 'Entanglement', mod: CALLED_SHOT_MOD, entangle: true, melee: true, noDamage: true, source: 'RG', page: 111,
+    martialArt: ['Called Shot (Entanglement)', 'Coup ciblé (Ligotage)'],
+    note: tk('Whip, chain or rope: no damage, the net hits lower the target\'s Agility until it breaks free (Escape Artist + AGI [Physical], Complex); it cannot move away.') },
+  { id: 'feint', name: tk('Feint'), en: 'Feint', mod: CALLED_SHOT_MOD, melee: true, noDamage: true, source: 'RG', page: 111,
+    martialArt: ['Called Shot (Feint)', 'Coup ciblé (Feinte)'],
+    note: tk('Close combat, no damage: your next attack at the target gives it −net hits on its defense (the latest Feint only).') },
+  { id: 'pin', name: tk('Pin'), en: 'Pin', mod: CALLED_SHOT_MOD, thrown: true, source: 'RG', page: 112,
+    martialArt: ['Called Shot (Pin)', 'Coup ciblé (Épinglage)'],
+    note: tk('Bow or throwing weapon: a DV above the target\'s worn armor pins it (−2 on defense tests). Break free: BOD + STR [Physical] (net hits), Simple; or rip free, 1 box per net hit.') },
+  { id: 'reversal', name: tk('Reversal'), en: 'Reversal', mod: CALLED_SHOT_MOD, unarmed: true, melee: true, held: true, noDamage: true, source: 'RG', page: 112,
+    martialArt: true, note: tk('Unarmed, against the opponent who holds or clinches you: on a hit the roles are reversed, you get Superior Position.') },
+  { id: 'specific', name: tk('Specific Target'), en: 'Specific Target', mod: CALLED_SHOT_MOD, location: true, source: 'RG', page: 112,
+    note: tk('Aim at a body part: its own modifier and DV limit, net hits do not add DV; each net hit after the first adds one of its effects if the target is damaged.') },
 ];
 export const CALLED_SHOT_DEF_BY_ID: Record<string, CalledShotDef> = Object.fromEntries(CALLED_SHOTS.map((c) => [c.id, c]));
 
+/** The weapons of Entanglement (Run & Gun p. 111): chain whip, leather whip, manriki, kusarigama, rope dart, lariat. */
+const ENTANGLE_RX = /whip|fouet|manri|kusari|rope|corde|lariat|lasso|cha[iî]ne?/i;
+/** The weapon traits a called shot asks for. */
+export function calledShotWeapon(w: { kind?: string; skill?: string; name?: string; nameEn?: string; nameFr?: string } | null | undefined) {
+  const names = [w?.name, w?.nameEn, w?.nameFr].filter(Boolean).join(' ');
+  return {
+    melee: w?.kind === 'melee',
+    unarmed: w?.kind === 'melee' && w.skill === 'unarmed_combat',
+    entangle: w?.kind === 'melee' && w.skill === 'exotic_weapon' && ENTANGLE_RX.test(names),
+    thrown: w?.skill === 'archery' || w?.skill === 'throwing_weapons',
+  };
+}
+
+/** Does the actor know a martial art style (Run & Gun p. 111: « requires Martial Art training »)? */
+export const knowsMartialArt = (actor: ActorLike | null | undefined): boolean => (actor?.martialArts || []).some((m) => m && (m.name || m.nameFr || m.nameEn));
+/** Has the actor the training a called shot needs (a technique, or any style)? */
+export function calledShotUnlocked(def: CalledShotDef | null | undefined, actor: ActorLike | null | undefined, names: Set<string> | null = null): boolean {
+  if (!def?.martialArt) return true;
+  if (def.martialArt === true) return knowsMartialArt(actor);
+  return isUnlocked({ unlock: def.martialArt }, actor, names);
+}
+
+export interface CalledShotContext {
+  melee?: boolean;
+  damageType?: string | null;
+  combat?: boolean;
+  target?: boolean;
+  allowed?: string[] | null;
+  /** The attacking weapon (Disarm, Entanglement, Pin need a kind of weapon). */
+  weapon?: Parameters<typeof calledShotWeapon>[0];
+  /** false: the attacker lacks the martial art training (the GM may still roll it). */
+  unlocked?: boolean;
+  /** Reversal: the target holds / clinches the attacker. */
+  heldByTarget?: boolean;
+}
 /**
  * Why this called shot can't be made (a UI key), or null. melee: a melee weapon; damageType: the weapon's; combat: a fight is
- * running; target: a character is targeted; allowed: the table's list (undefined = all).
+ * running; target: a character is targeted; allowed: the table's list (undefined = all); weapon / unlocked / heldByTarget: the
+ * Run & Gun shots' needs.
  */
-export function calledShotBlock(def: CalledShotDef | null | undefined, o: { melee?: boolean; damageType?: string | null; combat?: boolean; target?: boolean; allowed?: string[] | null }): string | null {
+export function calledShotBlock(def: CalledShotDef | null | undefined, o: CalledShotContext): string | null {
   if (!def) return tk('Unknown called shot');
   if (o.allowed && !o.allowed.includes(def.id)) return tk('The GM does not allow this called shot');
-  if (def.melee && !o.melee) return tk('This called shot needs a melee attack');
+  const w = o.weapon ? calledShotWeapon(o.weapon) : null;
+  if (def.melee && !(w ? w.melee : o.melee)) return tk('This called shot needs a melee attack');
+  if (def.unarmed && w && !w.unarmed) return tk('This called shot needs an Unarmed Combat attack');
+  if (def.entangle && w && !w.entangle) return tk('Entanglement needs a whip, a chain or a rope');
+  if (def.thrown && w && !w.thrown) return tk('Pin needs a bow or a throwing weapon');
   if (def.stunOnly && o.damageType !== 'S') return tk('This called shot needs a Stun weapon');
+  if (o.unlocked === false) return tk('This called shot needs martial art training');
   if (def.outOfCombat) return o.combat ? tk('Trick Shot: out of combat only') : null;
   if (!o.target) return tk('Choose a target for this called shot');
+  if (def.held && o.heldByTarget === false) return tk('Reversal: only against the opponent who holds you');
   return null;
+}
+
+// Specific Target (Run & Gun p. 112-115, table p. 115): each location replaces the −4 with its own modifier, caps the damage
+// (DV limit, net hits add no DV) and lists the effects one net hit after the first buys each, when the target is damaged.
+export type HitEffectId = 'stunned' | 'slowed' | 'winded' | 'deafened' | 'blinded' | 'brokenGrip' | 'weakSide' | 'nauseous' | 'buckled'
+  | 'slowDeath' | 'knockdown' | 'mute' | 'bleedout' | 'oneArm' | 'fatigued';
+export interface HitLocationDef {
+  id: string;
+  name: string;
+  en: string;
+  mod: number;
+  dvLimit: number;
+  effects: HitEffectId[];
+  /** Stunned: the resistance test (BOD + WIL, or Composure for the knee) and threshold, and the Initiative lost on a failure. */
+  stun?: { test: 'bodwil' | 'composure'; threshold: number; ini: number };
+  /** Weak Side's penalty on melee defense (forearm / hand −1, shoulder −2). */
+  weakSide?: number;
+  /** An arm or a leg (Dim Mak, Run & Gun p. 137). */
+  limb?: 'arm' | 'leg';
+  /** Eyes, ears: two of them (a third hit no longer blinds / deafens / stuns). */
+  paired?: 'blinded' | 'deafened';
+  page: number;
+}
+const loc = (id: string, name: string, en: string, mod: number, dvLimit: number, effects: HitEffectId[], page: number, more: Partial<HitLocationDef> = {}): HitLocationDef =>
+  ({ id, name, en, mod, dvLimit, effects, page, ...more });
+const bw = (threshold: number, ini: number) => ({ stun: { test: 'bodwil' as const, threshold, ini } });
+export const HIT_LOCATIONS: HitLocationDef[] = [
+  loc('ankle', tk('Ankle'), 'Ankle', -8, 1, ['slowed', 'winded'], 112, { limb: 'leg' }),
+  loc('ear', tk('Ear'), 'Ear', -10, 1, ['deafened', 'stunned'], 112, { ...bw(2, 10), paired: 'deafened' }),
+  loc('eye', tk('Eye'), 'Eye', -10, 1, ['blinded', 'stunned'], 113, { ...bw(3, 10), paired: 'blinded' }),
+  loc('foot', tk('Foot'), 'Foot', -8, 1, ['stunned', 'slowed', 'winded'], 113, { ...bw(3, 5), limb: 'leg' }),
+  loc('forearm', tk('Forearm'), 'Forearm', -6, 2, ['brokenGrip', 'weakSide'], 113, { weakSide: 1, limb: 'arm' }),
+  loc('genitals', tk('Genitals'), 'Genitals', -10, 4, ['stunned', 'nauseous', 'buckled'], 113, bw(4, 10)),
+  loc('gut', tk('Gut'), 'Gut', -6, 8, ['stunned', 'nauseous', 'slowDeath'], 113, bw(2, 5)),
+  loc('hand', tk('Hand'), 'Hand', -8, 1, ['stunned', 'brokenGrip', 'weakSide'], 113, { ...bw(2, 5), weakSide: 1, limb: 'arm' }),
+  loc('hip', tk('Hip'), 'Hip', -6, 3, ['knockdown', 'slowed'], 114),
+  loc('jaw', tk('Jaw'), 'Jaw', -8, 2, ['stunned', 'mute'], 114, bw(2, 5)),
+  loc('knee', tk('Knee'), 'Knee', -8, 1, ['stunned', 'knockdown', 'slowed', 'winded'], 114, { stun: { test: 'composure', threshold: 2, ini: 10 }, limb: 'leg' }),
+  loc('neck', tk('Neck'), 'Neck', -8, 10, ['stunned', 'bleedout'], 114, bw(3, 10)),
+  loc('shin', tk('Shin'), 'Shin', -6, 2, ['knockdown', 'slowed', 'winded'], 114, { limb: 'leg' }),
+  loc('shoulder', tk('Shoulder / Upper Arm'), 'Shoulder / Upper Arm', -6, 3, ['stunned', 'oneArm', 'weakSide'], 114, { ...bw(1, 5), weakSide: 2, limb: 'arm' }),
+  loc('sternum', tk('Sternum'), 'Sternum', -10, 10, ['stunned', 'fatigued', 'winded'], 114, bw(3, 10)),
+  loc('thigh', tk('Thigh'), 'Thigh', -6, 3, ['slowed', 'winded'], 115, { limb: 'leg' }),
+];
+export const HIT_LOCATION_BY_ID: Record<string, HitLocationDef> = Object.fromEntries(HIT_LOCATIONS.map((l) => [l.id, l]));
+/** Names (UI keys) and rules of the location effects (Run & Gun p. 112-115). */
+export const HIT_EFFECTS: Record<HitEffectId, { name: string; note: string }> = {
+  stunned: { name: tk('Stunned'), note: tk('Resistance test, or lose Initiative.') },
+  slowed: { name: tk('Slowed'), note: tk('Walk and Run rates halved, no Sprint.') },
+  winded: { name: tk('Winded'), note: tk('No Complex Action for DV Combat Turns.') },
+  deafened: { name: tk('Deafened'), note: tk('One ear: −2 on hearing tests; both ears: −4 on all actions, DV Combat Turns.') },
+  blinded: { name: tk('Blinded'), note: tk('One eye: −4 on actions that need sight; both eyes: −8 on all actions, DV Combat Turns.') },
+  brokenGrip: { name: tk('Broken Grip'), note: tk('Drops what it holds in that hand, −1 on Subduing and Clinch, DV Combat Turns.') },
+  weakSide: { name: tk('Weak Side'), note: tk('Penalty on melee defense tests while the arm is hurt.') },
+  nauseous: { name: tk('Nauseous'), note: tk('BOD + WIL (4): a Combat Turn of vomiting (−4 on all actions) per missing hit.') },
+  buckled: { name: tk('Buckled'), note: tk('BOD (DV) test or down for DV − hits Combat Turns.') },
+  slowDeath: { name: tk('Slow Death'), note: tk('Physical damage from a piercing weapon: internal bleeding, 2S every minute until treated.') },
+  knockdown: { name: tk('Knockdown'), note: tk('STR + AGI (DV + 3) test or prone.') },
+  mute: { name: tk('Unable to Speak'), note: tk('Gibberish for DV hours.') },
+  bleedout: { name: tk('Bleedout'), note: tk('1P for every action but First Aid until treated.') },
+  oneArm: { name: tk('One-Armed Bandit'), note: tk('The arm is useless for DV Combat Turns, −6 dice until healed.') },
+  fatigued: { name: tk('Fatigued'), note: tk('Body alone resists Stun damage equal to half the DV.') },
+};
+/** The effects a Specific Target hit buys: one per net hit after the first, in the attacker's order (unknown / repeated ones dropped). */
+export function hitEffectsFor(location: HitLocationDef | null | undefined, wanted: readonly string[] | null | undefined, net: number): HitEffectId[] {
+  if (!location) return [];
+  const order = [...new Set([...(wanted || []).filter((e) => (location.effects as string[]).includes(e)), ...location.effects])] as HitEffectId[];
+  return order.slice(0, Math.max(0, num(net) - 1));
+}
+/** The DV of a Specific Target hit: the base DV, capped by the location (Run & Gun p. 112: net hits do not add DV). */
+export const locationDv = (dv: number, location: HitLocationDef): number => Math.max(0, Math.min(num(dv), location.dvLimit));
+
+/**
+ * Techniques that lower one called shot's penalty by 1 (Run & Gun p. 135-141, Chummer martialarts.xml names, English and
+ * French). locations: Specific Target only at those; hold: Reversal only against that hold.
+ */
+export const CALLED_SHOT_EASE: Array<{ shot: CalledShotId; techniques: string[]; locations?: string[] | 'limbs'; hold?: 'subdue'; page: number }> = [
+  { shot: 'break-weapon', techniques: ['Broken Fang', 'Croc Brisé'], page: 135 },
+  { shot: 'specific', techniques: ['Dim Mak'], locations: 'limbs', page: 137 },
+  { shot: 'reversal', techniques: ['Defiant Dance', 'Dance provocante'], hold: 'subdue', page: 137 },
+  { shot: 'entanglement', techniques: ['Grasping Vines'], page: 137 },
+  { shot: 'blast-out', techniques: ['Hammerfist', 'Marteau-poing'], page: 138 },
+  { shot: 'knock-down', techniques: ['Jiao Di (Knock Down)', 'Jiao Di (Étourdissement)'], page: 138 },
+  { shot: 'disarm', techniques: ['Releasing Talons', 'Serres d\'enlèvement'], page: 139 },
+  { shot: 'dirty-trick', techniques: ['Randori (Dirty Trick)', 'Randori (Coup bas)'], page: 140 },
+  { shot: 'vitals', techniques: ['Randori (Vitals)', 'Randori (Organes vitaux)'], page: 140 },
+  { shot: 'specific', techniques: ['Randori (Specific Location)'], locations: ['eye'], page: 140 },
+  { shot: 'harder-knock', techniques: ['Thunder Strike', 'Frappe éclair'], page: 141 },
+];
+/**
+ * Dice lines of a called shot for this attacker: the shot's (or the location's) modifier, then each technique that lowers it
+ * (+1, never above 0). location: Specific Target's; holdKind: the hold a Reversal breaks.
+ */
+export function calledShotLines(def: CalledShotDef, actor: ActorLike | null | undefined, o: { location?: HitLocationDef | null; holdKind?: string | null } = {}): Array<{ label: string; value: number; technique?: boolean }> {
+  const base = def.location && o.location ? o.location.mod : def.mod;
+  // One dictionary key per roll line (sheet/common.tsx rollBreakdown translates it): the location's name for a Specific Target.
+  const lines: Array<{ label: string; value: number; technique?: boolean }> = [{ label: def.location && o.location ? o.location.name : def.name, value: base }];
+  const names = unlockNames(actor);
+  let ease = 0;
+  for (const e of CALLED_SHOT_EASE) {
+    if (e.shot !== def.id || ease >= -base) continue;
+    if (e.locations && !(o.location && (e.locations === 'limbs' ? !!o.location.limb : e.locations.includes(o.location.id)))) continue;
+    if (e.hold && o.holdKind !== e.hold) continue;
+    const known = e.techniques.find((t) => names.has(norm(t)));
+    if (!known) continue;
+    ease += 1;
+    lines.push({ label: e.techniques[0], value: 1, technique: true });
+  }
+  return lines;
+}
+
+/** Break Weapon (Run & Gun p. 111): the weapon is Heavy Material (SR5 p. 197) and the Accuracy floor. */
+export const WEAPON_BARRIER = { structure: 6, armor: 8 } as const;
+export const BREAK_ACCURACY_FLOOR = 3;
+/** What a Break Weapon can still damage on this weapon: its Accuracy (above 3), its Reach (above 0). */
+export function breakableStats(w: { accuracy?: number | string | null; reach?: number | null } | null | undefined): { accuracy: boolean; reach: boolean } {
+  const acc = weaponBaseAccuracy(w);
+  return { accuracy: acc !== null && acc > BREAK_ACCURACY_FLOOR, reach: num(w?.reach) > 0 };
+}
+/** A weapon's base Accuracy as a number (« 6 », « 6(7) »), null when it has none (« Physical »). */
+export function weaponBaseAccuracy(w: { accuracy?: number | string | null } | null | undefined): number | null {
+  const n = parseInt(String(w?.accuracy ?? ''), 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Escape test of a hold (Run & Gun p. 111-120): Unarmed Combat + STR (Complex) — Entanglement: Escape Artist + AGI (Complex); Pin: BOD + STR (Simple). */
+export function escapeTestOf(kind: string | null | undefined): { attr: AttrKey; attr2?: AttrKey; skillId?: string; type: 'simple' | 'complex'; source: string; page: number } {
+  if (kind === 'entangle') return { attr: 'AGI', skillId: 'escape_artist', type: 'complex', source: 'RG', page: 111 };
+  if (kind === 'pin') return { attr: 'BOD', attr2: 'STR', type: 'simple', source: 'RG', page: 112 };
+  return { attr: 'STR', skillId: 'unarmed_combat', type: 'complex', source: 'RG', page: 120 };
 }
 
 /** Knock Down / Subduing (SR5 p. 195): STR + net hits must exceed the defender's Physical limit. */
@@ -915,11 +1222,16 @@ export function splitDamage(boxes: number, modifiedDv: number, modifiedArmor: nu
 
 /** Grapple helpers (attacks.holds, Run & Gun p. 119-120). */
 type HoldLike = { holderId: string; heldId: string; kind: string; net: number; id: string };
-/** The hold on this character (it is subdued / clinched), if any. */
-export const holdOn = <H extends HoldLike>(holds: H[] | null | undefined, heldId: string | null | undefined): H | null => (holds || []).find((h) => h.heldId === heldId) || null;
-/** The hold of `holderId` on `heldId`, if any: Superior Position (+2 dice, Run & Gun p. 119). */
+/** A grapple between two people (Subduing, Clinch): one per held character; Entanglement and Pin are restraints beside it. */
+export const isGrapple = (h: { kind: string } | null | undefined): boolean => h?.kind === 'subdue' || h?.kind === 'clinch';
+/** The hold on this character (subdued / clinched first, else entangled / pinned), if any. */
+export const holdOn = <H extends HoldLike>(holds: H[] | null | undefined, heldId: string | null | undefined): H | null =>
+  (holds || []).find((h) => h.heldId === heldId && isGrapple(h)) || (holds || []).find((h) => h.heldId === heldId) || null;
+/** Every hold on this character. */
+export const holdsOn = <H extends HoldLike>(holds: H[] | null | undefined, heldId: string | null | undefined): H[] => (holds || []).filter((h) => h.heldId === heldId);
+/** The grapple of `holderId` on `heldId`, if any: Superior Position (+2 dice, Run & Gun p. 119). */
 export const holdBy = <H extends HoldLike>(holds: H[] | null | undefined, holderId: string | null | undefined, heldId: string | null | undefined): H | null =>
-  (holds || []).find((h) => h.holderId === holderId && h.heldId === heldId) || null;
+  (holds || []).find((h) => h.holderId === holderId && h.heldId === heldId && isGrapple(h)) || null;
 export const SUPERIOR_POSITION = 2;
 /** Token status of a subdued character (stored French value, « restrained »). */
 export const SUBDUED_STATUS = 'entravé';
@@ -1093,7 +1405,8 @@ export function unlockNames(actor: ActorLike | null | undefined): Set<string> {
 }
 
 /** Is this action / defense option available to the actor (no unlock needed, or a matching technique / quality)? */
-export function isUnlocked(def: { unlock?: string[] } | null | undefined, actor: ActorLike | null | undefined, names: Set<string> | null = null): boolean {
+export function isUnlocked(def: { unlock?: string[]; martialArt?: boolean } | null | undefined, actor: ActorLike | null | undefined, names: Set<string> | null = null): boolean {
+  if (def?.martialArt && !knowsMartialArt(actor)) return false;
   if (!def?.unlock?.length) return true;
   const have = names || unlockNames(actor);
   return def.unlock.some((u) => have.has(norm(u)));
@@ -1183,6 +1496,13 @@ export function defenseLines(
   }
   if (num(attack?.defenseMod)) lines.push({ label: attack!.defenseLabel || tk('fire mode'), value: num(attack!.defenseMod), key: 'fire' });
   if (num(attack?.actionDefense)) lines.push({ label: attack!.actionName || tk('action'), value: num(attack!.actionDefense), key: 'action' });
+  // A Feint the attacker landed before (Run & Gun p. 111-112), a pinned defender (p. 112), a Weak Side against melee (p. 113-114).
+  if (num(attack?.feint)) lines.push({ label: tk('Feint'), value: -Math.abs(num(attack!.feint)), key: 'feint' });
+  if (opts.pinned) lines.push({ label: tk('Pinned'), value: -2, key: 'pinned' });
+  if (melee) {
+    const weak = Math.min(0, ...(actor?.afflictions || []).filter((a) => a?.kind === 'weakSide').map((a) => num(a.value)));
+    if (weak) lines.push({ label: tk('Weak Side'), value: weak, key: 'weakSide' });
+  }
   if (attack?.kind === 'blast') lines.push({ label: tk('Area-effect attack'), value: -2, key: 'area' });
   if (melee) {
     const myW = bestMeleeWeapon(actor);

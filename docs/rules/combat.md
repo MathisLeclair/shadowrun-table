@@ -141,8 +141,61 @@ Picked in the roll window (« Called shot », character targets; vehicle compone
 | `split-damage` | only if the target's armor beats the AP (modified armor > 0, checked at the roll): boxes split Physical / Stun, the odd box to Stun; a modified DV under the modified armor: half the boxes (rounded up), all Stun (`atk.split`) |
 | `trick-shot` | out of combat only, no target: a log line « +N dice on the next Intimidation test » (the GM applies the dice) |
 
-Page split between 195 and 196 follows the issue's range; the PDFs were not at hand when this was written (check and fix
-the `page` fields if a shot sits on the other page).
+Pages checked against the core book: Blast Out of Hands, Dirty Trick, Harder Knock and Knock Down start on p. 195; Shake Up,
+Splitting the Damage, Trick Shot and Vitals are on p. 196.
+
+### Run & Gun called shots (R&G p. 110-112)
+
+Same picker, same Free Action. Those marked « martial art » need the technique (`martialArt`: Chummer `martialarts.xml`
+names, English and French, matched like action unlocks), or for Reversal any martial art style (R&G p. 112: « requires Martial
+Art training »); the GM may make any of them. R&G gives no other modifier for them, so they keep −4 (p. 135: a technique that
+the shot needs gives no reduction).
+
+| id | needs | effect as applied |
+|---|---|---|
+| `break-weapon` | melee, martial art | no damage to the character. The target's ready weapon (a melee one first; not natural, unarmed or an implant) resists as Heavy Material (SR5 p. 197: Structure 6 + Armor 8, the AP modifies the Armor): Stun damage or a DV + net hits not above the Armor do nothing; else the weapon rolls Structure + Armor and, if boxes are left, loses 1 Accuracy (not below 3) or 1 Reach (not below 0), the attacker's choice (`breakWhat`; the other one when the chosen one is spent) |
+| `disarm` | Unarmed Combat, martial art | no damage. STR + net hits > the target's Physical limit: its ready weapon (a gun first) moves to the attacker's sheet, not ready (Ready Weapon). Otherwise affliction `looseGrip`: −net hits on its next attack with that weapon (modifier type `weaponPool`). A miss: an opening `counter`, +2 dice on the target's next attack at the attacker with that weapon this Combat Turn |
+| `entanglement` | an Exotic Weapon melee whip / chain / rope (chain whip, whip, manriki, kusarigama, rope dart, lariat), martial art | no damage: an `entangle` hold of the net hits and affliction `entangled` (−net hits to Agility-linked tests, `skillAttribute`) until free; Agility at 0 → a log note. Escape: Escape Artist + AGI [Physical], Complex, threshold = net hits |
+| `feint` | melee, martial art | no damage: an opening `feint`; the attacker's next attack at the target (not another no-damage called shot) gives it −net hits on its defense (`atk.feint`, line « Feint »). Only the latest Feint counts; it lasts to the end of the next Combat Turn |
+| `pin` | Archery or Throwing Weapons, martial art | normal damage; if the modified DV beats the target's worn armor (`armorTotal`, not implants) a `pin` hold of the net hits: −2 on every defense test (« Pinned »). Break free: BOD + STR [Physical], Simple, threshold = net hits; or rip free (Free Action, `attack/grapple op: rip`): 1 unresisted Physical box per net hit, plus what a failed Break Free missed |
+| `reversal` | Unarmed Combat, against the opponent who holds or clinches the attacker, any martial art style | no damage: the grapple swaps sides (same kind, the reversal's net hits), the attacker gets Superior Position; a reversed subdue hold makes the old holder subdued |
+| `specific` | a location | see below |
+
+**Reversal interrupt** (R&G p. 124, special action `reversal`, any martial art style, −7 Initiative): the held character
+rolls Unarmed Combat + AGI [Physical] against a threshold = the hold's net hits; success swaps the grapple. **Defiant Dance**
+lowers that threshold by 1 against a subdue hold.
+
+**Technique reductions** (R&G p. 135-141, `CALLED_SHOT_EASE`): +1 die on the called shot (never above 0), shown as its own roll
+line: Broken Fang (Break Weapon), Dim Mak (Specific Target at an arm or a leg), Defiant Dance (Reversal of a subdue hold),
+Grasping Vines (Entanglement), Hammerfist (Blast Out of Hands), Jiao Di (Knock Down), Releasing Talons (Disarm), Randori (Dirty
+Trick / Vitals / Specific Location at the eye), Thunder Strike (Harder Knock).
+
+### Specific Target: « Location, Location, Location » (R&G p. 112-115, table p. 115)
+
+`HIT_LOCATIONS` (16 locations): the location's modifier replaces −4, its **DV limit** caps the DV and the **net hits add no
+DV** (`locationDv`). The attacker ticks the effects wanted (`effects`, in order); **each net hit after the first** buys one
+(the ticked ones first, then the location's others in table order: `hitEffectsFor`). They apply after the soak, only when the
+target took damage. `atk.hitEffects` lists them. « DV » below is the hit's capped DV.
+
+| effect | as applied |
+|---|---|
+| Stunned | the target rolls BOD + WIL (Knee: Composure, CHA + WIL) against the location's threshold, wound modifiers only (a reflex, not an action); a failure costs 5 or 10 Initiative Score (`loseInitiative`; out of combat a log note) |
+| Slowed | affliction `slowed` for DV Combat Turns (R&G gives no duration; the GM handles the movement) |
+| Winded | affliction `winded` for DV Combat Turns: a Complex Action recorded on the tracker is flagged « winded: no Complex Action » (the counter flags, never blocks) |
+| Deafened / Blinded | affliction for DV Combat Turns; one ear −2 on hearing Perception (the « Auditory Perception » switch), one eye −4 on action tests; a second hit on the other ear / eye (`count` 2) −4 / −8 on all action tests. After both, a hit there no longer deafens / blinds / stuns |
+| Broken Grip | affliction `brokenGrip` for DV Combat Turns (`count` = arms): the ready weapon in hand is stowed; −1 per arm on Subduing and Clinch attacks |
+| Weak Side | affliction `weakSide` for DV Combat Turns: −1 (forearm, hand) or −2 (shoulder) on melee defense tests |
+| Nauseous | BOD + WIL (4): affliction `vomiting` (−4 on action tests) for one Combat Turn per missing hit |
+| Buckled | BOD (DV): on a failure prone and affliction `buckled` for DV − hits Combat Turns: Stand Up is refused |
+| Knockdown | STR + AGI (DV + 3) or prone |
+| Fatigued | Body alone against Stun damage = half the DV (rounded up), applied at once |
+| Slow Death | Physical damage from a piercing weapon (ranged or Blades) only: affliction `slowDeath` (shown; 2S a minute until treated is the GM's) |
+| Bleedout | affliction `bleedout`: every action the tracker records (but First Aid) costs 1 unresisted Physical box; a First Aid test with 4+ hits stops it |
+| Unable to Speak | affliction `mute` for DV hours |
+| One-Armed Bandit | affliction `oneArm` for DV Combat Turns (shown; which actions the −6 hits is the GM's call) |
+
+The same effect does not stack: hit again, it lasts longer (the new duration runs from the end of the old one,
+`addAffliction` / `extendUntil`).
 
 ## Knockdown (SR5 p. 194)
 
@@ -153,11 +206,13 @@ check. Toxins, biofeedback and astral damage do not knock down.
 
 **Standing up** (tracker « Stand up », SR5 p. 166): clears the prone status. A wounded character (wound modifier < 0) first
 rolls Body + Willpower (2), wound modifiers applied; on a failure it stays prone (the action is still spent). A subdued
-character can't stand up.
+or buckled character can't stand up.
 
-## Grappling (SR5 p. 195, Run & Gun p. 119-120)
+## Grappling (SR5 p. 195, Run & Gun p. 111-124)
 
-Holds live in `attacks.holds` (`Hold`: holder, held, kind, net hits). A character is held by one opponent at a time.
+Holds live in `attacks.holds` (`Hold`: holder, held, kind, net hits). A character is in one grapple (`subdue`, `clinch`) at a
+time; an `entangle` or a `pin` restraint (the Run & Gun called shots above) can come on top. Any hold stops a player from
+moving the token.
 - **Subduing** (Complex, melee, no damage): on a hit, STR + net hits > the defender's Physical limit → a `subdue` hold of
   `net` (token status « entravé »). The subdued character can't move its token (players; the GM still can), can't Stand Up,
   and counts as prone: « Defender prone » is ticked by default in its defense.
@@ -169,8 +224,10 @@ Holds live in `attacks.holds` (`Hold`: holder, held, kind, net hits). A characte
 - **Clinch** (R&G p. 119, unlocked by the technique): on success a `clinch` hold (Superior Position, the target can't move
   its token away). Subduing from a clinch turns it into a subdue hold.
 - **Escape** (Complex, R&G p. 120, a common special action): Unarmed Combat + STR [Physical], threshold = the hold's net
-  hits; hits ≥ threshold end the hold.
+  hits; hits ≥ threshold end the hold. From an entanglement: Escape Artist + AGI (Complex); from a pin: BOD + STR (Simple).
+  The hold card sends the hold's id (`holdId`) when a character has several.
+- **Reversal**: the called shot and the interrupt above.
 
-Not implemented yet (left to the GM): Throw Person, Push / Shove positions, the Reversal interrupt, the Run & Gun called
-shots (Break Weapon, Disarm, Entanglement, Feint, Reversal, Specific Target), the « Location, Location, Location » table
-(R&G p. 112-115), ammo-specific called shots (R&G p. 118) and Multiple Attacks (SR5 p. 196).
+Not implemented yet (left to the GM): Throw Person, Push / Shove / Sacrifice Move positions, ammo-specific called shots
+(R&G p. 116-118), Multiple Attacks (SR5 p. 196), an item marker on the map for Blast Out of Hands, the Sharpshooter quality
+(R&G p. 127) and Miracle Shot (Edge, R&G p. 125).

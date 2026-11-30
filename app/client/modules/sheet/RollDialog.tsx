@@ -23,7 +23,8 @@ import { itemLabel } from './common.tsx';
 import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
 import { ReloadDialog, fireSelectOptions, ammoKindLabel, actionLabel } from './weapon-ui.tsx';
 import { useUI, setUI, toast } from '../../lib/ui-store.ts';
-import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION } from '/shared/combat.ts';
+import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION,
+  calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, HIT_EFFECTS, type CalledShotContext } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
 import { targetCandidates, attackMap, tokenOfActor, turnInfo } from '../combat/attack-common.ts';
@@ -193,12 +194,29 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // Called shot at a vehicle component (Run & Gun p. 115), when the target is a vehicle token.
   const [calledShot, setCalledShot] = useState('');
   const vShot = target?.token.vehicleId && weapon ? CALLED_SHOT_BY_ID[calledShot] || null : null;
-  // Called shot at a character (SR5 p. 195-196): the shots this attack can make (the table's list, melee, Stun weapon, out of combat).
+  // Called shot at a character (SR5 p. 195-196, Run & Gun p. 111-115): the shots this attack can make (the table's list, the
+  // weapon, martial art training — the GM may make any —, Reversal only against the one who holds the attacker, out of combat).
   const charShotOk = !!weapon && !target?.token.vehicleId && !isAreaWeapon(weapon) && action?.kind !== 'test' && actionId !== 'called-shot';
-  const shotCtx = { melee: weapon?.kind === 'melee', damageType: weapon && sheet ? parseDamage(weapon.damage, sheet).type : null, combat: !!game.combat?.active, target: !!target, allowed: game.attacks?.calledShots ?? null };
-  const charShots = charShotOk ? CALLED_SHOTS.filter((c) => !calledShotBlock(c, { ...shotCtx, target: true }) || (c.outOfCombat && !calledShotBlock(c, shotCtx))) : [];
+  const targetHolds = target?.token.actorId && sheet ? holdBy(game.attacks?.holds, target.token.actorId, sheet.id) : null;
+  const shotCtx: CalledShotContext = {
+    melee: weapon?.kind === 'melee', damageType: weapon && sheet ? parseDamage(weapon.damage, sheet).type : null, combat: !!game.combat?.active, target: !!target,
+    allowed: game.attacks?.calledShots ?? null, weapon, heldByTarget: target ? !!targetHolds : undefined,
+  };
+  const ctxFor = (c: (typeof CALLED_SHOTS)[number]): CalledShotContext => ({ ...shotCtx, unlocked: gm || calledShotUnlocked(c, sheet) });
+  const charShots = charShotOk ? CALLED_SHOTS.filter((c) => !calledShotBlock(c, { ...ctxFor(c), target: true, heldByTarget: shotCtx.heldByTarget ?? true }) || (c.outOfCombat && !calledShotBlock(c, ctxFor(c)))) : [];
   const cShot = charShotOk ? charShots.find((c) => c.id === calledShot) || null : null;
-  const cShotBlock = cShot ? calledShotBlock(CALLED_SHOT_DEF_BY_ID[cShot.id], shotCtx) : null;
+  const cShotBlock = cShot ? calledShotBlock(CALLED_SHOT_DEF_BY_ID[cShot.id], ctxFor(cShot)) : null;
+  // Specific Target (Run & Gun p. 112-115): the location aimed at and the effects wanted first (one per net hit after the first).
+  const [locationId, setLocationId] = useState('');
+  const location = cShot?.location ? HIT_LOCATION_BY_ID[locationId] || null : null;
+  const [wanted, setWanted] = useState<string[]>([]);
+  const pickLocation = (id: string) => {
+    setLocationId(id);
+    setWanted([]);
+  };
+  // Break Weapon (Run & Gun p. 111): the target's weapon loses Accuracy or Reach, the attacker's choice.
+  const [breakWhat, setBreakWhat] = useState<'accuracy' | 'reach'>('accuracy');
+  const shotLines = cShot ? calledShotLines(cShot, sheet, { location, holdKind: targetHolds?.kind }) : [];
   // Superior Position (Run & Gun p. 119): a melee attack at a character this one holds / clinches, +2 dice.
   const superior = !!(target?.token.actorId && sheet && weapon?.kind === 'melee' && holdBy(game.attacks?.holds, sheet.id, target.token.actorId));
   const amap = canTarget ? attackMap(game) : null;
@@ -300,7 +318,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   } else if (range?.mod) extraParts.push([`${t(range.label)} (${range.meters} m)`, range.mod]);
   if (action?.dice) extraParts.push([t(action.name), action.dice]);
   if (vShot) extraParts.push([t(vShot.label), vShot.mod]);
-  if (cShot) extraParts.push([t(cShot.name), cShot.mod]);
+  for (const l of shotLines) extraParts.push([l.technique ? l.label : t(l.label), l.value]);
   if (superior) extraParts.push([t('Superior Position'), SUPERIOR_POSITION]);
   const extra = extraParts.reduce((n, [, v]) => n + v, 0);
   const total = Math.max(0, prev.pool + pm.total + soakArmor + modifier + woundMod + extra + (explode ? edgeMax : 0));
@@ -349,7 +367,15 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         else if (targetId) payload.targetTokenId = targetId;
         if (actionId) payload.actionId = actionId;
         if (vShot && targetId) payload.calledShot = vShot.id;
-        else if (cShot) payload.calledShot = cShot.id;
+        else if (cShot) {
+          payload.calledShot = cShot.id;
+          if (location) {
+            payload.location = location.id;
+            payload.effects = wanted;
+          }
+          if (cShot.id === 'break-weapon') payload.breakWhat = breakWhat;
+        }
+        if (preset.holdId) payload.holdId = preset.holdId;
         if (round) payload.profileId = round.id;
         if (gas) payload.toxinId = toxinId;
         if (gm && amap) payload.mapId = amap.id;
@@ -447,9 +473,25 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>}
         {charShots.length > 0 && <div className="row wrap gap-s">
           <span className="field-label">{t('Called shot')}</span>
-          <Select value={cShot?.id || ''} onChange={setCalledShot} options={[{ value: '', label: t('— none —') }, ...charShots.map((x) => ({ value: x.id, label: `${t(x.name)} (${x.mod})` }))]} />
+          <Select value={cShot?.id || ''} onChange={setCalledShot} options={[{ value: '', label: t('— none —') }, ...charShots.map((x) => ({ value: x.id, label: x.location ? t(x.name) : `${t(x.name)} (${x.mod})` }))]} />
           {cShot && <span className="faint small">{t(cShot.note)} {t('Free Action.')} <BookRef source={cShot.source} page={cShot.page} /></span>}
           {cShotBlock && <span className="error small">{t(cShotBlock)}</span>}
+        </div>}
+        {cShot?.location && <div className="col gap-s atk-location">
+          <div className="row wrap gap-s">
+            <span className="field-label">{t('Location')}</span>
+            <Select value={location?.id || ''} onChange={pickLocation} options={[{ value: '', label: t('— choose —') }, ...HIT_LOCATIONS.map((l) => ({ value: l.id, label: t('{location} ({mod}, DV max {dv})', { location: t(l.name), mod: l.mod, dv: l.dvLimit }) }))]} />
+            {location && <BookRef source="RG" page={location.page} />}
+          </div>
+          {!location && <span className="error small">{t('Choose the location aimed at')}</span>}
+          {location && <div className="row wrap gap-s atk-effects">
+            {location.effects.map((e) => <Toggle key={e} value={wanted.includes(e)} onChange={(on) => setWanted(on ? [...wanted, e] : wanted.filter((x) => x !== e))} label={t(HIT_EFFECTS[e].name)} title={t(HIT_EFFECTS[e].note)} />)}
+          </div>}
+          {location && <span className="faint small">{t('Each net hit after the first adds one effect if the target is damaged: the ticked ones first, then the others in order.')}</span>}
+        </div>}
+        {cShot?.id === 'break-weapon' && <div className="row wrap gap-s">
+          <span className="field-label">{t('Damage')}</span>
+          <Select value={breakWhat} onChange={(v) => setBreakWhat(v === 'reach' ? 'reach' : 'accuracy')} options={[{ value: 'accuracy', label: t('its Accuracy (down to 3)') }, { value: 'reach', label: t('its Reach (down to 0)') }]} />
         </div>}
         {superior && <div className="faint small">{t('Superior Position: you hold this target, +2 dice.')} <BookRef source="RG" page={119} /></div>}
         {area && aim && <Toggle value={useAim} onChange={setUseAim} label={t('Aim at the point marked on the map ({x}, {y})', { x: aim.x, y: aim.y })} />}{area && !aim && <div className="faint small">{t('Tip: right-click the map → “Aim at this point” to throw at a cell.')}</div>}
@@ -523,7 +565,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>
         <div className="row">
           <Button variant="ghost" onClick={onClose}>{t('Close')}</Button>
-          <Button variant="primary" disabled={busy || total <= 0 || prev.impossible || blockedByAmmo || (initialPreset.weaponId && !weapon) || (attackRoll && (edgeShort || usedOnce))} onClick={roll}>
+          <Button variant="primary" disabled={busy || total <= 0 || prev.impossible || blockedByAmmo || (initialPreset.weaponId && !weapon) || (attackRoll && (edgeShort || usedOnce)) || (!!cShot?.location && !location)} onClick={roll}>
             {result ? tn(total, 'Reroll {n} die', 'Reroll {n} dice') : tn(total, 'Roll {n} die', 'Roll {n} dice')}
           </Button>
         </div>

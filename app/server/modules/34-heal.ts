@@ -238,6 +238,11 @@ function firstAid(u: HealUse): GearUseResult {
   if (glitch) message = { t: tk('{result} — critical glitch: +{n} box(es)'), params: { result: message, n: glitch } };
   if (u.inFight && boxes) message = { t: tk('{result} — {n} Combat Turns of care, one Complex Action each'), params: { result: message, n: boxes } };
   if (o.fullBodyArmor) message = { t: tk('{result} (full-body armor: halved)'), params: { result: message } };
+  // Bleedout from a called shot (Run & Gun p. 114): First Aid + Logic [Mental] with 4 hits stops it.
+  if (roll.hits >= 4 && (patient.afflictions || []).some((a) => a?.kind === 'bleedout')) {
+    patient.afflictions = (patient.afflictions || []).filter((a) => a?.kind !== 'bleedout');
+    message = { t: tk('{result} — the bleeding stops (Bleedout, Run & Gun p. 114)'), params: { result: message } };
+  }
   return { hits: roll.hits, net, boxes, glitch, healer: healer.id, rollLogId: roll.logId, message };
 }
 
@@ -391,7 +396,7 @@ function runHeal(ctx: ActionContext, p: HealPayload, action: GearActionDef, chec
     roll: { modifier: Math.max(-30, Math.min(30, Math.round(Number(p.modifier) || 0))), explode: !!p.explode, conditions: rollConditions, ignore: p.ignore },
   };
   check(u);
-  if (inFight) recordAction(ctx, { actorId: healer.id }, { type: action.cost, label: { t: action.label }, auto: true });
+  if (inFight) recordAction(ctx, { actorId: healer.id }, { type: action.cost, label: { t: action.label }, auto: true, actionId: action.id });
   const res = run(u);
   const other = patient.id !== healer.id;
   const params: I18nParams = { actor: healer.name, action: { t: action.label }, ...(other ? { target: patient.name } : {}), ...(res.message ? { result: res.message } : {}) };

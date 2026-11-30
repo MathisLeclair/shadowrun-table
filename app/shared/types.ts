@@ -1075,7 +1075,11 @@ export interface ActorMagic {
   extraPP?: number;
 }
 
-export type AfflictionKind = 'disoriented' | 'nauseous' | 'incapacitated' | 'paralyzed' | 'dirtyTrick';
+export type AfflictionKind =
+  | 'disoriented' | 'nauseous' | 'incapacitated' | 'paralyzed' | 'dirtyTrick'
+  // Called shots (Run & Gun p. 111-115, shared/combat.ts HIT_EFFECTS): hit locations, Disarm, Entanglement.
+  | 'slowed' | 'winded' | 'deafened' | 'blinded' | 'brokenGrip' | 'weakSide' | 'vomiting' | 'buckled' | 'slowDeath' | 'bleedout'
+  | 'mute' | 'oneArm' | 'looseGrip' | 'entangled';
 
 /** Expiry of a lasting effect: end of a Combat Turn ('startedAt:round'), end of a fight (startedAt), or a time. */
 export type EffectUntil = { round: string } | { combat: number } | { ts: Timestamp };
@@ -1093,6 +1097,14 @@ export interface Affliction {
   full?: boolean;
   /** Ends after the actor's next roll (Dirty Trick, SR5 p. 195: −4 on the target's next action). */
   nextAction?: boolean;
+  /** Dice of this instance when they vary (Disarm: −net hits, Entanglement: −net hits to Agility, Weak Side −1 / −2). */
+  value?: number;
+  /** Paired organs or limbs hit (eyes, ears, arms: 1 or 2, Run & Gun p. 113-114). */
+  count?: number;
+  /** The weapon the dice apply to (Disarm: only attacks with that weapon). */
+  weaponId?: string;
+  /** The grapple it belongs to (Entanglement): ends with it. */
+  holdId?: string;
 }
 
 /** Timed effect (`actor.effects`, written only by 35-gear): a drug, a slap patch, a crash, or a GM custom effect. */
@@ -1613,6 +1625,20 @@ export interface Attack {
   knockdown?: boolean;
   /** Superior Position (Run & Gun p. 119): the attacker holds / clinches the target, +2 dice. */
   superior?: boolean;
+  /** Specific Target (Run & Gun p. 112-115): the location aimed at (shared/combat.ts HIT_LOCATIONS). */
+  location?: string;
+  /** Specific Target: the effects the attacker wants, in order; one per net hit after the first applies if the target is damaged. */
+  wantEffects?: string[];
+  /** Specific Target: the effects applied after the soak. */
+  hitEffects?: string[];
+  /** A piercing weapon (firearm, bow, thrown, blade): a gut hit can cause Slow Death (Run & Gun p. 113). */
+  piercing?: boolean;
+  /** Break Weapon (Run & Gun p. 111): what the attacker damages, the weapon's Accuracy or its Reach. */
+  breakWhat?: 'accuracy' | 'reach';
+  /** A Feint of the attacker (Run & Gun p. 111-112) used up by this attack: the defender's dice penalty. */
+  feint?: number;
+  /** Technique / quality that lowered the called shot penalty (Run & Gun p. 135-141), for the log. */
+  shotEase?: number;
   /** The attacker rams with this vehicle of `attackerId` (SR5 p. 203): melee, DV from the Ramming Damage Table, AP −6. */
   ram?: { vehicleId: string; name: string; metersPerTurn: number };
   /** Biofeedback of a jumped-in rigger (half the vehicle's boxes, dumpshock): resisted with WIL + Firewall, no armor (SR5 p. 229, 266). */
@@ -1699,15 +1725,35 @@ export interface AttacksState {
   holds?: Hold[];
   /** Called shots at characters the table allows (shared/combat.ts CALLED_SHOTS ids); absent = all. GM setting. */
   calledShots?: string[];
+  /** Openings left by a Feint or a failed Disarm (Run & Gun p. 111), used up by the next attack between the two. */
+  openings?: Opening[];
 }
 
 /**
- * A grapple (`attacks.holds`): `holderId` subdues (Subduing, SR5 p. 195) or clinches (Run & Gun p. 119) `heldId`. `net`: the hold's
- * net hits, the threshold of an Escape test (Run & Gun p. 120). The holder has Superior Position (+2 dice against the held).
+ * An opening (`attacks.openings`): `attackerId`'s next attack against `defenderId` gets `value` — a Feint: the defender's dice
+ * (negative, Run & Gun p. 111-112); a failed Disarm: the attack dice with `weaponId` (+2, Run & Gun p. 111).
+ */
+export interface Opening {
+  id: string;
+  kind: 'feint' | 'counter';
+  attackerId: ActorId;
+  defenderId: ActorId;
+  value: number;
+  weaponId?: string;
+  until: EffectUntil;
+  ts: Timestamp;
+}
+
+/**
+ * A grapple (`attacks.holds`): `holderId` subdues (Subduing, SR5 p. 195), clinches (Run & Gun p. 119), entangles (Called Shot:
+ * Entanglement, p. 111) or pins (Called Shot: Pin, p. 112) `heldId`. `net`: the hold's net hits, the threshold of an Escape test
+ * (Run & Gun p. 120). Subdue / clinch: the holder has Superior Position (+2 dice against the held).
  */
 export interface Hold {
   id: string;
-  kind: 'subdue' | 'clinch';
+  kind: 'subdue' | 'clinch' | 'entangle' | 'pin';
+  /** Pin: the boxes the held still owes for a failed Break Free this Action Phase when ripping free (Run & Gun p. 112). */
+  shortfall?: number;
   holderId: ActorId;
   holderName: string;
   heldId: ActorId;
@@ -1724,6 +1770,7 @@ export interface AttacksView {
   blasts: Blast[];
   holds?: Hold[];
   calledShots?: string[];
+  openings?: Opening[];
   turn?: Record<ActorId, AttackTurnRecord>;
   myTurn?: Record<ActorId, Omit<AttackTurnRecord, 'key'>>;
 }
