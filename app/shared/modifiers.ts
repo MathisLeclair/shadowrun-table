@@ -15,7 +15,7 @@
 // Everything else (limits, skill / category / group / linked-attribute dice, condition monitor boxes, armor of implants and
 // qualities, soak, composure, memory…) is not stored anywhere and is applied here.
 import { derive, attr, armorTotal, armorValue, SKILL_BY_ID, SKILLS } from './sr5.ts';
-import { AFFLICTIONS } from './combat.ts';
+import { AFFLICTIONS, afflictionDice } from './combat.ts';
 import type { ActorLike, Actor, AttrKey, CatalogBonus, ConditionState, Effect, EffectType, Formula, Modifier, ModifierType, ItemBonus, KnowledgeType, MatrixMode, SpellEffectEntry, SustainingEntry, Weapon } from './types.ts';
 import type { AttrKeyish, LimitKey, Derived } from './sr5.ts';
 import { focusKind, focusEffects, focusWorks, metamagicEffects } from './magic.ts';
@@ -614,7 +614,8 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
     const untilTs = (a?.until as { ts?: number } | undefined)?.ts;
     if (!def || (untilTs !== undefined && now > untilTs)) continue;
     const source: ModifierSource = { list: 'afflictions', itemId: a.id, name: a.sourceEn ? `${def.en} (${a.sourceEn})` : def.en, nameFr: a.source ? `${def.name} (${a.source})` : def.name };
-    if (def.dice) out.push({ id: `afflictions:${a.id}:dice`, source, type: def.actionOnly ? 'actionTests' : 'allTests', target: null, value: def.dice, condition: null });
+    // Dice of the affliction (shared/combat.ts afflictionDice: toxins, Dirty Trick, the called shot effects of Run & Gun p. 111-115).
+    afflictionDice(a).forEach((d, i) => out.push({ id: `afflictions:${a.id}:${i ? `dice${i}` : 'dice'}`, source, type: d.type, target: d.target ?? null, value: d.value, condition: d.condition ?? null }));
     if (def.woundFactor) out.push({ id: `afflictions:${a.id}:wounds`, source, type: 'woundFactor', target: null, value: def.woundFactor, condition: null });
   }
   // Sustained spells (47-magic writes these mirrors of state.magic.sustained): −2 dice on every test per spell the actor

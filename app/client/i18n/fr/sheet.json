@@ -1619,5 +1619,17 @@
   "wearing off…": "se dissipe…",
   "Free Action.": "Action gratuite.",
   "Superior Position: you hold this target, +2 dice.": "Position supérieure : tu tiens cette cible, +2 dés.",
-  "{v} dice: next action": "{v} dés : prochaine action"
+  "{v} dice: next action": "{v} dés : prochaine action",
+  "Location": "Zone",
+  "{location} ({mod}, DV max {dv})": "{location} ({mod}, VD max {dv})",
+  "Each net hit after the first adds one effect if the target is damaged: the ticked ones first, then the others in order.": "Chaque succès net après le premier ajoute un effet si la cible subit des dommages : ceux cochés d’abord, puis les autres dans l’ordre.",
+  "its Accuracy (down to 3)": "sa Précision (jusqu’à 3)",
+  "its Reach (down to 0)": "son Allonge (jusqu’à 0)",
+  "{n} on melee defense": "{n} en défense de mêlée",
+  "Agility {n}": "Agilité {n}",
+  "{n} dice with that weapon": "{n} dés avec cette arme",
+  "{n} on hearing tests": "{n} aux tests liés à l’ouïe",
+  "{n} dice on actions": "{n} dés aux actions",
+  "{name} (both sides)": "{name} (des deux côtés)",
+  "{result} — the bleeding stops (Bleedout, Run & Gun p. 114)": "{result} — le saignement s’arrête (Saignement, Run & Gun p. 114)"
 }

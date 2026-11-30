@@ -7,8 +7,12 @@ import { combineEnv, environmentFor, toxinOutcome, TOXIN_BY_ID, stillActive, unt
 import { collectModifiers, poolModifiers, rollContext, derivedWithModifiers } from '../shared/modifiers.ts';
 import { rollScatter, blastOf, blastDvAt, blastReach, rangeFor, defenseLines, actionsForWeapon, unlockedActions, finalDamageType } from '../shared/combat.ts';
 import { CALLED_SHOT_DEF_BY_ID, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy } from '../shared/combat.ts';
+import {
+  calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction, afflictionDice, extendUntil, escapeTestOf,
+  breakableStats, isUnlocked, ACTION_BY_ID, holdsOn,
+} from '../shared/combat.ts';
 import type { EnvironmentInput, WeaponLike } from '../shared/combat.ts';
-import type { ActorLike } from '../shared/types.ts';
+import type { ActorLike, EffectUntil } from '../shared/types.ts';
 
 const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3291, env: { SR_ATTACK_TEST: '1' } });
 let failures = 0;
@@ -151,7 +155,75 @@ try {
     assert.equal(calledShotBlock(D['trick-shot'], { combat: false }), null, 'no target needed out of combat');
     assert.match(calledShotBlock(D['trick-shot'], { combat: true })!, /out of combat/);
     assert.match(calledShotBlock(D['dirty-trick'], { target: true, allowed: ['vitals'] })!, /does not allow/);
-    assert.ok(Object.values(D).every((c) => c.mod === -4 && c.source === 'SR5'));
+    assert.ok(Object.values(D).every((c) => c.mod === -4), 'all −4 (Specific Target: the location replaces it)');
+    assert.equal(Object.values(D).filter((c) => c.source === 'SR5').length, 8);
+    // Pages checked against the books: Blast Out of Hands … Knock Down on SR5 p. 195, Shake Up … Vitals on p. 196.
+    assert.deepEqual(Object.values(D).filter((c) => c.source === 'SR5').map((c) => `${c.id} ${c.page}`), [
+      'vitals 196', 'blast-out 195', 'dirty-trick 195', 'harder-knock 195', 'knock-down 195', 'shake-up 196', 'split-damage 196', 'trick-shot 196',
+    ]);
+  });
+  await test('Run & Gun called shots: weapons, martial art training, Reversal only when held (R&G p. 111-112)', () => {
+    const D = CALLED_SHOT_DEF_BY_ID;
+    const nodachi = { kind: 'melee', skill: 'blades', name: 'Nodachi' };
+    const fists = { kind: 'melee', skill: 'unarmed_combat', name: 'Mains nues' };
+    const whip = { kind: 'melee', skill: 'exotic_weapon', name: 'Fouet à bétail' };
+    const knife = { kind: 'ranged', skill: 'throwing_weapons', name: 'Throwing Knife' };
+    assert.match(calledShotBlock(D.disarm, { target: true, weapon: nodachi })!, /Unarmed Combat/);
+    assert.equal(calledShotBlock(D.disarm, { target: true, weapon: fists }), null);
+    assert.match(calledShotBlock(D.entanglement, { target: true, weapon: nodachi })!, /whip/);
+    assert.equal(calledShotBlock(D.entanglement, { target: true, weapon: whip }), null);
+    assert.match(calledShotBlock(D.pin, { target: true, weapon: nodachi })!, /bow or a throwing weapon/);
+    assert.equal(calledShotBlock(D.pin, { target: true, weapon: knife }), null);
+    assert.match(calledShotBlock(D['break-weapon'], { target: true, weapon: knife })!, /melee/);
+    assert.match(calledShotBlock(D.feint, { target: true, weapon: nodachi, unlocked: false })!, /martial art training/);
+    assert.match(calledShotBlock(D.reversal, { target: true, weapon: fists, heldByTarget: false })!, /holds you/);
+    assert.equal(calledShotBlock(D.reversal, { target: true, weapon: fists, heldByTarget: true }), null);
+    const judoka = { martialArts: [{ name: 'Boxe', techniques: [{ name: 'Coup ciblé (Feinte)' }] }] } as unknown as ActorLike; // partial actor fixture
+    assert.equal(calledShotUnlocked(D.feint, judoka), true, 'the technique, French name');
+    assert.equal(calledShotUnlocked(D.disarm, judoka), false);
+    assert.equal(calledShotUnlocked(D.reversal, judoka), true, 'any style');
+    assert.equal(calledShotUnlocked(D.reversal, {} as ActorLike), false);
+    assert.equal(calledShotUnlocked(D.vitals, {} as ActorLike), true, 'no training needed');
+    assert.equal(isUnlocked(ACTION_BY_ID.reversal, judoka), true, 'Reversal interrupt: any style');
+    assert.equal(isUnlocked(ACTION_BY_ID.reversal, {} as ActorLike), false);
+  });
+  await test('Specific Target locations (R&G p. 112-115) and technique reductions (p. 135-141)', () => {
+    const L = HIT_LOCATION_BY_ID;
+    assert.equal(HIT_LOCATIONS.length, 16);
+    assert.deepEqual([L.knee.mod, L.knee.dvLimit], [-8, 1]);
+    assert.deepEqual([L.sternum.mod, L.sternum.dvLimit, L.sternum.effects], [-10, 10, ['stunned', 'fatigued', 'winded']]);
+    assert.equal(locationDv(7, L.ear), 1);
+    assert.equal(locationDv(7, L.neck), 7);
+    assert.deepEqual(hitEffectsFor(L.knee, ['winded'], 3), ['winded', 'stunned'], 'one per net hit after the first, the wanted ones first');
+    assert.deepEqual(hitEffectsFor(L.knee, ['bogus'], 1), []);
+    const randori = { martialArts: [{ name: 'Judo', techniques: [{ name: 'Randori (Vitals)' }, { name: 'Dim Mak' }] }] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.vitals, randori).map((l) => [l.label, l.value]), [['Vitals', -4], ['Randori (Vitals)', 1]]);
+    assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.specific, randori, { location: L.knee }).map((l) => [l.label, l.value]), [['Knee', -8], ['Dim Mak', 1]]);
+    assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.specific, randori, { location: L.gut }).map((l) => l.value), [-6], 'Dim Mak: arms and legs only');
+  });
+  await test('called shot afflictions: paired organs, no doubling, longer when hit again, dice (R&G p. 112-115)', () => {
+    const combat = { active: true, startedAt: 7, round: 2 };
+    const list: Array<{ id: string; kind: string; until: EffectUntil; ts: number; count?: number; value?: number; weaponId?: string }> = [];
+    addAffliction(list, { id: 'a', kind: 'deafened', until: untilFor(combat, 0, { turns: 2 }), ts: 1 }, combat, 0);
+    addAffliction(list, { id: 'b', kind: 'deafened', until: untilFor(combat, 0, { turns: 1 }), ts: 2 }, combat, 0);
+    assert.equal(list.length, 1, 'the same effect does not stack');
+    assert.equal(list[0].count, 2, 'both ears');
+    assert.deepEqual(list[0].until, { round: '7:4' }, 'rounds 2-3, then one more');
+    assert.deepEqual(afflictionDice({ kind: 'deafened', count: 1 }), [{ type: 'skill', target: 'perception', value: -2, condition: 'skills-active-perception-hearing' }]);
+    assert.deepEqual(afflictionDice({ kind: 'deafened', count: 2 }), [{ type: 'actionTests', value: -4 }]);
+    assert.deepEqual(afflictionDice({ kind: 'blinded', count: 2 }), [{ type: 'actionTests', value: -8 }]);
+    assert.deepEqual(afflictionDice({ kind: 'entangled', value: -2 }), [{ type: 'skillAttribute', target: 'AGI', value: -2 }]);
+    assert.deepEqual(afflictionDice({ kind: 'looseGrip', value: -3, weaponId: 'w1' }), [{ type: 'weaponPool', target: 'w1', value: -3 }]);
+    assert.deepEqual(afflictionDice({ kind: 'winded' }), []);
+    assert.deepEqual(extendUntil({ ts: 100 }, { ts: 50 + 30 }, null, 50), { ts: 130 }, 'out of combat: the times add up');
+    // Defense lines: a Feint, a pin, a Weak Side against melee only.
+    const weak = { afflictions: [{ id: 'w', kind: 'weakSide', value: -2 }], weapons: [] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual(defenseLines(weak, { kind: 'melee', feint: 3 }, { pinned: true }).lines.map((l) => [l.key, l.value]), [['feint', -3], ['pinned', -2], ['weakSide', -2]]);
+    assert.deepEqual(defenseLines(weak, { kind: 'ranged' }, {}).lines, []);
+    assert.deepEqual(escapeTestOf('pin'), { attr: 'BOD', attr2: 'STR', type: 'simple', source: 'RG', page: 112 });
+    assert.equal(escapeTestOf('entangle').skillId, 'escape_artist');
+    assert.deepEqual(breakableStats({ accuracy: 3, reach: 1 }), { accuracy: false, reach: true });
+    assert.deepEqual(breakableStats({ accuracy: '6(7)', reach: 0 }), { accuracy: true, reach: false });
   });
   await test('knockdown (SR5 p. 194), Knock Down / Subduing threshold (p. 195), gel rounds (p. 434), split damage (p. 196)', () => {
     assert.equal(knockedDown(6, 5), true);
@@ -683,6 +755,242 @@ try {
     await settle();
     assert.ok(!statusOf(tok.id).includes('à terre'));
     await gm.send('combat/end', {});
+  });
+
+  console.log('Run & Gun called shots, hit locations, Reversal (R&G p. 111-115, 124)');
+  const fresh = async () => {
+    await gm.send('actor/update', { actorId: 'pc_anthony', patch: { condition: { ...gm.state.actors.pc_anthony.condition, physical: 0, stun: 0, overflow: 0 } } });
+    await gm.send('attack/clear', { all: true });
+  };
+  const atkOf = (id: string) => gm.state.attacks.list.find((a) => a.id === id)!;
+  const defenseBreakdown = (attackId: string) => {
+    const a = atkOf(attackId);
+    return (gm.state.log as Array<{ id: string; roll?: { breakdown?: string } }>).find((e) => e.id === a.defenseLogId)?.roll?.breakdown || '';
+  };
+  const affl = (id: string, kind: string) => (gm.state.actors[id].afflictions || []).filter((a) => a.kind === kind);
+  // Skills and weapons for the tests: Throwing Weapons and Exotic Weapon 4, a bullwhip, a throwing knife.
+  await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'skills', item: { id: 'throwing_weapons', rating: 4 } });
+  await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'skills', item: { id: 'exotic_weapon', rating: 4 } });
+  const WHIP = await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'weapons', item: { name: 'Bullwhip', nameFr: 'Fouet à bétail', kind: 'melee', skill: 'exotic_weapon', damage: '(STR+1)P', accuracy: 6, reach: 2, ap: '+3', equipped: true } });
+  const KNIFE = await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'weapons', item: { name: 'Throwing Knife', kind: 'ranged', skill: 'throwing_weapons', damage: '(STR+1)P', accuracy: 'Physical', ap: '-1', equipped: true } });
+  await settle();
+
+  await test('Specific Target: the knee’s −8 replaces −4, DV capped at 1, the wanted effect on damage (R&G p. 112-114)', async () => {
+    await fresh();
+    const d = await dummy(12, 8);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: d.token.id, calledShot: 'specific' }), /location/);
+    await dice(ALL6, ALL1, ALL1, ALL6);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id, calledShot: 'specific', location: 'knee', effects: ['winded'] });
+    assert.match(r.breakdown, /Knee −8/);
+    assert.doesNotMatch(r.breakdown, /Specific Target −4/);
+    const def = await gm.send('attack/defend', { attackId: r.attackId });
+    assert.equal(def.attack.modifiedDv, 1, 'net hits add no DV, the knee caps it');
+    const s = await gm.send('attack/soak', { attackId: r.attackId });
+    assert.equal(s.attack.damage, 1);
+    assert.deepEqual(s.attack.hitEffects, ['winded', 'stunned'], 'net 3: two effects, the wanted one first');
+    await settle();
+    assert.equal(affl(d.id, 'winded').length, 1);
+    assert.ok(logKeys().some((k) => /^Hit to the \{location\}/.test(k)));
+    // Fully resisted: no effect.
+    const d2 = await dummy(12, 10);
+    await dice(ALL6, ALL1, ALL6);
+    const r2 = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d2.token.id, calledShot: 'specific', location: 'thigh' });
+    await gm.send('attack/defend', { attackId: r2.attackId });
+    const s2 = await gm.send('attack/soak', { attackId: r2.attackId });
+    assert.equal(s2.attack.damage, 0);
+    await settle();
+    assert.deepEqual(gm.state.actors[d2.id].afflictions || [], []);
+  });
+  await test('Feint: no damage, the next attack gives the target −net hits on its defense, used once; players need the technique', async () => {
+    await fresh();
+    const d = await dummy(12, 12);
+    await rejects(p1.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id, calledShot: 'feint' }), /martial art training/);
+    await dice(ALL6, ALL1);
+    const f = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id, calledShot: 'feint' });
+    const fd = await gm.send('attack/defend', { attackId: f.attackId });
+    assert.equal(fd.attack.status, 'done');
+    await settle();
+    assert.equal(gm.state.actors[d.id].condition.physical, 0, 'no damage');
+    const opening = gm.state.attacks.openings?.find((o) => o.kind === 'feint' && o.defenderId === d.id);
+    assert.equal(opening?.value, -fd.attack.net);
+    await dice(ALL6, ALL1);
+    const hit = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id });
+    await gm.send('attack/defend', { attackId: hit.attackId });
+    await settle();
+    assert.equal(atkOf(hit.attackId).feint, fd.attack.net);
+    assert.match(defenseBreakdown(hit.attackId), new RegExp(`Feint −${fd.attack.net}`));
+    assert.ok(!(gm.state.attacks.openings || []).some((o) => o.kind === 'feint'), 'used up');
+  });
+  await test('Disarm: STR + net hits beat the Physical limit → the gun changes hands, not ready; a miss gives the target +2 back', async () => {
+    await fresh();
+    const d = await dummy(12, 14);
+    await dice(ALL6, ALL1);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, calledShot: 'disarm' });
+    await gm.send('attack/defend', { attackId: r.attackId });
+    await settle();
+    assert.ok(!gm.state.actors[d.id].weapons.some((w) => /Fichetti/.test(w.name)), 'the Cleaner lost its gun');
+    const taken = gm.state.actors.pc_anthony.weapons.find((w) => /Fichetti/.test(w.name))!;
+    assert.equal(taken?.equipped, false, 'Ready Weapon to use it');
+    // A miss: the Cleaner gets +2 with its Fichetti at Anthony.
+    const d2 = await dummy(12, 16);
+    await dice([6, 2, 2, 2, 2, 2, 2], ALL6);
+    const m = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d2.token.id, calledShot: 'disarm' });
+    const md = await gm.send('attack/defend', { attackId: m.attackId });
+    assert.equal(md.attack.status, 'missed');
+    await settle();
+    const fich = gm.state.actors[d2.id].weapons.find((w) => /Fichetti/.test(w.name))!;
+    await gm.send('weapon/reload', { actorId: d2.id, weaponId: fich.id, free: true }).catch(() => {});
+    const anthonyTok = gm.state.maps[mapId].tokens.find((t) => t.actorId === 'pc_anthony' && !t.vehicleId)!;
+    const back = await gm.send('attack/roll', { actorId: d2.id, weaponId: fich.id, skillId: 'pistols', targetTokenId: anthonyTok.id });
+    assert.match(back.breakdown, /Failed disarm \+2/);
+    await gm.send('attack/cancel', { attackId: back.attackId }).catch(() => {});
+  });
+  await test('Break Weapon: the gun resists as a barrier and loses 1 Accuracy (R&G p. 111, SR5 p. 197)', async () => {
+    await fresh();
+    const d = await dummy(14, 8);
+    const before = Number(gm.state.actors[d.id].weapons.find((w) => /Fichetti/.test(w.name))!.accuracy);
+    await dice(ALL6, ALL1, ALL1);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id, calledShot: 'break-weapon' });
+    const res = await gm.send('attack/defend', { attackId: r.attackId });
+    assert.equal(res.attack.status, 'done');
+    await settle();
+    assert.equal(Number(gm.state.actors[d.id].weapons.find((w) => /Fichetti/.test(w.name))!.accuracy), before - 1);
+    assert.equal(gm.state.actors[d.id].condition.physical, 0, 'the character takes no damage');
+  });
+  await test('Entanglement: a whip lowers the target’s Agility until it escapes with Escape Artist + AGI', async () => {
+    await fresh();
+    const d = await dummy(14, 10);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id, calledShot: 'entanglement' }), /whip/);
+    await dice([6, 2, 2, 2, 2], [2]);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: WHIP, skillId: 'exotic_weapon', targetTokenId: d.token.id, calledShot: 'entanglement' });
+    const res = await gm.send('attack/defend', { attackId: r.attackId });
+    assert.equal(res.attack.net, 1);
+    await settle();
+    const hold = holdsOn(gm.state.attacks.holds, d.id).find((h) => h.kind === 'entangle')!;
+    assert.ok(hold, 'entangle hold');
+    assert.equal(affl(d.id, 'entangled')[0]?.value, -1);
+    const roll = await gm.send('dice/roll', { actorId: d.id, skillId: 'pistols', label: 'Pistols' });
+    assert.ok((roll.mods || []).some((m: { id: string; value: number; state: string }) => /^afflictions:/.test(m.id) && m.value === -1 && m.state === 'applied'), 'Agility −1 on AGI skills');
+    await dice(ALL6);
+    const esc = await gm.send('attack/roll', { actorId: d.id, actionId: 'escape', label: 'Escape', holdId: hold.id });
+    assert.equal(esc.escaped, true);
+    assert.match(esc.breakdown, /Escape Artist|AGI/);
+    await settle();
+    assert.equal(holdsOn(gm.state.attacks.holds, d.id).length, 0);
+    assert.equal(affl(d.id, 'entangled').length, 0, 'Agility back');
+  });
+  await test('Pin: a throwing knife pins the target (−2 on its defense), ripping free costs a box per net hit', async () => {
+    await fresh();
+    const d = await dummy(14, 12);
+    await dice(ALL6, ALL1, ALL6);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: KNIFE, skillId: 'throwing_weapons', targetTokenId: d.token.id, calledShot: 'pin' });
+    const res = await gm.send('attack/defend', { attackId: r.attackId });
+    assert.ok(res.attack.modifiedDv > 9, `DV ${res.attack.modifiedDv} beats the armor vest`);
+    await gm.send('attack/soak', { attackId: r.attackId });
+    await settle();
+    const hold = holdsOn(gm.state.attacks.holds, d.id).find((h) => h.kind === 'pin')!;
+    assert.ok(hold, 'pinned');
+    await dice(ALL6, ALL1);
+    const next = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id });
+    await gm.send('attack/defend', { attackId: next.attackId });
+    await settle();
+    assert.match(defenseBreakdown(next.attackId), /Pinned −2/);
+    await rejects(p1.send('attack/grapple', { holdId: hold.id, op: 'release' }), /./);
+    const physical = gm.state.actors[d.id].condition.physical;
+    const rip = await gm.send('attack/grapple', { holdId: hold.id, op: 'rip' });
+    assert.equal(rip.damage, hold.net);
+    await settle();
+    assert.equal(holdsOn(gm.state.attacks.holds, d.id).length, 0);
+    assert.ok(gm.state.actors[d.id].condition.physical > physical || gm.state.actors[d.id].condition.overflow > 0, 'damage taken');
+  });
+  await test('Reversal: the held Anthony turns the subdue hold around; the Cleaner’s Reversal interrupt turns it back', async () => {
+    await fresh();
+    const d = await dummy(14, 14);
+    const attrs = gm.state.actors[d.id].attributes;
+    await gm.send('actor/update', { actorId: d.id, patch: { attributes: { ...attrs, STR: 12 } } });
+    const anthonyTok = gm.state.maps[mapId].tokens.find((t) => t.actorId === 'pc_anthony' && !t.vehicleId)!;
+    const mains = gm.state.actors[d.id].weapons.find((w) => w.kind === 'melee')!;
+    await rejects(p1.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, calledShot: 'reversal' }), /holds you/);
+    await dice([5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], [2]);
+    const sub = await gm.send('attack/roll', { actorId: d.id, weaponId: mains.id, skillId: 'unarmed_combat', targetTokenId: anthonyTok.id, actionId: 'subduing' });
+    await gm.send('attack/defend', { attackId: sub.attackId });
+    await settle();
+    assert.equal(holdBy(gm.state.attacks.holds, d.id, 'pc_anthony')?.kind, 'subdue');
+    // Anthony knows Kenjutsu: martial art training for the Reversal called shot.
+    await dice(ALL6, ALL1);
+    const rev = await p1.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, calledShot: 'reversal' });
+    await gm.send('attack/defend', { attackId: rev.attackId });
+    await settle();
+    const mine = holdBy(gm.state.attacks.holds, 'pc_anthony', d.id)!;
+    assert.equal(mine?.kind, 'subdue', 'the roles are reversed');
+    assert.equal(holdBy(gm.state.attacks.holds, d.id, 'pc_anthony'), null);
+    assert.ok(statusOf(d.token.id).includes('entravé'));
+    assert.ok(!statusOf(anthonyTok.id).includes('entravé'));
+    // The Cleaner's interrupt: Unarmed Combat + AGI against a threshold of the hold's net hits (the GM may roll it without the training).
+    await dice(ALL6);
+    const back = await gm.send('attack/roll', { actorId: d.id, actionId: 'reversal', label: 'Reversal' });
+    assert.equal(back.reversed, true);
+    await settle();
+    assert.equal(holdBy(gm.state.attacks.holds, d.id, 'pc_anthony')?.kind, 'subdue');
+    await gm.send('attack/grapple', { holdId: holdBy(gm.state.attacks.holds, d.id, 'pc_anthony')!.id, op: 'release' });
+  });
+  await test('a technique lowers a called shot’s penalty: Randori (Vitals) +1 (R&G p. 140)', async () => {
+    await fresh();
+    const d = await dummy(16, 8);
+    const judo = await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'martialArts', item: { name: 'Judo' } });
+    await gm.send('actor/addSubItem', { actorId: 'pc_anthony', list: 'martialArts', itemId: judo, sub: 'techniques', item: { name: 'Randori (Vitals)' } });
+    await settle();
+    await reloadColt();
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: d.token.id, calledShot: 'vitals' });
+    assert.match(r.breakdown, /Vitals −4/);
+    assert.match(r.breakdown, /Randori \(Vitals\) \+1/);
+  });
+  await test('in combat: a jaw hit stuns (−5 Initiative), a thigh hit winds (Complex Actions flagged), a neck hit bleeds (1P per action)', async () => {
+    await fresh();
+    const jaw = await dummy(16, 10);
+    const thigh = await dummy(16, 12);
+    const neck = await dummy(16, 14);
+    await gm.send('combat/start', {});
+    await gm.send('combat/rollAll', {});
+    await settle();
+    const entry = (id: string) => gm.state.combat.entries.find((e) => e.actorId === id)!;
+    // Jaw (−8, DV 2): Stunned, BOD + WIL (2) failed → −5 Initiative.
+    const score = entry(jaw.id).score;
+    await dice(ALL6, ALL1, ALL1, ALL1);
+    const j = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: jaw.token.id, calledShot: 'specific', location: 'jaw' });
+    await gm.send('attack/defend', { attackId: j.attackId });
+    const js = await gm.send('attack/soak', { attackId: j.attackId });
+    assert.deepEqual(js.attack.hitEffects, ['stunned', 'mute']);
+    await settle();
+    assert.equal(affl(jaw.id, 'mute').length, 1);
+    assert.equal(entry(jaw.id).score, score - 5);
+    // Thigh (−6, DV 3): Winded → a Complex Action is flagged.
+    await reloadColt();
+    await dice(ALL6, ALL1, ALL1);
+    const t = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: thigh.token.id, calledShot: 'specific', location: 'thigh', effects: ['winded'] });
+    await gm.send('attack/defend', { attackId: t.attackId });
+    await gm.send('attack/soak', { attackId: t.attackId });
+    await settle();
+    assert.equal(affl(thigh.id, 'winded').length, 1);
+    const spent = await gm.send('combat/spend', { entryId: entry(thigh.id).id, actionId: 'use-skill' });
+    assert.equal(spent.over, true);
+    await settle();
+    const flagged = (gm.state.log as Array<{ i18n?: { key: string; params?: { reason?: { t?: string } } } }>).find((e) => e.i18n?.key === '{name}: {action} ({type}) — {reason}');
+    assert.equal(flagged?.i18n?.params?.reason?.t, 'winded: no Complex Action');
+    // Neck (−8, DV up to 10): Bleedout → 1P for the next action.
+    await dice(ALL6, ALL1, [6, 6, 6, 6, 6, 1, 1, 1], ALL6);
+    const n = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: neck.token.id, calledShot: 'specific', location: 'neck', effects: ['bleedout'] });
+    await gm.send('attack/defend', { attackId: n.attackId });
+    const ns = await gm.send('attack/soak', { attackId: n.attackId });
+    assert.deepEqual(ns.attack.hitEffects, ['bleedout', 'stunned']);
+    await settle();
+    const p = gm.state.actors[neck.id].condition.physical;
+    await gm.send('combat/spend', { entryId: entry(neck.id).id, actionId: 'observe' });
+    await settle();
+    assert.equal(gm.state.actors[neck.id].condition.physical, p + 1);
+    assert.ok(logKeys().some((k) => /bleeds out/.test(k)));
+    await gm.send('combat/end', {});
+    await gm.send('attack/clear', { all: true });
   });
 } catch (err) {
   failures++;

@@ -25,12 +25,18 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
   `effect`, `until` ({ round: 'startedAt:round' } | { combat: startedAt } | { ts }), `toxinId`.
 - `attacks.turn: { [actorId]: { key: combatTurnKey, defended, boosts: [defense option ids paid for the turn], once:
   [action ids] } }` — GM only.
-- `actor.afflictions: [{ id, kind, source, sourceEn, ts, until, nextAction? }]` (characters' actors); `nextAction` (Dirty
-  Trick) ends after the actor's next action test (10-characters `performRoll`).
-- `attacks.holds: [Hold]` grapples in progress (subdue / clinch, holder, held, net hits); `attacks.calledShots?: [ids]` the
-  called shots at characters the GM allows (absent = all). Players see the holds between visible characters.
+- `actor.afflictions: [{ id, kind, source, sourceEn, ts, until, nextAction?, value?, count?, weaponId?, holdId? }]`
+  (characters' actors); `nextAction` (Dirty Trick, Disarm's shaken grip) ends after the actor's next action test
+  (10-characters `performRoll`). `value` = dice that vary (Entanglement, Disarm, Weak Side), `count` = paired organs / arms,
+  `holdId` = the entanglement it ends with. Dice: `afflictionDice()` (shared/combat.ts), read by shared/modifiers.ts.
+- `attacks.holds: [Hold]` grapples and restraints in progress (subdue / clinch / entangle / pin, holder, held, net hits,
+  `shortfall` of a failed Break Free from a pin); `attacks.calledShots?: [ids]` the called shots at characters the GM allows
+  (absent = all). `attacks.openings: [Opening]` a Feint's defense penalty / a failed Disarm's +2, used by the next attack
+  between the two (players see their characters' own). Players see the holds between visible characters.
 - Attack fields of called shots / grapples: `calledShot` (a `CALLED_SHOTS` id for a character, a `VEHICLE_CALLED_SHOTS` id
-  with `vehicle`), `glitch: 'glitch'|'critical'`, `gel`, `split: { P, S }`, `knockdown`, `superior`.
+  with `vehicle`), `glitch: 'glitch'|'critical'`, `gel`, `split: { P, S }`, `knockdown`, `superior`, `location` /
+  `wantEffects` / `hitEffects` / `piercing` (Specific Target), `breakWhat` (Break Weapon), `feint` (the Feint used up),
+  `shotEase` (technique lines).
 
 ## Actions
 
@@ -55,10 +61,18 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
     reach of the blast; gas → a `toxin` attack per token in the cloud. Otherwise: a `defense` attack (0 hits =
     `missed`). Returns the roll + `attackId` / `blast`.
   - Called shot at a character `{ calledShot }` (SR5 p. 195-196, [rules](../rules/combat.md#called-shots-at-characters-sr5-p-195-196)):
-    refused when `calledShotBlock` says so (melee only, Stun weapon, out of combat, the table's list), with the « Called
-    Shot » action, an area weapon or a test action; Splitting the Damage needs armor above the AP. −4 line, a Free Action
-    `call-shot` on the tracker. Trick Shot: no attack, a log line. Superior Position +2 when the attacker holds the target.
-  - `actionId: 'escape'`: only for a held character; hits ≥ the hold's net hits end it (`escaped` in the reply).
+    refused when `calledShotBlock` says so (melee only, Unarmed Combat, a whip / chain / rope, a bow or throwing weapon, Stun
+    weapon, martial art training for players — `calledShotUnlocked` —, Reversal only against the holder, out of combat, the
+    table's list), with the « Called Shot » action, an area weapon or a test action; Splitting the Damage needs armor above
+    the AP; Specific Target needs `location` (a `HIT_LOCATIONS` id) and takes `effects` (wanted ones, in order); Break
+    Weapon takes `breakWhat: 'accuracy'|'reach'`. Dice lines: `calledShotLines` (the shot's or the location's modifier, a
+    +1 line per technique that lowers it), a Free Action `call-shot` on the tracker. Trick Shot: no attack, a log line.
+    Superior Position +2 when the attacker holds the target; a Feint opening on the target sets `atk.feint`; a failed Disarm's
+    opening adds « Failed disarm +2 »; Broken Grip −1 per arm on Subduing / Clinch.
+  - `actionId: 'escape'` `{ holdId? }`: only for a held character (the named hold, else its grapple first); the test follows
+    the hold (`escapeTestOf`: Unarmed Combat + STR, Escape Artist + AGI, BOD + STR Simple); hits ≥ the hold's net hits end it
+    (`escaped` in the reply). `actionId: 'reversal'` (interrupt, −7 Initiative): hits ≥ the grapple's net hits (Defiant
+    Dance −1 against a subdue hold) swap it (`reversed`).
 - `attack/defend` (owner of the target, GM for NPCs) `{ attackId, options: ['dodge'|'parry'|'block'|'full'|'agile'|
   'acrobatic'|'perceptive'|'pretty'], situations: ['cover-partial'|'cover-good'|'running'|'prone'|'in-melee'|'vehicle'],
   modifier, explode }`: net ≤ 0 → `missed` (net 0 with a cover chip: « the shot hits the cover » log note); no damage
@@ -67,12 +81,20 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
   20 m+; the client sends the chips as usual (the defender may untick them). A hit by a
   natural attack logs its element (SR5 170-171) and Engulf's follow-up rule; a melee hit on a materialized critter with
   Energy Aura adds a `soak` attack against the attacker (DV MAG × 2, AP −MAG, « Energy Aura », SR5 396).
-  After the defense: the called shot's effect on a hit (`applyCharacterShot`), a glitched Knock Down (`knockDownGlitch`),
-  Subduing / Clinch holds (`resolveGrapple`).
+  After the defense: the called shot's effect on a hit (`applyCharacterShot`: Break Weapon's barrier roll, Disarm, Entanglement,
+  Feint, Pin, Reversal…), a failed Disarm's opening, a glitched Knock Down (`knockDownGlitch`), Subduing / Clinch holds
+  (`resolveGrapple`). A pinned defender gets −2 (`defenseLines({ pinned })`), a Weak Side −1/−2 against melee. Specific Target:
+  the DV is the location's cap, net hits not added.
 - `attack/soak` `{ attackId, modifier, explode }`; a `toxin` attack's soak is the Toxin Resistance Test. Splitting the Damage
-  splits the boxes; then the knockdown check (`checkKnockdown`, also after direct spells and `attack/resolve`).
-- `attack/grapple { holdId, op: 'damage'|'release' }` (the holder's owner or the GM): Stun DV = STR soak attack (subdue
-  holds; a Complex Action counted), or let go. `attack/settings { calledShots: [ids] | null }` (GM).
+  splits the boxes; then the knockdown check (`checkKnockdown`, also after direct spells and `attack/resolve`), then the
+  Specific Target effects when the target took damage (`applyHitEffects`: the target's reflex tests — attributes and wound
+  modifier only — and the afflictions).
+- `attack/grapple { holdId, op: 'damage'|'release'|'rip' }`: the holder's owner or the GM: Stun DV = STR soak attack (subdue
+  holds; a Complex Action counted), or let go (a pin only by the GM); the pinned character's owner or the GM: `rip` (a Free
+  Action, net hits + shortfall unresisted Physical boxes). `attack/settings { calledShots: [ids] | null }` (GM).
+- Hooks: `actionHooks` (server/lib/combat-actions.ts) — Bleedout costs 1P for each action the tracker records but First Aid
+  (`actionId: 'firstAid'`); `recordAction` flags a Complex Action of a Winded character. 34-heal: First Aid with 4+ hits
+  ends Bleedout. 30-combat: a Buckled character can't Stand Up.
 - Test hook: `SR_ATTACK_TEST=1` enables `attack/testDice { rolls: [[faces]…] }`: the next attack / defense / soak rolls of
   this module use these dice (one list per roll, cycled).
 - GM: `attack/auto` (defense then soak without options, the cover situation of `coverSituation` ticked), `attack/resolve { outcome: 'missed'|'damage', amount, type }`,
@@ -96,5 +118,7 @@ vehicle's monitor, a jumped-in rigger's biofeedback (`Attack.feedback`); blasts 
   blasts with DV rings — `renderer.drawCombatMarks`) and a target banner with « Attaquer » (RollDialog). RollDialog:
   « Action » / « Cible » / « Munition » / « Called shot » for weapon attacks → `attack/roll`. The sheet's Combat tab lists the unlocked
   « Actions spéciales » (« Utiliser »). `AttackTray` (global): defend / soak prompts, results, GM shortcuts, and the holds the user takes part in
-(`combat/Holds.tsx`: Hurt (STR) / Let go for the holder, Escape for the held). Combat dock (GM): ◎ = called shots allowed.
+(`combat/Holds.tsx`: Hurt (STR) / Let go for the holder; Escape / Break free, Rip free (pin) and Reversal (martial art) for the
+held). RollDialog's called shot picker adds the location select and its effect toggles (Specific Target) and the Accuracy /
+Reach choice (Break Weapon). Combat dock (GM): ◎ = called shots allowed.
 Map: a held player's token can't be moved (20-maps `doMove`).

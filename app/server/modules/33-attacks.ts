@@ -2,28 +2,30 @@
 // grenades / launchers (aimed point, scatter, blast on the map) and the special combat actions (SR5 + Run & Gun, shared/combat.js).
 // Rolls go through the characters module's performRoll (same modifiers, log entries and Edge as « dice/roll »).
 // State: attacks: { list: [Attack] (newest first, max 60), blasts: [Blast] (max 12), turn: { [actorId]: { key, defended, boosts, once } } }.
-import { parseDamage, attr } from '../../shared/sr5.ts';
+import { parseDamage, attr, armorTotal } from '../../shared/sr5.ts';
 import {
   ACTION_BY_ID, isUnlocked, rangeFor, rangeClass, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, pruneExpired, areaEffectOf,
   LASTING_EFFECTS, TOXIN_BY_ID, toxinFromText, toxinOutcome, toxinProtection, untilFor, AFFLICTIONS,
   cellDistance, isAreaWeapon, scatterDice, rollScatter, blastOf, blastDvAt, blastReach, defenseLines,
   finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType, coverSituation, PRONE_STATUS,
   CALLED_SHOT_DEF_BY_ID, CALLED_SHOTS, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy,
-  SUPERIOR_POSITION, SUBDUED_STATUS, type CalledShotDef,
+  SUPERIOR_POSITION, SUBDUED_STATUS, type CalledShotDef, calledShotUnlocked, calledShotLines, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction,
+  stillActive, isGrapple, holdsOn, escapeTestOf, breakableStats, WEAPON_BARRIER, BREAK_ACCURACY_FLOOR, CALLED_SHOT_EASE, unlockNames,
+  norm, HIT_EFFECTS, weaponBaseAccuracy, type HitLocationDef, type HitEffectId,
 } from '../../shared/combat.ts';
-import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed } from '../../client/modules/sheet/inventory.ts';
+import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed, ON_BODY } from '../../client/modules/sheet/inventory.ts';
 import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '../../shared/vision.ts';
 import { effectsLookup, deriveFull } from '../lib/modifiers.ts';
 import { performRoll, applyDamage } from './10-characters.ts';
 import { ELEMENTS, elementLabel, hasEnergyAura, type CombatSpellProfile, type SpellElement } from '../../shared/magic.ts';
 import { spendInitiative, combatTurnKey, loseInitiative } from './30-combat.ts';
-import { recordAction } from '../lib/combat-actions.ts';
+import { recordAction, actionHooks } from '../lib/combat-actions.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } from '../lib/vehicles.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
 import type { PlanLine } from '../../shared/vehicles.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal, RollPayload } from './10-characters.ts';
 import type {
-  ActionContext, Actor, ActorId, AfflictionKind, AttrKey, Attack, AttacksState, AttackTurnRecord, Blast, BlastHit, BiName, DamageType, GameMap, GameView, Hold,
+  ActionContext, Actor, ActorId, Affliction, AfflictionKind, AttrKey, Attack, AttacksState, AttackTurnRecord, Blast, BlastHit, BiName, DamageType, GameMap, GameView, Hold, Opening,
   I18nEntry, I18nMessage, I18nParams, Point, ServerModule, SessionUser, TableState, Token, Vehicle,
 } from '../../shared/types.ts';
 
@@ -146,22 +148,313 @@ function checkKnockdown(ctx: ActionContext, atk: Attack, target: Actor, boxes: n
 }
 
 const holdsOf = (state: TableState): Hold[] => slice(state).holds!;
-/** End a hold; the held character's token loses « entravé » unless another subdue hold remains. */
+/** Drop the afflictions tied to a hold (an entanglement's Agility penalty). */
+function dropHoldAfflictions(state: TableState, hold: Hold): void {
+  const held = state.actors[hold.heldId];
+  if (held?.afflictions?.length) held.afflictions = held.afflictions.filter((a) => a.holdId !== hold.id);
+}
+/** End a hold; the held character's token loses « entravé » unless another subdue hold remains; an entanglement gives the Agility back. */
 function releaseHold(ctx: ActionContext, hold: Hold): void {
   const s = slice(ctx.state);
   s.holds = s.holds!.filter((h) => h.id !== hold.id);
   if (!s.holds.some((h) => h.heldId === hold.heldId && h.kind === 'subdue')) setActorStatus(ctx, hold.heldId, hold.mapId, SUBDUED_STATUS, false);
+  dropHoldAfflictions(ctx.state, hold);
 }
-/** Holds whose characters are gone are dropped. */
-function pruneHolds(state: TableState): void {
+/** Holds whose characters are gone are dropped; openings (Feint, failed Disarm) past their time too. */
+function pruneHolds(state: TableState, now: number): void {
   const s = slice(state);
-  s.holds = s.holds!.filter((h) => state.actors[h.holderId] && state.actors[h.heldId]);
+  const gone = s.holds!.filter((h) => !state.actors[h.holderId] || !state.actors[h.heldId]);
+  for (const h of gone) dropHoldAfflictions(state, h);
+  if (gone.length) s.holds = s.holds!.filter((h) => !gone.includes(h));
+  if (s.openings?.length) s.openings = s.openings.filter((o) => state.actors[o.attackerId] && state.actors[o.defenderId] && stillActive(o.until, state.combat, now));
 }
 
 /** The ready item a Blast Out of Hands knocks away: a ready weapon that is not natural or unarmed, a gun first. */
 function heldItem(actor: Actor): Loose | null {
   const ready = (actor.weapons || []).filter((w) => w && w.equipped !== false && !w.natural && !isUnarmed(w) && !isLauncherProfile(w));
   return ready.find((w) => w.kind !== 'melee') || ready[0] || null;
+}
+/** The weapon a Break Weapon or a Disarm goes for: a ready one in hand (not natural, unarmed or an implant), a melee weapon first for Break Weapon. */
+function weaponInHand(actor: Actor, meleeFirst: boolean): Loose | null {
+  const ready = (actor.weapons || []).filter((w) => w && w.equipped !== false && !w.natural && !isUnarmed(w) && !isLauncherProfile(w) && !w.augId && !w.vehicleId);
+  return (meleeFirst ? ready.find((w) => w.kind === 'melee') : ready.find((w) => w.kind !== 'melee')) || ready[0] || null;
+}
+
+/** A lasting called shot effect (Run & Gun p. 111-115) on a character: not doubled, extended when it hits again. */
+function afflict(ctx: ActionContext, target: Actor, kind: AfflictionKind, source: string, o: { turns?: number; ms?: number; value?: number; count?: number; weaponId?: string; holdId?: string; nextAction?: boolean } = {}): Affliction {
+  const until = o.ms ? { ts: ctx.now + o.ms } : untilFor(ctx.state.combat, ctx.now, o.turns ? { turns: o.turns } : { long: true });
+  const list = (target.afflictions = Array.isArray(target.afflictions) ? target.afflictions : []);
+  return addAffliction(list, {
+    id: ctx.uid('aff'), kind, source, sourceEn: source, ts: ctx.now, until,
+    ...(o.value !== undefined ? { value: o.value } : {}), ...(o.count ? { count: o.count } : {}), ...(o.weaponId ? { weaponId: o.weaponId } : {}),
+    ...(o.holdId ? { holdId: o.holdId } : {}), ...(o.nextAction ? { nextAction: true } : {}),
+  }, ctx.state.combat, ctx.now);
+}
+
+/**
+ * A quick test the target makes against a called shot effect (Run & Gun p. 112-115: Body + Willpower, Composure, Strength +
+ * Agility…): the attributes with the wound modifier, nothing else — a reflex, not an action (no Dirty Trick, no action penalty).
+ * Returns the hits (0 when no die is left).
+ */
+function reflexTest(ctx: ActionContext, atk: Attack, target: Actor, attrs: AttrKey[], label: string, threshold: number): number {
+  const parts = attrs.map((k) => `${k} ${attr(target, k)}`);
+  const pool = attrs.reduce((n, k) => n + attr(target, k), 0);
+  const wounds = deriveFull(target).woundModifier || 0;
+  try {
+    const r = performRoll(ctx, { actorId: target.id, label, limit: null }, {
+      basePool: { pool, parts }, bonus: wounds ? [{ label: 'wounds', value: wounds }] : [], rng: nextRng(),
+      logExtra: { attackId: atk.id, labelI18n: threshold ? { key: tk('{label} ({n})'), params: { label: { t: label }, n: threshold } } : { key: label } },
+    });
+    return r.hits;
+  } catch (err) {
+    if ((err as { i18nKey?: string }).i18nKey === 'Dice pool of zero: automatic failure') return 0;
+    throw err;
+  }
+}
+
+/**
+ * Break Weapon (Run & Gun p. 111): the target's weapon resists as Heavy Material (SR5 p. 197: Structure 6 + Armor 8, AP
+ * modifies the Armor; Stun damage and a DV that does not beat the Armor do nothing). Damaged, it loses 1 Accuracy (not below 3)
+ * or 1 Reach (not below 0), as the attacker chose.
+ */
+function breakWeapon(ctx: ActionContext, atk: Attack, target: Actor): void {
+  const gmOnly = atk.gmOnly;
+  const w = weaponInHand(target, true);
+  const params = { attacker: atk.attackerName, target: target.name };
+  if (!w) {
+    logAttack(ctx, tk('{attacker} goes for {target}’s weapon, but it holds none.'), params, gmOnly);
+    return;
+  }
+  const can = breakableStats(w);
+  const what = atk.breakWhat === 'reach' ? (can.reach ? 'reach' : can.accuracy ? 'accuracy' : null) : can.accuracy ? 'accuracy' : can.reach ? 'reach' : null;
+  const dv = (atk.dv ?? 0) + (atk.net || 0);
+  const armor = Math.max(0, WEAPON_BARRIER.armor + (atk.ap || 0));
+  const wp = { ...params, weapon: biName(w as Named), dv, armor };
+  if (atk.type === 'S' || dv <= armor) {
+    logAttack(ctx, atk.type === 'S' ? tk('{target}’s {weapon} ignores Stun damage (barrier, SR5 p. 197).') : tk('{target}’s {weapon} holds: DV {dv} does not beat its Armor {armor} (barrier, SR5 p. 197).'), wp, gmOnly);
+    return;
+  }
+  const roll = performRoll(ctx, { label: tk('Weapon resists (barrier)'), limit: null }, {
+    basePool: { pool: WEAPON_BARRIER.structure + armor, parts: [`Structure ${WEAPON_BARRIER.structure}`, `armor ${armor}`] }, author: target.name, rng: nextRng(),
+    logExtra: { attackId: atk.id, soak: true, actorId: target.id },
+  });
+  const boxes = Math.max(0, dv - roll.hits);
+  atk.damage = 0;
+  if (!boxes) {
+    logAttack(ctx, tk('{target}’s {weapon} resists the blow.'), wp, gmOnly);
+    return;
+  }
+  if (!what) {
+    logAttack(ctx, tk('{target}’s {weapon} is hit, but it has nothing left to break (Accuracy 3, Reach 0).'), wp, gmOnly);
+    return;
+  }
+  if (what === 'accuracy') w.accuracy = Math.max(BREAK_ACCURACY_FLOOR, (weaponBaseAccuracy(w) ?? BREAK_ACCURACY_FLOOR) - 1);
+  else w.reach = Math.max(0, (Number(w.reach) || 0) - 1);
+  logAttack(ctx, what === 'accuracy' ? tk('{target}’s {weapon} is damaged: Accuracy {n} (Run & Gun p. 111).') : tk('{target}’s {weapon} is damaged: Reach {n} (Run & Gun p. 111).'),
+    { ...wp, n: what === 'accuracy' ? w.accuracy : w.reach }, gmOnly);
+}
+
+/**
+ * Disarm (Run & Gun p. 111): STR + net hits above the target's Physical limit — the attacker takes the weapon (not ready: a
+ * Ready Weapon Action to use it); otherwise the target has −net hits on its next attack with that weapon.
+ */
+function disarm(ctx: ActionContext, atk: Attack, target: Actor, attacker: Actor | null): void {
+  const gmOnly = atk.gmOnly;
+  const w = weaponInHand(target, false);
+  const net = atk.net || 0;
+  const params = { attacker: atk.attackerName, target: target.name };
+  if (!w) {
+    logAttack(ctx, tk('{attacker} goes for {target}’s weapon, but it holds none.'), params, gmOnly);
+    return;
+  }
+  const str = attacker ? attr(attacker, 'STR') : 0;
+  const limit = physicalLimit(target);
+  if (attacker && beatsPhysicalLimit(str, net, limit)) {
+    target.weapons = (target.weapons || []).filter((x) => x !== w);
+    // In the attacker's hands now: carried on the body (the target's container ids mean nothing on another sheet), not ready.
+    attacker.weapons = [...(attacker.weapons || []), { ...(w as Actor['weapons'][number]), id: ctx.uid('w'), equipped: false, location: ON_BODY }];
+    logAttack(ctx, tk('{attacker} snatches {target}’s {weapon}: STR {str} + {n} net hit(s) beat Physical limit {limit} (Ready Weapon to use it, Run & Gun p. 111).'),
+      { ...params, weapon: biName(w as Named), str, n: net, limit }, gmOnly);
+    return;
+  }
+  afflict(ctx, target, 'looseGrip', atk.attackerName, { turns: 2, value: -net, weaponId: String(w.id), nextAction: true });
+  logAttack(ctx, tk('{target} keeps its {weapon}, shaken: −{n} on its next attack with it (Run & Gun p. 111).'), { ...params, weapon: biName(w as Named), n: net }, gmOnly);
+}
+
+/** A failed Disarm (Run & Gun p. 111): the target gets +2 dice on its next attack at the attacker with that weapon this turn. */
+function disarmFailed(ctx: ActionContext, atk: Attack): void {
+  if (atk.calledShot !== 'disarm' || !atk.attackerId) return;
+  const target = ctx.state.actors[atk.targetId];
+  const w = target ? weaponInHand(target, false) : null;
+  if (!target || !w) return;
+  const s = slice(ctx.state);
+  s.openings = (s.openings || []).filter((o) => !(o.kind === 'counter' && o.attackerId === target.id && o.defenderId === atk.attackerId));
+  s.openings.push({ id: ctx.uid('open'), kind: 'counter', attackerId: target.id, defenderId: atk.attackerId, value: 2, weaponId: String(w.id), until: untilFor(ctx.state.combat, ctx.now, { turns: 1 }), ts: ctx.now });
+  logAttack(ctx, tk('{target} keeps its {weapon}: +2 dice on its next attack at {attacker} with it this turn (Run & Gun p. 111).'), { target: target.name, weapon: biName(w as Named), attacker: atk.attackerName }, atk.gmOnly);
+}
+
+/** Feint (Run & Gun p. 111-112): the attacker's next attack at the target gives it −net hits on its defense; only the latest Feint counts. */
+function feint(ctx: ActionContext, atk: Attack, target: Actor): void {
+  if (!atk.attackerId) return;
+  const s = slice(ctx.state);
+  s.openings = (s.openings || []).filter((o) => !(o.kind === 'feint' && o.attackerId === atk.attackerId && o.defenderId === target.id));
+  s.openings.push({ id: ctx.uid('open'), kind: 'feint', attackerId: atk.attackerId, defenderId: target.id, value: -(atk.net || 0), until: untilFor(ctx.state.combat, ctx.now, { turns: 2 }), ts: ctx.now });
+  logAttack(ctx, tk('{target} falls for {attacker}’s feint: −{n} on its defense against the next attack (Run & Gun p. 112).'), { attacker: atk.attackerName, target: target.name, n: atk.net || 0 }, atk.gmOnly);
+}
+
+/** A new restraint (Entanglement, Pin): beside a grapple, replacing the same kind of restraint from the same attacker. */
+function addRestraint(ctx: ActionContext, atk: Attack, attacker: Actor, target: Actor, kind: 'entangle' | 'pin', net: number): Hold {
+  const s = slice(ctx.state);
+  const old = s.holds!.find((h) => h.kind === kind && h.holderId === attacker.id && h.heldId === target.id);
+  if (old) releaseHold(ctx, old);
+  const hold: Hold = { id: ctx.uid('hold'), kind, holderId: attacker.id, holderName: attacker.name, heldId: target.id, heldName: target.name, net, mapId: atk.mapId, ts: ctx.now, ...(atk.gmOnly ? { gmOnly: true } : {}) };
+  s.holds!.push(hold);
+  return hold;
+}
+
+/** Entanglement (Run & Gun p. 111): an entangle hold of the net hits; the target's Agility drops by as much until it is free. */
+function entangle(ctx: ActionContext, atk: Attack, target: Actor, attacker: Actor | null): void {
+  if (!attacker) return;
+  const net = atk.net || 0;
+  const hold = addRestraint(ctx, atk, attacker, target, 'entangle', net);
+  afflict(ctx, target, 'entangled', attacker.name, { value: -net, holdId: hold.id });
+  const agi = attr(target, 'AGI') - net;
+  logAttack(ctx, agi <= 0
+    ? tk('{attacker} entangles {target}: Agility −{n}, down to 0 — it can only try to break free (Run & Gun p. 111).')
+    : tk('{attacker} entangles {target}: Agility −{n} until it breaks free, and it cannot move away (Run & Gun p. 111).'), { attacker: attacker.name, target: target.name, n: net }, atk.gmOnly);
+}
+
+/** Pin (Run & Gun p. 112): the modified DV beats the target's worn armor (not implants) → pinned, −2 on its defense tests. */
+function pin(ctx: ActionContext, atk: Attack, target: Actor, attacker: Actor | null): void {
+  if (!attacker) return;
+  const dv = atk.modifiedDv ?? 0;
+  const armor = armorTotal(target);
+  const params = { attacker: attacker.name, target: target.name, dv, armor };
+  if (dv <= armor) {
+    logAttack(ctx, tk('{attacker}’s shot does not pin {target}: DV {dv} does not beat its worn armor {armor}.'), params, atk.gmOnly);
+    return;
+  }
+  addRestraint(ctx, atk, attacker, target, 'pin', atk.net || 0);
+  logAttack(ctx, tk('{attacker} pins {target} ({n} net hit(s)): −2 on its defense tests until it breaks free (Run & Gun p. 112).'), { ...params, n: atk.net || 0 }, atk.gmOnly);
+}
+
+/**
+ * Reversal (Run & Gun p. 112, 124): the held character turns the grapple around — same kind of hold, the other way, with
+ * `net` hits; the new holder has Superior Position.
+ */
+function reverseHold(ctx: ActionContext, hold: Hold, net: number, gmOnly?: boolean): Hold {
+  const s = slice(ctx.state);
+  releaseHold(ctx, hold);
+  const holder = ctx.state.actors[hold.heldId];
+  const held = ctx.state.actors[hold.holderId];
+  const next: Hold = { id: ctx.uid('hold'), kind: hold.kind, holderId: holder.id, holderName: holder.name, heldId: held.id, heldName: held.name, net: Math.max(1, net), mapId: hold.mapId, ts: ctx.now, ...(hold.gmOnly || gmOnly ? { gmOnly: true } : {}) };
+  s.holds!.push(next);
+  if (next.kind === 'subdue') setActorStatus(ctx, held.id, next.mapId, SUBDUED_STATUS, true);
+  logAttack(ctx, next.kind === 'subdue'
+    ? tk('{holder} reverses the hold: {held} is now subdued, {holder} has Superior Position and may tighten the hold next Action Phase (Run & Gun p. 112).')
+    : tk('{holder} reverses the clinch: Superior Position over {held} (Run & Gun p. 112).'), { holder: holder.name, held: held.name }, next.gmOnly);
+  return next;
+}
+
+/**
+ * Specific Target effects (Run & Gun p. 112-115), after a soak that did damage: the effects the net hits bought, each once.
+ * `dv` is the hit's DV (capped by the location): the Combat Turns most effects last and the threshold of some tests.
+ */
+function applyHitEffects(ctx: ActionContext, atk: Attack, target: Actor): void {
+  const location: HitLocationDef | undefined = HIT_LOCATION_BY_ID[atk.location || ''];
+  if (!location || !atk.damage) return;
+  const gmOnly = atk.gmOnly;
+  const dv = Math.max(1, atk.modifiedDv ?? atk.dv ?? 1);
+  const by = atk.attackerName;
+  // A paired organ hit after both are gone: no more blinding / deafening, no Stunned (Run & Gun p. 113).
+  const spent = location.paired ? (target.afflictions || []).some((a) => a.kind === location.paired && (a.count || 0) >= 2 && stillActive(a.until, ctx.state.combat, ctx.now)) : false;
+  const effects = hitEffectsFor(location, atk.wantEffects, atk.net || 0).filter((e) => !(spent && (e === location.paired || e === 'stunned')));
+  // Slow Death: Physical damage from a piercing weapon only.
+  const applied: HitEffectId[] = [];
+  const say = (key: string, params: I18nParams = {}) => logAttack(ctx, key, { target: target.name, ...params }, gmOnly);
+  for (const e of effects) {
+    switch (e) {
+      case 'stunned': {
+        const st = location.stun!;
+        const hits = st.test === 'composure' ? reflexTest(ctx, atk, target, ['CHA', 'WIL'], tk('Composure'), st.threshold) : reflexTest(ctx, atk, target, ['BOD', 'WIL'], tk('Resist being stunned'), st.threshold);
+        if (hits >= st.threshold) say(tk('{target} shakes off the stun ({hits} hit(s), threshold {n}).'), { hits, n: st.threshold });
+        else {
+          const score = loseInitiative(ctx, target.id, st.ini, 'Stunned');
+          say(score === null ? tk('{target} is stunned: −{n} Initiative in a fight (Run & Gun p. 113).') : tk('{target} is stunned: −{n} Initiative (Run & Gun p. 113).'), { n: st.ini });
+        }
+        break;
+      }
+      case 'slowed':
+      case 'winded':
+        afflict(ctx, target, e, by, { turns: dv });
+        break;
+      case 'deafened':
+      case 'blinded':
+        afflict(ctx, target, e, by, { turns: dv });
+        break;
+      case 'brokenGrip': {
+        afflict(ctx, target, 'brokenGrip', by, { turns: dv });
+        const w = heldItem(target);
+        if (w) {
+          w.equipped = false;
+          say(tk('{target} drops its {weapon} (Broken Grip).'), { weapon: biName(w as Named) });
+        }
+        break;
+      }
+      case 'weakSide':
+        afflict(ctx, target, 'weakSide', by, { turns: dv, value: -(location.weakSide || 1) });
+        break;
+      case 'oneArm':
+        afflict(ctx, target, 'oneArm', by, { turns: dv });
+        break;
+      case 'nauseous': {
+        const hits = reflexTest(ctx, atk, target, ['BOD', 'WIL'], tk('Resist nausea'), 4);
+        if (hits < 4) afflict(ctx, target, 'vomiting', by, { turns: 4 - hits });
+        say(hits < 4 ? tk('{target} doubles over, vomiting for {n} Combat Turn(s): −4 on all actions.') : tk('{target} keeps its lunch down.'), { n: 4 - hits });
+        break;
+      }
+      case 'buckled': {
+        const hits = reflexTest(ctx, atk, target, ['BOD'], tk('Body test'), dv);
+        if (hits < dv) {
+          afflict(ctx, target, 'buckled', by, { turns: dv - hits });
+          knockDown(ctx, target, atk.mapId, tk('{target} buckles and stays down for {n} Combat Turn(s) (Run & Gun p. 113).'), { n: dv - hits }, gmOnly);
+        } else say(tk('{target} stays on its feet.'));
+        break;
+      }
+      case 'knockdown': {
+        const hits = reflexTest(ctx, atk, target, ['STR', 'AGI'], tk('Keep your footing'), dv + 3);
+        if (hits < dv + 3) {
+          atk.knockdown = true;
+          knockDown(ctx, target, atk.mapId, tk('{target} falls prone ({hits} hit(s), threshold {n}, Run & Gun p. 114).'), { hits, n: dv + 3 }, gmOnly);
+        } else say(tk('{target} stays on its feet.'));
+        break;
+      }
+      case 'slowDeath':
+        if (atk.damageType !== 'P' && !atk.split?.P) continue;
+        if (!atk.piercing) continue;
+        afflict(ctx, target, 'slowDeath', by, { ms: 24 * 3600 * 1000 });
+        break;
+      case 'bleedout':
+        afflict(ctx, target, 'bleedout', by, { ms: 24 * 3600 * 1000 });
+        break;
+      case 'mute':
+        afflict(ctx, target, 'mute', by, { ms: dv * 3600 * 1000 });
+        break;
+      case 'fatigued': {
+        const stun = Math.ceil(dv / 2);
+        const hits = reflexTest(ctx, atk, target, ['BOD'], tk('Resist fatigue (Body)'), 0);
+        const boxes = Math.max(0, stun - hits);
+        if (boxes) applyDamage(ctx, target, boxes, 'S');
+        say(tk('{target} is winded by the blow: {n} Stun box(es) (Body alone against {dv}S).'), { n: boxes, dv: stun });
+        break;
+      }
+    }
+    applied.push(e);
+  }
+  atk.hitEffects = applied;
+  if (applied.length) {
+    say(tk('Hit to the {location}: {effects} (Run & Gun p. {page}).'), { location: { t: location.name }, page: location.page, effects: applied.map((e) => ({ t: HIT_EFFECTS[e].name })) });
+  }
 }
 
 /**
@@ -196,6 +489,15 @@ function applyCharacterShot(ctx: ActionContext, atk: Attack, target: Actor, shot
   } else if (shot.id === 'shake-up') {
     const score = loseInitiative(ctx, target.id, 5, 'Shake Up');
     if (score !== null && score < 0) logAttack(ctx, tk('{target} is below 0 Initiative: it loses its last Action Phase of the pass (SR5 p. 196).'), { target: target.name }, gmOnly);
+  } else if (shot.id === 'break-weapon') breakWeapon(ctx, atk, target);
+  else if (shot.id === 'disarm') disarm(ctx, atk, target, attacker);
+  else if (shot.id === 'entanglement') entangle(ctx, atk, target, attacker);
+  else if (shot.id === 'feint') feint(ctx, atk, target);
+  else if (shot.id === 'pin') pin(ctx, atk, target, attacker);
+  else if (shot.id === 'reversal' && attacker) {
+    // The grapple the target holds the attacker in (checked at the roll; it may have ended meanwhile).
+    const hold = holdBy(slice(ctx.state).holds, target.id, attacker.id);
+    if (hold) reverseHold(ctx, hold, net, gmOnly);
   }
 }
 
@@ -232,8 +534,8 @@ function resolveGrapple(ctx: ActionContext, atk: Attack, target: Actor): void {
     return;
   }
   if (net <= 0) return;
-  // Somebody else's hold on the target ends: a character is held by one opponent at a time.
-  const other = holdOn(s.holds, target.id);
+  // Somebody else's grapple on the target ends: a character is held by one opponent at a time (an entanglement or a pin stays).
+  const other = s.holds!.find((h) => h.heldId === target.id && isGrapple(h)) || null;
   if (atk.actionId === 'clinch') {
     if (mine) return;
     if (other) releaseHold(ctx, other);
@@ -655,9 +957,11 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
   const turn = turnOf(ctx.state, target.id);
   // A ram can be dodged, not blocked or parried (SR5 p. 203).
   if (atk.ram) options = options.filter((id) => id !== 'parry' && id !== 'block');
+  pruneExpired(ctx.state, ctx.now); // a Weak Side that ran out no longer counts
   const plan = defenseLines(target, atk, {
     options: options.filter((id: string) => DEFENSE_BY_ID[id]), situations: situations.filter((id: string) => SITUATION_BY_ID[id]),
     prior: turn ? turn.defended : 0, turnBoosts: turn ? turn.boosts : [],
+    pinned: holdsOn(slice(ctx.state).holds, target.id).some((h) => h.kind === 'pin'),
   });
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'REA', attr2: 'INT', test: 'defense', label: tk('Defense'), modifier: int(modifier, -30, 30), explode: !!explode,
@@ -680,6 +984,7 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
     if (atk.net === 0 && situations.some((id) => id === 'cover-partial' || id === 'cover-good')) {
       logAttack(ctx, tk('{attacker}’s shot hits the cover of {target} (barrier, SR5 p. 197).'), { attacker: atk.attackerName, target: atk.targetName }, gmOnly);
     }
+    disarmFailed(ctx, atk);
   } else if (atk.noDamage || atk.dv === null) {
     atk.status = 'done';
     atk.resolvedTs = ctx.now;
@@ -687,7 +992,9 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
     runHitHooks(ctx, atk);
   } else {
     atk.status = 'soak';
-    atk.modifiedDv = atk.dv + atk.net;
+    // Specific Target (Run & Gun p. 112): the net hits add no DV, the location caps it.
+    const location = atk.calledShot === 'specific' ? HIT_LOCATION_BY_ID[atk.location || ''] : null;
+    atk.modifiedDv = location ? locationDv(atk.dv, location) : atk.dv + atk.net;
     logAttack(ctx, tk('{attacker} hits {target}: DV {dv}{type}, AP {ap}.'), { attacker: atk.attackerName, target: atk.targetName, dv: atk.modifiedDv, type: atk.type, ap: atk.ap }, gmOnly);
     // Elemental indirect spell: the extra effect (catching fire, shorting out, brittle armor…) is the GM's (SR5 pp. 170-171).
     if (atk.kind === 'spell' && atk.spell?.element) {
@@ -853,6 +1160,8 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
   } else if (boxes > 0) applyDamage(ctx, target, boxes, type);
   else logAttack(ctx, tk('{target} resists it all ({dv}{type}).'), { target: atk.targetName, dv, type: atk.type }, atk.gmOnly);
   if (atk.damage) checkKnockdown(ctx, atk, target, atk.damage);
+  // Specific Target (Run & Gun p. 112): the effects only when the target took damage.
+  if (atk.damage && atk.location) applyHitEffects(ctx, atk, target);
   return roll;
 }
 
@@ -866,6 +1175,9 @@ function filterView(view: GameView, user: SessionUser, state: TableState): void 
   const amid = state?.scene?.activeMapId;
   s.blasts = activeBlasts(s.blasts, state?.combat, Date.now()).filter((b: Blast) => b.mapId === amid && !b.gmOnly).map((b: Blast) => ({ ...b, hits: (b.hits || []).filter((h) => visible(h.actorId)) }));
   s.holds = (s.holds || []).filter((h) => !h.gmOnly && visible(h.holderId) && visible(h.heldId));
+  // Openings (Feint, failed Disarm): only those of the player's characters.
+  const mine = new Set<ActorId>(user.characterIds || []);
+  s.openings = (s.openings || []).filter((o) => mine.has(o.attackerId) || mine.has(o.defenderId));
   // Turn info of the player's own characters (defenses already made, boosts paid) for the defense dialog preview.
   const own = new Set<ActorId>(user.characterIds || []);
   const myTurn: NonNullable<typeof s.myTurn> = (s.myTurn = {});
@@ -886,6 +1198,13 @@ type AttackRollPayload = RollPayload & {
   passive?: unknown;
   /** Called shot at a vehicle component (Run & Gun p. 115): VEHICLE_CALLED_SHOTS id. */
   calledShot?: unknown;
+  /** Specific Target (Run & Gun p. 112-115): HIT_LOCATIONS id, and the effects wanted in order. */
+  location?: unknown;
+  effects?: unknown;
+  /** Break Weapon (Run & Gun p. 111): 'accuracy' | 'reach'. */
+  breakWhat?: unknown;
+  /** Escape / Reversal: the hold to break (several restraints at once). */
+  holdId?: unknown;
 };
 type AttackIdPayload = { attackId?: unknown };
 type DefendPayload = { attackId?: unknown; options?: unknown; situations?: unknown; modifier?: unknown; explode?: unknown };
@@ -895,6 +1214,8 @@ type ClearPayload = { all?: boolean; blasts?: boolean };
 type RemoveAfflictionPayload = { actorId?: unknown; afflictionId?: unknown };
 type RemoveBlastPayload = { blastId?: unknown };
 type GrapplePayload = { holdId?: unknown; op?: unknown };
+/** Specific Target effect ids a payload may name. */
+const effectIds = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.slice(0, 8).map((x) => str(x, 20)))] : []);
 type SettingsPayload = { calledShots?: unknown };
 
 const actions: ServerModule['actions'] = {};
@@ -941,8 +1262,12 @@ const mod: ServerModule = {
         delete payload.toxinId;
         delete payload.passive;
         delete payload.calledShot;
+        delete payload.location;
+        delete payload.effects;
+        delete payload.breakWhat;
+        delete payload.holdId;
         pruneExpired(ctx.state, ctx.now);
-        pruneHolds(ctx.state);
+        pruneHolds(ctx.state, ctx.now);
         delete payload.mapId;
         // Vehicle-mounted weapon: Gunnery with the attribute / limit of the control mode, or the drone's Pilot + Targeting.
         const gun = weapon?.vehicleId ? gunneryOptions(ctx, actor, weapon, !!p.passive) : null;
@@ -994,17 +1319,33 @@ const mod: ServerModule = {
           if (!weapon || action?.kind === 'test' || isAreaWeapon(weapon)) ctx.fail('A called shot needs a weapon attack at a target');
           const why = calledShotBlock(charShot, {
             melee: weapon.kind === 'melee', damageType: weaponDamage(actor, weapon).type, combat: !!ctx.state.combat?.active, target: !!target, allowed: slice(ctx.state).calledShots ?? null,
+            weapon, unlocked: ctx.isGM || calledShotUnlocked(charShot, actor),
+            heldByTarget: !!(target && holdBy(slice(ctx.state).holds, target.id, actor.id)),
           });
           if (why) ctx.fail(why);
           if (charShot.id === 'split-damage' && target && !canSplitDamage(Number(deriveFull(target).armor) || 0, apOf(weapon) + (action?.ap || 0))) {
             ctx.fail('Splitting the Damage needs a target whose armor is above the attack’s AP');
           }
         }
-        // Escape (Run & Gun p. 120): only for a held character; the hold's net hits are the threshold.
-        const escapeFrom = action?.id === 'escape' ? holdOn(slice(ctx.state).holds, actor.id) : null;
+        // Specific Target (Run & Gun p. 112-115): the location aimed at, and the effects wanted in order.
+        const location = charShot?.location ? HIT_LOCATION_BY_ID[str(p.location, 20)] || null : null;
+        if (charShot?.location && !location) ctx.fail('Choose the location aimed at');
+        // Escape (Run & Gun p. 111-120): only for a held character (the hold named, else its grapple first); the hold's net hits are
+        // the threshold. Reversal (interrupt, Run & Gun p. 124): the grapple of an opponent who has Superior Position over the actor.
+        const holdsOnMe = holdsOn(slice(ctx.state).holds, actor.id);
+        const asked = p.holdId ? holdsOnMe.find((h) => h.id === str(p.holdId, 60)) || null : null;
+        const escapeFrom = action?.id === 'escape' ? asked || holdOn(slice(ctx.state).holds, actor.id) : null;
         if (action?.id === 'escape' && !escapeFrom) ctx.fail('{name} is not held', { name: actor.name });
+        const reverseFrom = action?.id === 'reversal' ? (asked && isGrapple(asked) ? asked : holdsOnMe.find(isGrapple) || null) : null;
+        if (action?.id === 'reversal' && !reverseFrom) ctx.fail('{name} is not held', { name: actor.name });
         // Superior Position (Run & Gun p. 119): the attacker holds / clinches the target, +2 dice on melee attacks against it.
         const superior = !!(target && weapon?.kind === 'melee' && holdBy(slice(ctx.state).holds, actor.id, target.id));
+        // Openings (Run & Gun p. 111-112): a Feint on this target (its defense), a failed Disarm of this target (+2 with that weapon).
+        const s0 = slice(ctx.state);
+        const feintOn = target && !charShot?.noDamage ? (s0.openings || []).find((o) => o.kind === 'feint' && o.attackerId === actor.id && o.defenderId === target!.id) || null : null;
+        const counter = target && weapon ? (s0.openings || []).find((o) => o.kind === 'counter' && o.attackerId === actor.id && o.defenderId === target!.id && o.weaponId === weapon.id) || null : null;
+        // Broken Grip (Run & Gun p. 113): −1 per injured arm on Subduing and Clinch.
+        const grip = action?.id === 'subduing' || action?.id === 'clinch' ? (actor.afflictions || []).find((a) => a.kind === 'brokenGrip' && stillActive(a.until, ctx.state.combat, ctx.now)) : null;
         // Target lock of the firing vehicle (SR5 p. 184) and Target Device of its rigger (Rigger 5.0 p. 30).
         const lock = gun && targetToken ? (ctx.state.rigging?.locks || []).find((l) => l.actorId === actor.id && l.vehicleId === gun.vehicle.id && l.targetTokenId === targetToken!.id) || null : null;
         const turnKey = combatTurnKey(ctx.state);
@@ -1051,8 +1392,18 @@ const mod: ServerModule = {
         }
         if (action?.dice) bonus.push({ label: action.name, value: action.dice });
         if (calledShot) bonus.push({ label: calledShot.label, value: calledShot.mod });
-        if (charShot) bonus.push({ label: charShot.name, value: charShot.mod });
+        // The called shot's modifier (a location's for Specific Target), then the techniques that lower it (Run & Gun p. 135-141).
+        const shotLines = charShot ? calledShotLines(charShot, actor, { location, holdKind: target ? holdBy(slice(ctx.state).holds, target.id, actor.id)?.kind : null }) : [];
+        for (const l of shotLines) bonus.push({ label: l.label, value: l.value });
         if (superior) bonus.push({ label: tk('Superior Position'), value: SUPERIOR_POSITION });
+        if (counter) bonus.push({ label: tk('Failed disarm'), value: counter.value });
+        if (grip) bonus.push({ label: tk('Broken Grip'), value: -(grip.count || 1) });
+        // Escape from an entanglement: Escape Artist + AGI (Complex); from a pin: BOD + STR (Simple) — Run & Gun p. 111-112.
+        const escapeTest = escapeFrom ? escapeTestOf(escapeFrom.kind) : null;
+        // Reversal (interrupt): Defiant Dance lowers the threshold by 1 against a subdue hold (Run & Gun p. 137).
+        const reverseThreshold = reverseFrom
+          ? Math.max(1, reverseFrom.net - (reverseFrom.kind === 'subdue' && CALLED_SHOT_EASE.some((e) => e.shot === 'reversal' && e.techniques.some((t) => unlockNames(actor).has(norm(t)))) ? 1 : 0))
+          : 0;
         if (designation?.net) bonus.push({ label: tk('Target Device'), value: designation.net });
         // Launcher ammunition: the minigrenade profile listed on the sheet gives DV / AP / blast.
         // Without one (Chummer did not list it): the loaded minigrenade, or the catalog minigrenade chosen in the dialog.
@@ -1074,6 +1425,13 @@ const mod: ServerModule = {
           payload.attr = action.attr;
           delete payload.weaponId;
           payload.label = action.name;
+          if (escapeTest) {
+            payload.attr = escapeTest.attr;
+            if (escapeTest.attr2) payload.attr2 = escapeTest.attr2;
+            else delete payload.attr2;
+            if (escapeTest.skillId) payload.skillId = escapeTest.skillId;
+            else delete payload.skillId;
+          }
         }
         const targetName = targetVehicle?.name || target?.name || targetToken?.name || '';
         const roll = performRoll(ctx, payload, {
@@ -1092,8 +1450,8 @@ const mod: ServerModule = {
         // Simple, SA burst/LB/FA 10/suppressive Complex), a melee attack Complex, a thrown weapon Simple.
         if (action || source) {
           const fireAction = FIRE_BY_ID[String(roll.fire?.mode || payload.fireMode || '')]?.action;
-          // A vehicle-mounted weapon takes a Complex Action in any fire mode (SR5 p. 183).
-          const type = action?.type || (gun ? 'complex' : attackActionType({ fireAction, melee: weapon?.kind === 'melee' }));
+          // A vehicle-mounted weapon takes a Complex Action in any fire mode (SR5 p. 183); breaking free of a pin a Simple one.
+          const type = escapeTest?.type || action?.type || (gun ? 'complex' : attackActionType({ fireAction, melee: weapon?.kind === 'melee' }));
           const what: I18nMessage = action
             ? source ? { t: '{a} · {b}', params: { a: { t: action.name }, b: biName(source) } } : { t: action.name }
             : { t: tk('Attack — {weapon}'), params: { weapon: biName(source!) } };
@@ -1117,15 +1475,28 @@ const mod: ServerModule = {
           const { entry, ...out } = roll;
           return out;
         }
-        // Escape (Run & Gun p. 120): hits ≥ the hold's net hits break free.
+        // Escape (Run & Gun p. 111-120): hits ≥ the hold's net hits break free. A failed Break Free from a pin adds the missing hits
+        // to the boxes of ripping free this Action Phase (Run & Gun p. 112).
         if (escapeFrom) {
           const params = { name: actor.name, holder: escapeFrom.holderName, n: roll.hits, threshold: escapeFrom.net };
           if (roll.hits >= escapeFrom.net) {
             releaseHold(ctx, escapeFrom);
-            logAttack(ctx, tk('{name} escapes {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
-          } else logAttack(ctx, tk('{name} fails to escape {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
+            logAttack(ctx, escapeFrom.kind === 'pin' ? tk('{name} breaks free of the pin ({n} hit(s), threshold {threshold}).') : tk('{name} escapes {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
+          } else {
+            if (escapeFrom.kind === 'pin') escapeFrom.shortfall = escapeFrom.net - roll.hits;
+            logAttack(ctx, escapeFrom.kind === 'pin' ? tk('{name} fails to break free of the pin ({n} hit(s), threshold {threshold}).') : tk('{name} fails to escape {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
+          }
           const { entry, ...out } = roll;
           return { ...out, escaped: roll.hits >= escapeFrom.net };
+        }
+        // Reversal (interrupt, Run & Gun p. 124): hits ≥ the hold's net hits (Defiant Dance: −1) turn the grapple around.
+        if (reverseFrom) {
+          const params = { name: actor.name, holder: reverseFrom.holderName, n: roll.hits, threshold: reverseThreshold };
+          const ok = roll.hits >= reverseThreshold;
+          if (ok) reverseHold(ctx, reverseFrom, roll.hits, gmOnly);
+          else logAttack(ctx, tk('{name} fails to reverse {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || reverseFrom.gmOnly);
+          const { entry, ...out } = roll;
+          return { ...out, reversed: ok };
         }
         // Area weapon: scatter, blast, a soak for every token caught in it.
         if (area && point && map) {
@@ -1230,12 +1601,20 @@ const mod: ServerModule = {
           ...(cover ? { cover: { level: cover.level, los: cover.los, obscured: cover.obscured, reason: cover.reason } } : {}),
           ...(weapon?.natural ? { natural: { power: weapon.natural.power, element: weapon.natural.element ?? null } } : {}),
           ...(targetVehicle ? { vehicle: { vehicleId: targetVehicle.id, name: targetVehicle.name }, ...(/\(e\)|elec/i.test(String(source?.damage || '')) ? { electric: true } : {}) } : {}),
+          // Specific Target (Run & Gun p. 112-115), Break Weapon (p. 111), a Feint used up (p. 111-112).
+          ...(location ? { location: location.id, wantEffects: hitEffectsFor(location, effectIds(p.effects), 99), piercing: weapon?.kind !== 'melee' || weapon.skill === 'blades' } : {}),
+          ...(charShot?.id === 'break-weapon' ? { breakWhat: p.breakWhat === 'reach' ? 'reach' as const : 'accuracy' as const } : {}),
+          ...(feintOn ? { feint: Math.abs(feintOn.value) } : {}),
+          ...(shotLines.some((l) => l.technique) ? { shotEase: shotLines.filter((l) => l.technique).length } : {}),
           status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }),
           ...(target.type === 'npc' && target.hidden ? { gmOnly: true } : {}),
         }, MAX_ATTACKS);
+        // The openings this attack used (Run & Gun p. 111-112).
+        if (feintOn || counter) s.openings = (s.openings || []).filter((o) => o !== feintOn && o !== counter);
         if (atk.status === 'missed') {
           logAttack(ctx, tk('{attacker} misses {target}.'), { attacker: atk.attackerName, target: atk.targetName }, atk.gmOnly);
           knockDownGlitch(ctx, atk);
+          disarmFailed(ctx, atk);
         }
         const { entry, ...out } = roll;
         return { ...out, attackId: atk.id };
@@ -1290,6 +1669,12 @@ const mod: ServerModule = {
             const victim = actorOf(ctx, atk.targetId);
             applyDamage(ctx, victim, n, type);
             if (atk.kind !== 'toxin') checkKnockdown(ctx, atk, victim, n);
+            // Specific Target settled by hand after the defense: the net hits bought the effects (Run & Gun p. 112).
+            if (atk.location && (atk.net || 0) > 1) {
+              atk.damage = n;
+              atk.damageType = type;
+              applyHitEffects(ctx, atk, victim);
+            }
           }
           atk.damage = n;
           atk.damageType = type;
@@ -1339,19 +1724,33 @@ const mod: ServerModule = {
       },
     },
 
-    // A grapple in progress (SR5 p. 195, Run & Gun p. 119-120). { holdId, op: 'damage' | 'release' }
+    // A grapple in progress (SR5 p. 195, Run & Gun p. 111-120). { holdId, op: 'damage' | 'release' | 'rip' }
     // damage (holder, subdue hold): Stun damage equal to the holder's STR, armor applies, no attack test — a Complex Action.
-    // release: the holder (or the GM) lets go.
+    // release: the holder (or the GM) lets go — not of a pin, which holds by itself.
+    // rip (the pinned character, Free Action, Run & Gun p. 112): free at once, 1 box of unresisted Physical damage per net hit of
+    // the pin, plus the hits a Break Free test missed this Action Phase.
     'attack/grapple': {
       role: 'any',
       handler(ctx: ActionContext, p: GrapplePayload = {}) {
         const hold = holdsOf(ctx.state).find((h) => h.id === str(p.holdId, 60));
         if (!hold) ctx.fail('Hold not found');
+        if (p.op === 'rip') {
+          if (hold.kind !== 'pin') ctx.fail('Only a pin can be ripped free');
+          if (!ctx.owns(hold.heldId)) ctx.fail('Only the pinned character (or the GM) can do this');
+          const pinned = actorOf(ctx, hold.heldId);
+          const boxes = Math.max(0, hold.net) + Math.max(0, hold.shortfall || 0);
+          releaseHold(ctx, hold);
+          if (boxes) applyDamage(ctx, pinned, boxes, 'P');
+          recordAction(ctx, { actorId: pinned.id }, { type: 'free', label: { t: 'Rip free of a pin' }, auto: true });
+          logAttack(ctx, tk('{target} rips free of the pin: {n} Physical box(es), unresisted (Run & Gun p. 112).'), { target: pinned.name, n: boxes }, !!hold.gmOnly || (pinned.type === 'npc' && !!pinned.hidden));
+          return { damage: boxes };
+        }
         if (!ctx.owns(hold.holderId)) ctx.fail('Only the holder (or the GM) can do this');
         const holder = actorOf(ctx, hold.holderId);
         const held = actorOf(ctx, hold.heldId);
         const gmOnly = !!hold.gmOnly || (held.type === 'npc' && !!held.hidden);
         if (p.op === 'release') {
+          if (hold.kind === 'pin' && !ctx.isGM) ctx.fail('A pin holds by itself: the pinned character breaks free');
           releaseHold(ctx, hold);
           logAttack(ctx, tk('{attacker} lets go of {target}.'), { attacker: holder.name, target: held.name }, gmOnly);
           return {};
@@ -1394,5 +1793,14 @@ const mod: ServerModule = {
   filter: filterView,
 };
 Object.assign(mod.actions!, actions);
+
+// Bleedout (Run & Gun p. 114): 1 box of unresisted Physical damage for every action the character takes but First Aid.
+actionHooks.push((ctx, entry, spec) => {
+  const actor = entry.actorId ? ctx.state.actors[entry.actorId] : null;
+  if (!actor || spec.actionId === 'firstAid') return;
+  if (!(actor.afflictions || []).some((a) => a?.kind === 'bleedout' && stillActive(a.until, ctx.state.combat, ctx.now))) return;
+  applyDamage(ctx, actor, 1, 'P');
+  logAttack(ctx, tk('{target} bleeds out: 1 Physical box for acting (Run & Gun p. 114).'), { target: actor.name }, actor.type === 'npc' && !!actor.hidden);
+});
 
 export default mod;

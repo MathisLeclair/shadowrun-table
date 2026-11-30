@@ -8,7 +8,7 @@ import { deriveFull as derive, actorModifiers } from '../lib/modifiers.ts';
 import { icInitiative, agentInitiative, matrixInitiative } from '../../shared/matrix.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { uid, clamp, deepClone } from '../../shared/util.ts';
-import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS, PRONE_STATUS, holdOn } from '../../shared/combat.ts';
+import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS, PRONE_STATUS, holdOn, stillActive } from '../../shared/combat.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { vehicleOf } from '../lib/vehicles.ts';
 import { controlOf, droneInitiative, vehicleDestroyed } from '../../shared/vehicles.ts';
@@ -1182,6 +1182,9 @@ const mod: ServerModule = {
         // A subdued character can't take actions that need movement (SR5 p. 195): no standing up before an Escape.
         const hold = def?.id === 'stand-up' && e.actorId ? holdOn(ctx.state.attacks?.holds, e.actorId) : null;
         if (hold?.kind === 'subdue') ctx.fail('{name} is held by {holder}: escape first', { name: hold.heldName, holder: hold.holderName });
+        // Buckled by a hit to the genitals (Run & Gun p. 113): down for some Combat Turns.
+        const buckled = def?.id === 'stand-up' && e.actorId ? (ctx.state.actors[e.actorId]?.afflictions || []).some((a) => a?.kind === 'buckled' && stillActive(a.until, c, ctx.now)) : false;
+        if (buckled) ctx.fail('{name} is buckled: it stays down for now', { name: e.name });
         const res = recordAction(ctx, { entryId: e.id }, { type: kind, label: def ? { t: def.name } : text || { t: PHASE_ACTION_TYPES[kind] }, attack: !!def?.attack, ...(def ? { actionId: def.id } : {}) });
         if (!res) ctx.fail('Roll your initiative first');
         // Take Cover (SR5 p. 166): the token is « in cover » until it moves (20-maps) — the defense then counts the map's cover.

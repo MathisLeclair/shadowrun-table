@@ -379,7 +379,7 @@ export function useGear(ctx: ActionContext, p: GearUsePayload) {
   // 5. Cost (in combat): kept and flagged when over budget, like reloads.
   let spent: Spent | undefined;
   if (inFight) {
-    const rec = recordAction(ctx, { actorId: a.id }, { type: action.cost, label: { t: tk('{action} ({item})'), params: { action: { t: action.label }, item: biName(item) } }, auto: true });
+    const rec = recordAction(ctx, { actorId: a.id }, { type: action.cost, label: { t: tk('{action} ({item})'), params: { action: { t: action.label }, item: biName(item) } }, auto: true, actionId: action.id });
     if (rec) spent = { type: rec.action.type, over: !!rec.action.over, reason: rec.reason };
   }
   // 6. Handler and log.

@@ -39,6 +39,8 @@ export interface RollPreset {
   matrixLimit?: string;
   actionId?: string;
   targetTokenId?: string;
+  /** Escape / Reversal: the hold to break (attacks.holds id). */
+  holdId?: string;
   useSpec?: boolean;
   /** Remount key of the dialog. */
   _k?: number;
