@@ -218,6 +218,8 @@ export function convertScene(scene: FoundryDoc, ctx: SceneContext = {}): GameMap
     lighting,
     regions: [],
     notes,
+    drawings: [],
+    playersDraw: true,
     tokens: [],
     explored: {},
     fog: true,

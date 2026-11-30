@@ -151,6 +151,7 @@ const mod: ServerModule = {
     // Transient "look here" ping on the map. payload: { mapId, x, y } (cell coords, may be fractional)
     'ui/ping': {
       role: 'any',
+      transient: true,
       handler(ctx: ActionContext, { mapId, x, y }: PingPayload) {
         ctx.emitTo('all', 'ping', { mapId, x, y, userId: ctx.user.id, name: ctx.displayName() });
       },

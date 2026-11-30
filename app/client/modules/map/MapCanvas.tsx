@@ -3,7 +3,8 @@
 // handlers (all optional, read through a ref so they can change every render):
 //   onDown(info) → true to take the gesture (then onMove(info) / onUp(info, moved) / onCancel())
 //   onClick(info), onDblClick(info), onContext(info) (right click or two-finger… no: right click), onLongPress(info) (touch),
-//   onHover(info|null), onDropData(info, dataTransfer), panOnly() → bool
+//   onHover(info|null), onDropData(info, dataTransfer), panOnly() → bool,
+//   keepHold() → true: a still touch press on a taken gesture is not a long press (drawing, laser pointer)
 // info = { sx, sy (CSS px in canvas), fx, fy (world cells, float), cx, cy (cell ints), button, shift, alt, ctrl, touch, clientX, clientY }
 import { useEffect, useRef, type DragEvent, type MutableRefObject } from 'react';
 import { MapRenderer, type MapScene } from './renderer.ts';
@@ -39,6 +40,7 @@ export interface MapHandlers {
   onHover?: (info: MapPointerInfo | null) => void;
   onDropData?: (info: MapPointerInfo, dataTransfer: DataTransfer) => void;
   panOnly?: () => boolean;
+  keepHold?: () => boolean;
 }
 
 interface Gesture {
@@ -147,7 +149,7 @@ export function MapCanvas({ rendererRef, scene, handlers, className: klass = '',
       }
       const taken = H().onDown?.(info);
       g = { kind: taken ? 'handler' : 'pan-or-click', start, last: start, moved: false, info };
-      if (info.touch) {
+      if (info.touch && !(taken && H().keepHold?.())) {
         g.longTimer = setTimeout(() => {
           if (g && !g.moved && (g.kind === 'pan-or-click' || g.kind === 'handler')) {
             if (g.kind === 'handler') H().onCancel?.();

@@ -1806,6 +1806,31 @@ export interface MapNote {
   gmOnly: true;
 }
 
+/** What a drawing is (rules and caps in shared/drawings.ts). */
+export type DrawingKind = 'pen' | 'arrow' | 'line' | 'rect' | 'circle' | 'text';
+/** 'party': everyone sees it (table displays too); 'gm': the GM's prep notes, never sent to players. */
+export type DrawingLayer = 'party' | 'gm';
+
+/** A drawing on a map (pen stroke, arrow, line, area, label). Points in cell units (floats, origin = grid top-left). */
+export interface MapDrawing {
+  id: string;
+  /** Author's user id ('gm' for the GM). */
+  by: UserId;
+  layer: DrawingLayer;
+  kind: DrawingKind;
+  /** pen: the stroke (simplified); arrow / line: from, to; rect: two corners; circle: centre, a point on the edge; text: anchor. */
+  points: Array<[number, number]>;
+  /** One of DRAW_COLORS. */
+  color: string;
+  /** One of DRAW_WIDTHS (screen px at the reference zoom). */
+  width: number;
+  /** rect / circle: light fill. */
+  fill?: boolean;
+  /** text: the label. */
+  text?: string;
+  ts: Timestamp;
+}
+
 /** Door carried by a segment wall. */
 export interface WallDoor {
   state: DoorState;
@@ -1914,6 +1939,10 @@ export interface GameMap {
   weather?: { visibility: number; wind: number };
   regions: MapRegion[];
   notes: MapNote[];
+  /** Pen strokes, arrows, areas and labels (players only get the 'party' layer). */
+  drawings: MapDrawing[];
+  /** Players may draw on the party layer (default true; the GM always may). */
+  playersDraw: boolean;
   tokens: Token[];
   walls: MapWall[];
   /** Fog-of-war memory per user (bit field encoded by the maps module). */
@@ -4046,6 +4075,8 @@ export type ActionPayload = Record<string, unknown>;
 export interface ActionDef {
   /** 'gm' (default) or 'any'. */
   role?: 'gm' | 'any';
+  /** The handler changes no state (pings, laser pointer): nothing is saved or broadcast after it. */
+  transient?: boolean;
   /** Return value is sent back to the caller (send() resolves with it). */
   handler(ctx: ActionContext, payload: ActionPayload): unknown;
 }
@@ -4117,6 +4148,8 @@ export interface ServerEvents {
   state: GameView;
   sfx: { id: SfxId; volume?: number };
   ping: { mapId: MapId; x: number; y: number; userId: UserId; name: string };
+  /** Laser pointer stroke (20-maps `maps/laser`): sent in chunks while drawn (`done` on the last one), fades on the screens. */
+  'maps/laser': { mapId: MapId; id: string; userId: UserId; name: string; color: string; points: Array<[number, number]>; done: boolean };
   'audio-stop': Record<string, never>;
   'shop:resolved': { orderId: string; status: OrderStatus; note: string };
   'chargen:resolved': { draftId: string; status: DraftStatus; note: string; actorId?: ActorId };

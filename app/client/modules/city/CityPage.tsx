@@ -128,7 +128,7 @@ function CityView({ game }: GameProps) {
   const map = useMemo(
     () => ({
       id: `city:${cm.id}`, name: cm.name, width: cm.width, height: cm.height, metersPerCell: 1000,
-      tiles: Array.from({ length: cm.height }, () => '.'.repeat(cm.width)), doors: [], lights: [], walls: [], regions: [], notes: [], tokens: [],
+      tiles: Array.from({ length: cm.height }, () => '.'.repeat(cm.width)), doors: [], lights: [], walls: [], regions: [], notes: [], drawings: [], playersDraw: false, tokens: [],
       explored: {}, fog: false, sharedVision: false, movementLocked: true, lighting: 'bright', theme: 'street', background: cm.background,
     }) as GameMap,
     [cm.id, cm.width, cm.height, cm.background?.url],

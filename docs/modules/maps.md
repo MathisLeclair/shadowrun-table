@@ -84,13 +84,14 @@ differ: the whole party (every PC in play, every player's explored cells) or one
 
 Player actions: move own tokens (only to cells reachable without passing walls/closed doors; not while
 `movementLocked`), open/close unlocked doors within 1 cell (Chebyshev) of one of their tokens, bypass door locks
-(below), ping. GM: everything.
+(below), ping, draw and use the laser pointer ([Drawings](#drawings)). GM: everything.
 
 All actions: `maps/create|update|paint|setTiles|resize|duplicate|delete|import|setActive|resetFog`, tokens
 `maps/addToken|updateToken|removeToken|moveToken|moveTokens|placePCs`, doors `maps/toggleDoor|setDoor|addDoor|
 removeDoor`, walls `maps/addWall|updateWall|removeWall|setWalls`, lights `maps/addLight|updateLight|removeLight|
-toggleLight`, `maps/addRegion|updateRegion|removeRegion`, `maps/addNote|updateNote|removeNote`. Library actions
-(`maps/fromLibrary`…): [map-library.md](map-library.md).
+toggleLight`, `maps/addRegion|updateRegion|removeRegion`, `maps/addNote|updateNote|removeNote`, drawings
+`maps/draw|eraseDrawing|clearDrawings|laser` ([below](#drawings)). Library actions (`maps/fromLibrary`…):
+[map-library.md](map-library.md).
 
 ## Door locks
 
@@ -188,6 +189,62 @@ skipped. The last measure stays until the next press or `Esc`; cells are clamped
   too close (min 5 m) », « … — out of range (max 60 m) », and « + environment at the roll » (light depends on the
   target cell, computed by the server). Colours: short green, medium amber, long orange, extreme / out of range red.
 - Players measure on their masked map: only coordinates are used, fogged cells stay fogged.
+
+## Drawings
+
+Issue #104. The GM and the players draw on the map to plan a run (« the drone goes in here, we breach this wall ») or
+explain a scene. Rules and caps: `shared/drawings.ts`; actions: `20-maps.ts`; client: `MapView.tsx` (draw bar),
+`renderer.ts` (layer, lasers); table displays: `DisplayMap.tsx`. Tests: `node tools/test-map-drawings.ts` (port 3202).
+
+**State.** `map.drawings: MapDrawing[]` = `{ id, by (user id, 'gm' for the GM), layer: 'party' | 'gm', kind: 'pen' |
+'arrow' | 'line' | 'rect' | 'circle' | 'text', points: [[x, y]…], color, width, fill?, text?, ts }` (`shared/types.ts`).
+Points are in cells (floats, rounded to 0.01, kept within 2 cells of the grid), so drawings follow pan / zoom and window
+size. pen = the stroke; arrow / line = from, to; rect = two corners; circle = centre, a point on the edge; text = the
+anchor (centre of the label). `map.playersDraw` (default true) = players may draw on this map. Drawings stay until
+erased (planning between sessions); they follow `maps/resize` (shifted with the content), `maps/duplicate` (new ids)
+and `maps/import`, and stay with a library-map instance (`maps/libraryUpdate` leaves them alone; nothing is
+published to the library).
+
+**Palette and caps** (`shared/drawings.ts`): colours `DRAW_COLORS` (cyan, magenta, amber, green, red, violet, white),
+widths `DRAW_WIDTHS` 2 / 4 / 7 (screen px at 32 px per cell, scaled ×0.5…×2.5 with the zoom), at most 4000 points
+sent per stroke and 400 stored (pen strokes are simplified, Ramer–Douglas–Peucker at 0.04 cell, then thinned), 400
+drawings per map, 100 per player per map, labels of 120 characters (spaces collapsed). `fill` only on rect / circle.
+
+**Actions** (all `role: 'any'`; players act on the shown map only, any other id is « Map not found »):
+- `maps/draw { mapId, drawing: { layer?, kind, points, color, width, fill?, text? } }` → id. Validated by
+  `cleanDrawingShape` (known tool, palette colour, points, label). Players: only while `playersDraw`, never on the GM
+  layer, at most 100 drawings each.
+- `maps/eraseDrawing { mapId, id }` or `{ mapId, drawingIds: [...] }` (eraser sweep) → number erased. `canErase`: the
+  GM erases anything, a player their own party-layer drawings (also while drawing is switched off).
+- `maps/clearDrawings { mapId, scope: 'all' | 'players' | 'mine' }` → number erased; `all` and `players` (everything not
+  drawn by the GM) are the GM's.
+- `maps/laser { mapId, id, points, color, done? }` — `transient` (nothing saved, no state broadcast): the server checks
+  it and relays it as the `maps/laser` event `{ mapId, id, userId, name, color, points, done }` to every screen of the
+  table, displays included. Works while drawing is switched off, like pings.
+- `maps/update { patch: { playersDraw } }` (GM) switches player drawing for that map.
+
+**Views.** The player filter keeps the party layer only (whatever the fog: planning shows on unexplored cells too);
+the GM layer never leaves the server for players and displays, like GM notes. The GM's « Party view » / player
+previews drop it too (`playerSideMap`).
+
+**Rendering** (`renderer.drawDrawings` / `drawShape`): above the fog, the region labels and the GM pins, under the
+doors' icons and the tokens. GM-layer drawings are dashed. Labels are drawn on a dark box sized with the width (13 /
+16 / 21 px, scaled with the zoom); `textBoxes` keeps the boxes of the last frame for the eraser. Lasers
+(`renderer.addLaser`): a glowing stroke with the author's name at its tip (the others' strokes), held 1.6 s after its
+last point then faded over 1.4 s; a stroke whose last chunk never comes ends after 4 s.
+
+**Client** (`MapView.tsx`). « ✎ » next to the ruler in the GM and player toolbars, or key `D` (ignored in inputs and
+modals); `Esc` or « ✕ » on the banner leaves; draw mode and the ruler exclude each other. The draw bar (left edge,
+rows never move: unused ones are disabled): tools pen, arrow, line, rectangle, circle, label, laser, eraser; 7 colours
+(GM magenta, players cyan by default); 3 widths; « Fill » (rect / circle); GM: « Party » / « GM » layer; « ↶ Undo »
+(your last drawing, also Ctrl+Z); GM: « Clear players », « Clear all », « Players draw » switch; players: « Clear
+mine ». Without `playersDraw` a player keeps the laser and the eraser. In draw mode the left button / one finger draws
+(the banner says how for the tool), right-drag, Space+drag or two fingers pan, the wheel / a pinch zooms; a still
+touch press is not a long press (`MapHandlers.keepHold`). Shift snaps lines and arrows to 45° and makes rectangles
+square. A tap draws nothing; the label tool asks for the text where you click (a drag pans). Laser strokes are sent in
+chunks every 120 ms while drawn and drawn locally at once (your own echoes are ignored). A drawing sent and not back
+yet stays in the overlay (`MapOverlay.drawings`), so nothing flickers. Outside draw mode, right-clicking a drawing you
+may erase adds « ⌫ Erase this drawing » to the map menu.
 
 ## Segment walls and image backgrounds
 

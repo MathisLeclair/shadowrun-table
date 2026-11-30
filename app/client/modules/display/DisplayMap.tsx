@@ -1,5 +1,6 @@
 // Map pane of a table display: the shown map as the party sees it (the server already masked it, see 20-maps), no
-// input but local pan / zoom, GM « look here » (display/focus) and pings, optional rotation for a screen laid flat.
+// input but local pan / zoom, GM « look here » (display/focus), pings, party-layer drawings and laser strokes,
+// optional rotation for a screen laid flat.
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { MapCanvas } from '../map/MapCanvas.tsx';
 import { useServerEvent } from '../../lib/net.ts';
@@ -108,6 +109,15 @@ function RotatedMap({ game, map, rotation }: { game: GameView; map: GameMap; rot
       const owner = g.users?.[p.userId];
       const actor = owner ? g.actors?.[(owner.characterIds || [])[0]] : null;
       rRef.current?.addPing({ x: p.x, y: p.y, name: p.name, color: p.userId === 'gm' ? '#e0468f' : actor?.color || '#3fd6d0' });
+    },
+    []
+  );
+  // Laser pointer strokes of the GM and the players (the party-layer drawings come with the map itself).
+  useServerEvent(
+    'maps/laser',
+    (l: { mapId: string; id: string; name: string; color: string; points: Array<[number, number]>; done: boolean } | null) => {
+      if (!l || l.mapId !== mapRef.current.id) return;
+      rRef.current?.addLaser(l.id, l.points || [], l.color, l.name, l.done);
     },
     []
   );

@@ -9,13 +9,14 @@ import { IN_COVER_STATUS, holdOn } from '../../shared/combat.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { displayEyes } from '../../shared/display.ts';
 import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
+import { MAX_MAP_DRAWINGS, MAX_USER_DRAWINGS, canErase, cleanDrawingShape, cleanLaserPoints, normalizeDrawing, paletteColor } from '../../shared/drawings.ts';
 import {
   isTileChar, buildGrid, findPath, pathLength, createVisionContext, visibilityForUser, viewersForUser,
   tokenInMask, encodeBits, decodeBits, orBits, remapBits, isPcToken, stepBlocked, wallMidpoint, pointSegmentDistance,
 } from '../../shared/vision.ts';
 import type {
   ActionContext, ActionDef, Actor, Disposition, DoorKind, DoorLock, DoorState, GameMap, GameView, InitOptions, Lighting, MapBackground, MapDoor,
-  MapId, MapLight, MapNote, MapRegion, MapTheme, MapWall, Point, ServerModule, SessionUser, SfxId, TableState, Token, TokenVision,
+  MapDrawing, MapId, MapLight, MapNote, MapRegion, MapTheme, MapWall, Point, ServerModule, SessionUser, SfxId, TableState, Token, TokenVision,
   UserId, WallDoor,
 } from '../../shared/types.ts';
 
@@ -262,6 +263,11 @@ export function normalizeMap(m: Loose): GameMap {
   m.lights = (Array.isArray(m.lights) ? m.lights : []).filter(inside).map((l: Loose) => cleanLight(l, m as MapSize));
   m.regions = (Array.isArray(m.regions) ? m.regions : []).filter(inside).map((r: Loose) => cleanRegion(r, m as MapSize));
   m.notes = (Array.isArray(m.notes) ? m.notes : []).filter(inside).map((n: Loose) => cleanNote(n, m as MapSize));
+  m.drawings = (Array.isArray(m.drawings) ? m.drawings : [])
+    .map((d: unknown) => normalizeDrawing(d, m as MapSize, () => uid('drw')))
+    .filter((d: MapDrawing | null): d is MapDrawing => !!d)
+    .slice(-MAX_MAP_DRAWINGS);
+  m.playersDraw = m.playersDraw !== false;
   m.tokens = (Array.isArray(m.tokens) ? m.tokens : []).filter((t: unknown) => t && typeof t === 'object').map((t: Loose) => cleanToken(t, m as MapSize));
   return m as GameMap;
 }
@@ -533,6 +539,7 @@ function patchMapFields(ctx: ActionContext, map: GameMap, patch: Loose | null | 
   if ('fog' in patch) map.fog = !!patch.fog;
   if ('sharedVision' in patch) map.sharedVision = !!patch.sharedVision;
   if ('movementLocked' in patch) map.movementLocked = !!patch.movementLocked;
+  if ('playersDraw' in patch) map.playersDraw = !!patch.playersDraw;
   if ('metersPerCell' in patch) map.metersPerCell = num(patch.metersPerCell, 0.25, 50, map.metersPerCell);
   if ('background' in patch) {
     const b = patch.background;
@@ -634,6 +641,18 @@ function crudList(
     },
   };
 }
+// ---------------------------------------------------------------------------
+// Drawings (shared/drawings.ts holds the palette, caps and validation)
+// ---------------------------------------------------------------------------
+/** The map a user draws on: any map for the GM, the shown map for a player (the only one they know). */
+function drawingMap(ctx: ActionContext, mapId: MapId): GameMap {
+  const map = getMap(ctx, mapId);
+  if (!ctx.isGM && ctx.state.scene?.activeMapId !== map.id) ctx.fail('Map not found');
+  return map;
+}
+/** Players' drawings: everyone's but the GM's. */
+const isPlayerDrawing = (d: MapDrawing): boolean => d.by !== 'gm';
+
 const lightsCrud = crudList('lights', cleanLight, tk('Light not found'), { refresh: true });
 const regionsCrud = crudList('regions', cleanRegion, tk('Area not found'));
 const notesCrud = crudList('notes', cleanNote, tk('Note not found'));
@@ -665,6 +684,10 @@ type UpdateWallPayload = { mapId: MapId; wallId: string; patch?: Loose | null };
 type RemoveWallPayload = { mapId: MapId; wallId?: string; wallIds?: unknown };
 type SetWallsPayload = { mapId: MapId; walls?: unknown };
 type ToggleLightPayload = { mapId: MapId; lightId: string; on?: unknown };
+type DrawPayload = { mapId: MapId; drawing?: Loose | null };
+type EraseDrawingPayload = { mapId: MapId; id?: unknown; drawingId?: unknown; drawingIds?: unknown };
+type ClearDrawingsPayload = { mapId: MapId; scope?: unknown };
+type LaserPayload = { mapId: MapId; id?: unknown; points?: unknown; color?: unknown; done?: unknown };
 
 // ---------------------------------------------------------------------------
 // Module
@@ -794,6 +817,7 @@ const mod: ServerModule = {
         map.tokens = map.tokens.map((t) => ({ ...shift(t), x: Math.max(0, Math.min(W - 1, t.x + dx)), y: Math.max(0, Math.min(H - 1, t.y + dy)) }));
         for (const t of map.tokens) delete t.lastMove;
         map.walls = (map.walls || []).map((w) => ({ ...w, x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy }));
+        map.drawings = (map.drawings || []).map((d) => ({ ...d, points: d.points.map(([x, y]) => [x + dx, y + dy] as [number, number]) }));
         if (map.background) map.background = { ...map.background, x: (map.background.x || 0) + dx, y: (map.background.y || 0) + dy };
         normalizeMap(map);
         refreshFog(ctx.state, map);
@@ -809,6 +833,7 @@ const mod: ServerModule = {
         copy.explored = {};
         for (const t of copy.tokens) { t.id = uid('tok'); delete t.lastMove; }
         for (const k of ['doors', 'lights', 'regions', 'notes']) for (const o of copy[k]) o.id = uid(k.slice(0, 3));
+        for (const d of copy.drawings || []) d.id = uid('drw');
         for (const w of copy.walls || []) {
           w.id = uid('wall');
           delete w.foundry;
@@ -1169,6 +1194,70 @@ const mod: ServerModule = {
     'maps/addNote': notesCrud.add, // { mapId, note: { x, y, text } } → id
     'maps/updateNote': notesCrud.update, // { mapId, noteId, patch }
     'maps/removeNote': notesCrud.remove, // { mapId, noteId }
+
+    // ---------------- drawings ----------------
+    // { mapId, drawing: { layer?, kind, points, color, width, fill?, text? } } → id. Players: the shown map, when the GM
+    // allows it (map.playersDraw), party layer only, at most MAX_USER_DRAWINGS each. Pen strokes are simplified.
+    'maps/draw': {
+      role: 'any',
+      handler(ctx: ActionContext, { mapId, drawing }: DrawPayload) {
+        const map = drawingMap(ctx, mapId);
+        if (!ctx.isGM && map.playersDraw === false) ctx.fail('The GM has turned drawing off on this map');
+        const layer = drawing?.layer === 'gm' ? 'gm' : 'party';
+        if (layer === 'gm' && !ctx.isGM) ctx.fail('Only the GM draws on the GM layer');
+        const shape = cleanDrawingShape(drawing, map);
+        if (typeof shape === 'string') ctx.fail(shape);
+        if (map.drawings.length >= MAX_MAP_DRAWINGS) ctx.fail('Too many drawings on this map ({max}): erase some first', { max: MAX_MAP_DRAWINGS });
+        if (!ctx.isGM && map.drawings.filter((d) => d.by === ctx.user.id).length >= MAX_USER_DRAWINGS) {
+          ctx.fail('You already have {max} drawings on this map: erase some first', { max: MAX_USER_DRAWINGS });
+        }
+        const d: MapDrawing = { id: uid('drw'), by: ctx.user.id, layer, ...shape, ts: ctx.now };
+        map.drawings.push(d);
+        return d.id;
+      },
+    },
+    // { mapId, id } or { mapId, drawingIds: [...] } (eraser sweep) → number erased. Players: their own drawings only.
+    'maps/eraseDrawing': {
+      role: 'any',
+      handler(ctx: ActionContext, { mapId, id, drawingId, drawingIds }: EraseDrawingPayload) {
+        const map = drawingMap(ctx, mapId);
+        const ids = new Set((Array.isArray(drawingIds) ? drawingIds : [id ?? drawingId]).slice(0, 200).map((x) => String(x ?? '')));
+        const hit = map.drawings.filter((d) => ids.has(d.id));
+        if (!hit.length) ctx.fail('Drawing not found');
+        if (hit.some((d) => !canErase(d, ctx.user))) ctx.fail('You can only erase your own drawings');
+        map.drawings = map.drawings.filter((d) => !ids.has(d.id));
+        return hit.length;
+      },
+    },
+    // { mapId, scope: 'all' | 'players' | 'mine' } → number erased. 'all' and 'players' are the GM's.
+    'maps/clearDrawings': {
+      role: 'any',
+      handler(ctx: ActionContext, { mapId, scope }: ClearDrawingsPayload) {
+        const map = drawingMap(ctx, mapId);
+        const sc = scope === 'all' || scope === 'players' ? scope : 'mine';
+        if (sc !== 'mine' && !ctx.isGM) ctx.fail('GM-only action');
+        const gone = (d: MapDrawing) => sc === 'all' || (sc === 'players' ? isPlayerDrawing(d) : d.by === ctx.user.id);
+        const before = map.drawings.length;
+        map.drawings = map.drawings.filter((d) => !gone(d));
+        return before - map.drawings.length;
+      },
+    },
+    // Laser pointer: { mapId, id, points, color, done? } relayed to every screen of the table (like ui/ping), never
+    // stored. The client sends a stroke in chunks while it is drawn (done: true on the last one).
+    'maps/laser': {
+      role: 'any',
+      transient: true,
+      handler(ctx: ActionContext, { mapId, id, points, color, done }: LaserPayload) {
+        const map = drawingMap(ctx, mapId);
+        const laserId = typeof id === 'string' && /^[\w-]{1,40}$/.test(id) ? id : null;
+        if (!laserId) ctx.fail('Invalid drawing');
+        const pts = cleanLaserPoints(points, map);
+        if (typeof pts === 'string') ctx.fail(pts);
+        const col = paletteColor(color);
+        if (!col) ctx.fail('This colour is not in the palette');
+        ctx.emitTo('all', 'maps/laser', { mapId: map.id, id: laserId, userId: ctx.user.id, name: ctx.displayName(), color: col, points: pts, done: !!done });
+      },
+    },
   },
 
   // Players only get the shown map, masked to what they know, without GM data.
@@ -1227,6 +1316,8 @@ const mod: ServerModule = {
       return false;
     });
     vm.notes = [];
+    // Drawings: the party layer only (the GM's prep layer is like GM notes), whatever the fog.
+    vm.drawings = (vm.drawings || []).filter((d) => d.layer === 'party');
     delete vm.description;
     vm.tokens = vm.tokens
       .filter((t) => userOwnsToken(user, t) || (!t.hidden && tokenInMask(t, visible, w, h)))

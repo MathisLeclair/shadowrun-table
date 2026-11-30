@@ -35,7 +35,7 @@ const PORT = Number(process.env.PORT) || 3000;
 export type CoreModule = ServerModule<Express, RequestHandler>;
 /** The helpers given to modules' routes(). */
 export type CoreRouteHelpers = RouteHelpers<RequestHandler>;
-/** A registered action: its role, handler and owning module. */
+/** A registered action: its role, handler, owning module and `transient` flag. */
 interface RegisteredAction extends ActionDef {
   role: 'gm' | 'any';
   module: string;
@@ -71,7 +71,7 @@ async function loadModules(): Promise<void> {
       modules.push(mod);
       for (const [type, def] of Object.entries(mod.actions || {})) {
         if (actions[type]) console.warn(`[modules] action ${type} redefined by ${mod.name}`);
-        actions[type] = { role: def.role || 'gm', handler: def.handler, module: mod.name };
+        actions[type] = { role: def.role || 'gm', handler: def.handler, module: mod.name, transient: !!def.transient };
       }
       console.log(`[modules] ${mod.name} (${Object.keys(mod.actions || {}).length} actions)`);
     } catch (err) {
@@ -429,6 +429,7 @@ function runAction(t: Table, user: SessionUser, type: string, payload: ActionPay
   if (def.role === 'gm' && user.role !== 'gm') return { ok: false, ...errorBody('GM-only action') };
   try {
     const result = tableScope.run(t, () => def.handler(makeCtx(t, user), payload || {}));
+    if (def.transient) return { ok: true, result }; // pings, laser: nothing changed, nothing to save or broadcast
     t.store.saveSoon();
     scheduleTableBroadcast(t);
     syncMetaFromState(t);
