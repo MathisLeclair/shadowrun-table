@@ -1,9 +1,10 @@
 // Relationship board tests: node tools/test-relations.ts  (pure helpers + isolated server on port 3700 or SR_TEST_PORT,
 // exit code != 0 on failure)
 import assert from 'node:assert/strict';
-import { CARD_BOX, REL_LINK_KINDS, cardMatches, deriveLinks, forceLayout, freeSpot, neighbourhood, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
+import { CARD_BOX, REL_LINK_KINDS, cardMatches, playerRelations, deriveLinks, forceLayout, freeSpot, neighbourhood, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
 import { startServer, login, client, settle } from './test-client.ts';
-import type { RelationsState } from '../shared/types.ts';
+import { ensureRelations } from '../server/modules/74-relations.ts';
+import type { PlayerRelationsView, RelationsState } from '../shared/types.ts';
 
 let failures = 0;
 let passed = 0;
@@ -149,6 +150,46 @@ await test('cardMatches: name, subtitle, tags, accents and case', () => {
   assert.equal(cardMatches('X', {}, '  '), true);
 });
 
+
+await test('playerRelations: only revealed cards, player texts, links with both ends visible, no GM data', () => {
+  const s = { actors: { a1: { id: 'a1', name: 'Dorian Ashe', portrait: '/uploads/d.png' } }, maps: {} } as unknown as RefSource;
+  const base = { subtitle: 'secret', body: 'GM only', tags: ['x'], actIds: ['act1'], status: 'active' as const, x: 1, y: 2, ts: 5, playerBody: '', revealImage: false, image: '' };
+  const rel = {
+    nodes: {
+      a: { ...base, id: 'a', kind: 'person' as const, label: '', ref: { type: 'actor' as const, id: 'a1' }, revealedTo: ['u1'], revealedAt: 10, playerLabel: 'Mr. Johnson', playerBody: 'Pays well', revealImage: true },
+      b: { ...base, id: 'b', kind: 'org' as const, label: 'AG Chemie', revealedTo: 'all' as const, revealedAt: 9, playerLabel: '' },
+      c: { ...base, id: 'c', kind: 'place' as const, label: 'Lab', revealedTo: [] as string[], playerLabel: '' },
+    },
+    links: {
+      l1: { id: 'l1', from: 'a', to: 'b', kind: 'works-for' as const, label: 'GM label', notes: 'n', directed: true, ts: 1, revealedTo: 'all' as const, revealedAt: 11, playerLabel: '' },
+      l2: { id: 'l2', from: 'b', to: 'c', kind: 'owns' as const, label: '', notes: '', directed: true, ts: 1, revealedTo: 'all' as const, playerLabel: '' },
+    },
+  };
+  const u1 = playerRelations(s, rel, 'u1');
+  assert.deepEqual(Object.keys(u1.nodes).sort(), ['a', 'b']);
+  assert.equal(u1.nodes.a.label, 'Mr. Johnson');
+  assert.equal(u1.nodes.a.body, 'Pays well');
+  assert.equal(u1.nodes.a.image, '/uploads/d.png', 'revealImage: the ref portrait');
+  assert.equal(u1.nodes.b.label, 'AG Chemie');
+  assert.deepEqual(Object.keys(u1.links), ['l1'], 'l2 has a hidden end');
+  assert.equal(u1.links.l1.label, 'GM label');
+  const json = JSON.stringify(u1);
+  for (const secret of ['secret', 'GM only', 'act1', '"tags"', '"ref"', '"notes"']) assert.ok(!json.includes(secret), `no ${secret}`);
+  const u2 = playerRelations(s, rel, 'u2');
+  assert.deepEqual(Object.keys(u2.nodes), ['b']);
+  assert.deepEqual(Object.keys(u2.links), []);
+});
+
+await test('ensureRelations: boards saved before reveals get the player fields', () => {
+  const state = { relations: { nodes: { a: { id: 'a', kind: 'person', label: 'A' } }, links: { l: { id: 'l', from: 'a', to: 'a' } } } } as never;
+  const r = ensureRelations(state);
+  assert.deepEqual(r.nodes.a.revealedTo, []);
+  assert.equal(r.nodes.a.playerLabel, '');
+  assert.equal(r.nodes.a.playerBody, '');
+  assert.equal(r.nodes.a.revealImage, false);
+  assert.deepEqual(r.links.l.revealedTo, []);
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 const PORT = Number(process.env.SR_TEST_PORT) || 3700;
 const srv = await startServer({ port: PORT });
@@ -158,11 +199,11 @@ try {
   const p1 = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur Un' }));
   const rel = () => gm.state.relations as RelationsState;
 
-  await test('the GM view has an empty board with auto links on; players get no board', () => {
+  await test('the GM view has an empty board with auto links on; players get an empty investigation board', () => {
     assert.ok(rel());
     assert.equal(typeof rel().nodes, 'object');
     assert.equal(rel().settings.autoLinks, true);
-    assert.equal(p1.state.relations, undefined);
+    assert.deepEqual(p1.state.relations, { player: true, nodes: {}, links: {} });
   });
 
   let corp = '';
@@ -255,7 +296,7 @@ try {
   await test('players cannot edit the board', async () => {
     await assert.rejects(p1.send('relations/addNode', { node: { kind: 'person', label: 'X' } }));
     await assert.rejects(p1.send('relations/moveNodes', { moves: [] }));
-    assert.equal(p1.state.relations, undefined);
+    assert.equal(Object.keys((p1.state.relations as PlayerRelationsView).nodes).length, 0);
   });
 
   await test('a deleted actor leaves the card with its last name', async () => {
@@ -273,6 +314,56 @@ try {
     await settle();
     assert.equal(rel().nodes[fixer], undefined);
     assert.equal(Object.keys(rel().links).length, 0);
+  });
+
+
+  await test('reveals: to one player, a link reveals its ends, player texts, log line, hide per player and for all', async () => {
+    const p2 = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur Deux' }));
+    const u1 = p1.state.me.id;
+    const u2 = p2.state.me.id;
+    const a = await gm.send<string>('relations/addNode', { node: { kind: 'person', label: 'Dorian Ashe', subtitle: 'AG Chemie', body: 'GM secret', tags: ['corpo'] } });
+    const b = await gm.send<string>('relations/addNode', { node: { kind: 'org', label: 'Hollow Pine' } });
+    const c = await gm.send<string>('relations/addNode', { node: { kind: 'place', label: 'Lab' } });
+    await gm.send('relations/updateNode', { nodeId: a, patch: { playerLabel: 'Mr. Johnson', playerBody: 'He pays', revealImage: 'yes' } });
+    const l = await gm.send<string>('relations/addLink', { link: { from: a, to: b, kind: 'works-for', label: 'Front' } });
+    await gm.send('relations/updateLink', { linkId: l, patch: { playerLabel: 'Linked?' } });
+    await assert.rejects(p1.send('relations/reveal', { nodeIds: [a], to: 'all' }));
+    await assert.rejects(gm.send('relations/reveal', { nodeIds: [a], to: ['nobody'] }), /Choose at least one player/);
+
+    const res = await gm.send<{ notified: string[] }>('relations/reveal', { nodeIds: [a], to: [u1] });
+    assert.deepEqual(res.notified, [u1]);
+    await settle();
+    let v1 = p1.state.relations as PlayerRelationsView;
+    assert.equal(v1.player, true);
+    assert.deepEqual(Object.keys(v1.nodes), [a]);
+    assert.equal(v1.nodes[a].label, 'Mr. Johnson');
+    assert.equal(v1.nodes[a].body, 'He pays');
+    assert.ok(!JSON.stringify(v1).includes('GM secret') && !JSON.stringify(v1).includes('corpo'));
+    assert.equal(Object.keys((p2.state.relations as PlayerRelationsView).nodes).length, 0);
+    assert.ok(p1.state.log.some((e) => /investigation board was updated/.test(e.text || '')), 'the player gets a log line');
+    assert.ok(!p2.state.log.some((e) => /investigation board was updated/.test(e.text || '')), 'not the other player');
+
+    await gm.send('relations/reveal', { linkIds: [l], to: 'all' });
+    await settle();
+    v1 = p1.state.relations as PlayerRelationsView;
+    const v2 = p2.state.relations as PlayerRelationsView;
+    assert.deepEqual(Object.keys(v2.nodes).sort(), [a, b].sort(), 'the link revealed its ends');
+    assert.equal(v2.links[l].label, 'Linked?');
+    assert.equal(rel().nodes[a].revealedTo, 'all');
+    assert.equal(v1.nodes[c], undefined);
+
+    await gm.send('relations/hide', { nodeIds: [b], from: [u1] });
+    await settle();
+    assert.equal((p1.state.relations as PlayerRelationsView).nodes[b], undefined);
+    assert.equal((p1.state.relations as PlayerRelationsView).links[l], undefined, 'a link with a hidden end disappears');
+    assert.ok((p2.state.relations as PlayerRelationsView).nodes[b], 'still visible to the other player');
+    assert.deepEqual(rel().nodes[b].revealedTo, [u2]);
+
+    await gm.send('relations/hide', { nodeIds: [a, b], linkIds: [l] });
+    await settle();
+    assert.equal(Object.keys((p2.state.relations as PlayerRelationsView).nodes).length, 0);
+    assert.deepEqual(rel().nodes[a].revealedTo, []);
+    p2.close();
   });
 
   await test('settings: auto links toggle', async () => {

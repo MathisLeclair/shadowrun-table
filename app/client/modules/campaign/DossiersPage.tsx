@@ -1,4 +1,5 @@
-// Player dossiers: the party, received handouts (unread tracking), the in-world newsfeed, and « L'histoire jusqu'ici ».
+// Player dossiers: the party, the investigation board, received handouts (unread tracking), the in-world newsfeed, and
+// « L'histoire jusqu'ici ».
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, Markdown, Empty, Badge } from '../../lib/ui.tsx';
 import { useServerEvent, type GameProps } from '../../lib/net.ts';
@@ -6,6 +7,7 @@ import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tn, metatypeLabel } from '../../lib/i18n.ts';
 import { HandoutCard, NewsCard, cx, usePersistent, handoutReadKey, newsReadKey } from './common.tsx';
 import type { Actor, GameView, PlayerHandout, PlayerNewsItem } from '../../../shared/types.ts';
+import { InvestigationBoard } from '../relations/PlayerBoard.tsx';
 
 function useReadSet(key: string) {
   const [ids, setIdsRaw] = usePersistent<string[]>(key, []);
@@ -164,6 +166,7 @@ export default function DossiersPage({ game }: GameProps) {
         {unread.length > 0 && <Badge color="magenta">{tn(unread.length, '{n} unread', 'pl::{n} unread')}</Badge>}
       </div>
       <Party game={game} />
+      <InvestigationBoard game={game} />
       <div className="dos-layout">
         <section className="dos-section dos-docs">
           <div className="row spread">

@@ -1,4 +1,5 @@
 // Campaign module — shared helpers and small components (GM pages + player dossiers).
+import { unreadBoard } from '../relations/common.tsx';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Badge, Markdown, Modal, IconButton } from '../../lib/ui.tsx';
 import { api, send } from '../../lib/net.ts';
@@ -85,14 +86,15 @@ export function markNewsRead(userId: string, id: string) {
   setUI({ handoutsReadAt: Date.now() });
 }
 
-/** Number of handouts and news items revealed to this player that they have not opened yet (0 for the GM). */
+/** Number of handouts, news items and investigation-board cards revealed to this player and not seen yet (0 for the GM). */
 export function unreadHandouts(game: GameView | null | undefined): number {
   if (!game || game.me?.role !== 'player') return 0;
   const seen = readSet(handoutReadKey(game.me.id));
   const seenNews = readSet(newsReadKey(game.me.id));
   const handouts = (game.campaign?.handouts || []).filter((h) => h && !seen.has(h.id)).length;
   const news = (game.campaign?.news || []).filter((n) => n && !seenNews.has(n.id)).length;
-  return handouts + news;
+  // New cards on the investigation board count too (the tab registry reads this function).
+  return handouts + news + unreadBoard(game);
 }
 
 export type SetPersistent<T> = (next: T | ((prev: T) => T)) => void;

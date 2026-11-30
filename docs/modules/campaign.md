@@ -23,7 +23,8 @@ campaign: {
 }
 ```
 Players receive only the `handouts` and `news` revealed to them and `playerRecap`. The « Dossiers » badge counts unread
-handouts and news (`handoutReadKey` / `newsReadKey` read sets in localStorage, `handoutsReadAt` in the UI store).
+handouts and news (`handoutReadKey` / `newsReadKey` read sets in localStorage, `handoutsReadAt` in the UI store), plus the
+new cards of the investigation board ([relations.md](relations.md#investigation-board-players)).
 
 ## Campaign docs
 

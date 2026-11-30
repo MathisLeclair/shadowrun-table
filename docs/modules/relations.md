@@ -4,12 +4,13 @@
 |---|---|
 | server | `server/modules/74-relations.ts` (owner of `state.relations`) |
 | shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`, `deriveLinks`, `neighbourhood`, `forceLayout`, `cardMatches`) |
-| client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `BoardTools` (filters, legend), `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
+| client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `BoardTools` (filters, legend), `PlayerBoard` (investigation board), `flow.tsx` (card, link), `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
 | tests | `node tools/test-relations.ts` (port 3700, `SR_TEST_PORT` to override; 3700-3709 reserved) |
 
 The campaign as a web: cards for people, organisations, places, things, events, quests and plot threads, and the
-links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**. Drawn with
-React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (player reveals, party board, import/export): [design/relations.md](../design/relations.md).
+links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**; players see
+what the GM reveals on their **investigation board** (Dossiers). Drawn with
+React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (party board, import/export): [design/relations.md](../design/relations.md).
 
 ## State
 
@@ -19,9 +20,10 @@ relations: {
   nodes: { [id]: { id, kind: 'person'|'org'|'place'|'thing'|'event'|'quest'|'thread',
     ref?: { type: 'actor'|'template'|'map'|'district'|'quest'|'thread', id }, refName?,   // last known name of the ref
     label (≤80, '' = the ref's name), subtitle (≤80), body (GM markdown ≤20 000), image ('' = the ref's portrait),
-    status: 'active'|'unknown'|'gone'|'dead', tags (≤12 × 30), actIds, x, y, ts } },
+    status: 'active'|'unknown'|'gone'|'dead', tags (≤12 × 30), actIds, x, y, ts,
+    revealedTo: 'all'|[userId], revealedAt?, playerLabel (≤80), playerBody (markdown ≤5000), revealImage } },
   links: { [id]: { id, from, to, kind: 'knows'|'ally'|'hostile'|'works-for'|'member-of'|'business'|'personal'|'owns'|'located-at'|'secret'|'other',
-    label (≤80, '' = the kind's label), directed, notes (GM markdown ≤5000), ts } },
+    label (≤80, '' = the kind's label), directed, notes (GM markdown ≤5000), ts, revealedTo, revealedAt?, playerLabel (≤80) } },
   settings: { autoLinks: true },
 }
 ```
@@ -44,13 +46,35 @@ the card stays with its last known name (`refName`, refreshed at boot and on eve
 | `relations/updateLink` | `{ linkId, patch: { kind?, label?, directed?, notes?, reverse? } }` | `reverse` swaps the ends |
 | `relations/deleteLink` | `{ linkId }` | |
 | `relations/settings` | `{ autoLinks? }` | |
+| `relations/reveal` | `{ nodeIds?, linkIds?, to: 'all' \| [userId] }` → `{ notified, nodes }` | a link also reveals its two cards to the same players; one log line per call to the players who see something new (« The investigation board was updated (n cards, l links) »), `sfx notify` |
+| `relations/hide` | `{ nodeIds?, linkIds?, from?: [userId] }` | hidden again from those players, or from everyone |
 
 Every text is trimmed and cut to its limit, unknown enums are ignored, images must be `/uploads/…`, `/assets/…` or
 `http(s)://` URLs (as handout images). Edits are silent (no log line).
 
 ## Who sees what
 
-GM: the whole slice. Players: no `relations` slice at all (`filter` deletes it) until player reveals (#116).
+GM: the whole slice. Players: `view.relations` is their investigation board, `PlayerRelationsView` built by
+`playerRelations(state, relations, userId)` (shared, also used for the GM's preview): only the cards revealed to them —
+`label` = `playerLabel` or the card's name, `body` = `playerBody`, the image only with `revealImage`, status and GM
+position — and only the links revealed to them **whose two cards they see** (`label` = `playerLabel`, else the GM label).
+Never sent: GM notes, subtitle, tags, acts, refs, link notes, automatic links. Table displays get no slice.
+
+## Reveals (GM)
+
+The card and link panels have a « Players » section: who sees it (a chip per player: click to reveal to / hide from
+that player), « Reveal to all », « Hide from everyone », « Name players see » / « Label players see », « What players
+know » (markdown), « Show the image to players ». Revealing a link whose cards are hidden from some of the targets asks
+first (« This also reveals: … »). Revealed cards carry a dot (green: all, amber: some). The toolbar's « GM view /
+Player view: <name> » select shows the board exactly as that player gets it (read only).
+
+## Investigation board (players)
+
+Dossiers, between the team and the handouts, once at least one card is revealed (`InvestigationBoard` in
+`PlayerBoard.tsx`): read-only React Flow board at the GM's positions, pan / pinch-zoom on phones, tap a card to read
+what the runners know and its links. Cards revealed since the player's last visit are highlighted and counted in the
+« Dossiers » tab badge (`unreadBoard`, added by `unreadHandouts` in `campaign/common.tsx`; last visit in
+`localStorage` `sr.relations.seen.<userId>`).
 
 ## Board UI
 
