@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ComponentType, type PointerEvent as R
 import { cx } from '../../lib/ui.tsx';
 import { getUI, setUI, setMainTabGuard, isNarrow, useNarrow } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
-import { getLayout, setLayout, useLayout, popOut, getPoppedOut, focusPopout, bringBack } from '../../lib/layout-store.ts';
+import { getLayout, setLayout, useLayout, popOut, getPoppedOut, focusPopout, bringBack, DOCK_PANE } from '../../lib/layout-store.ts';
 import {
   showInMain,
   openSplit,
@@ -517,9 +517,24 @@ export function DockGrip({ shellRef }: { shellRef: RefObject<HTMLElement | null>
   );
 }
 
-/** Dock header button: pop the current dock tab out to its own window. */
-export function DockPopButton({ tab }: { tab: string }) {
+/** Dock header button: pop the whole dock (all its tabs) out to one window. */
+export function DockPopButton() {
   const narrow = useNarrow();
   if (narrow) return null;
-  return <Btn icon="⧉" title={t('Pop out to a new window')} onClick={() => popOut(tab, { w: 460, h: 760 })} />;
+  return (
+    <Btn
+      icon="⧉"
+      title={t('Pop the panel out to a new window')}
+      onClick={() => popOut(DOCK_PANE, { w: Math.max(420, getLayout().dockW + 20), h: Math.min(900, Math.max(600, window.innerHeight)) })}
+    />
+  );
+}
+
+/** Top bar button while the dock is popped out: brings its window to the front. */
+export function DockOutButton() {
+  return (
+    <button className="icon-btn ws-dock-out" title={t('The panel is in its own window: click to bring it to the front')} onClick={() => focusPopout(DOCK_PANE)}>
+      ⧉
+    </button>
+  );
 }
