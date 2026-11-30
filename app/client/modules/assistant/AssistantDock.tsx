@@ -37,6 +37,7 @@ const KIND_LABEL: Record<string, string> = {
   npc: tk('NPC (bestiary)'),
   handout: tk('Player handout (not revealed)'),
   news: tk('News item (hidden)'),
+  relations: tk('Relationship board'),
   act: tk('Act'),
   quest: tk('Quest'),
   phase: tk('Quest phase'),
@@ -176,7 +177,15 @@ function ProposalCard({ p, onChanged }: { p: Proposal; onChanged: () => void }) 
       goTab('maps');
       setUI({ mapsEditId: p.result.mapId });
     } else if (p.kind === 'npc') goTab('bestiary');
-    else goTab('campaign');
+    else {
+      // A board proposal opens Campaign → Connections.
+      if (p.kind === 'relations') {
+        try {
+          localStorage.setItem('sr.campaign.tab', JSON.stringify('board'));
+        } catch {}
+      }
+      goTab('campaign');
+    }
   };
   const map = p.preview?.map;
   return (

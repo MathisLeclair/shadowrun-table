@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, ConnectionMode, MarkerType, applyNodeChanges, useReactFlow, type Connection, type NodeChange } from '@xyflow/react';
 import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
 import { Button, Empty, Select, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
-import { setUI, useUI } from '../../lib/ui-store.ts';
-import { send } from '../../lib/net.ts';
+import { setUI, toast, useUI } from '../../lib/ui-store.ts';
+import { api, send } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
 import { cardMatches, deriveLinks, forceLayout, freeSpot, linkKindDef, neighbourhood, playerRelations, revealState, type DerivedLink } from '/shared/relations.ts';
 import { cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
@@ -142,6 +142,46 @@ function Board({ game, openCampaign }: BoardProps) {
     flow.setCenter(n.x + 95, n.y + 30, { zoom: Math.max(flow.getZoom(), 1), duration: 400 });
   };
 
+  /** « Export »: the board as a JSON file. */
+  const exportBoard = async () => {
+    try {
+      const data = await api('/api/relations/export');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'relations.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+  /** « Import »: merge a board file (a dry run first, then the GM confirms). */
+  const importFile = useRef<HTMLInputElement>(null);
+  const importBoard = async (f: File | undefined) => {
+    if (!f) return;
+    let board: unknown;
+    try {
+      board = JSON.parse(await f.text());
+    } catch {
+      toast(t('This file is not a board (JSON) file.'), 'error');
+      return;
+    }
+    type Report = { added: number; updated: number; linksAdded: number; linksUpdated: number; unresolved: string[]; skipped: string[] };
+    const dry = await send<Report>('relations/import', { board, dryRun: true }).catch(() => null);
+    if (!dry) return;
+    const lines = [
+      t('Import {file}: {a} new cards, {u} updated; {la} new links, {lu} updated.', { file: f.name, a: dry.added, u: dry.updated, la: dry.linksAdded, lu: dry.linksUpdated }),
+      dry.unresolved.length ? t('Not found on this table (kept as free cards): {names}', { names: dry.unresolved.join(', ') }) : '',
+      dry.skipped.length ? t('Left out: {n}', { n: dry.skipped.length }) : '',
+      t('Nothing is revealed to players. Continue?'),
+    ].filter(Boolean);
+    if (!(await confirmAction(lines.join('\n')))) return;
+    const done = await send<Report>('relations/import', { board }).catch(() => null);
+    if (done) toast(t('Board imported: {a} new cards, {la} new links.', { a: done.added, la: done.linksAdded }), 'success');
+    setTimeout(() => flow.fitView({ padding: 0.15, maxZoom: 1.2, duration: 400 }), 300);
+  };
+
   /** « Tidy up »: force layout of the cards shown, saved in batches. */
   const tidy = async () => {
     const cards = Object.values(rel.nodes).filter((n) => visible.has(n.id));
@@ -227,6 +267,22 @@ function Board({ game, openCampaign }: BoardProps) {
         <Button small variant={legend ? 'primary' : 'ghost'} onClick={() => setLegend(!legend)}>
           {t('Legend')}
         </Button>
+        <Button small variant="ghost" onClick={exportBoard} disabled={!count} title={t('Download the board as a JSON file')}>
+          {t('Export')}
+        </Button>
+        <Button small variant="ghost" onClick={() => importFile.current?.click()} title={t('Merge a board file (JSON) into this board')}>
+          {t('Import…')}
+        </Button>
+        <input
+          ref={importFile}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            importBoard(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
         <Select<string>
           className="rel-filter-select"
           value={asPlayer}

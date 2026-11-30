@@ -34,12 +34,12 @@ server-wide settings, spend ledger and signing key in `<runtime>/assistant/` (`S
   `assistant:done`. One run per table at a time (409); `POST /api/assistant/stop` aborts.
 - **Tools** (`tools.ts`): read — `list_docs`, `read_doc` (pages of 40 K chars), `search_docs`, `get_campaign`
   (long texts shortened), `get_campaign_entry` (one entry in full), `list_actors`, `get_actor` (minus Chummer XML),
-  `list_maps`, `get_map`, `get_bestiary`, `get_combat`, `get_log`, `search_catalog`. Propose — `propose_map` (full
+  `list_maps`, `get_map`, `get_bestiary`, `get_combat`, `get_log`, `search_catalog`, `get_relations` (relationship board). Propose — `propose_map` (full
   tile map + doors/regions/GM notes/lights → `maps/import`), `propose_map_edits`
   (`maps/paint|addDoor|addRegion|addNote|addLight`), `propose_npc` (`bestiary/create`), `propose_handout`
   (`campaign/addHandout`, unrevealed), `propose_news` (`campaign/addNews`, hidden: an in-world news item in the voice
   of the outlet, runners named only as Public Awareness allows; district, quest and runners may be given by name),
-  `propose_campaign_entry` (new act, quest, phase, session, thread; text appended
+  `propose_relations` (cards and links → `relations/import`, never revealed, [relations](relations.md#gm-assistant)), `propose_campaign_entry` (new act, quest, phase, session, thread; text appended
   to a session plan or the GM notes), `propose_campaign_edit`, `propose_doc_edit`. A proposal is validated by running
   its actions on a deep copy of the state (`simulateAction`, core) and stored with a preview; nothing changes until
   `POST /api/assistant/proposals/:id/apply`, which rebuilds the ops from the current state and runs them with

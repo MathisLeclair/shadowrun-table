@@ -1,6 +1,6 @@
 # Relationship board — design (issue #112)
 
-Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools, #116 player reveals, #117 party board done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
+Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools, #116 player reveals, #117 party board, #118 import/export and assistant done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
 facts move to `docs/modules/relations.md` and this page keeps only what is still to do.
 
 Goal: the GM sees the campaign as a web — NPCs, runners, corporations, gangs, places, projects and plot threads, and
@@ -115,15 +115,10 @@ Dossiers investigation board and its unread badge. Facts: [modules/relations.md]
 Built 2026-11-30: pins, party links, party layout, GM lock. Facts:
 [modules/relations.md](../modules/relations.md#investigation-board-players).
 
-## Import, export and the GM assistant — *#118*
+## Import, export and the GM assistant — *#118, done*
 
-- `GET /api/relations/export` (GM): the board as JSON. `relations/import` (GM): merge by id; nodes may give
-  `ref: { type, name }` instead of an id, resolved by name against actors / templates / maps / districts / quests /
-  threads, unresolved ones kept as free nodes (reported back).
-- `tools/relations-import.ts --state <state.json> --file <board.json>`: the same merge on a stopped table's state file
-  (writes a backup next to it). This is how the Lazarus board reaches the live table.
-- GM assistant: read tool `get_relations` (board summary, filtered by node or act) and `propose_relations` (nodes and
-  links to add or edit, applied through `relations/import` after the GM validates, never revealed).
+Built 2026-11-30: export route, import action (dry run, by id / ref name), `tools/relations-import.ts`,
+`get_relations` / `propose_relations`. Facts: [modules/relations.md](../modules/relations.md#import-and-export).
 
 ## Lazarus board — *#119*
 

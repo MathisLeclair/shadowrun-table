@@ -134,5 +134,14 @@
   "Players may pin their own leads, draw links and move cards on their investigation board (see it in « Player view »)": "Les joueurs peuvent épingler leurs pistes, tracer des liens et déplacer les cartes sur leur tableau d'enquête (à voir dans « Vue joueur »)",
   "The GM has locked the investigation board": "Le MJ a verrouillé le tableau d'enquête",
   "Only its author can change this card": "Seul son auteur peut modifier cette carte",
-  "Only its author can change this link": "Seul son auteur peut modifier ce lien"
+  "Only its author can change this link": "Seul son auteur peut modifier ce lien",
+  "This file is not a board (JSON) file.": "Ce fichier n'est pas un fichier de tableau (JSON).",
+  "Import {file}: {a} new cards, {u} updated; {la} new links, {lu} updated.": "Import de {file} : {a} nouvelles cartes, {u} mises à jour ; {la} nouveaux liens, {lu} mis à jour.",
+  "Not found on this table (kept as free cards): {names}": "Introuvables sur cette table (gardés en cartes libres) : {names}",
+  "Left out: {n}": "Ignorés : {n}",
+  "Nothing is revealed to players. Continue?": "Rien n'est révélé aux joueurs. Continuer ?",
+  "Board imported: {a} new cards, {la} new links.": "Tableau importé : {a} nouvelles cartes, {la} nouveaux liens.",
+  "Download the board as a JSON file": "Télécharger le tableau en fichier JSON",
+  "Merge a board file (JSON) into this board": "Fusionner un fichier de tableau (JSON) dans ce tableau",
+  "Invalid board file": "Fichier de tableau invalide"
 }
