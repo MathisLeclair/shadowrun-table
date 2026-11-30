@@ -105,6 +105,20 @@ ambience). Each window has its **own UI store**: selection, target, `viewMapId`�
 `goTab()` inside a pop-out does nothing visible. Window name `sr-pane-<slug>-<tab>`: popping the same tab again
 brings its window back. A blocked pop-up shows a toast.
 
+A popped-out tab leaves the table window while its window is open, and comes back when that window closes:
+- **Dock** tabs (Log & dice, Initiative, Sounds…) leave the dock; with every dock tab out, the dock folds away.
+- **Main** tabs leave the main pane, the split pane and the floats (`popTab()` in `layout.ts`: popping the main tab
+  hands the main pane to the split tab, else to the next tab). The top bar still lists them, dimmed and marked ⧉:
+  click brings the window to the front, right-click → « Bring back to this window » closes it (when the browser lets
+  a script close it) and shows the tab in the main pane. `goTab()` to a popped tab leaves the main pane alone. If
+  every main tab is out, they all show here anyway.
+
+How the table window knows: each pop-out says « open » / « closed » on the `sr-popouts-<slug>` BroadcastChannel. While tabs are out, the table window pings every 3 s and each
+pop-out answers « open » (so a reload of the table window still knows). A tab silent for 10 s comes back, because
+« closed » can be lost when a window is killed. Windows opened from here are also checked with `w.closed`. A
+« closed » waits 1.5 s before the tab comes back, so a reload of the pop-out doesn't flash it. `usePoppedOut()` in
+`layout-store.ts`. (Web Locks would be cleaner but need HTTPS, and the server may run on plain HTTP.)
+
 ## For tab components
 
 - A tab may render in a pane narrower than the viewport, or in a floating panel. Its root must fill its parent

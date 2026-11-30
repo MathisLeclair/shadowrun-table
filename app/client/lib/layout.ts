@@ -4,7 +4,8 @@
 //   - floats: tabs shown as floating panels over the main area (moved / resized by hand),
 //   - dockW: width of the right dock.
 // A tab is shown at most once per window: opening it somewhere takes it out of where it was.
-// Pop-out windows (a tab alone in its own browser window) are not part of the layout: see layout-store.ts.
+// Pop-out windows (a tab alone in its own browser window) are not part of the layout: see layout-store.ts. A popped
+// tab is left out of this window (popTab below, and the shell drops popped tabs from what it shows).
 
 export type SplitDir = 'row' | 'col';
 export interface FloatPanel {
@@ -100,6 +101,19 @@ export function removeTab(L: Layout, tab: string): Layout {
   const floats = L.floats.filter((f) => f.tab !== tab);
   if (L.split !== tab && floats.length === L.floats.length) return L;
   return { ...L, split: L.split === tab ? null : L.split, floats };
+}
+
+/**
+ * Pop a tab out to its own window: it leaves the split pane and the floating panels. If it was the main tab, the split
+ * pane's tab takes the main pane, else the first other visible tab (taken out of the floats). `visible`: the tabs that
+ * can show in this window (not popped out). With no other tab, nothing changes.
+ */
+export function popTab(L: Layout, main: string, tab: string, visible: string[]): Placed {
+  const out = removeTab(L, tab);
+  if (tab !== main) return { main, layout: out };
+  if (out.split) return { main: out.split, layout: { ...out, split: null } };
+  const next = visible.find((id) => id !== tab);
+  return next ? { main: next, layout: removeTab(out, next) } : { main, layout: out };
 }
 
 /**

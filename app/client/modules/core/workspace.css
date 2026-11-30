@@ -30,6 +30,8 @@
 /* Top tabs: where a tab is shown aside. */
 .main-tab.ws-in-split, .main-tab.ws-in-float { color: var(--text); box-shadow: inset 0 -2px 0 var(--cyan-d); }
 .ws-tab-where { font-size: 11px; color: var(--cyan); opacity: .8; }
+.main-tab.ws-out { opacity: .6; box-shadow: inset 0 -2px 0 var(--line); }
+.main-tab.ws-out:hover { opacity: 1; }
 .ws-split-on { color: var(--cyan); border-color: var(--cyan-d); }
 
 .ws-menu { position: fixed; z-index: 300; min-width: 230px; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: 0 10px 30px #000b; padding: 4px; display: flex; flex-direction: column; }

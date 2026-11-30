@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ComponentType, type PointerEvent as R
 import { cx } from '../../lib/ui.tsx';
 import { getUI, setUI, setMainTabGuard, isNarrow, useNarrow } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
-import { getLayout, setLayout, useLayout, popOut } from '../../lib/layout-store.ts';
+import { getLayout, setLayout, useLayout, popOut, getPoppedOut, focusPopout, bringBack } from '../../lib/layout-store.ts';
 import {
   showInMain,
   openSplit,
@@ -19,7 +19,7 @@ import {
   raiseFloat,
   closeFloat,
   moveFloat,
-  removeTab,
+  popTab,
   pruneLayout,
   whereIs,
   clampFloat,
@@ -56,13 +56,25 @@ function place(p: Placed) {
   if (p.main !== getUI().mainTab) setUI({ mainTab: p.main });
 }
 
+// Tabs shown in this window (set by <Workspace>: the main tabs not popped out, or all of them if all are out).
+let shownIds: string[] = [];
+/** A main tab popped out to its own window, so not shown here. */
+const isOut = (tab: string) => getPoppedOut().has(tab) && !shownIds.includes(tab);
+
 /** Layout moves for a tab, given the tab now in the main pane. */
 const act = {
   main: (main: string, tab: string) => place(showInMain(getLayout(), main, tab)),
   split: (main: string, tab: string) => setLayout((l) => openSplit(l, main, tab)),
   float: (main: string, tab: string) => place(openFloat(getLayout(), main, tab, areaSize())),
-  pop: (tab: string, size?: Size) => {
-    if (popOut(tab, size)) setLayout((l) => removeTab(l, tab));
+  /** Pop out to its own window; popping the main tab hands the main pane to the split tab, else the next tab. */
+  pop: (main: string, tab: string, size?: Size) => {
+    const visible = shownIds.filter((id) => id !== tab);
+    if (popOut(tab, size)) place(popTab(getLayout(), main, tab, visible));
+  },
+  /** Take a popped-out tab back into the main pane (its window closes). */
+  back: (main: string, tab: string) => {
+    bringBack(tab);
+    act.main(main, tab);
   },
 };
 
@@ -148,22 +160,30 @@ function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[
 /**
  * Main tabs of the top bar. Click: show in the main pane (swaps with the split pane, docks a floating panel back).
  * Ctrl/Cmd+click or middle click: open in the split pane. Right-click: every way of opening it.
+ * `shown`: the tabs this window shows; the others are popped out (marked ⧉, a click brings their window forward).
  */
-export function TopTabs({ game, tabs, current }: { game: GameView; tabs: WsTab[]; current: WsTab }) {
+export function TopTabs({ game, tabs, shown, current }: { game: GameView; tabs: WsTab[]; shown: WsTab[]; current: WsTab }) {
   const narrow = useNarrow();
   const raw = useLayout();
-  const L = pruneLayout(raw, current.id, tabs.map((tb) => tb.id));
+  const shownTabIds = shown.map((tb) => tb.id);
+  const L = pruneLayout(raw, current.id, shownTabIds);
+  const out = (tab: string) => !shownTabIds.includes(tab);
   const [menu, setMenu] = useState<{ tab: string; x: number; y: number } | null>(null);
   const closeMenu = useRef(() => setMenu(null)).current;
 
   const items = (tab: string): MenuItem[] => {
+    if (out(tab))
+      return [
+        { icon: '⧉', label: t('Bring its window to the front'), onClick: () => focusPopout(tab) },
+        { icon: '⤢', label: t('Bring back to this window'), onClick: () => act.back(current.id, tab) },
+      ];
     const where = whereIs(L, current.id, tab);
     const list: MenuItem[] = [];
     if (where !== 'main') list.push({ icon: '⤢', label: t('Show in the main view'), onClick: () => act.main(current.id, tab) });
     if (where !== 'main' && where !== 'split') list.push({ icon: '◫', label: t('Open in split view'), onClick: () => act.split(current.id, tab) });
     if (where === 'float') list.push({ icon: '❐', label: t('Bring to front'), onClick: () => setLayout((l) => raiseFloat(l, tab)) });
     else list.push({ icon: '❐', label: t('Open as floating panel'), onClick: () => act.float(current.id, tab), disabled: !canFloat(L, current.id, tab) });
-    list.push({ icon: '⧉', label: t('Pop out to a new window'), onClick: () => act.pop(tab) });
+    list.push({ icon: '⧉', label: t('Pop out to a new window'), onClick: () => act.pop(current.id, tab) });
     if (where === 'split') list.push({ icon: '✕', label: t('Close the split view'), onClick: () => setLayout(closeSplit) });
     if (where === 'float') list.push({ icon: '✕', label: t('Close the floating panel'), onClick: () => setLayout((l) => closeFloat(l, tab)) });
     return list;
@@ -173,28 +193,37 @@ export function TopTabs({ game, tabs, current }: { game: GameView; tabs: WsTab[]
     <nav className="main-tabs">
       {tabs.map((tb) => {
         const badge = tb.badge ? tb.badge(game) : null;
-        const where = narrow ? (tb.id === current.id ? 'main' : null) : whereIs(L, current.id, tb.id);
+        const isOut = out(tb.id);
+        const where = isOut ? null : narrow ? (tb.id === current.id ? 'main' : null) : whereIs(L, current.id, tb.id);
         return (
           <button
             key={tb.id}
-            className={cx('main-tab', where === 'main' && 'active', where === 'split' && 'ws-in-split', where === 'float' && 'ws-in-float')}
-            title={narrow ? undefined : t('Ctrl+click: open in split view · right-click: more')}
+            className={cx('main-tab', where === 'main' && 'active', where === 'split' && 'ws-in-split', where === 'float' && 'ws-in-float', isOut && 'ws-out')}
+            title={
+              isOut
+                ? t('In its own window · click: bring it to the front · right-click: bring it back here')
+                : narrow
+                  ? undefined
+                  : t('Ctrl+click: open in split view · right-click: more')
+            }
             onClick={(e) => {
-              if (!narrow && (e.ctrlKey || e.metaKey)) act.split(current.id, tb.id);
+              if (isOut) focusPopout(tb.id);
+              else if (!narrow && (e.ctrlKey || e.metaKey)) act.split(current.id, tb.id);
               else if (narrow) setUI({ mainTab: tb.id });
               else act.main(current.id, tb.id);
             }}
             onAuxClick={(e) => {
               if (e.button === 1 && !narrow) {
                 e.preventDefault();
-                act.split(current.id, tb.id);
+                if (isOut) focusPopout(tb.id);
+                else act.split(current.id, tb.id);
               }
             }}
             onMouseDown={(e) => {
               if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
             }}
             onContextMenu={(e) => {
-              if (narrow) return;
+              if (narrow && !isOut) return;
               e.preventDefault();
               setMenu({ tab: tb.id, x: e.clientX, y: e.clientY + 4 });
             }}
@@ -203,6 +232,7 @@ export function TopTabs({ game, tabs, current }: { game: GameView; tabs: WsTab[]
             <span className="tab-label">{t(tb.label)}</span>
             {where === 'split' && <span className="ws-tab-where">◫</span>}
             {where === 'float' && <span className="ws-tab-where">❐</span>}
+            {isOut && <span className="ws-tab-where">⧉</span>}
             {badge ? <span className="tab-badge">{badge}</span> : null}
           </button>
         );
@@ -249,7 +279,8 @@ function Btn({ icon, title, onClick }: { icon: ReactNode; title: string; onClick
 export function Workspace({ game, tabs, current, lang }: { game: GameView; tabs: WsTab[]; current: WsTab; lang: string }) {
   const narrow = useNarrow();
   const raw = useLayout();
-  const L = pruneLayout(raw, current.id, tabs.map((tb) => tb.id));
+  shownIds = tabs.map((tb) => tb.id);
+  const L = pruneLayout(raw, current.id, shownIds);
   const rootRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLDivElement>(null);
   const secondRef = useRef<HTMLDivElement>(null);
@@ -274,9 +305,11 @@ export function Workspace({ game, tabs, current, lang }: { game: GameView; tabs:
     if (getLayout().main !== current.id) setLayout((l) => ({ ...l, main: current.id }));
   }, [current.id]);
 
-  // A module asking for a tab already on screen aside (split pane, floating panel) leaves the main pane alone.
+  // A module asking for a tab already on screen aside (split pane, floating panel, its own window) leaves the main
+  // pane alone.
   useEffect(() => {
     setMainTabGuard((id) => {
+      if (isOut(id)) return true;
       if (isNarrow()) return false;
       const l = getLayout();
       if (l.split === id) return true;
@@ -356,7 +389,7 @@ export function Workspace({ game, tabs, current, lang }: { game: GameView; tabs:
               onClick={() => setLayout((l) => ({ ...l, splitDir: row ? 'col' : 'row' }))}
             />
             <Btn icon="❐" title={t('Open as floating panel')} onClick={() => act.float(current.id, split.id)} />
-            <Btn icon="⧉" title={t('Pop out to a new window')} onClick={() => act.pop(split.id, paneSize(secondRef.current))} />
+            <Btn icon="⧉" title={t('Pop out to a new window')} onClick={() => act.pop(current.id, split.id, paneSize(secondRef.current))} />
             <Btn icon="✕" title={t('Close the split view')} onClick={() => setLayout(closeSplit)} />
           </div>
           <div className="ws-pane-body">
@@ -433,7 +466,7 @@ function FloatWin({ panel, area, tab, main, game, lang }: { panel: FloatPanel; a
         <span className="ws-bar-gap" />
         <Btn icon="◫" title={t('Open in split view')} onClick={() => act.split(main, tab.id)} />
         <Btn icon="⤢" title={t('Show in the main view')} onClick={() => act.main(main, tab.id)} />
-        <Btn icon="⧉" title={t('Pop out to a new window')} onClick={() => act.pop(tab.id, { w: f.w, h: f.h })} />
+        <Btn icon="⧉" title={t('Pop out to a new window')} onClick={() => act.pop(main, tab.id, { w: f.w, h: f.h })} />
         <Btn icon="✕" title={t('Close the floating panel')} onClick={() => setLayout((l) => closeFloat(l, tab.id))} />
       </div>
       <div className="ws-pane-body">

@@ -1,6 +1,6 @@
 // Multi-view layout store (client only, remembered per table in this browser) and pop-out windows.
 // Pure moves are in layout.ts; the UI is client/modules/core/Workspace.tsx. See docs/modules/workspace.md.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TABLE } from './net.ts';
 import { toast } from './ui-store.ts';
 import { t } from './i18n.ts';
@@ -61,6 +61,153 @@ export const POPOUT_TAB: string | null = (() => {
   }
 })();
 
+// ---------------------------------------------------------------------------
+// Tabs currently popped out. Each pop-out window announces itself on a BroadcastChannel (at load, on every ping, and
+// « closed » when it goes away), so the table window knows which tabs to leave out — also after its own reload.
+// « closed » can be lost (window killed, crash): while tabs are out, the table window pings every few seconds and a tab
+// that stops answering comes back. Pings are answered from a message event, which a hidden or minimized pop-out still
+// handles at once (its timers would be throttled). Windows opened from here are also checked with w.closed.
+// ---------------------------------------------------------------------------
+type PopMsg = { type: 'open' | 'closed' | 'close'; tab: string } | { type: 'ping' };
+const PING_MS = 3000;
+const STALE_MS = 10000;
+
+let channel: BroadcastChannel | null = null;
+try {
+  channel = new BroadcastChannel(`sr-popouts-${TABLE || '_'}`);
+} catch {
+  /* no BroadcastChannel: only windows opened from here are tracked */
+}
+const post = (m: PopMsg) => {
+  try {
+    channel?.postMessage(m);
+  } catch {
+    /* ignore */
+  }
+};
+
+let popped: ReadonlySet<string> = new Set();
+const popListeners = new Set<() => void>();
+const pending = new Map<string, ReturnType<typeof setTimeout>>(); // « closed » received: drop the tab unless it reopens
+const seen = new Map<string, number>(); // last « open » heard from each popped tab
+const opened = new Map<string, Window>(); // windows opened from this one
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function setPopped(tab: string, on: boolean) {
+  const t0 = pending.get(tab);
+  if (t0) clearTimeout(t0);
+  pending.delete(tab);
+  if (on) seen.set(tab, Date.now());
+  else {
+    seen.delete(tab);
+    opened.delete(tab);
+  }
+  if (popped.has(tab) === on) return;
+  const next = new Set(popped);
+  if (on) next.add(tab);
+  else next.delete(tab);
+  popped = next;
+  if (popped.size && !timer) timer = setInterval(check, PING_MS);
+  for (const l of popListeners) l();
+}
+
+/** While tabs are out: bring back those whose window is gone, ping the others. */
+function check() {
+  const now = Date.now();
+  for (const tab of popped) {
+    const w = opened.get(tab);
+    let closed = false;
+    try {
+      closed = !!w?.closed;
+    } catch {
+      closed = true;
+    }
+    if (closed || (channel && now - (seen.get(tab) || 0) > STALE_MS)) setPopped(tab, false);
+  }
+  if (popped.size) post({ type: 'ping' });
+  else if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+if (POPOUT_TAB) {
+  // Pop-out window: say which tab it shows; « closed » when it goes away (also sent on a reload, then « open » again).
+  const tab = POPOUT_TAB;
+  let released = false;
+  if (channel)
+    channel.onmessage = (e: MessageEvent<PopMsg>) => {
+      const m = e.data;
+      if (m?.type === 'ping' && !released) post({ type: 'open', tab });
+      else if (m?.type === 'close' && m.tab === tab) {
+        // « Bring back here » from the table window. A tab the user opened by hand can't be closed by script: it stays,
+        // but stops claiming the tab (until it is reloaded).
+        released = true;
+        window.close();
+      }
+    };
+  post({ type: 'open', tab });
+  window.addEventListener('pagehide', () => !released && post({ type: 'closed', tab }));
+} else {
+  // Table window: follow the pop-outs, and ask the ones already open (after a reload of this window).
+  if (channel)
+    channel.onmessage = (e: MessageEvent<PopMsg>) => {
+      const m = e.data;
+      if (!m || m.type === 'ping' || m.type === 'close' || typeof m.tab !== 'string') return;
+      if (m.type === 'open') setPopped(m.tab, true);
+      else if (!pending.has(m.tab) && popped.has(m.tab))
+        // A reload of the pop-out says « closed » then « open »: wait a little so the tab doesn't flash back here.
+        pending.set(
+          m.tab,
+          setTimeout(() => setPopped(m.tab, false), 1500),
+        );
+    };
+  post({ type: 'ping' });
+}
+
+/** The tabs currently open in their own window (left out of this window). */
+export function getPoppedOut(): ReadonlySet<string> {
+  return popped;
+}
+
+/** Bring a popped-out tab's window to the front (reopened if this window has no handle on it). */
+export function focusPopout(tab: string) {
+  const w = opened.get(tab);
+  try {
+    if (w && !w.closed) {
+      w.focus();
+      return;
+    }
+  } catch {
+    /* fall through */
+  }
+  popOut(tab);
+}
+
+/** Take a tab back into this window: its pop-out window closes (when the browser lets it). */
+export function bringBack(tab: string) {
+  post({ type: 'close', tab });
+  try {
+    opened.get(tab)?.close();
+  } catch {
+    /* ignore */
+  }
+  setPopped(tab, false);
+}
+
+/** Hook: the tabs currently open in their own window (left out of this window). */
+export function usePoppedOut(): ReadonlySet<string> {
+  return useSyncExternalStore(
+    (cb) => {
+      popListeners.add(cb);
+      return () => {
+        popListeners.delete(cb);
+      };
+    },
+    () => popped,
+  );
+}
+
 /**
  * Open a tab alone in its own browser window (can go to another screen). Same window name per tab: clicking again
  * brings the existing window back instead of opening a second one. Returns false when the browser blocked it.
@@ -77,5 +224,7 @@ export function popOut(tab: string, size: { w: number; h: number } = { w: 1000, 
   } catch {
     /* ignore */
   }
+  setPopped(tab, true);
+  opened.set(tab, w);
   return true;
 }

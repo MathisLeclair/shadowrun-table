@@ -12,7 +12,7 @@ import { t, tn, errorText, getLang, setLang, isLang, storedLang, storeLang, brow
 import { mainTabs, dockTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
 import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
 import { PhoneNav } from './modules/core/PhoneNav.tsx';
-import { POPOUT_TAB, useLayout } from './lib/layout-store.ts';
+import { POPOUT_TAB, useLayout, usePoppedOut } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
 import type { GameView } from '../shared/types.ts';
 
@@ -245,9 +245,15 @@ function Shell() {
   const layout = useLayout();
   const narrow = useNarrow();
   const [moreOpen, setMoreOpen] = useState(false);
+  const popped = usePoppedOut();
   const role = game?.me.role;
   const tabs = game && role ? mainTabs.filter((tb) => tb.roles.includes(role) && (!tb.phoneOnly || narrow) && (!tb.visible || tb.visible(game))) : [];
-  const current = tabs.find((tb) => tb.id === (ui.mainTab || layout.main)) || tabs[0];
+  // Tabs popped out to their own window are left out here (the top bar still lists main tabs, marked ⧉); the dock
+  // folds away when none of its tabs is left. If every main tab is out, they all show here anyway.
+  const inHere = tabs.filter((tb) => !popped.has(tb.id));
+  const shown = inHere.length ? inHere : tabs;
+  const want = ui.mainTab || layout.main;
+  const current = shown.find((tb) => tb.id === want) || shown.find((tb) => tb.id === layout.split) || shown[0];
   // Phone: a tab asked for from anywhere (a link in the log, « show on the map »…) comes out from under the dock.
   const shownTab = useRef(current?.id);
   useEffect(() => {
@@ -256,9 +262,10 @@ function Shell() {
     if (narrow && getUI().dockOpen) setUI({ dockOpen: false });
   }, [current?.id]);
   if (!game || !role || !current) return <div className="loading">{t('Connecting to the Matrix…')}</div>;
-  const docks = dockTabs.filter((tb) => tb.roles.includes(role));
+  const docks = dockTabs.filter((tb) => tb.roles.includes(role) && !popped.has(tb.id));
   const dock = docks.find((tb) => tb.id === ui.dockTab) || docks[0];
   const Dock = dock?.component;
+  const dockShown = ui.dockOpen && !!Dock;
   const connDot = <span className={'conn ' + (online ? 'on' : 'off')} title={online ? t('Connected') : t('Disconnected — reconnecting…')}></span>;
   const pill = <Badge color={role === 'gm' ? 'magenta' : 'cyan'}>{role === 'gm' ? t('GM') : game.me.name}</Badge>;
 
@@ -266,7 +273,7 @@ function Shell() {
   return (
     <div
       ref={shellRef}
-      className={'shell' + (ui.dockOpen ? '' : ' dock-closed') + (narrow ? ' shell-narrow' : '')}
+      className={'shell' + (dockShown ? '' : ' dock-closed') + (narrow ? ' shell-narrow' : '')}
       style={{ '--dock-w': `${dockW}px` } as CSSProperties}
     >
       <header className="topbar">
@@ -281,15 +288,17 @@ function Shell() {
           </div>
         ) : (
           <>
-            <TopTabs game={game} tabs={tabs} current={current} />
+            <TopTabs game={game} tabs={tabs} shown={shown} current={current} />
             <div className="topbar-right">
-              <SplitButton tabs={tabs} current={current} />
+              <SplitButton tabs={shown} current={current} />
               <LangSwitch value={lang} onChange={pickLangLoggedIn} />
               {connDot}
               {pill}
-              <button className="icon-btn" title={ui.dockOpen ? t('Hide the panel') : t('Show the panel')} onClick={() => setUI({ dockOpen: !ui.dockOpen })}>
-                {ui.dockOpen ? '⇥' : '⇤'}
-              </button>
+              {docks.length > 0 && (
+                <button className="icon-btn" title={ui.dockOpen ? t('Hide the panel') : t('Show the panel')} onClick={() => setUI({ dockOpen: !ui.dockOpen })}>
+                  {ui.dockOpen ? '⇥' : '⇤'}
+                </button>
+              )}
               <button className="icon-btn" title={t('Log out')} onClick={logout}>
                 ⏻
               </button>
@@ -299,9 +308,9 @@ function Shell() {
       </header>
       {game.ui?.announcement && <div className="announcement">{game.ui.announcement}</div>}
       <main className="main">
-        <Workspace game={game} tabs={tabs} current={current} lang={lang} />
+        <Workspace game={game} tabs={shown} current={current} lang={lang} />
       </main>
-      {ui.dockOpen && Dock && (
+      {dockShown && Dock && (
         <aside className="dock">
           <DockGrip shellRef={shellRef} />
           <div className="ws-dock-head">
@@ -326,7 +335,7 @@ function Shell() {
       {narrow && (
         <PhoneNav
           game={game}
-          tabs={tabs}
+          tabs={shown}
           docks={docks}
           current={current}
           dockOpen={ui.dockOpen}
