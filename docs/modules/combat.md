@@ -38,7 +38,7 @@ Types `Template`, `CombatState`, `CombatEntry` in types.ts.
   `server/lib/combat-actions.ts` appends to it (no import cycle: the characters module records reloads, attacks the
   weapon attacks, matrix the Matrix actions, `spendInitiative` / `combat/adjust` the interrupts). Over-budget actions
   are kept with `over: true`, never refused; so is a Complex Action of a Winded character (« winded: no Complex Action »,
-  Run & Gun p. 112). `actionHooks` run after each recorded action (33-attacks: Bleedout's 1P, Run & Gun p. 114). Visible to every player who sees the entry. Dock:
+  Run & Gun p. 112). `actionHooks` run after each recorded action (33-attacks: Bleedout's 1P, Run & Gun p. 114). Multiple Attacks (SR5 p. 196) records its Free Action and the attack once, from the first of its rolls. Visible to every player who sees the entry. Dock:
   `client/modules/combat/ActionCounter.tsx` (pips, chips — click to take back — and the « + Action » menu on the
   acting / holding / opened entry; « End my turn » glows once every Simple / Complex Action is used).
 - Damage: `actor/damage` of the characters module ([characters.md](characters.md#actions)).

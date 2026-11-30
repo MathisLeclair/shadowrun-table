@@ -36,7 +36,10 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
 - Attack fields of called shots / grapples: `calledShot` (a `CALLED_SHOTS` id for a character, a `VEHICLE_CALLED_SHOTS` id
   with `vehicle`), `glitch: 'glitch'|'critical'`, `gel`, `split: { P, S }`, `knockdown`, `superior`, `location` /
   `wantEffects` / `hitEffects` / `piercing` (Specific Target), `breakWhat` (Break Weapon), `feint` (the Feint used up),
-  `shotEase` (technique lines).
+  `shotEase` (technique lines), `bodyOnly` (an ammo shot soaked with Body alone), `upTheAnte` / `hitTheSpot` (Specific Target
+  with AV / assault cannon / stun rounds), `multi: { index, of }` (Multiple Attacks).
+- Dropped items (Blast Out of Hands, its ammo versions, Broken Grip, That Hit the Spot!): a `text` drawing « ⚔ weapon » on the
+  attack's map (`map.drawings`, by `'gm'`, party layer — GM layer for a hidden fight), within `MAX_MAP_DRAWINGS`.
 
 ## Actions
 
@@ -69,6 +72,16 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
     +1 line per technique that lowers it), a Free Action `call-shot` on the tracker. Trick Shot: no attack, a log line.
     Superior Position +2 when the attacker holds the target; a Feint opening on the target sets `atk.feint`; a failed Disarm's
     opening adds « Failed disarm +2 »; Broken Grip −1 per arm on Subduing / Clinch.
+  - Ammo-specific called shots (`CALLED_SHOTS` with `ammo`, R&G p. 116-118): only with that ammunition loaded
+    (`ammoTypesOf(weapon.ammoKind)`); their `dvLimit` caps the modified DV at the defense (0 = no damage); Bulls-Eye needs a
+    burst and multiplies the AP; `fx` effects apply on a hit (`applyAmmoShot`).
+  - Push / Shove / Sacrifice Move / Throw Person / Sacrifice Throw (`move`): Unarmed Combat only, a character target, the throws
+    from the attacker's grapple on it, no Push from a grapple; Yielding Force (Throw) +1. After the defense — and after a roll
+    with no hit — `resolveMove` moves the token (`pushLanding`), sets prone, ends or keeps the hold, adds the throw's soak attack.
+  - Multiple Attacks `{ targets: [tokenIds] }` (2+, at most half the weapon's skill; no area / vehicle weapon, no called shot,
+    no special action but Charge / Herding): `rollMultiple` checks every target, then `rollAttack` once per target with
+    `multi` → `performRoll`'s `split` (the share of the pool; Edge spent once), costs and tracker counted once with the Free
+    Action « Multiple attacks ». Reply: the first roll + `multi: [{ attackId, targetName, hits, pool, dice, … }]`.
   - `actionId: 'escape'` `{ holdId? }`: only for a held character (the named hold, else its grapple first); the test follows
     the hold (`escapeTestOf`: Unarmed Combat + STR, Escape Artist + AGI, BOD + STR Simple); hits ≥ the hold's net hits end it
     (`escaped` in the reply). `actionId: 'reversal'` (interrupt, −7 Initiative): hits ≥ the grapple's net hits (Defiant

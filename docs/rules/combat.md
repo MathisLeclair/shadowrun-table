@@ -133,7 +133,7 @@ Picked in the roll window (« Called shot », character targets; vehicle compone
 | id | effect as applied |
 |---|---|
 | `vitals` | +2 DV (the old « Called Shot (damage) » special action, still accepted from a preset) |
-| `blast-out` | no damage; on a hit the target's ready weapon (a gun first, not natural / unarmed) flies (net hits − 1) m away and is stowed (`equipped: false`). No map marker. |
+| `blast-out` | no damage; on a hit the target's ready weapon (a gun first, not natural / unarmed) flies (net hits − 1) m away from the shooter and is stowed (`equipped: false`); a « ⚔ weapon » text label of the map drawings marks where it lands (party layer, GM layer for a hidden fight; erase it when picked up) |
 | `dirty-trick` | no damage; with 1+ net hit, affliction `dirtyTrick`: −4 dice on the target's next **action** test (modifier type `actionTests`: not defense or resistance tests), dropped after that roll, else at the end of the next Combat Turn |
 | `harder-knock` | Stun weapons only: the damage is Physical, same DV |
 | `knock-down` | melee only, no damage: STR + net hits > the defender's Physical limit → prone. Attack glitch: the attacker falls too; critical glitch: only the attacker falls (even on a miss) |
@@ -168,7 +168,32 @@ lowers that threshold by 1 against a subdue hold.
 **Technique reductions** (R&G p. 135-141, `CALLED_SHOT_EASE`): +1 die on the called shot (never above 0), shown as its own roll
 line: Broken Fang (Break Weapon), Dim Mak (Specific Target at an arm or a leg), Defiant Dance (Reversal of a subdue hold),
 Grasping Vines (Entanglement), Hammerfist (Blast Out of Hands), Jiao Di (Knock Down), Releasing Talons (Disarm), Randori (Dirty
-Trick / Vitals / Specific Location at the eye), Thunder Strike (Harder Knock).
+Trick / Vitals / Specific Location at the eye), Silken Storm (Splitting the Damage), Soaring Shackles (Pin), Thunder Strike
+(Harder Knock), Tricking (Trick Shot), Two-Headed Snake (Feint).
+
+### Ammo-specific called shots (R&G p. 116-118, table p. 118)
+
+Offered only when the weapon's loaded ammunition (`ammoKind`, `ammoTypesOf`: the catalog's English name, EX-Explosive is not
+Explosive, a Gyrojet variant not plain Gyrojet) is one the shot names. Each has its own modifier and **DV limit**: the modified DV
+(DV + net hits) is capped at it, 0 = no damage. On a hit:
+
+| shot | ammunition | as applied |
+|---|---|---|
+| Bellringer (−8, DV 4) | Gel | −10 Initiative Score |
+| Bulls-Eye Double-Tap/Burst (−4) | APDS | a burst only (2+ rounds): AP × the rounds, ×3 at most |
+| Extreme Intimidation! (−4, no damage) | Assault Cannon | Composure (net hits) or −10 Initiative Score |
+| Finger Popper (−4, DV 2) / Nasty Finger Prick (−4, DV 2) / Troll Finger Popper (−4, DV 3) | Explosive, Gel, Gyrojet Plus, Hollow Points / Flechette / EX-Explosive | Blast Out of Hands, the item flies 1 / 0 / 2 m further; the weapon's base DV (no net hits), capped, soaked with **Body alone** (`atk.bodyOnly`, `RollInternal.noArmor`) |
+| Flash Blind (−6, DV 2) | Flare | Blinded (both eyes, −8 on action tests) for the rest of the Combat Turn |
+| Here's Muck in Your Eye! / More Muck, Better Duck! / Spinner (−4; no damage, no damage, DV 2) | Explosive, Frangible, Gyrojet Plus, Hollow Points / EX-Explosive / Gel, Gyrojet | Dirty Trick at −5 / −6 / −4 on the next action |
+| Ricochet Shot (−6) | Hi-C, Gyrojet | Composure (2) or affliction `shaken` (−1 on action tests to the end of the Combat Turn; the book gives no duration) |
+| Shake, Rattle, and BOOM! / Pop! (−4, no damage) | EX-Explosive / Explosive, Gyrojet Plus | −8 / −6 Initiative Score |
+| Shredded Flesh (−4, DV 10) | Flechette | Bleedout when the target took damage |
+| Warning Shot (−6, DV 1) | Injection Dart | Composure (4) or a log line: the target's attitude shifts (the GM) |
+| Down the Gullet, Hit 'em Where It Counts, Flame On!, Light 'em Up, On Pins and Needles, Tag! | Capsule, Injection Dart, Tracer, Flare / Gyrojet, Flechette, Tracker | modifier and DV limit applied; the effect is a log line for the GM (toxin Power / Speed, fire, rough terrain, a tracker in the armor) |
+
+**With Specific Target**: AV or assault cannon rounds double the location's DV limit (Up the Ante, p. 118); taser,
+Stick-n-Shock or AV rounds add a localized effect on damage (That Hit the Spot!, p. 117): eye Blinded, ear Deafened, an arm drops
+the item, a leg Agility (2) or prone. Through and Through … and Into (a second target behind the first) stays the GM's.
 
 ### Specific Target: « Location, Location, Location » (R&G p. 112-115, table p. 115)
 
@@ -228,6 +253,34 @@ moving the token.
   The hold card sends the hold's id (`holdId`) when a character has several.
 - **Reversal**: the called shot and the interrupt above.
 
-Not implemented yet (left to the GM): Throw Person, Push / Shove / Sacrifice Move positions, ammo-specific called shots
-(R&G p. 116-118), Multiple Attacks (SR5 p. 196), an item marker on the map for Blast Out of Hands, the Sharpshooter quality
-(R&G p. 127) and Miracle Shot (Edge, R&G p. 125).
+## Pushes and throws (Run & Gun p. 123-125)
+
+Unarmed Combat special actions (`COMBAT_ACTIONS` with `move`); the target is a character. The token moves along the line from
+the attacker through the target, cell by cell, and stops before a wall (tiles, segment walls) or another token (`pushLanding`);
+the log gives the meters actually moved. A moved token loses « à couvert ».
+- **Push** (Simple, not while in a grapple or a clinch): on a hit, out of the attacker's reach (reach + 1 m, 1 m at least), no
+  damage. The Intercept version (−5 Initiative) is the GM's.
+- **Shove** (Simple) / **Sacrifice Move** (Complex): running at the target (not checked). A hit with STR (+ BOD for Sacrifice
+  Move) + net hits above the target's Physical limit (Rooted Tree: +1) pushes it net hits meters, Sacrifice Move puts both
+  down; a hit that does not beat it: nothing moves; a miss (no hit at all included): the attacker falls prone.
+- **Throw Person** (Simple, technique Throw Person; or as an interrupt, −10 Initiative, after a successful block — not checked):
+  needs the attacker's Clinch or Subduing hold on the target (Superior Position +2). STR + net hits above the Physical limit:
+  thrown net hits meters, at most STR − its BOD (`throwDistance`), the hold ends, the target is prone and gets a soak attack
+  of DV = net hits (Physical; Stun when the armor beats it). A hit that does not beat it: still held. A miss: it escapes.
+- **Sacrifice Throw** (interrupt, −10 Initiative, technique Sacrifice Throw): the same with STR + BOD, 1 + net hits meters, both
+  prone; a hit that does not beat the limit: both prone, no damage; a miss: the thrower falls and soaks the opponent's net hits
+  over its own Physical limit.
+- **Yielding Force (Throw)** (p. 141): +1 die to both throws.
+
+## Multiple Attacks (SR5 p. 196, Run & Gun p. 139)
+
+The roll window's « Multiple attacks » switch (a weapon attack; not an area or vehicle weapon): tick 2 or more targets, at most
+half the weapon's skill (`maxMultipleAttacks`). `attack/roll { targets }` checks every target, then makes one roll per target:
+each computes its pool with every modifier (its own range and cover) and Edge, and keeps its share (`splitPool`, the first ones
+get the odd dice; line « multiple attacks −n »); the Edge point is spent once. The attack and the Free Action « Multiple
+attacks » are counted once. No called shot (it would be a second Free Action) and no special action that takes its own action
+(Charge and Herding are fine). **Multiple Opponent Combat** (p. 139): +1 die against 2-3 targets, +2 against 4+, before the
+split. Each attack then waits for its own defense (`atk.multi`).
+
+Not implemented yet (left to the GM): Through and Through … and Into, the Sharpshooter quality (R&G p. 127) and Miracle Shot
+(Edge, R&G p. 125), Push as an Intercept, recoil (the app tracks none).

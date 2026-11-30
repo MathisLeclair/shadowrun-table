@@ -1079,7 +1079,7 @@ export type AfflictionKind =
   | 'disoriented' | 'nauseous' | 'incapacitated' | 'paralyzed' | 'dirtyTrick'
   // Called shots (Run & Gun p. 111-115, shared/combat.ts HIT_EFFECTS): hit locations, Disarm, Entanglement.
   | 'slowed' | 'winded' | 'deafened' | 'blinded' | 'brokenGrip' | 'weakSide' | 'vomiting' | 'buckled' | 'slowDeath' | 'bleedout'
-  | 'mute' | 'oneArm' | 'looseGrip' | 'entangled';
+  | 'mute' | 'oneArm' | 'looseGrip' | 'entangled' | 'shaken';
 
 /** Expiry of a lasting effect: end of a Combat Turn ('startedAt:round'), end of a fight (startedAt), or a time. */
 export type EffectUntil = { round: string } | { combat: number } | { ts: Timestamp };
@@ -1633,6 +1633,14 @@ export interface Attack {
   hitEffects?: string[];
   /** A piercing weapon (firearm, bow, thrown, blade): a gut hit can cause Slow Death (Run & Gun p. 113). */
   piercing?: boolean;
+  /** An ammo shot's damage resisted with Body alone, no armor (Run & Gun p. 116-118). */
+  bodyOnly?: boolean;
+  /** Specific Target with AV / assault cannon rounds: the location's DV limit doubles (Up the Ante, Run & Gun p. 118). */
+  upTheAnte?: boolean;
+  /** Specific Target with stun / AV rounds: a localized effect on top (That Hit the Spot!, Run & Gun p. 117). */
+  hitTheSpot?: boolean;
+  /** Multiple Attacks (SR5 p. 196): this attack's place among them, `index` of `of` (0-based). */
+  multi?: { index: number; of: number };
   /** Break Weapon (Run & Gun p. 111): what the attacker damages, the weapon's Accuracy or its Reach. */
   breakWhat?: 'accuracy' | 'reach';
   /** A Feint of the attacker (Run & Gun p. 111-112) used up by this attack: the defender's dice penalty. */

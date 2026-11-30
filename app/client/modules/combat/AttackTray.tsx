@@ -42,6 +42,7 @@ function attackSummary(a: Attack): string {
   else if (shot) bits.push(t('called shot: {name}', { name: t(shot.name) }));
   if (a.superior) bits.push(t('Superior Position'));
   if (a.feint) bits.push(t('after a feint: −{n} defense', { n: a.feint }));
+  if (a.multi) bits.push(t('multiple attacks {i}/{n}', { i: a.multi.index + 1, n: a.multi.of }));
   if (a.weaponName) bits.push(wName(a.weaponName));
   if (a.kind === 'toxin') {
     bits.push(t('{toxin}, power {n}', { toxin: t((a.toxinId && TOXIN_BY_ID[a.toxinId]?.name) || ''), n: a.dv }));

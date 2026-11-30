@@ -24,7 +24,8 @@ import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
 import { ReloadDialog, fireSelectOptions, ammoKindLabel, actionLabel } from './weapon-ui.tsx';
 import { useUI, setUI, toast } from '../../lib/ui-store.ts';
 import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION,
-  calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, HIT_EFFECTS, type CalledShotContext } from '/shared/combat.ts';
+  calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, HIT_EFFECTS, type CalledShotContext,
+  maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
 import { targetCandidates, attackMap, tokenOfActor, turnInfo } from '../combat/attack-common.ts';
@@ -191,12 +192,21 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
     return want && candidates.some((c) => c.token.id === want) ? want : '';
   });
   const target = candidates.find((c) => c.token.id === targetId) || null;
+  // Multiple Attacks (SR5 p. 196): the weapon at several targets, the pool split; at most half the weapon's skill.
+  const [multiOn, setMultiOn] = useState(false);
+  const [multiTargets, setMultiTargets] = useState<string[]>([]);
+  const weaponSkill = weapon && sheet ? Number((sheet.skills || []).find((x) => x.id === weapon.skill)?.rating) || 0 : 0;
+  const maxMulti = maxMultipleAttacks(weaponSkill);
+  const multiOk = !!weapon && !isAreaWeapon(weapon) && !weapon.vehicleId && maxMulti >= 2 && candidates.length >= 2 && (!actionId || MULTI_ATTACK_ACTIONS.includes(actionId));
+  const multiPicked = multiOk && multiOn ? multiTargets.filter((id) => candidates.some((c) => c.token.id === id)) : [];
+  const multi = multiPicked.length >= 2 ? multiPicked : null;
+  const toggleMultiTarget = (id: string, on: boolean) => setMultiTargets(on ? [...multiTargets.filter((x) => x !== id), id].slice(-maxMulti) : multiTargets.filter((x) => x !== id));
   // Called shot at a vehicle component (Run & Gun p. 115), when the target is a vehicle token.
   const [calledShot, setCalledShot] = useState('');
   const vShot = target?.token.vehicleId && weapon ? CALLED_SHOT_BY_ID[calledShot] || null : null;
   // Called shot at a character (SR5 p. 195-196, Run & Gun p. 111-115): the shots this attack can make (the table's list, the
   // weapon, martial art training — the GM may make any —, Reversal only against the one who holds the attacker, out of combat).
-  const charShotOk = !!weapon && !target?.token.vehicleId && !isAreaWeapon(weapon) && action?.kind !== 'test' && actionId !== 'called-shot';
+  const charShotOk = !!weapon && !target?.token.vehicleId && !isAreaWeapon(weapon) && action?.kind !== 'test' && actionId !== 'called-shot' && !(multiOk && multiOn);
   const targetHolds = target?.token.actorId && sheet ? holdBy(game.attacks?.holds, target.token.actorId, sheet.id) : null;
   const shotCtx: CalledShotContext = {
     melee: weapon?.kind === 'melee', damageType: weapon && sheet ? parseDamage(weapon.damage, sheet).type : null, combat: !!game.combat?.active, target: !!target,
@@ -218,7 +228,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const [breakWhat, setBreakWhat] = useState<'accuracy' | 'reach'>('accuracy');
   const shotLines = cShot ? calledShotLines(cShot, sheet, { location, holdKind: targetHolds?.kind }) : [];
   // Superior Position (Run & Gun p. 119): a melee attack at a character this one holds / clinches, +2 dice.
-  const superior = !!(target?.token.actorId && sheet && weapon?.kind === 'melee' && holdBy(game.attacks?.holds, sheet.id, target.token.actorId));
+  const holdsTarget = (actorId: string | null | undefined) => !!(actorId && sheet && weapon?.kind === 'melee' && holdBy(game.attacks?.holds, sheet.id, actorId));
+  const superior = !(multiOk && multiOn) && holdsTarget(target?.token.actorId);
   const amap = canTarget ? attackMap(game) : null;
   // A mounted weapon fires from its vehicle's token when the vehicle is on the map.
   const myToken = amap && sheet ? (weapon?.vehicleId ? (amap.tokens || []).find((x) => x.actorId === sheet.id && x.vehicleId === weapon.vehicleId) : null) || tokenOfActor(amap, sheet.id) : null;
@@ -319,6 +330,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   if (action?.dice) extraParts.push([t(action.name), action.dice]);
   if (vShot) extraParts.push([t(vShot.label), vShot.mod]);
   for (const l of shotLines) extraParts.push([l.technique ? l.label : t(l.label), l.value]);
+  // Multiple Opponent Combat (Run & Gun p. 139): +1 / +2 before the split.
+  const opponentsBonus = multi ? multipleOpponentBonus(sheet, multi.length) : 0;
+  if (opponentsBonus) extraParts.push(['Multiple Opponent Combat', opponentsBonus]);
   if (superior) extraParts.push([t('Superior Position'), SUPERIOR_POSITION]);
   const extra = extraParts.reduce((n, [, v]) => n + v, 0);
   const total = Math.max(0, prev.pool + pm.total + soakArmor + modifier + woundMod + extra + (explode ? edgeMax : 0));
@@ -327,7 +341,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const canEdge = !!live && ownsActor(game, live.id) && edgeLeft > 0 && !!live.attributes;
   const edgeNeeded = (action?.edge || 0) + (explode ? 1 : 0);
   const edgeShort = edgeNeeded > 0 && edgeLeft < edgeNeeded;
-  const attackRoll = canTarget && (!!targetId || !!point || !!actionId || !!cShot);
+  const attackRoll = canTarget && (!!targetId || !!point || !!actionId || !!cShot || !!multi);
+  // Each attack's share, its own Superior Position counted (the server computes every target's pool apart).
+  const shares = multi ? multi.map((id, i) => splitPool(total + (holdsTarget(candidates.find((c) => c.token.id === id)?.token.actorId) ? SUPERIOR_POSITION : 0), multi.length, i)) : [];
 
   // Modifier lines of this test (dice pool + limit) and the switches that would change something.
   const lines: PanelLine[] = [...pm.lines.map((l) => ({ ...l, kind: 'pool' as const })), ...(lim?.lines || []).map((l) => ({ ...l, kind: 'limit' as const }))];
@@ -364,6 +380,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
       if (!preset.skillId && !preset.attr) payload.pool = prev.pool;
       if (attackRoll) {
         if (point && area && aim && useAim) payload.point = point;
+        else if (multi) payload.targets = multi;
         else if (targetId) payload.targetTokenId = targetId;
         if (actionId) payload.actionId = actionId;
         if (vShot && targetId) payload.calledShot = vShot.id;
@@ -462,10 +479,20 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
           <span className="field-label">{t('Ammunition')}</span>
           <Select value={round.id} onChange={setProfileId} options={rounds.map((r) => ({ value: r.id, label: itemLabel(r.w) + (r.loaded ? ` · ${t('fem::loaded')}` : r.sheet ? '' : ` · ${t('catalog')}`) }))} />
         </div>}
-        <div className="row wrap gap-s">
+        {multiOk && <div className="col gap-s atk-multi">
+          <div className="row wrap gap-s">
+            <Toggle value={multiOn} onChange={setMultiOn} label={t('Multiple attacks: split the pool between targets (at most {n})', { n: maxMulti })} />
+            <BookRef source="SR5" page={196} />
+          </div>
+          {multiOn && <div className="row wrap gap-s">
+            {candidates.map((c) => <Toggle key={c.token.id} value={multiPicked.includes(c.token.id)} onChange={(on) => toggleMultiTarget(c.token.id, on)} label={c.name + (c.meters !== null ? ` · ${c.meters} m` : '')} />)}
+          </div>}
+          {multiOn && (multi ? <span className="faint small">{t('Free Action. Dice per attack: {shares}', { shares: shares.join(' / ') })}</span> : <span className="error small">{t('Tick two targets or more')}</span>)}
+        </div>}
+        {!(multiOk && multiOn) && <div className="row wrap gap-s">
           <span className="field-label">{area ? t('Target / aimed point') : t('Target')}</span>
           <Select value={targetId} onChange={setTargetId} options={[{ value: '', label: candidates.length ? t('— none —') : t('— no token on the map —') }, ...candidates.map((c) => ({ value: c.token.id, label: c.name + (c.meters !== null ? ` · ${c.meters} m` : '') + (c.range ? ` · ${t(c.range.label)}${c.range.mod ? ` ${c.range.mod}` : ''}` : '') }))]} />
-        </div>
+        </div>}
         {target?.token.vehicleId && weapon && <div className="row wrap gap-s">
           <span className="field-label">{t('Called shot')}</span>
           <Select value={calledShot} onChange={setCalledShot} options={[{ value: '', label: t('— none —') }, ...VEHICLE_CALLED_SHOTS.map((x) => ({ value: x.id, label: `${t(x.label)} (${x.mod})` }))]} />
@@ -543,7 +570,18 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>}
         {gm && <Toggle value={secret} onChange={setSecret} label={t('Secret roll (visible to the GM only)')} />}
       </div>
-      {result && <div className="sh-rd-result">
+      {result?.multi && <div className="col gap-s sh-rd-multi">
+        {(result.multi as Array<{ attackId?: string; targetName?: string; hits?: number; pool?: number; dice?: number[]; extra?: number[]; glitch?: boolean; critGlitch?: boolean }>).map((m, i) => <div className="sh-rd-result" key={m.attackId || i}>
+          <div className="sh-rd-hits"><b>{m.hits}</b><span>{tn(m.hits ?? 0, 'one::hit', 'other::hits')}</span></div>
+          <div className="grow col gap-s">
+            <span className="small">{t('{target} ({n} dice)', { target: m.targetName || '', n: m.pool ?? 0 })}</span>
+            <DiceFaces roll={m} small />
+            <RollBadges roll={m} />
+          </div>
+        </div>)}
+        <span className="small cyan">{t('The attacks wait for each target\'s defense.')}</span>
+      </div>}
+      {result && !result.multi && <div className="sh-rd-result">
         <div className="sh-rd-hits"><b>{result.hits}</b><span>{tn(result.hits, 'one::hit', 'other::hits')}</span></div>
         <div className="grow col gap-s">
           <DiceFaces roll={result} />
@@ -559,7 +597,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
       </div>}
       <div className="row spread wrap">
         <div className="row">
-          {result && !result.explode && !result.secondChance && canEdge && <Button small variant="accent" onClick={secondChance} title={t('Reroll every die that isn\'t a hit (1 Edge point)')}>
+          {result && !result.multi && !result.explode && !result.secondChance && canEdge && <Button small variant="accent" onClick={secondChance} title={t('Reroll every die that isn\'t a hit (1 Edge point)')}>
             {t('Second Chance')}
           </Button>}
         </div>
