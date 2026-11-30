@@ -1,0 +1,69 @@
+# Relationship board (« Connections »)
+
+| | |
+|---|---|
+| server | `server/modules/74-relations.ts` (owner of `state.relations`) |
+| shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`) |
+| client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
+| tests | `node tools/test-relations.ts` (port 3700, `SR_TEST_PORT` to override; 3700-3709 reserved) |
+
+The campaign as a web: cards for people, organisations, places, things, events, quests and plot threads, and the
+links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**. Drawn with
+React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (player reveals, party board, automatic links, filters,
+import/export): [design/relations.md](../design/relations.md).
+
+## State
+
+Types `RelationsState`, `RelNode`, `RelLink`, `RelRef` (`shared/types.ts`).
+```js
+relations: {
+  nodes: { [id]: { id, kind: 'person'|'org'|'place'|'thing'|'event'|'quest'|'thread',
+    ref?: { type: 'actor'|'template'|'map'|'district'|'quest'|'thread', id }, refName?,   // last known name of the ref
+    label (≤80, '' = the ref's name), subtitle (≤80), body (GM markdown ≤20 000), image ('' = the ref's portrait),
+    status: 'active'|'unknown'|'gone'|'dead', tags (≤12 × 30), actIds, x, y, ts } },
+  links: { [id]: { id, from, to, kind: 'knows'|'ally'|'hostile'|'works-for'|'member-of'|'business'|'personal'|'owns'|'located-at'|'secret'|'other',
+    label (≤80, '' = the kind's label), directed, notes (GM markdown ≤5000), ts } },
+  settings: { autoLinks: true },
+}
+```
+Limits (`REL_LIMITS`): 600 cards, 2000 links, 200 moves per `moveNodes`, coordinates clamped to ±100 000.
+
+A **ref card** stands for existing data: the board shows the live name and portrait of the actor, bestiary template,
+map, Seattle district, quest or thread (`refInfo`). A label on the card overrides the name. When the target is deleted
+the card stays with its last known name (`refName`, refreshed at boot and on every `relations/*` action) and a
+« missing » flag. One card per ref.
+
+## Actions (GM)
+
+| action | payload | notes |
+|---|---|---|
+| `relations/addNode` | `{ node: { kind?, ref?, label?, subtitle?, body?, image?, status?, tags?, actIds?, x?, y? } }` → id | a free card needs a label; a ref must exist and not be on the board yet; kind from the ref (`kindForRef`) |
+| `relations/updateNode` | `{ nodeId, patch }` | same fields except `ref` (never changes); an empty label on a free card is ignored |
+| `relations/deleteNode` | `{ nodeId }` → `{ links }` | drops its links |
+| `relations/moveNodes` | `{ moves: [{ id, x, y }] }` → `{ moved }` | sent when a drag stops, never per frame; unknown ids skipped |
+| `relations/addLink` | `{ link: { from, to, kind?, label?, directed?, notes? } }` → id | no self links; `directed` defaults to the kind's (`linkKindDef`) |
+| `relations/updateLink` | `{ linkId, patch: { kind?, label?, directed?, notes?, reverse? } }` | `reverse` swaps the ends |
+| `relations/deleteLink` | `{ linkId }` | |
+| `relations/settings` | `{ autoLinks? }` | |
+
+Every text is trimmed and cut to its limit, unknown enums are ignored, images must be `/uploads/…`, `/assets/…` or
+`http(s)://` URLs (as handout images). Edits are silent (no log line).
+
+## Who sees what
+
+GM: the whole slice. Players: no `relations` slice at all (`filter` deletes it) until player reveals (#116).
+
+## Board UI
+
+- Card: portrait (own image, else the ref's) or the kind icon, name, subtitle, status flag (dead = struck through,
+  gone / dead faded, unknown = dashed border), coloured left edge by kind.
+- Links: straight between the card borders (custom edge `LinkEdge`), bent and fanned out when several links join the
+  same two cards; colour and dash by kind, arrow when directed, label on the line.
+- Drag the knob on the right of a card onto another card to link them (the whole target card is the drop zone while
+  a link is drawn); the new link opens in the side panel. Click a card or a link to edit it in the side panel; the
+  Delete key does nothing (deletes go through the panel, with a confirmation).
+- « Add a card »: a free card (kind + name), or one from the campaign (characters, bestiary, maps, districts, quests,
+  threads; those already on the board are greyed). New cards land at the first free spot near the centre of the view
+  (`freeSpot`). Card positions are local while dragging and saved on drag stop.
+- Ref cards have an « Open » button: sheet (`openSheet`), bestiary tab, map (`viewMapId` + map tab), Seattle tab,
+  quest / thread (Campaign focus).

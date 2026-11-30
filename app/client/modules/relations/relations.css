@@ -1,0 +1,108 @@
+/* Relationship board (Campaign « Connections »). Classes rel-…; React Flow's own classes are themed here too. */
+.rel-page {
+  --rel-person: var(--cyan);
+  --rel-org: var(--amber);
+  --rel-place: var(--green);
+  --rel-thing: var(--violet);
+  --rel-event: var(--magenta);
+  --rel-quest: var(--blue);
+  --rel-thread: var(--dim);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.rel-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rel-hint { margin-left: auto; }
+.rel-main { display: flex; gap: 10px; height: calc(100dvh - var(--topbar-h) - 190px); min-height: 460px; }
+.rel-canvas { position: relative; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--bg); }
+.rel-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.rel-side { width: 340px; flex: none; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+
+/* React Flow theme */
+.rel-canvas .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-border-color: var(--line);
+  --xy-minimap-background-color: var(--panel);
+}
+.rel-canvas .react-flow__node-card { padding: 0; border: 0; background: transparent; }
+
+/* Card */
+.rel-card {
+  --k: var(--rel-person);
+  position: relative; display: flex; align-items: center; gap: 8px; width: 190px; min-height: 52px; padding: 6px 14px 6px 6px;
+  border: 1px solid var(--line); border-left: 4px solid var(--k); border-radius: var(--radius); background: var(--panel); color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35); font-size: 13px; cursor: grab;
+}
+.rel-card.sel { border-color: var(--k); box-shadow: 0 0 0 2px var(--k), 0 2px 10px rgba(0, 0, 0, .45); }
+.rel-card.rk-org { --k: var(--rel-org); }
+.rel-card.rk-place { --k: var(--rel-place); }
+.rel-card.rk-thing { --k: var(--rel-thing); }
+.rel-card.rk-event { --k: var(--rel-event); }
+.rel-card.rk-quest { --k: var(--rel-quest); }
+.rel-card.rk-thread { --k: var(--rel-thread); }
+.rel-card.rs-dead, .rel-card.rs-gone { opacity: .6; }
+.rel-card.rs-dead .rel-card-name { text-decoration: line-through; }
+.rel-card.rs-unknown { border-style: dashed; border-left-style: solid; }
+.rel-portrait { width: 40px; height: 40px; flex: none; border-radius: 6px; object-fit: cover; background: var(--bg); }
+.rel-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 6px; background: var(--bg); color: var(--k, var(--cyan)); font-size: 20px; }
+.rel-icon.big { width: 52px; height: 52px; font-size: 26px; }
+.rel-card-text { min-width: 0; flex: 1; }
+.rel-card-name { font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rel-card-sub { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rel-card-flags { display: flex; gap: 4px; margin-top: 2px; }
+.rel-flag { font-size: 10px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--line); color: var(--dim); text-transform: uppercase; letter-spacing: .4px; }
+.rel-flag.rs-dead, .rel-flag.missing { color: var(--red); border-color: var(--red); }
+.rel-panel .rel-flag.missing { margin-left: 6px; }
+
+/* Handles: a knob to start a link, the whole card to drop one. */
+.rel-card .react-flow__handle.rel-knob { width: 12px; height: 12px; right: -7px; border: 2px solid var(--panel); background: var(--k); cursor: crosshair; }
+.rel-card .react-flow__handle.rel-knob:hover { transform: translate(0, -50%) scale(1.3); }
+.rel-card .react-flow__handle.rel-drop {
+  top: 0; left: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; transform: none;
+  border: 0; border-radius: var(--radius); background: transparent; opacity: 0; pointer-events: none;
+}
+.rel-card .react-flow__handle.rel-drop.on { pointer-events: all; }
+.rel-card:has(.rel-drop.on):hover { box-shadow: 0 0 0 2px var(--cyan); }
+
+/* Link label */
+.rel-edge-label {
+  position: absolute; pointer-events: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--text); font-size: 11px; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+}
+.rel-edge-label.sel { font-weight: 600; }
+
+/* Side panel */
+.rel-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.rel-panel-head { display: flex; align-items: center; gap: 10px; }
+.rel-panel-portrait { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
+.rel-panel-title { font-weight: 700; font-size: 15px; color: var(--text); word-break: break-word; }
+.rel-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rel-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.rel-chip { padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--dim); font-size: 12px; cursor: pointer; }
+.rel-chip.on { border-color: var(--magenta); color: var(--text); background: var(--magenta-d); }
+.rel-chip:hover { color: var(--text); }
+.rel-section-title { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--cyan); margin-top: 4px; }
+.rel-link-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rel-link-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.rel-link-item:hover { background: var(--bg); }
+.rel-swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.rel-swatch.big { width: 16px; height: 16px; }
+.rel-link-ends { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rel-panel-foot { display: flex; justify-content: flex-end; padding-top: 6px; border-top: 1px solid var(--line); }
+
+/* Add dialog */
+.rel-add { display: flex; flex-direction: column; gap: 10px; }
+.rel-add-list { max-height: 46vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.rel-add-group { display: flex; flex-wrap: wrap; gap: 4px; }
+.rel-add-group-title { flex-basis: 100%; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+.rel-add-item { padding: 3px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 12px; cursor: pointer; }
+.rel-add-item:hover:not(:disabled) { border-color: var(--cyan); }
+.rel-add-item.placed { opacity: .5; cursor: default; }
+
+@media (max-width: 900px) {
+  .rel-main { flex-direction: column; height: auto; }
+  .rel-canvas { height: 60dvh; min-height: 360px; flex: none; }
+  .rel-side { width: auto; }
+  .rel-hint { display: none; }
+}
+.rel-add-free .rel-add-kind { width: auto; flex: none; }
+.rel-add-free .input.grow { min-width: 0; }

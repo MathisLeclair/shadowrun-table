@@ -2675,6 +2675,71 @@ export interface PlayerCampaignView {
 }
 
 // =====================================================================================================================
+// Relationship board — owner: 74-relations.ts (docs/modules/relations.md)
+// =====================================================================================================================
+
+export type RelNodeKind = 'person' | 'org' | 'place' | 'thing' | 'event' | 'quest' | 'thread';
+/** gone = destroyed, left town, burned… */
+export type RelStatus = 'active' | 'unknown' | 'gone' | 'dead';
+export type RelLinkKind =
+  | 'knows' | 'ally' | 'hostile' | 'works-for' | 'member-of' | 'business' | 'personal' | 'owns' | 'located-at' | 'secret' | 'other';
+export type RelRefType = 'actor' | 'template' | 'map' | 'district' | 'quest' | 'thread';
+
+/** Existing data a node stands for. */
+export interface RelRef {
+  type: RelRefType;
+  id: string;
+}
+
+/** A card of the board. */
+export interface RelNode {
+  id: string;
+  kind: RelNodeKind;
+  ref?: RelRef;
+  /** Last known name of the ref (kept when the target is deleted). */
+  refName?: string;
+  /** ≤ 80 ('' = the ref's name). */
+  label: string;
+  /** ≤ 80 (« Fixer », « AG Chemie front »). */
+  subtitle: string;
+  /** GM notes, markdown ≤ 20 000. */
+  body: string;
+  /** Image URL ('' = the ref's portrait). */
+  image: string;
+  status: RelStatus;
+  /** ≤ 12 × 30 chars. */
+  tags: string[];
+  /** Campaign acts it belongs to. */
+  actIds: string[];
+  /** GM layout (board coordinates of the card's top-left corner). */
+  x: number;
+  y: number;
+  ts: Timestamp;
+}
+
+/** A connection between two cards. */
+export interface RelLink {
+  id: string;
+  from: string;
+  to: string;
+  kind: RelLinkKind;
+  /** ≤ 80 ('' = the kind's label). */
+  label: string;
+  /** Arrow from → to. */
+  directed: boolean;
+  /** GM notes, markdown ≤ 5000. */
+  notes: string;
+  ts: Timestamp;
+}
+
+/** `state.relations`. */
+export interface RelationsState {
+  nodes: Record<string, RelNode>;
+  links: Record<string, RelLink>;
+  settings: { autoLinks: boolean };
+}
+
+// =====================================================================================================================
 // Notes — owner: 75-notes.js
 // =====================================================================================================================
 
@@ -3741,6 +3806,7 @@ export interface TableState {
   training: TrainingState;
   audio: AudioState;
   campaign: Campaign;
+  relations: RelationsState;
   notes: NotesState;
   matrix: MatrixState;
   magic: MagicState;
@@ -3798,6 +3864,8 @@ export interface GameView {
   training: TrainingState;
   audio: AudioState;
   campaign: Campaign | PlayerCampaignView;
+  /** GM only (players: none until reveals, #116). */
+  relations?: RelationsState;
   notes: NotesView;
   matrix: MatrixView;
   magic: MagicView;
