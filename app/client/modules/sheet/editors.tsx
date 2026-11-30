@@ -176,6 +176,7 @@ const statLine = (catalog: string, e: CatalogItem): string => {
   if (catalog === 'accessories') return [Array.isArray(s.mount) ? s.mount.join('/') : s.mount, s.accuracy && t('Acc. +{v}', { v: s.accuracy }), s.rc && t('RC +{v}', { v: s.rc }), s.smartgun && t('smartgun')].filter(Boolean).join(' · ');
   if (catalog === 'armormods') return [s.capacity != null && t('Capacity {v}', { v: s.capacity }), s.armor && t('Armor +{v}', { v: s.armor })].filter(Boolean).join(' · ');
   if (catalog === 'vehiclemods') return s.slots != null ? t('Slots {v}', { v: s.slots }) : '';
+  if (catalog === 'gearoptions') return s.capacity != null ? t('Capacity {v}', { v: s.capacity }) : '';
   if (catalog === 'martialarts') return (s.techniques || []).length ? t('{n} techniques', { n: s.techniques.length }) : '';
   return '';
 };
@@ -196,8 +197,10 @@ interface CatalogPickerProps {
   onClose: () => void;
   /** Instead of adding to the actor: gets the conversion and the entry (nested lists). */
   onPick?: (conv: CatalogConversion, entry: CatalogItem) => unknown;
+  /** Only these catalog categories (a gear item's option categories), when any entry has one. */
+  only?: string[];
 }
-export function CatalogPicker({ actor, list, catalogs, onClose, onPick }: CatalogPickerProps) {
+export function CatalogPicker({ actor, list, catalogs, onClose, onPick, only }: CatalogPickerProps) {
   const [cat, setCat] = useState(catalogs[0]);
   const [data, setData] = useState<CatalogItem[] | null>(null);
   const [q, setQ] = useState('');
@@ -209,7 +212,12 @@ export function CatalogPicker({ actor, list, catalogs, onClose, onPick }: Catalo
     setData(null);
     setCategory('');
     loadCatalog<CatalogItem>(cat)
-      .then((d) => alive && setData(Array.isArray(d) ? d : []))
+      .then((d) => {
+        if (!alive) return;
+        const all = Array.isArray(d) ? d : [];
+        const fit = only?.length ? all.filter((e) => only.includes(e.category)) : [];
+        setData(fit.length ? fit : all);
+      })
       .catch(() => alive && setData([]));
     return () => {
       alive = false;

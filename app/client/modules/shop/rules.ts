@@ -659,6 +659,11 @@ export function upgradeFields(
     out.slots = vehicleModSlots(entry, rating, vars);
     price(vars);
   } else if (file === 'accessories') price({ WeaponCost: parentValue ?? 0 });
+  else if (file === 'gearoptions') {
+    // Gear options (glasses' Vision Enhancement « [Rating] »…): same capacity formulas as armor mods, no parent variable.
+    out.capacity = armorModCapacity(entry, rating, 0);
+    price({});
+  }
   return out;
 }
 

@@ -786,12 +786,12 @@ export function attackSenses(
   tokenVisionInfo: { lowLight?: boolean; thermo?: boolean } = {},
   weapon: WeaponLike | null = null,
 ): AttackSenses {
-  type NamedItem = { name?: string; nameEn?: string; nameFr?: string; notes?: string; mods?: Array<{ name?: string } | null> };
+  type NamedItem = { name?: string; nameEn?: string; nameFr?: string; notes?: string; mods?: Array<{ name?: string } | null>; options?: Array<{ name?: string; nameFr?: string } | null> };
   const items: NamedItem[] = [
     ...(actor?.augmentations || []), ...(actor?.gear || []), ...(actor?.qualities || []), ...(actor?.powers || []),
     ...(actor?.armor || []).flatMap((a) => [a, ...(a?.mods || [])]),
   ].filter(Boolean) as NamedItem[];
-  const names = items.flatMap((x) => [x.name, x.nameEn, x.nameFr, x.notes, ...(x.mods || []).map((m) => m?.name)]).filter(Boolean).map(norm).join(' | ');
+  const names = items.flatMap((x) => [x.name, x.nameEn, x.nameFr, x.notes, ...(x.mods || []).map((m) => m?.name), ...(x.options || []).flatMap((o) => [o?.name, o?.nameFr])]).filter(Boolean).map(norm).join(' | ');
   const wNames = weapon ? [weapon.name, ...(weapon.accessories || []).flatMap((a) => [a?.name, a?.nameFr])].filter(Boolean).map(norm).join(' | ') : '';
   return {
     lowLight: !!tokenVisionInfo.lowLight,

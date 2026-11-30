@@ -32,7 +32,7 @@ const SUB_LISTS_T = SUB_LISTS as Record<string, string | undefined>;
 
 const CATALOG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'catalog');
 const FILES = ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'qualities', 'powers', 'spells', 'programs', 'vehicles', 'lifestyles',
-  'lifestylequalities', 'accessories', 'armormods', 'vehiclemods', 'martialarts'];
+  'lifestylequalities', 'accessories', 'armormods', 'vehiclemods', 'martialarts', 'gearoptions'];
 
 export const fold = (s: unknown): string =>
   String(s || '')

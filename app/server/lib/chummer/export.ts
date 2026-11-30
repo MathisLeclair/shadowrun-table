@@ -18,7 +18,7 @@ import {
 } from './data.ts';
 import { KNOWLEDGE_TYPES } from '../../../client/modules/sheet/sheet-data.ts';
 import type {
-  Accessory, Actor, AdeptPower, Armor, ArmorMod, Augmentation, ComplexForm, Contact, Container, Gear, I18nMessage, ItemBase, KnowledgeSkill, Lifestyle, LifestyleQuality, MartialArt,
+  Accessory, Actor, AdeptPower, Armor, ArmorMod, Augmentation, ComplexForm, Contact, Container, Gear, GearOption, I18nMessage, ItemBase, KnowledgeSkill, Lifestyle, LifestyleQuality, MartialArt,
   MartialArtTechnique, Quality, Sin, Spell, Vehicle, VehicleMod, Weapon,
 } from '../../../shared/types.ts';
 
@@ -452,6 +452,12 @@ function buildVehicleMod(m: VehicleMod, guid: string): Element {
   ]);
 }
 
+/** Gear option (gear[].options) → a <gear> child of its parent's <children> (Chummer: <requireparent /> gear). */
+function buildGearOption(x: GearOption, guid: string): Element {
+  const data = resolveData('gear', x);
+  return buildGear({ name: x.name, rating: x.rating || 0, qty: 1, notes: x.notes }, data, guid, { forceCustom: !data });
+}
+
 function buildTechnique(t: MartialArtTechnique, guid: string): Element {
   const data = resolveData('techniques', t);
   return el('martialarttechnique', [
@@ -473,6 +479,7 @@ const SUB_SPECS: Record<string, SubSpec> = {
   weapons: { sub: 'accessories', container: 'accessories', node: 'accessory', build: buildAccessory },
   armor: { sub: 'mods', container: 'armormods', node: 'armormod', build: buildArmorMod },
   vehicles: { sub: 'mods', container: 'mods', node: 'mod', build: buildVehicleMod },
+  gear: { sub: 'options', container: 'children', node: 'gear', build: buildGearOption },
   lifestyles: { sub: 'qualities', container: 'lifestylequalities', node: 'lifestylequality', build: buildLifestyleQuality },
   martialArts: { sub: 'techniques', container: 'martialarttechniques', node: 'martialarttechnique', build: buildTechnique },
 };
@@ -993,9 +1000,12 @@ function buildItem(list: string, spec: ListSpec, it: AnyItem, guid: string, warn
       if (!d) warnings.missing.push(it.name);
       return buildWare(it as Augmentation, d, guid, k);
     }
-    case 'gear':
+    case 'gear': {
       if (!data) warnings.missing.push(it.name);
-      return buildGear(it as GearInput, data, guid, { forceCustom: !data });
+      const n = buildGear(it as GearInput, data, guid, { forceCustom: !data });
+      n.child('children')!.children = subNodes('gear', it, assignSub); // options (glasses' vision enhancements…)
+      return n;
+    }
     case 'sins':
       return buildSin(it as Sin, guid);
     case 'vehicles':

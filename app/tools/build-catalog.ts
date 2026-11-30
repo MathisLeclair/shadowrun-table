@@ -520,6 +520,23 @@ function buildArmorMods(): BuiltItem[] {
 // ---------------------------------------------------------------------------
 const GEAR_SKIP_CATEGORIES = new Set(['Currency', 'Paydata', 'Custom', 'Custom Cyberdeck Attributes', 'Custom Drug']);
 
+/**
+ * Gear options (data/catalog/gearoptions.json): the Chummer gear that only exists inside another gear item
+ * (<requireparent />: vision / audio enhancements, sensor functions, commlink functions…). They go in gear[].options;
+ * a gear item's `stats.addons` lists the option categories it takes (Chummer <addoncategory>).
+ */
+function buildGearOption(g: XmlNode): BuiltItem | null {
+  const it = base('gearoptions', g, { frFile: 'gear' });
+  if (!it) return null;
+  const s: Stats = {};
+  const cap = txt(g.capacity);
+  if (cap && cap !== '0') s.capacity = cap;
+  if (Object.keys(s).length) it.stats = s;
+  withEffects('gear', it, g);
+  return it;
+}
+const gearOptions: BuiltItem[] = [];
+
 function buildGear(programNames: Set<string>): BuiltItem[] {
   const x = readXml(path.join(CHUMMER, 'gear.xml'));
   const out: BuiltItem[] = [];
@@ -530,7 +547,8 @@ function buildGear(programNames: Set<string>): BuiltItem[] {
       continue;
     }
     if (g.requireparent !== undefined) {
-      drop('gear', 'requires parent');
+      const opt = buildGearOption(g);
+      if (opt) gearOptions.push(opt);
       continue;
     }
     if (['Common Programs', 'Hacking Programs', 'Software', 'Autosofts'].includes(cat) && programNames.has(clean(txt(g.name)))) {
@@ -553,6 +571,8 @@ function buildGear(programNames: Set<string>): BuiltItem[] {
     if (progs) s.programs = progs;
     const cap = txt(g.capacity);
     if (cap && cap !== '0') s.capacity = cap;
+    const addons = arr(g.addoncategory).map((c) => clean(txt(c))).filter(Boolean);
+    if (addons.length) s.addons = addons;
     const addw = clean(txt(g.addweapon));
     if (addw && hiddenWeapons.has(addw)) {
       const { name, ...w } = hiddenWeapons.get(addw)!;
@@ -901,6 +921,7 @@ const files: Record<string, BuiltItem[]> & Record<'weapons' | 'accessories' | 'v
   armor: buildArmor(),
   armormods: buildArmorMods(),
   gear: buildGear(programNames),
+  gearoptions: gearOptions, // filled by buildGear
   cyberware: buildWare('cyberware', 'cyberware', 'cyberware'),
   bioware: buildWare('bioware', 'bioware', 'bioware'),
   vehicles: buildVehicles(),
@@ -1122,7 +1143,7 @@ console.log(`\nCoverage report: ${path.relative(ROOT, path.join(OUT, 'coverage.m
 // Effects index (data/catalog/effects.json, read by shared/modifiers.ts through server/lib/modifiers.ts and the sheet)
 // and effects coverage report (data/catalog/effects-coverage.md): Chummer bonus tag → effects supported / unsupported.
 // ---------------------------------------------------------------------------
-const EFFECT_FILES = ['armor', 'armormods', 'gear', 'cyberware', 'bioware', 'qualities', 'powers', 'accessories', 'lifestylequalities', 'spells'];
+const EFFECT_FILES = ['armor', 'armormods', 'gear', 'gearoptions', 'cyberware', 'bioware', 'qualities', 'powers', 'accessories', 'lifestylequalities', 'spells'];
 const effIndex: { generated: string; files: Record<string, Record<string, unknown>>; names: Record<string, Record<string, string>> } = { generated: index.generated, files: {}, names: {} };
 // Runtime index: only the effects the app uses (no unsupported tags, no free-text choices, no Chummer tag names).
 const RUNTIME_SKIP = new Set(['unsupported', 'info', 'chargen']);

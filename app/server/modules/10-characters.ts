@@ -303,6 +303,9 @@ function sanitizeSub(ctx: ActionContext, sub: string, x: unknown, partial = fals
       for (const k of ARMOR_MOD_BONUS) if (b[k] !== undefined && b[k] !== null && b[k] !== '') out.bonus[k] = Number.isFinite(Number(b[k])) ? realNum(b[k], -50, 50) : !!b[k];
       if (!Object.keys(out.bonus).length) out.bonus = null;
     }
+  } else if (sub === 'options') {
+    // Gear options (glasses' vision enhancements…): capacity used in the parent item.
+    if (has('capacity')) out.capacity = realNum(x.capacity, 0, 50);
   } else if (sub === 'qualities') {
     if (has('multiplier')) out.multiplier = realNum(x.multiplier, -100, 1000);
     if (has('baseOnly')) out.baseOnly = !!x.baseOnly; // % of the base cost only (Extra Secure), shared/lifestyle.js

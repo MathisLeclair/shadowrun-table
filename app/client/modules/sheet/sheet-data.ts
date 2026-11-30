@@ -31,8 +31,8 @@ export const LIST_LABELS: Record<ItemListName, string> = {
 };
 
 /** Nested item list of each list item (actor/addSubItem, updateSubItem, removeSubItem): weapon accessories, armor/vehicle mods… */
-export const SUB_LISTS: Partial<Record<ItemListName, SubListName>> = { weapons: 'accessories', armor: 'mods', vehicles: 'mods', lifestyles: 'qualities', martialArts: 'techniques' };
-export const SUB_LABELS: Record<SubListName, string> = { accessories: tk('Accessories'), mods: tk('Modifications'), qualities: tk('Lifestyle options'), techniques: tk('martial::Techniques') };
+export const SUB_LISTS: Partial<Record<ItemListName, SubListName>> = { weapons: 'accessories', armor: 'mods', vehicles: 'mods', gear: 'options', lifestyles: 'qualities', martialArts: 'techniques' };
+export const SUB_LABELS: Record<SubListName, string> = { accessories: tk('Accessories'), mods: tk('Modifications'), options: tk('Options'), qualities: tk('Lifestyle options'), techniques: tk('martial::Techniques') };
 
 /** Chummer base lifestyles (stored in English) → French display keys and SR5/RF base cost per month. */
 export const LIFESTYLE_BASES: Record<string, { label: string; cost: number }> = {
@@ -313,6 +313,12 @@ export function subFromCatalog(catalog: string, entry: CatalogEntryData, rating?
     }
     case 'techniques':
       return { list: 'martialArts', sub: 'techniques', item: { ...head } };
+    case 'gearoptions': {
+      // Capacity « [1] » / « [Rating] » used in the parent (glasses, microphone…).
+      const capRaw = field(entry, 'capacity');
+      const capacity = typeof capRaw === 'number' ? capRaw : num(evalFormula(String(capRaw ?? '0').replace(/[[\]]/g, ''), r || 1));
+      return { list: 'gear', sub: 'options', item: { ...head, ...(r ? { rating: r } : {}), capacity, cost, avail: entry.avail || '' } };
+    }
     default:
       return null;
   }

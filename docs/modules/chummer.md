@@ -45,8 +45,12 @@ xml, mugshots, diff, summary, warnings, status }] }` (`ChummerState`, `ChummerRe
 Parse reads every `<lifestyle>` (+ `<lifestylequalities>`, cost formulas like `25000 div 12`, `<basemultiplier>` of
 standard / `<multiplier>` of advanced lifestyles, RF points, primary = `<primarytenant>` else the most expensive),
 weapon `<accessories>` (+ `mounts` from the data `accessorymounts`), armor `<armormods>` (capacity evaluated with the
-armor's capacity), vehicle `<mods>` and `<martialarts>/<martialarttechniques>` (`chummerEval()` evaluates Chummer
-formulas: Rating, Capacity, Body…, `FixedValues`, `div`, `mod`, `number()`).
+armor's capacity), vehicle `<mods>`, gear options and `<martialarts>/<martialarttechniques>` (`chummerEval()` evaluates
+Chummer formulas: Rating, Capacity, Body…, `FixedValues`, `div`, `mod`, `number()`).
+- Gear options (`parse.ts isGearOption`): a gear `<children>` node whose source id is in `gearoptions.json` (or whose
+  Chummer data has `<requireparent />`) becomes `gear[].options` of its parent (glasses' Flare Compensation, Vision
+  Enhancement 2…), not a gear item « in {parent} »; an option's own option children join the same list. Export writes
+  them back as `<children><gear>` of the parent node (`SUB_SPECS.gear`). Actors imported before keep their flat items.
 - Export: lifestyles and martial arts are ordinary lists; nested nodes are synced by guid in patch mode (removed →
   deleted, new → built from the Chummer data, rating/notes patched) and built in generate mode; new nested guids come
   back in `assigned.sub[subItemId]` (stored by 85-chummer).

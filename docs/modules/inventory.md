@@ -123,7 +123,9 @@ sac…), or when none of its children is an accessory of it — an accessory has
 parent lists in `<addoncategory>` (file or data), or the parent's own category other than Custom (rope of a grapple gun, medkit refills);
 matrix devices never are. The bag stays a gear item (cost, notes, its own location) and gets a container
 `chumgear_<guid>` (kind 'bag', `itemId` = that item's id); its children are placed in it without the « in {bag} » note
-(bags in bags nest the same way). Accessories stay flat items noted « in {parent} », at their parent's location (rope
+(bags in bags nest the same way). Gear options (catalog `gearoptions`: vision / audio enhancements…) go inside their
+item (`gear[].options`, [characters.md](characters.md#nested-items-accessories-mods-options-techniques)). Other
+accessories stay flat items noted « in {parent} », at their parent's location (rope
 of a grapple gun in a backpack → in the backpack). Export (`export.ts placeBagContents`): gear in a container linked
 to a gear item becomes a `<children>` entry of that item's node, gear taken out of it goes back to the top-level
 `<gears>`, never a Chummer `<gearlocation>`; gear deleted in the app leaves the children the app still has at the top

@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-28T16:04:26.072Z",
+ "generated": "2026-11-30T20:28:32.853Z",
  "source": "Chummer5.226.0",
  "files": [
   {
@@ -306,7 +306,7 @@
   {
    "name": "gear",
    "count": 1264,
-   "bytes": 351364,
+   "bytes": 356951,
    "categories": [
     {
      "name": "Alchemical Preperations",
@@ -624,6 +624,51 @@
      "name": "Vision Devices",
      "nameFr": "Appareils optiques et d'imagerie",
      "count": 12
+    }
+   ]
+  },
+  {
+   "name": "gearoptions",
+   "count": 21,
+   "bytes": 6088,
+   "categories": [
+    {
+     "name": "Ammunition",
+     "nameFr": "Munitions",
+     "count": 1
+    },
+    {
+     "name": "Audio Enhancements",
+     "nameFr": "Appareils auditifs",
+     "count": 4
+    },
+    {
+     "name": "Cyberdecks",
+     "count": 1
+    },
+    {
+     "name": "Electronic Modification",
+     "nameFr": "Modifications électroniques",
+     "count": 2
+    },
+    {
+     "name": "Musical Instruments",
+     "count": 1
+    },
+    {
+     "name": "Security Devices",
+     "nameFr": "Matériel de sécurité",
+     "count": 2
+    },
+    {
+     "name": "Sensors",
+     "nameFr": "Senseurs",
+     "count": 3
+    },
+    {
+     "name": "Vision Enhancements",
+     "nameFr": "Appareils visuels",
+     "count": 7
     }
    ]
   },
@@ -955,7 +1000,7 @@
   {
    "name": "qualities",
    "count": 795,
-   "bytes": 259761,
+   "bytes": 259829,
    "categories": [
     {
      "name": "Negative",

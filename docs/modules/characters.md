@@ -121,16 +121,22 @@ GUID, `chummerGuid` once synced. Types: `Accessory`, `ArmorMod`, `VehicleMod`, `
   `effects { accuracy?, rc?, rcGroup? (same group: best one only), dicePool?, smartgun? }`.
 - `ArmorMod.capacity` may be < 0 (YNT Softweave adds room); `effects { armor? }`.
 - `VehicleMod`: `slots`, `category`.
+- `GearOption` (`gear[].options`): what is fitted inside a gear item — glasses' vision enhancements, a microphone's
+  audio enhancements (catalog `data/catalog/gearoptions.json`: the Chummer gear with `<requireparent />`); `capacity`
+  used in the parent. Its catalog effects count while the gear item is `active` (`shared/modifiers.ts`), and an option
+  with effects gives the item its worn / on toggle (`gearHasEffects`). Combat senses (smartlink, flare compensation)
+  read option names too. The GM picker offers the option categories the item takes (gear catalog `stats.addons`,
+  Chummer `<addoncategory>`).
 - Weapons: `mounts?: ['Top'|'Under'|'Barrel'|'Stock'|'Side']`, `accessories`; `accuracy` / `rc` are BASE values,
   accessories add. Armor: `capacity?`, `mods`.
 - Martial arts: `martialArts: [{ id, catalogId?, name, rating (1), techniques: [{ id, catalogId?, name, nameFr?, notes?,
   chummerGuid? }], notes?, chummerGuid? }]`. Lifestyles: [lifestyles.md](lifestyles.md).
 
 Pure helpers (`client/modules/sheet/sheet-data.ts`): `SUB_LISTS` (`weapons → accessories`, `armor → mods`,
-`vehicles → mods`, `lifestyles → qualities`, `martialArts → techniques`), `weaponMods(w)` → `{ accuracy, rc, dicePool,
+`vehicles → mods`, `gear → options`, `lifestyles → qualities`, `martialArts → techniques`), `weaponMods(w)` → `{ accuracy, rc, dicePool,
 smartgun }`, `armorMods(ar)` → `{ used, total, bonus }`, `vehicleSlots(v)` (total used) / `vehicleSlotsByCategory(v)`
 (per R5 pool, labels `VEHICLE_MOD_CATEGORIES`), `catalogToItem()` / `subFromCatalog(catalog, entry, rating)` for the
-catalogs `lifestyles`, `martialarts`, `lifestylequalities`, `accessories`, `armormods`, `vehiclemods`. `normalizeActor`
+catalogs `lifestyles`, `martialarts`, `lifestylequalities`, `accessories`, `armormods`, `vehiclemods`, `gearoptions`. `normalizeActor`
 gives every actor `lifestyles: []` / `martialArts: []`, ids to nested items, one primary lifestyle (legacy migration:
 [lifestyles.md](lifestyles.md)).
 
@@ -139,7 +145,7 @@ Players switch weapon accessories on / off and move them between mounts with `sh
 
 Actions (GM; players read-only): `actor/addItem|updateItem|removeItem` accept the lists `lifestyles` and `martialArts`
 (lifestyle: `monthlyCost` is always recomputed, `primary: true` moves the primary flag) and sanitize nested arrays
-passed with an item; `actor/addSubItem { actorId, list, itemId, sub: 'accessories'|'mods'|'qualities'|'techniques',
+passed with an item; `actor/addSubItem { actorId, list, itemId, sub: 'accessories'|'mods'|'options'|'qualities'|'techniques',
 item } → subId`, `actor/updateSubItem { …, subId, patch }`, `actor/removeSubItem { …, subId }` (`sub` must match
 `SUB_LISTS[list]`, else « Sous-liste inconnue : {sub} »). Sanitizing (`sanitizeSub`) keeps the shop-only fields on GM
 edits: `paid`, `choice`, accessory `extraMount` / `effects`, armor-mod `effects.armor` / `bonus`, vehicle-mod `effects`.

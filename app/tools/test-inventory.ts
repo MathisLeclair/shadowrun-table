@@ -926,6 +926,41 @@ console.log('Chummer bags (gear with contents → sub-inventory)');
     assert.equal(water.length, 2);
     assert.ok(water.every((w) => String(w.location).startsWith('chumgear_')));
   });
+  // Gear options (Chummer <requireparent /> children with a catalog id): inside the item, not gear of their own.
+  const LOW_LIGHT = '287c6d58-2217-48b2-9e14-6ba23584939a';
+  const optXml = xml0.replace('<gears />', `<gears>${gear('b218dbd1-5706-4d9e-a6a7-ab9b658c3acd', G(7), 'Glasses', 'Vision Devices', {
+    capacity: 'Rating',
+    kids: gear(LOW_LIGHT, G(8), 'Low Light', 'Vision Enhancements', { capacity: '[1]' }),
+  })}</gears>`);
+  await test('parse: gear options go inside their item (glasses), with French names and capacity', () => {
+    const { actor: a0 } = parseChum5(optXml, { keepXml: true, lang: 'fr' });
+    const glasses = byGuid(a0, 7);
+    assert.equal(a0.gear.length, 1, 'no separate « Low Light » item');
+    assert.equal(glasses.options?.length, 1);
+    const o = glasses.options![0];
+    assert.equal(o.catalogId, LOW_LIGHT);
+    assert.equal(o.chummerGuid, G(8));
+    assert.equal(o.nameFr, 'Vision nocturne');
+    assert.equal(o.capacity, 1);
+  });
+  await test('export: gear options round-trip as <children>; added / removed in the app follow', () => {
+    const { actor } = parseChum5(optXml, { keepXml: true, lang: 'en' });
+    normalizeActor(actor, mkId);
+    const same = parseChum5(exportChum5(actor as Actor).xml, { keepXml: false, lang: 'en' }).actor;
+    assert.deepEqual(byGuid(same, 7).options!.map((o) => o.chummerGuid), [G(8)], 'unchanged: same node');
+    const glasses = byGuid(actor, 7);
+    glasses.options = [{ id: 'sub_ve', name: 'Vision Enhancement', catalogId: '588c3193-4298-4a73-b45a-c5f8fd175133', rating: 2, capacity: 2 }]; // Low Light removed, Vision Enhancement 2 added
+    const out = exportChum5(actor as Actor);
+    const kids = parseXml(out.xml).root.child('gears')!.all('gear').find((g) => g.val('guid') === G(7))!.child('children')!.all('gear');
+    assert.deepEqual(kids.map((k) => [k.val('name'), k.val('rating')]), [['Vision Enhancement', '2']]);
+    const back = parseChum5(out.xml, { keepXml: false, lang: 'en' }).actor;
+    assert.deepEqual(byGuid(back, 7).options!.map((o) => [o.name, o.rating, o.capacity]), [['Vision Enhancement', 2, 2]]);
+    // An item made in the app (generate mode): its options are written too.
+    delete actor.chummer;
+    for (const g of actor.gear) delete g.chummerGuid;
+    const gen = parseChum5(exportChum5(actor as Actor).xml, { keepXml: false, lang: 'en' }).actor;
+    assert.deepEqual(gen.gear.find((g) => g.catalogId === 'b218dbd1-5706-4d9e-a6a7-ab9b658c3acd')!.options!.map((o) => o.catalogId), ['588c3193-4298-4a73-b45a-c5f8fd175133']);
+  });
   await test('merge: a re-import points the new bag at the app’s own item', () => {
     const { actor: old } = parseChum5(xml0, { keepXml: true, lang: 'en' });
     const current = { ...old, id: 'pc_x', gear: [{ id: 'mine_pack', name: 'Sac à dos', qty: 1, chummerGuid: G(1) }] } as unknown as Actor;
