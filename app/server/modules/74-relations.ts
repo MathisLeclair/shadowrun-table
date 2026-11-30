@@ -3,9 +3,9 @@
 // district, quest, thread: `ref`), whose live name and portrait the board shows. The GM reveals cards and links to
 // players, who receive only those (`playerRelations`: their investigation board in Dossiers).
 // See docs/modules/relations.md and docs/design/relations.md.
-import type { ActionContext, RelLink, RelNode, RelRef, RelationsState, ServerModule, TableState, UserId } from '../../shared/types.ts';
+import type { ActionContext, PartyLink, PartyNode, RelLink, RelNode, RelRef, RelationsState, ServerModule, TableState, UserId } from '../../shared/types.ts';
 import {
-  REL_LIMITS as L, REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_PLAYER_LIMITS as PL, REL_REF_TYPES, REL_STATUS_IDS, kindForRef, linkKindDef, playerRelations, refInfo,
+  PARTY_COLORS, REL_LIMITS as L, REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_PLAYER_LIMITS as PL, REL_REF_TYPES, REL_STATUS_IDS, kindForRef, linkKindDef, playerRelations, refInfo,
 } from '../../shared/relations.ts';
 
 type Raw = Record<string, unknown>;
@@ -47,8 +47,16 @@ export function ensureRelations(state: TableState): RelationsState {
   const r = (state.relations = isObj(state.relations) ? state.relations : ({} as RelationsState));
   r.nodes = isObj(r.nodes) ? r.nodes : {};
   r.links = isObj(r.links) ? r.links : {};
-  r.settings = isObj(r.settings) ? r.settings : { autoLinks: true };
+  r.settings = isObj(r.settings) ? r.settings : { autoLinks: true, partyBoard: true };
   r.settings.autoLinks = r.settings.autoLinks !== false;
+  r.settings.partyBoard = r.settings.partyBoard !== false;
+  const party = (r.party = isObj(r.party) ? r.party : { nodes: {}, links: {}, positions: {} });
+  party.nodes = isObj(party.nodes) ? party.nodes : {};
+  party.links = isObj(party.links) ? party.links : {};
+  party.positions = isObj(party.positions) ? party.positions : {};
+  const exists = (id: string) => !!party.nodes[id] || !!r.nodes[id];
+  for (const [id, l] of Object.entries(party.links)) if (!l || !exists(l.from) || !exists(l.to)) delete party.links[id];
+  for (const id of Object.keys(party.positions)) if (!r.nodes[id]) delete party.positions[id];
   // Links whose ends are gone (hand-edited state) are dropped; reveal fields get their defaults (boards made before #116).
   for (const [id, l] of Object.entries(r.links)) {
     if (!l || !r.nodes[l.from] || !r.nodes[l.to]) delete r.links[id];
@@ -79,6 +87,32 @@ function getNode(ctx: ActionContext, nodeId: unknown): RelNode {
   if (!n) return ctx.fail('Card not found');
   return n;
 }
+/** The slice for a party action: refused when the GM turned the party board off (players only). */
+function partySlice(ctx: ActionContext): RelationsState {
+  const r = ensureRelations(ctx.state);
+  if (!ctx.isGM && !r.settings.partyBoard) ctx.fail('The GM has locked the investigation board');
+  return r;
+}
+/** The card is revealed to the acting player (the GM sees all). */
+function canSee(ctx: ActionContext, n: RelNode | undefined): boolean {
+  if (!n) return false;
+  return ctx.isGM || n.revealedTo === 'all' || n.revealedTo.includes(ctx.user.id);
+}
+function ownPin(ctx: ActionContext, nodeId: unknown): PartyNode {
+  const r = partySlice(ctx);
+  const n = r.party.nodes[String(nodeId ?? '')];
+  if (!n) return ctx.fail('Card not found');
+  if (!ctx.isGM && n.createdBy !== ctx.user.id) ctx.fail('Only its author can change this card');
+  return n;
+}
+function ownPartyLink(ctx: ActionContext, linkId: unknown): PartyLink {
+  const r = partySlice(ctx);
+  const l = r.party.links[String(linkId ?? '')];
+  if (!l) return ctx.fail('Link not found');
+  if (!ctx.isGM && l.createdBy !== ctx.user.id) ctx.fail('Only its author can change this link');
+  return l;
+}
+
 function getLink(ctx: ActionContext, linkId: unknown): RelLink {
   const l = ensureRelations(ctx.state).links[String(linkId ?? '')];
   if (!l) return ctx.fail('Link not found');
@@ -215,6 +249,8 @@ const mod: ServerModule = {
             links++;
           }
         }
+        for (const [id, l] of Object.entries(r.party.links)) if (l.from === n.id || l.to === n.id) delete r.party.links[id];
+        delete r.party.positions[n.id];
         return { links };
       },
     },
@@ -349,13 +385,118 @@ const mod: ServerModule = {
       },
     },
 
-    // { autoLinks? }
+    // { autoLinks?, partyBoard? }
     'relations/settings': {
       role: 'gm',
-      handler(ctx: ActionContext, p: { autoLinks?: unknown }) {
+      handler(ctx: ActionContext, p: { autoLinks?: unknown; partyBoard?: unknown }) {
         const r = ensureRelations(ctx.state);
         if (p.autoLinks !== undefined) r.settings.autoLinks = !!p.autoLinks;
+        if (p.partyBoard !== undefined) r.settings.partyBoard = !!p.partyBoard;
         return { ...r.settings };
+      },
+    },
+
+    // ----- the party's layer (players) -----
+    // { label, note?, color?, x?, y? } → id
+    'relations/partyAddNode': {
+      role: 'any',
+      handler(ctx: ActionContext, p: { label?: unknown; note?: unknown; color?: unknown; x?: unknown; y?: unknown }) {
+        const r = partySlice(ctx);
+        if (Object.keys(r.party.nodes).length >= PL.partyNodes) ctx.fail('The board is full ({n} cards at most)', { n: PL.partyNodes });
+        const label = line(p?.label, PL.label);
+        if (!label) return ctx.fail('Give the card a name');
+        const n: PartyNode = {
+          id: ctx.uid('pn'), label, note: str(p.note, PL.note), color: oneOf(PARTY_COLORS, p.color) ? p.color : 'amber',
+          x: coord(p.x), y: coord(p.y), createdBy: ctx.user.id, ts: ctx.now,
+        };
+        r.party.nodes[n.id] = n;
+        return n.id;
+      },
+    },
+
+    // { nodeId, patch: { label?, note?, color? } } — its author (or the GM).
+    'relations/partyUpdateNode': {
+      role: 'any',
+      handler(ctx: ActionContext, { nodeId, patch }: { nodeId?: unknown; patch?: unknown }) {
+        const n = ownPin(ctx, nodeId);
+        if (!isObj(patch)) return ctx.fail('Invalid card');
+        if (patch.label !== undefined) n.label = line(patch.label, PL.label) || n.label;
+        if (patch.note !== undefined) n.note = str(patch.note, PL.note);
+        if (patch.color !== undefined && oneOf(PARTY_COLORS, patch.color)) n.color = patch.color;
+        return { ok: true };
+      },
+    },
+
+    // { nodeId } — its author (or the GM); its links go with it.
+    'relations/partyDeleteNode': {
+      role: 'any',
+      handler(ctx: ActionContext, { nodeId }: { nodeId?: unknown }) {
+        const n = ownPin(ctx, nodeId);
+        const r = ensureRelations(ctx.state);
+        delete r.party.nodes[n.id];
+        for (const [id, l] of Object.entries(r.party.links)) if (l.from === n.id || l.to === n.id) delete r.party.links[id];
+        return { ok: true };
+      },
+    },
+
+    // { moves: [{ id, x, y }] } — party pins and revealed cards (the party's layout; the GM board does not move).
+    'relations/partyMove': {
+      role: 'any',
+      handler(ctx: ActionContext, { moves }: { moves?: unknown }) {
+        const r = partySlice(ctx);
+        if (!Array.isArray(moves) || moves.length > L.moves) return ctx.fail('Invalid list');
+        let moved = 0;
+        for (const m of moves) {
+          if (!isObj(m)) continue;
+          const id = String(m.id ?? '');
+          const pin = r.party.nodes[id];
+          if (pin) {
+            pin.x = coord(m.x);
+            pin.y = coord(m.y);
+            moved++;
+          } else if (canSee(ctx, r.nodes[id])) {
+            r.party.positions[id] = { x: coord(m.x), y: coord(m.y) };
+            moved++;
+          }
+        }
+        return { moved };
+      },
+    },
+
+    // { from, to, label? } → id — between pins and / or cards this player sees.
+    'relations/partyAddLink': {
+      role: 'any',
+      handler(ctx: ActionContext, p: { from?: unknown; to?: unknown; label?: unknown }) {
+        const r = partySlice(ctx);
+        if (Object.keys(r.party.links).length >= PL.partyLinks) ctx.fail('Too many links ({n} at most)', { n: PL.partyLinks });
+        const from = String(p?.from ?? '');
+        const to = String(p?.to ?? '');
+        const ok = (id: string) => !!r.party.nodes[id] || canSee(ctx, r.nodes[id]);
+        if (!ok(from) || !ok(to)) return ctx.fail('Card not found');
+        if (from === to) ctx.fail('A card cannot be linked to itself');
+        const l: PartyLink = { id: ctx.uid('pl'), from, to, label: line(p.label, PL.label), createdBy: ctx.user.id, ts: ctx.now };
+        r.party.links[l.id] = l;
+        return l.id;
+      },
+    },
+
+    // { linkId, label } — its author (or the GM).
+    'relations/partyUpdateLink': {
+      role: 'any',
+      handler(ctx: ActionContext, { linkId, label }: { linkId?: unknown; label?: unknown }) {
+        const l = ownPartyLink(ctx, linkId);
+        l.label = line(label, PL.label);
+        return { ok: true };
+      },
+    },
+
+    // { linkId } — its author (or the GM).
+    'relations/partyDeleteLink': {
+      role: 'any',
+      handler(ctx: ActionContext, { linkId }: { linkId?: unknown }) {
+        const l = ownPartyLink(ctx, linkId);
+        delete ensureRelations(ctx.state).party.links[l.id];
+        return { ok: true };
       },
     },
   },

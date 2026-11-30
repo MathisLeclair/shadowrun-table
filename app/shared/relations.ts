@@ -1,7 +1,7 @@
 // Relationship board (Campaign « Connections »): node kinds, link kinds, statuses, limits and what a node's `ref`
 // points to. Pure: used by the server (74-relations.ts) and the browser (client/modules/relations/).
 // See docs/modules/relations.md.
-import type { GameView, PlayerRelationsView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelRef, RelRefType, RelStatus, TableState } from './types.ts';
+import type { GameView, PartyBoard, PartyPinColor, PlayerRelationsView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelRef, RelRefType, RelStatus, TableState } from './types.ts';
 
 /** Marks an English UI key for tools/i18n-check.ts (translated by the client with t()). */
 const tk = (s: string): string => s;
@@ -460,7 +460,9 @@ export function cardMatches(name: string, card: { subtitle?: string; tags?: stri
 // ---------------------------------------------------------------------------------------------------------------------
 // Player reveals (#116)
 // ---------------------------------------------------------------------------------------------------------------------
-export const REL_PLAYER_LIMITS = { label: 80, body: 5000 } as const;
+export const REL_PLAYER_LIMITS = { label: 80, body: 5000, partyNodes: 300, partyLinks: 1000, note: 2000 } as const;
+
+export const PARTY_COLORS: PartyPinColor[] = ['amber', 'cyan', 'magenta', 'green', 'violet'];
 
 const revealedFor = (to: 'all' | string[] | undefined, userId: string): boolean => to === 'all' || (Array.isArray(to) && to.includes(userId));
 
@@ -469,7 +471,11 @@ const revealedFor = (to: 'all' | string[] | undefined, userId: string): boolean 
  * revealed, never the GM notes, subtitle, tags, acts or what the card points to), and the links revealed to them whose
  * two ends they see. Used by the server filter and by the GM's « player view » preview.
  */
-export function playerRelations(src: RefSource, rel: { nodes: Record<string, RelNodeLike>; links: Record<string, RelLinkLike> }, userId: string): PlayerRelationsView {
+export function playerRelations(
+  src: RefSource,
+  rel: { nodes: Record<string, RelNodeLike>; links: Record<string, RelLinkLike>; party?: PartyBoard; settings?: { partyBoard?: boolean } },
+  userId: string,
+): PlayerRelationsView {
   const nodes: PlayerRelationsView['nodes'] = {};
   for (const n of Object.values(rel.nodes || {})) {
     if (!revealedFor(n.revealedTo, userId)) continue;
@@ -480,8 +486,8 @@ export function playerRelations(src: RefSource, rel: { nodes: Record<string, Rel
       body: n.playerBody || '',
       image: n.revealImage ? n.image || refInfo(src, n.ref).image : '',
       status: n.status,
-      x: n.x,
-      y: n.y,
+      x: rel.party?.positions?.[n.id]?.x ?? n.x,
+      y: rel.party?.positions?.[n.id]?.y ?? n.y,
       revealedAt: n.revealedAt || n.ts || 0,
     };
   }
@@ -490,7 +496,12 @@ export function playerRelations(src: RefSource, rel: { nodes: Record<string, Rel
     if (!revealedFor(l.revealedTo, userId) || !nodes[l.from] || !nodes[l.to]) continue;
     links[l.id] = { id: l.id, from: l.from, to: l.to, kind: l.kind, label: l.playerLabel || l.label || '', directed: l.directed, revealedAt: l.revealedAt || l.ts || 0 };
   }
-  return { player: true, nodes, links };
+  // The party layer: every pin; a party link only when this player sees both of its ends.
+  const pins = { ...(rel.party?.nodes || {}) };
+  const seen = (id: string) => !!pins[id] || !!nodes[id];
+  const partyLinks: PlayerRelationsView['party']['links'] = {};
+  for (const l of Object.values(rel.party?.links || {})) if (seen(l.from) && seen(l.to)) partyLinks[l.id] = { ...l };
+  return { player: true, nodes, links, party: { nodes: pins, links: partyLinks }, partyBoard: rel.settings?.partyBoard !== false };
 }
 
 type RelNodeLike = Pick<RelNode, 'id' | 'kind' | 'label' | 'ref' | 'refName' | 'image' | 'status' | 'x' | 'y' | 'ts' | 'revealedTo' | 'revealedAt' | 'playerLabel' | 'playerBody' | 'revealImage'>;

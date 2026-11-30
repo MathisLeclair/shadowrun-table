@@ -1,35 +1,80 @@
-// The players' investigation board (Dossiers), also the GM's « player view » preview: read-only React Flow board of
-// what the GM revealed (cards at the GM's positions), tap a card to read what the runners know.
-import { useEffect, useMemo, useState } from 'react';
-import { ReactFlow, ReactFlowProvider, Background, Controls, MarkerType, useNodesInitialized, useReactFlow } from '@xyflow/react';
-import { Badge, Button, Empty, Markdown } from '../../lib/ui.tsx';
+// The players' investigation board (Dossiers), also the GM's « player view » preview: the cards the GM revealed, plus
+// the party's own layer — pinned leads, links they drew, where they moved cards (`relations/party*`) — when the GM
+// leaves the board open. Tap a card to read what the runners know.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  ReactFlow, ReactFlowProvider, Background, Controls, ConnectionMode, MarkerType, applyNodeChanges, useNodesInitialized, useReactFlow,
+  type Connection, type NodeChange,
+} from '@xyflow/react';
+import { Badge, Button, Empty, Markdown, TextInput, confirmAction, cx, promptText } from '../../lib/ui.tsx';
+import { send } from '../../lib/net.ts';
 import { t, tn } from '../../lib/i18n.ts';
 import { setUI } from '../../lib/ui-store.ts';
-import { REL_STATUSES, linkKindDef, nodeKindDef } from '/shared/relations.ts';
+import { PARTY_COLORS, REL_STATUSES, freeSpot, linkKindDef, nodeKindDef } from '/shared/relations.ts';
+import { MdEditor } from '../campaign/common.tsx';
 import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
 import { boardSeenAt, boardSeenKey, playerBoardOf } from './common.tsx';
-import type { GameView, PlayerRelationsView } from '../../../shared/types.ts';
+import type { GameView, PartyNode, PlayerRelationsView } from '../../../shared/types.ts';
 
-/** seenAt: last visit (cards revealed after it are highlighted); -1 = no highlight (GM preview). */
-function Board({ view, seenAt }: { view: PlayerRelationsView; seenAt: number }) {
+interface BoardProps {
+  view: PlayerRelationsView;
+  /** Last visit (cards revealed after it are highlighted); -1 = no highlight (GM preview). */
+  seenAt: number;
+  /** The connected player, who may edit the party layer (null: read only, e.g. the GM preview). */
+  me: { id: string } | null;
+  /** Player names by user id (authors of pins and links). */
+  names: Record<string, string>;
+}
+
+type Open = { type: 'card' | 'pin' | 'plink'; id: string } | null;
+
+function Board({ view, seenAt, me, names }: BoardProps) {
   const flow = useReactFlow<CardFlowNode, LinkFlowEdge>();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const nodes = useMemo<CardFlowNode[]>(
-    () =>
-      Object.values(view.nodes).map((n) => ({
-        id: n.id,
-        type: 'card',
-        position: { x: n.x, y: n.y },
-        selected: n.id === openId,
-        draggable: false,
-        connectable: false,
-        data: { kind: n.kind, status: n.status, name: n.label, subtitle: '', image: n.image, missing: false, reveal: null, editable: false, fresh: seenAt >= 0 && n.revealedAt > seenAt },
-      })),
-    [view.nodes, openId, seenAt],
-  );
+  const wrap = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const editable = !!me && view.partyBoard;
+  const dragging = useRef(new Set<string>());
+  const [nodes, setNodes] = useState<CardFlowNode[]>([]);
+  const latest = useRef(view);
+  latest.current = view;
+
+  // View → cards (revealed cards and party pins). Cards being dragged keep their local position until the drag stops.
+  useEffect(() => {
+    setNodes((prev) => {
+      const local = new Map(prev.map((n) => [n.id, n]));
+      const keep = (fn: CardFlowNode) => {
+        const old = local.get(fn.id);
+        if (old && dragging.current.has(fn.id)) fn.position = old.position;
+        if (old?.measured) fn.measured = old.measured;
+        return fn;
+      };
+      const cards = Object.values(view.nodes).map((n) =>
+        keep({
+          id: n.id,
+          type: 'card',
+          position: { x: n.x, y: n.y },
+          selected: open?.id === n.id,
+          draggable: editable,
+          data: { kind: n.kind, status: n.status, name: n.label, subtitle: '', image: n.image, missing: false, reveal: null, editable, fresh: seenAt >= 0 && n.revealedAt > seenAt },
+        }),
+      );
+      const pins = Object.values(view.party.nodes).map((p) =>
+        keep({
+          id: p.id,
+          type: 'card',
+          position: { x: p.x, y: p.y },
+          selected: open?.id === p.id,
+          draggable: editable,
+          data: { kind: 'thing', status: 'active', name: p.label, subtitle: names[p.createdBy] || '', image: '', missing: false, reveal: null, editable, pin: p.color },
+        }),
+      );
+      return [...cards, ...pins];
+    });
+  }, [view, open, seenAt, editable]);
+
   const edges = useMemo<LinkFlowEdge[]>(() => {
-    const offsets = linkOffsets(Object.values(view.links));
-    return Object.values(view.links).map((l) => {
+    const offsets = linkOffsets([...Object.values(view.links), ...Object.values(view.party.links)]);
+    const gm: LinkFlowEdge[] = Object.values(view.links).map((l) => {
       const def = linkKindDef(l.kind);
       return {
         id: l.id,
@@ -42,7 +87,18 @@ function Board({ view, seenAt }: { view: PlayerRelationsView; seenAt: number }) 
         markerEnd: l.directed ? { type: MarkerType.ArrowClosed, color: def.color, width: 18, height: 18 } : undefined,
       };
     });
-  }, [view.links]);
+    const party: LinkFlowEdge[] = Object.values(view.party.links).map((l) => ({
+      id: l.id,
+      type: 'link',
+      source: l.from,
+      target: l.to,
+      selected: open?.id === l.id,
+      data: { label: l.label, offset: offsets.get(l.id) || 0 },
+      style: { stroke: 'var(--amber)', strokeWidth: open?.id === l.id ? 3 : 2, strokeDasharray: '4 4' },
+    }));
+    return [...gm, ...party];
+  }, [view.links, view.party.links, open]);
+
   const count = nodes.length;
   // Fit the view once the cards are measured, and again when cards are added or removed.
   const measured = useNodesInitialized();
@@ -50,20 +106,61 @@ function Board({ view, seenAt }: { view: PlayerRelationsView; seenAt: number }) 
     if (measured) flow.fitView({ padding: 0.2, maxZoom: 1.1, duration: 200 });
   }, [measured, count]);
 
-  const open = openId ? view.nodes[openId] : undefined;
-  const links = open ? Object.values(view.links).filter((l) => l.from === open.id || l.to === open.id) : [];
+  const onNodesChange = useCallback((changes: NodeChange<CardFlowNode>[]) => {
+    setNodes((ns) => applyNodeChanges(changes.filter((c) => c.type !== 'remove' && c.type !== 'select'), ns));
+  }, []);
+  const onConnect = useCallback(async (c: Connection) => {
+    if (!c.source || !c.target || c.source === c.target) return;
+    const id = await send<string>('relations/partyAddLink', { from: c.source, to: c.target }).catch(() => null);
+    if (id) setOpen({ type: 'plink', id });
+  }, []);
+
+  const addPin = async () => {
+    const label = (await promptText(t('Name of the lead (a person, a place, a hunch…)?')))?.trim();
+    if (!label) return;
+    const r = wrap.current?.getBoundingClientRect();
+    const c = r ? flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 }) : { x: 0, y: 0 };
+    const all = [...Object.values(latest.current.nodes), ...Object.values(latest.current.party.nodes)];
+    const id = await send<string>('relations/partyAddNode', { label, ...freeSpot(all, { x: c.x - 95, y: c.y - 30 }) }).catch(() => null);
+    if (id) setOpen({ type: 'pin', id });
+  };
+
+  const card = open?.type === 'card' ? view.nodes[open.id] : undefined;
+  const pin = open?.type === 'pin' ? view.party.nodes[open.id] : undefined;
+  const plink = open?.type === 'plink' ? view.party.links[open.id] : undefined;
+  const nameOf = (id: string) => view.nodes[id]?.label || view.party.nodes[id]?.label || '?';
+  const cardLinks = card || pin ? [...Object.values(view.links), ...Object.values(view.party.links)].filter((l) => l.from === open!.id || l.to === open!.id) : [];
+
   return (
-    <div className="rel-player">
+    <div className="rel-player" ref={wrap}>
+      {editable && (
+        <div className="rel-player-tools">
+          <Button small variant="primary" onClick={addPin}>
+            {t('+ Pin a lead')}
+          </Button>
+        </div>
+      )}
       <ReactFlow<CardFlowNode, LinkFlowEdge>
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        nodesDraggable={false}
-        nodesConnectable={false}
+        onNodesChange={onNodesChange}
+        onConnect={onConnect}
+        connectionMode={ConnectionMode.Loose}
+        connectionRadius={40}
+        nodesDraggable={editable}
+        nodesConnectable={editable}
         elementsSelectable={false}
-        onNodeClick={(_, n) => setOpenId(n.id === openId ? null : n.id)}
-        onPaneClick={() => setOpenId(null)}
+        onNodeClick={(_, n) => setOpen(open?.id === n.id ? null : { type: view.party.nodes[n.id] ? 'pin' : 'card', id: n.id })}
+        onEdgeClick={(_, e) => view.party.links[e.id] && setOpen({ type: 'plink', id: e.id })}
+        onPaneClick={() => setOpen(null)}
+        onNodeDragStart={(_, _n, dragged) => dragged.forEach((n) => dragging.current.add(n.id))}
+        onNodeDragStop={(_, _n, dragged) => {
+          const moves = dragged.slice(0, 200).map((n) => ({ id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) }));
+          dragged.forEach((n) => dragging.current.delete(n.id));
+          if (moves.length) send('relations/partyMove', { moves }).catch(() => {});
+        }}
         deleteKeyCode={null}
         minZoom={0.1}
         maxZoom={2.5}
@@ -75,40 +172,137 @@ function Board({ view, seenAt }: { view: PlayerRelationsView; seenAt: number }) 
         <Background gap={24} size={1} />
         <Controls showInteractive={false} />
       </ReactFlow>
-      {open && (
+      {!count && (
+        <div className="rel-empty">
+          <Empty>{editable ? t('Nothing here yet. Pin your leads, or wait for the GM to reveal what you found.') : t('Nothing revealed to this player yet.')}</Empty>
+        </div>
+      )}
+
+      {card && (
         <div className="rel-player-card">
           <div className="rel-panel-head">
-            {open.image ? <img className="rel-panel-portrait" src={open.image} alt="" /> : <span className={`rel-icon big rk-${open.kind}`}>{nodeKindDef(open.kind).icon}</span>}
+            {card.image ? <img className="rel-panel-portrait" src={card.image} alt="" /> : <span className={`rel-icon big rk-${card.kind}`}>{nodeKindDef(card.kind).icon}</span>}
             <div className="grow">
-              <div className="rel-panel-title">{open.label}</div>
+              <div className="rel-panel-title">{card.label}</div>
               <div className="small muted">
-                {t(nodeKindDef(open.kind).label)}
-                {open.status !== 'active' && ` · ${t(REL_STATUSES.find((s) => s.id === open.status)?.label || '')}`}
+                {t(nodeKindDef(card.kind).label)}
+                {card.status !== 'active' && ` · ${t(REL_STATUSES.find((s) => s.id === card.status)?.label || '')}`}
               </div>
             </div>
-            <Button small variant="ghost" onClick={() => setOpenId(null)}>
+            <Button small variant="ghost" onClick={() => setOpen(null)} aria-label={t('Close')}>
               ✕
             </Button>
           </div>
-          {open.body ? <Markdown text={open.body} /> : <div className="faint small">{t('Nothing more is known.')}</div>}
-          {links.length > 0 && (
-            <ul className="rel-link-list">
-              {links.map((l) => {
-                const other = view.nodes[l.from === open.id ? l.to : l.from];
-                const def = linkKindDef(l.kind);
-                return (
-                  <li key={l.id}>
-                    <button type="button" className="rel-link-item" onClick={() => other && setOpenId(other.id)}>
-                      <span className="rel-swatch" style={{ background: def.color }} />
-                      <span className="mono">{!l.directed ? '—' : l.from === open.id ? '→' : '←'}</span>
-                      <span className="grow">{other?.label || '?'}</span>
-                      <span className="small muted">{l.label || t(def.label)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          {card.body ? <Markdown text={card.body} /> : <div className="faint small">{t('Nothing more is known.')}</div>}
+          <LinkList links={cardLinks} at={card.id} nameOf={nameOf} onOpen={(id) => setOpen({ type: view.party.nodes[id] ? 'pin' : 'card', id })} />
+        </div>
+      )}
+      {pin && <PinPanel pin={pin} mine={!!me && (pin.createdBy === me.id)} editable={editable} author={names[pin.createdBy] || ''} onClose={() => setOpen(null)}>
+        <LinkList links={cardLinks} at={pin.id} nameOf={nameOf} onOpen={(id) => setOpen({ type: view.party.nodes[id] ? 'pin' : 'card', id })} />
+      </PinPanel>}
+      {plink && (
+        <div className="rel-player-card">
+          <div className="rel-panel-head">
+            <span className="rel-swatch big rel-swatch-party" />
+            <div className="grow rel-panel-title">
+              {nameOf(plink.from)} — {nameOf(plink.to)}
+            </div>
+            <Button small variant="ghost" onClick={() => setOpen(null)} aria-label={t('Close')}>
+              ✕
+            </Button>
+          </div>
+          {editable && me && plink.createdBy === me.id ? (
+            <>
+              <TextInput value={plink.label} placeholder={t('What links them? (optional)')} maxLength={80} onChange={(label) => send('relations/partyUpdateLink', { linkId: plink.id, label }).catch(() => {})} />
+              <div className="rel-panel-foot">
+                <Button
+                  small
+                  variant="danger"
+                  onClick={async () => {
+                    if (await confirmAction(t('Delete this link?'))) {
+                      await send('relations/partyDeleteLink', { linkId: plink.id }).catch(() => {});
+                      setOpen(null);
+                    }
+                  }}
+                >
+                  {t('Delete the link')}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="small">{plink.label || <span className="faint">{t('No label')}</span>}</div>
           )}
+          <div className="faint small">{t('Drawn by {name}', { name: names[plink.createdBy] || '?' })}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LinkList({ links, at, nameOf, onOpen }: { links: Array<{ id: string; from: string; to: string; label: string; kind?: string; directed?: boolean }>; at: string; nameOf: (id: string) => string; onOpen: (id: string) => void }) {
+  if (!links.length) return null;
+  return (
+    <ul className="rel-link-list">
+      {links.map((l) => {
+        const other = l.from === at ? l.to : l.from;
+        const def = l.kind ? linkKindDef(l.kind) : null;
+        return (
+          <li key={l.id}>
+            <button type="button" className="rel-link-item" onClick={() => onOpen(other)}>
+              <span className={cx('rel-swatch', !def && 'rel-swatch-party')} style={def ? { background: def.color } : undefined} />
+              <span className="mono">{!l.directed ? '—' : l.from === at ? '→' : '←'}</span>
+              <span className="grow">{nameOf(other)}</span>
+              <span className="small muted">{l.label || (def ? t(def.label) : '')}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PinPanel({ pin, mine, editable, author, onClose, children }: { pin: PartyNode; mine: boolean; editable: boolean; author: string; onClose: () => void; children?: ReactNode }) {
+  const patch = (p: Partial<PartyNode>) => send('relations/partyUpdateNode', { nodeId: pin.id, patch: p }).catch(() => {});
+  const canEdit = editable && mine;
+  return (
+    <div className="rel-player-card">
+      <div className="rel-panel-head">
+        <span className={cx('rel-icon big rel-pin-icon', `pc-${pin.color}`)}>✎</span>
+        <div className="grow">
+          {canEdit ? <TextInput value={pin.label} maxLength={80} onChange={(label) => label.trim() && patch({ label })} /> : <div className="rel-panel-title">{pin.label}</div>}
+          <div className="small muted">{t('Lead pinned by {name}', { name: author || '?' })}</div>
+        </div>
+        <Button small variant="ghost" onClick={onClose} aria-label={t('Close')}>
+          ✕
+        </Button>
+      </div>
+      {canEdit ? (
+        <>
+          <div className="rel-acts">
+            {PARTY_COLORS.map((c) => (
+              <button key={c} type="button" className={cx('rel-color', `pc-${c}`, pin.color === c && 'on')} aria-label={c} aria-pressed={pin.color === c} onClick={() => patch({ color: c })} />
+            ))}
+          </div>
+          <MdEditor value={pin.note} rows={4} initialMode={pin.note ? 'preview' : 'edit'} placeholder={t('What you suspect, where it comes from…')} onSave={(note) => patch({ note })} />
+        </>
+      ) : pin.note ? (
+        <Markdown text={pin.note} />
+      ) : null}
+      {children}
+      {canEdit && (
+        <div className="rel-panel-foot">
+          <Button
+            small
+            variant="danger"
+            onClick={async () => {
+              if (await confirmAction(t('Remove “{name}” from the board?', { name: pin.label }))) {
+                await send('relations/partyDeleteNode', { nodeId: pin.id }).catch(() => {});
+                onClose();
+              }
+            }}
+          >
+            {t('Remove from the board')}
+          </Button>
         </div>
       )}
     </div>
@@ -116,16 +310,15 @@ function Board({ view, seenAt }: { view: PlayerRelationsView; seenAt: number }) 
 }
 
 /** Read-only board of a player view (GM preview). */
-export function PlayerBoard({ view }: { view: PlayerRelationsView }) {
-  if (!Object.keys(view.nodes).length) return <div className="rel-empty"><Empty>{t('Nothing revealed to this player yet.')}</Empty></div>;
+export function PlayerBoard({ view, names }: { view: PlayerRelationsView; names: Record<string, string> }) {
   return (
     <ReactFlowProvider>
-      <Board view={view} seenAt={-1} />
+      <Board view={view} seenAt={-1} me={null} names={names} />
     </ReactFlowProvider>
   );
 }
 
-/** Dossiers section: the player's investigation board (nothing shown until the GM reveals a first card). */
+/** Dossiers section: the player's investigation board (shown once a card is revealed, or when the party may pin). */
 export function InvestigationBoard({ game }: { game: GameView }) {
   const view = playerBoardOf(game);
   // Cards newer than the last visit stay highlighted while the page is open; the visit is recorded at once.
@@ -139,21 +332,28 @@ export function InvestigationBoard({ game }: { game: GameView }) {
     } catch {}
     setUI({ handoutsReadAt: Date.now() });
   }, [latest]);
-  if (!view || !Object.keys(view.nodes).length) return null;
+  const names = useMemo(() => Object.fromEntries(Object.values(game.users || {}).map((u) => [u.id, u.name])), [game.users]);
+  if (!view) return null;
+  const total = Object.keys(view.nodes).length + Object.keys(view.party.nodes).length;
+  if (!total && !view.partyBoard) return null;
   return (
     <section className="dos-section rel-dossier">
       <div className="row spread">
         <h3 className="dos-h">
-          {t('Investigation board')} <span className="faint small">{Object.keys(view.nodes).length}</span>
+          {t('Investigation board')} <span className="faint small">{total || ''}</span>
         </h3>
         {fresh > 0 && <Badge color="magenta">{tn(fresh, '{n} new', 'pl::{n} new')}</Badge>}
       </div>
       <div className="rel-dossier-canvas">
         <ReactFlowProvider>
-          <Board view={view} seenAt={seenAt} />
+          <Board view={view} seenAt={seenAt} me={{ id: game.me.id }} names={names} />
         </ReactFlowProvider>
       </div>
-      <div className="faint small">{t('What your team has pieced together. Tap a card to read what you know.')}</div>
+      <div className="faint small">
+        {view.partyBoard
+          ? t('What your team has pieced together. Tap a card to read what you know; pin your own leads, drag a card’s knob onto another to link them, move cards around (shared with the team).')
+          : t('What your team has pieced together. Tap a card to read what you know.')}
+      </div>
     </section>
   );
 }

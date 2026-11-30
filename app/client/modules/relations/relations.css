@@ -157,3 +157,17 @@
 @media (max-width: 900px) {
   .rel-dossier-canvas { height: 55dvh; }
 }
+
+/* Party layer (#117) */
+.rel-player-tools { position: absolute; top: 8px; left: 8px; z-index: 5; }
+.rel-card.rel-pin { --k: var(--amber); border-style: dashed; border-left-style: solid; background: color-mix(in srgb, var(--k) 10%, var(--panel)); transform: rotate(-1deg); }
+.rel-card.rel-pin .rel-icon { color: var(--k); }
+.pc-amber { --k: var(--amber); }
+.pc-cyan { --k: var(--cyan); }
+.pc-magenta { --k: var(--magenta); }
+.pc-green { --k: var(--green); }
+.pc-violet { --k: var(--violet); }
+.rel-pin-icon { color: var(--k); }
+.rel-color { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; background: var(--k); cursor: pointer; }
+.rel-color.on { border-color: var(--text); }
+.rel-swatch-party { background: transparent; border: 2px dashed var(--amber); }

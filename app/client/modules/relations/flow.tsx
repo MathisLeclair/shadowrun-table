@@ -6,7 +6,7 @@ import './relations.css';
 import { cx } from '../../lib/ui.tsx';
 import { t } from '../../lib/i18n.ts';
 import { REL_STATUSES, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
-import type { RelNodeKind, RelStatus } from '../../../shared/types.ts';
+import type { PartyPinColor, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
 export type CardData = {
   kind: RelNodeKind;
@@ -22,6 +22,8 @@ export type CardData = {
   editable: boolean;
   /** Player board: revealed since the player last looked. */
   fresh?: boolean;
+  /** A lead pinned by the party (sticky note look), with its colour. */
+  pin?: PartyPinColor;
 };
 export type CardFlowNode = Node<CardData, 'card'>;
 /** A stored link, or an automatic one (`derived`, drawn dotted, never stored). */
@@ -32,12 +34,12 @@ const statusLabel = (s: string) => REL_STATUSES.find((x) => x.id === s)?.label |
 
 export function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
   const connection = useConnection();
-  const { kind, status, name, subtitle, image, missing, reveal, editable, fresh } = data;
+  const { kind, status, name, subtitle, image, missing, reveal, editable, fresh, pin } = data;
   return (
-    <div className={cx('rel-card', `rk-${kind}`, `rs-${status}`, selected && 'sel', fresh && 'fresh')} title={subtitle ? `${name} — ${subtitle}` : name}>
+    <div className={cx('rel-card', `rk-${kind}`, `rs-${status}`, selected && 'sel', fresh && 'fresh', pin && `rel-pin pc-${pin}`)} title={subtitle ? `${name} — ${subtitle}` : name}>
       {/* Drop zone covering the whole card while a link is being drawn; the knob on the right starts one. */}
       {editable && <Handle type="target" position={Position.Left} className={cx('rel-drop', connection.inProgress && 'on')} isConnectableStart={false} />}
-      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{nodeKindDef(kind).icon}</span>}
+      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{pin ? '✎' : nodeKindDef(kind).icon}</span>}
       <div className="rel-card-text">
         <div className="rel-card-name">{name}</div>
         {subtitle && <div className="rel-card-sub">{subtitle}</div>}

@@ -120,5 +120,19 @@
   "Player view: {name}": "Vue joueur : {name}",
   "Player view: what {name} sees on their investigation board (Dossiers). Read only.": "Vue joueur : ce que {name} voit sur son tableau d'enquête (Dossiers). Lecture seule.",
   "Nothing to reveal": "Rien à révéler",
-  "The investigation board was updated ({n} cards, {l} links)": "Le tableau d'enquête a été mis à jour ({n} cartes, {l} liens)"
+  "The investigation board was updated ({n} cards, {l} links)": "Le tableau d'enquête a été mis à jour ({n} cartes, {l} liens)",
+  "Name of the lead (a person, a place, a hunch…)?": "Nom de la piste (une personne, un lieu, une intuition…) ?",
+  "+ Pin a lead": "+ Épingler une piste",
+  "Nothing here yet. Pin your leads, or wait for the GM to reveal what you found.": "Rien pour l'instant. Épingle tes pistes, ou attends que le MJ révèle ce que vous avez trouvé.",
+  "What links them? (optional)": "Qu'est-ce qui les relie ? (facultatif)",
+  "No label": "Sans libellé",
+  "Drawn by {name}": "Tracé par {name}",
+  "Lead pinned by {name}": "Piste épinglée par {name}",
+  "What you suspect, where it comes from…": "Ce que tu soupçonnes, d'où ça vient…",
+  "What your team has pieced together. Tap a card to read what you know; pin your own leads, drag a card’s knob onto another to link them, move cards around (shared with the team).": "Ce que ton équipe a reconstitué. Touche une carte pour lire ce que vous savez ; épingle tes pistes, fais glisser le bouton d'une carte sur une autre pour les relier, déplace les cartes (partagé avec l'équipe).",
+  "Players can pin": "Épingles des joueurs",
+  "Players may pin their own leads, draw links and move cards on their investigation board (see it in « Player view »)": "Les joueurs peuvent épingler leurs pistes, tracer des liens et déplacer les cartes sur leur tableau d'enquête (à voir dans « Vue joueur »)",
+  "The GM has locked the investigation board": "Le MJ a verrouillé le tableau d'enquête",
+  "Only its author can change this card": "Seul son auteur peut modifier cette carte",
+  "Only its author can change this link": "Seul son auteur peut modifier ce lien"
 }

@@ -235,6 +235,12 @@ function Board({ game, openCampaign }: BoardProps) {
           options={[{ value: '', label: t('GM view') }, ...players.map((u) => ({ value: u.id, label: t('Player view: {name}', { name: u.name }) }))]}
         />
         <Toggle
+          value={rel.settings.partyBoard}
+          onChange={(partyBoard) => send('relations/settings', { partyBoard }).catch(() => {})}
+          label={t('Players can pin')}
+          title={t('Players may pin their own leads, draw links and move cards on their investigation board (see it in « Player view »)')}
+        />
+        <Toggle
           value={rel.settings.autoLinks}
           onChange={(autoLinks) => send('relations/settings', { autoLinks }).catch(() => {})}
           label={t('Automatic links')}
@@ -250,7 +256,7 @@ function Board({ game, openCampaign }: BoardProps) {
       {preview ? (
         <div className="rel-main">
           <div className="rel-canvas">
-            <PlayerBoard view={preview} />
+            <PlayerBoard view={preview} names={Object.fromEntries(players.map((u) => [u.id, u.name]))} />
           </div>
         </div>
       ) : (

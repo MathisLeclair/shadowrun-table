@@ -10,7 +10,7 @@
 The campaign as a web: cards for people, organisations, places, things, events, quests and plot threads, and the
 links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**; players see
 what the GM reveals on their **investigation board** (Dossiers). Drawn with
-React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (party board, import/export): [design/relations.md](../design/relations.md).
+React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (import/export, assistant tools): [design/relations.md](../design/relations.md).
 
 ## State
 
@@ -24,10 +24,16 @@ relations: {
     revealedTo: 'all'|[userId], revealedAt?, playerLabel (≤80), playerBody (markdown ≤5000), revealImage } },
   links: { [id]: { id, from, to, kind: 'knows'|'ally'|'hostile'|'works-for'|'member-of'|'business'|'personal'|'owns'|'located-at'|'secret'|'other',
     label (≤80, '' = the kind's label), directed, notes (GM markdown ≤5000), ts, revealedTo, revealedAt?, playerLabel (≤80) } },
-  settings: { autoLinks: true },
+  party: {                                  // the players' own layer (#117)
+    nodes: { [id]: { id, label (≤80), note (markdown ≤2000), color: 'amber'|'cyan'|'magenta'|'green'|'violet', x, y, createdBy, ts } },
+    links: { [id]: { id, from, to (party pins or GM cards), label (≤80), createdBy, ts } },
+    positions: { [cardId]: { x, y } },     // where the party moved revealed cards
+  },
+  settings: { autoLinks: true, partyBoard: true },
 }
 ```
-Limits (`REL_LIMITS`): 600 cards, 2000 links, 200 moves per `moveNodes`, coordinates clamped to ±100 000.
+Limits (`REL_LIMITS`, `REL_PLAYER_LIMITS`): 600 cards, 2000 links, 200 moves per `moveNodes` / `partyMove`, coordinates
+clamped to ±100 000; party: 300 pins, 1000 links.
 
 A **ref card** stands for existing data: the board shows the live name and portrait of the actor, bestiary template,
 map, Seattle district, quest or thread (`refInfo`). A label on the card overrides the name. When the target is deleted
@@ -48,6 +54,21 @@ the card stays with its last known name (`refName`, refreshed at boot and on eve
 | `relations/settings` | `{ autoLinks? }` | |
 | `relations/reveal` | `{ nodeIds?, linkIds?, to: 'all' \| [userId] }` → `{ notified, nodes }` | a link also reveals its two cards to the same players; one log line per call to the players who see something new (« The investigation board was updated (n cards, l links) »), `sfx notify` |
 | `relations/hide` | `{ nodeIds?, linkIds?, from?: [userId] }` | hidden again from those players, or from everyone |
+| `relations/settings` | `{ partyBoard? }` | lets players edit the party layer (default on) |
+
+Party actions (`role: 'any'`, refused to players with « The GM has locked the investigation board » when
+`settings.partyBoard` is off; the GM may always use them):
+
+| action | payload | notes |
+|---|---|---|
+| `relations/partyAddNode` | `{ label, note?, color?, x?, y? }` → id | a lead pinned by the party (non-empty label) |
+| `relations/partyUpdateNode` | `{ nodeId, patch: { label?, note?, color? } }` | its author or the GM |
+| `relations/partyDeleteNode` | `{ nodeId }` | its author or the GM; its party links go with it |
+| `relations/partyMove` | `{ moves: [{ id, x, y }] }` | any player: pins, and revealed cards they see (into `party.positions`; the GM board does not move) |
+| `relations/partyAddLink` | `{ from, to, label? }` → id | ends: pins or cards the player sees |
+| `relations/partyUpdateLink` / `relations/partyDeleteLink` | `{ linkId, label }` / `{ linkId }` | its author or the GM |
+
+Deleting a GM card drops the party links to it and its party position.
 
 Every text is trimmed and cut to its limit, unknown enums are ignored, images must be `/uploads/…`, `/assets/…` or
 `http(s)://` URLs (as handout images). Edits are silent (no log line).
@@ -58,7 +79,9 @@ GM: the whole slice. Players: `view.relations` is their investigation board, `Pl
 `playerRelations(state, relations, userId)` (shared, also used for the GM's preview): only the cards revealed to them —
 `label` = `playerLabel` or the card's name, `body` = `playerBody`, the image only with `revealImage`, status and GM
 position — and only the links revealed to them **whose two cards they see** (`label` = `playerLabel`, else the GM label).
-Never sent: GM notes, subtitle, tags, acts, refs, link notes, automatic links. Table displays get no slice.
+Never sent: GM notes, subtitle, tags, acts, refs, link notes, automatic links. Revealed cards sit at the party's
+position when the party moved them. `party`: every pin, and the party links whose two ends this player sees;
+`partyBoard`: whether they may edit it. Table displays get no slice.
 
 ## Reveals (GM)
 
@@ -66,13 +89,18 @@ The card and link panels have a « Players » section: who sees it (a chip per p
 that player), « Reveal to all », « Hide from everyone », « Name players see » / « Label players see », « What players
 know » (markdown), « Show the image to players ». Revealing a link whose cards are hidden from some of the targets asks
 first (« This also reveals: … »). Revealed cards carry a dot (green: all, amber: some). The toolbar's « GM view /
-Player view: <name> » select shows the board exactly as that player gets it (read only).
+Player view: <name> » select shows the board exactly as that player gets it, party pins included (read only). The
+« Players can pin » toggle is `settings.partyBoard`.
 
 ## Investigation board (players)
 
 Dossiers, between the team and the handouts, once at least one card is revealed (`InvestigationBoard` in
 `PlayerBoard.tsx`): read-only React Flow board at the GM's positions, pan / pinch-zoom on phones, tap a card to read
-what the runners know and its links. Cards revealed since the player's last visit are highlighted and counted in the
+what the runners know and its links. When the GM leaves the board open (`partyBoard`), players also « + Pin a lead »
+(sticky-note cards in a colour, with a markdown note and the author's name), drag a card's knob onto another to draw a
+dashed amber link, and move cards — all shared with the party; a pin or link opens a panel to edit or delete it (its
+author only). The section shows as soon as a card is revealed or the party may pin. Cards revealed since the player's
+last visit are highlighted and counted in the
 « Dossiers » tab badge (`unreadBoard`, added by `unreadHandouts` in `campaign/common.tsx`; last visit in
 `localStorage` `sr.relations.seen.<userId>`).
 
