@@ -1,6 +1,6 @@
 # Relationship board — design (issue #112)
 
-Status: **partly built** (#113 GM board done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
+Status: **partly built** (#113 GM board, #114 automatic links done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
 facts move to `docs/modules/relations.md` and this page keeps only what is still to do.
 
 Goal: the GM sees the campaign as a web — NPCs, runners, corporations, gangs, places, projects and plot threads, and
@@ -95,16 +95,10 @@ Built 2026-11-30: `74-relations.ts`, `state.relations`, the « Connections » su
 links, side panel, saved layout. Facts: [modules/relations.md](../modules/relations.md). The sections below are still
 to build.
 
-## Automatic links and navigation — *#114*
+## Automatic links and navigation — *#114, done*
 
-- Derived links, computed on the client from data the GM already keeps (`deriveLinks()` in `shared/relations.ts`,
-  never stored), drawn dashed, only between nodes on the board: quest ↔ its NPCs and maps, PC → contact (contact name
-  matched to an NPC node like `contactSheet` does), quest ↔ thread when the thread label is mentioned in the quest.
-  `settings.autoLinks` toggles them.
-- « Make it a real link » on a derived link: creates a stored link (to label it or reveal it), and the derived one
-  is no longer drawn twice.
-- « Show on board » from the NPC sheet, a quest, a thread and a map: switches to Connections, selects and centres the
-  node (or offers to add it).
+Built 2026-11-30: `deriveLinks()`, dotted links, « Make it a real link », « Show on board » from the sheet, quests,
+threads and maps. Facts: [modules/relations.md](../modules/relations.md#automatic-links).
 
 ## Finding your way in a big board — *#115*
 

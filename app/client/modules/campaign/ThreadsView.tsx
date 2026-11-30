@@ -6,6 +6,7 @@ import { t } from '../../lib/i18n.ts';
 import { campaignOf, THREAD_STATES, MdEditor, cx } from './common.tsx';
 import type { CampaignThread, GameView, ThreadState } from '../../../shared/types.ts';
 import type { Focus } from './types.ts';
+import { ShowOnBoardButton } from '../relations/common.tsx';
 
 interface ThreadCardProps {
   thread: CampaignThread;
@@ -64,6 +65,7 @@ function ThreadCard({ thread, open, onToggle, highlight }: ThreadCardProps) {
             <div className="row gap-s">
               <IconButton icon="↑" title={t('Move up')} onClick={() => send('campaign/moveThread', { threadId: thread.id, dir: -1 })} />
               <IconButton icon="↓" title={t('Move down')} onClick={() => send('campaign/moveThread', { threadId: thread.id, dir: 1 })} />
+              <ShowOnBoardButton refTo={{ type: 'thread', id: thread.id }} />
             </div>
             <Button
               small

@@ -172,3 +172,111 @@ export function freeSpot(cards: Array<{ x: number; y: number }>, at: { x: number
   }
   return { x: Math.round(at.x), y: Math.round(at.y) };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Automatic links: drawn from data the GM already keeps, never stored (#114).
+// ---------------------------------------------------------------------------------------------------------------------
+export type DerivedReason = 'quest-npc' | 'quest-map' | 'quest-thread' | 'contact';
+
+export interface DerivedLink {
+  /** Stable id: `auto:<reason>:<from>:<to>`. */
+  id: string;
+  from: string;
+  to: string;
+  reason: DerivedReason;
+  directed: boolean;
+  /** English UI key + params (the client translates). */
+  label: { key: string; params?: Record<string, string | number> };
+  /** Kind a « Make it a real link » gets. */
+  kind: RelLinkKind;
+}
+
+/** Accent / case-insensitive key (as shared/contacts.ts `fold`). */
+const fold = (s: unknown): string => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+type DeriveSource = RefSource & {
+  campaign?: { quests?: Array<{ id: string; title: string; summary?: string; gmNotes?: string; npcs?: string[]; maps?: string[] }>; threads?: Array<{ id: string; label: string; notes?: string }> } | GameView['campaign'] | null;
+};
+type DeriveCard = { id: string; label: string; ref?: RelRef; refName?: string };
+
+export const DERIVED_LABELS: Record<DerivedReason, string> = {
+  'quest-npc': tk('In this quest'),
+  'quest-map': tk('Takes place at'),
+  'quest-thread': tk('Plot thread'),
+  contact: tk('Contact (C{c} / L{l})'),
+};
+
+/**
+ * Links implied by the campaign data between cards on the board: a quest card and the cards of its NPCs and maps, a
+ * quest and a plot thread named in its text (or naming it), a character (actor or bestiary card) and the cards of its
+ * contacts (matched by name). Pairs already joined by a stored link are skipped, and each pair appears once.
+ */
+export function deriveLinks(src: DeriveSource, cards: DeriveCard[], links: Array<{ from: string; to: string }>): DerivedLink[] {
+  const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const used = new Set(links.map((l) => pair(l.from, l.to)));
+  const out: DerivedLink[] = [];
+  const add = (from: string, to: string, reason: DerivedReason, kind: RelLinkKind, directed: boolean, params?: Record<string, string | number>) => {
+    if (from === to) return;
+    const key = pair(from, to);
+    if (used.has(key)) return;
+    used.add(key);
+    out.push({ id: `auto:${reason}:${from}:${to}`, from, to, reason, kind, directed, label: { key: DERIVED_LABELS[reason], ...(params ? { params } : {}) } });
+  };
+  const byRef = new Map<string, DeriveCard>();
+  for (const c of cards) if (c.ref) byRef.set(`${c.ref.type}:${c.ref.id}`, c);
+  // Actor cards by the template they were spawned from (a quest lists template ids).
+  const byTemplate = new Map<string, DeriveCard[]>();
+  for (const c of cards) {
+    if (c.ref?.type !== 'actor') continue;
+    const tid = (src.actors?.[c.ref.id] as { templateId?: string } | undefined)?.templateId;
+    if (!tid) continue;
+    if (!byTemplate.has(tid)) byTemplate.set(tid, []);
+    byTemplate.get(tid)!.push(c);
+  }
+  const camp = (src.campaign || {}) as { quests?: Array<{ id: string; title: string; summary?: string; gmNotes?: string; npcs?: string[]; maps?: string[] }>; threads?: Array<{ id: string; label: string; notes?: string }> };
+  const threads = camp.threads || [];
+
+  for (const q of camp.quests || []) {
+    const qc = byRef.get(`quest:${q.id}`);
+    if (!qc) continue;
+    for (const npc of q.npcs || []) {
+      const targets = [byRef.get(`template:${npc}`), byRef.get(`actor:${npc}`), ...(byTemplate.get(npc) || [])].filter(Boolean) as DeriveCard[];
+      for (const c of targets) add(qc.id, c.id, 'quest-npc', 'other', false);
+    }
+    for (const m of q.maps || []) {
+      const c = byRef.get(`map:${m}`);
+      if (c) add(qc.id, c.id, 'quest-map', 'located-at', true);
+    }
+    const qText = fold(`${q.title} ${q.summary || ''} ${q.gmNotes || ''}`);
+    const qTitle = fold(q.title);
+    for (const th of threads) {
+      const tc = byRef.get(`thread:${th.id}`);
+      if (!tc) continue;
+      const label = fold(th.label);
+      const named = (label.length >= 4 && qText.includes(label)) || (qTitle.length >= 4 && fold(th.notes).includes(qTitle));
+      if (named) add(qc.id, tc.id, 'quest-thread', 'other', false);
+    }
+  }
+
+  // Contacts: cards by folded name (live name of the ref, else the label).
+  const byName = new Map<string, DeriveCard[]>();
+  for (const c of cards) {
+    for (const n of new Set([fold(nodeName(src, c)), fold(refInfo(src, c.ref).name)])) {
+      if (!n) continue;
+      if (!byName.has(n)) byName.set(n, []);
+      byName.get(n)!.push(c);
+    }
+  }
+  for (const c of cards) {
+    if (c.ref?.type !== 'actor' && c.ref?.type !== 'template') continue;
+    const sheet = (c.ref.type === 'actor' ? src.actors?.[c.ref.id] : src.bestiary?.[c.ref.id]) as { contacts?: Array<{ name?: string; connection?: number; loyalty?: number }> } | undefined;
+    for (const ct of sheet?.contacts || []) {
+      const key = fold(ct?.name);
+      if (!key) continue;
+      for (const other of byName.get(key) || []) {
+        add(c.id, other.id, 'contact', 'knows', true, { c: Number(ct.connection) || 0, l: Number(ct.loyalty) || 0 });
+      }
+    }
+  }
+  return out;
+}

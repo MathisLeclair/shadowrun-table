@@ -1,7 +1,8 @@
 // GM campaign page: dashboard, quests, sessions, threads, relationship board, docs, handouts, news, notes, player recap.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Tabs, Empty, Badge, type TabDef } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
+import { useUI } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { campaignOf, currentAct, usePersistent, parseDocRef, MdEditor } from './common.tsx';
 import Dashboard from './Dashboard.tsx';
@@ -19,6 +20,10 @@ export default function CampaignPage({ game }: GameProps) {
   const [doc, setDoc] = usePersistent<DocTarget | null>('sr.campaign.doc', null); // { name, anchor, nonce }
   const [focus, setFocus] = useState<Focus | null>(null); // { kind: 'quest'|'session'|'handout'|'thread', id, nonce }
   const c = campaignOf(game);
+  const relFocus = useUI().relFocus as { nonce: number } | null | undefined;
+  useEffect(() => {
+    if (relFocus) setTab('board');
+  }, [relFocus?.nonce]);
 
   if (!game.campaign) {
     return (

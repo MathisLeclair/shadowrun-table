@@ -3,14 +3,13 @@
 | | |
 |---|---|
 | server | `server/modules/74-relations.ts` (owner of `state.relations`) |
-| shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`) |
+| shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`, `deriveLinks`) |
 | client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
 | tests | `node tools/test-relations.ts` (port 3700, `SR_TEST_PORT` to override; 3700-3709 reserved) |
 
 The campaign as a web: cards for people, organisations, places, things, events, quests and plot threads, and the
 links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**. Drawn with
-React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (player reveals, party board, automatic links, filters,
-import/export): [design/relations.md](../design/relations.md).
+React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (player reveals, party board, filters, import/export): [design/relations.md](../design/relations.md).
 
 ## State
 
@@ -67,3 +66,26 @@ GM: the whole slice. Players: no `relations` slice at all (`filter` deletes it) 
   (`freeSpot`). Card positions are local while dragging and saved on drag stop.
 - Ref cards have an « Open » button: sheet (`openSheet`), bestiary tab, map (`viewMapId` + map tab), Seattle tab,
   quest / thread (Campaign focus).
+
+## Automatic links
+
+`deriveLinks(src, cards, links)` (pure, tested) draws dotted links from data the GM already keeps, only between cards
+on the board, never stored; `settings.autoLinks` (toolbar toggle « Automatic links ») turns them off.
+
+| reason | between | kind if made real |
+|---|---|---|
+| `quest-npc` | a quest card and the cards of its NPCs (`quest.npcs`: template card, actor card, or an actor spawned from that template) | `other` |
+| `quest-map` | a quest card → the cards of its maps (`quest.maps`) | `located-at` |
+| `quest-thread` | a quest card and a thread card when the quest's title / summary / GM notes name the thread, or the thread's notes name the quest (≥ 4 letters, accent / case-insensitive) | `other` |
+| `contact` | an actor or bestiary card → the cards named like one of its contacts (label « Contact (C{c} / L{l}) ») | `knows` |
+
+A pair already joined by a stored link gets no automatic link, and each pair is drawn once. Clicking one opens its
+panel: where it comes from and « Make it a real link » (stores it with that kind, label and direction, so it can be
+edited, coloured and later revealed).
+
+## Show on board
+
+`showOnBoard(ref)` / `<ShowOnBoardButton refTo={ref} />` (`client/modules/relations/common.tsx`), on the GM sheet
+toolbar (actors), each quest's footer, each thread card and each map card: sets `relFocus` in the UI store and the
+Campaign sub-tab to « board », goes to Campaign; the board then selects and centres the card standing for that ref, or
+asks to add it (at a free spot of the view) when it is not on the board.

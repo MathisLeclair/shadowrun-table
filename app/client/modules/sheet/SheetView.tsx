@@ -25,6 +25,7 @@ import type { GameView } from '../../lib/net.ts';
 import type { Actor, NpcStub } from '../../../shared/types.ts';
 import type { ActorPatch, RollPreset, SheetCtx } from './types.ts';
 import './sheet.css';
+import { ShowOnBoardButton } from '../relations/common.tsx';
 
 function Portrait({ actor, canEdit }: { actor: Actor; canEdit: boolean }) {
   const input = useRef<HTMLInputElement>(null);
@@ -179,6 +180,7 @@ function GmToolbar({ s }: { s: SheetCtx }) {
     <div className="row wrap gap-s">
       <Button small variant="ghost" onClick={dup}>{t('Duplicate')}</Button>
       <Button small variant="ghost" onClick={exp}>{t('Export')}</Button>
+      <ShowOnBoardButton refTo={{ type: 'actor', id: actor.id }} />
       {actor.type === 'npc' && <Button small variant="ghost" title={t('Open a loot pool from what this NPC carries')} onClick={() => { setUI({ sheetActorId: null }); openLoot([actor.id]); }}>
         {actor.npc?.looted ? t('Loot… (searched)') : t('Loot…')}
       </Button>}
