@@ -6,6 +6,7 @@
 // - the defense options (Dodge / Parry / Block / Full Defense / R&G « Defender » qualities) and the situational defense modifiers (p. 189).
 // Labels are English source keys (tk); the UI renders them with t(), the server stores them as i18n params.
 import { attr } from './sr5.ts';
+import { buildGrid, canStep } from './vision.ts';
 import type { LimitKey } from './sr5.ts';
 import type { ActorLike, AfflictionKind, AttackCover, AttrKey, Blast, BlastEffect, CombatState, DamageType, EffectUntil, GameMap, PhaseActionType, Point, SpentAction, Weapon } from './types.ts';
 
@@ -169,6 +170,14 @@ export interface CombatActionDef {
   unlock?: string[];
   /** Needs martial art training (any style), Run & Gun p. 124. */
   martialArt?: boolean;
+  /** Unarmed Combat only (Push, Shove, Sacrifice Move, throws: Run & Gun p. 123-125). */
+  unarmed?: boolean;
+  /** Needs a Clinch or Subduing hold on the target (Throw Person, Sacrifice Throw). */
+  needsHold?: boolean;
+  /** Not while in a grapple or a clinch (Push). */
+  noGrapple?: boolean;
+  /** What the action does to positions after the defense (Run & Gun p. 123-125). */
+  move?: 'push' | 'shove' | 'sacrifice-move' | 'throw' | 'sacrifice-throw';
   dice?: number;
   defense?: number;
   dv?: number;
@@ -610,6 +619,8 @@ export const AFFLICTIONS: Record<AfflictionKind, AfflictionDef> = {
   looseGrip: { name: tk('Shaken grip'), en: 'Shaken grip', turns: 2, nextAction: true, note: tk('Dice penalty on the next attack with that weapon.'), source: 'RG', page: 111 },
   // Entanglement (Run & Gun p. 111): Agility lowered by the net hits until free.
   entangled: { name: tk('Entangled'), en: 'Entangled', note: tk('Agility lowered until free (Escape Artist + Agility).'), source: 'RG', page: 111 },
+  // Ricochet Shot failed Composure (Run & Gun p. 117): −1 for being shaken (the book gives no duration: to the end of the Combat Turn).
+  shaken: { name: tk('Shaken'), en: 'Shaken', dice: -1, actionOnly: true, turns: 1, note: tk('−1 on actions.'), source: 'RG', page: 117 },
 };
 
 /** A dice modifier an affliction gives (shared/modifiers.ts reads them). */
@@ -635,6 +646,9 @@ export function afflictionDice(a: { kind: string; value?: number; count?: number
       return v ? [{ type: 'skillAttribute', target: 'AGI', value: v }] : [];
     case 'looseGrip':
       return v && a.weaponId ? [{ type: 'weaponPool', target: a.weaponId, value: v }] : [];
+    // Dirty Trick, or an ammo shot's enhanced one (Run & Gun p. 116-117: −5, −6).
+    case 'dirtyTrick':
+      return [{ type: 'actionTests', value: v || def.dice || -4 }];
   }
   return def.dice ? [{ type: def.actionOnly ? 'actionTests' : 'allTests', value: def.dice }] : [];
 }
@@ -907,8 +921,21 @@ export const COMBAT_ACTIONS: CombatActionDef[] = [
     source: 'RG', page: 121, note: tk('No damage: moves the opponent 1 m per net hit (the defender gets +2 dice).') },
   { id: 'subduing', name: tk('Subduing'), en: 'Subduing', kind: 'melee', type: 'complex', noDamage: true, source: 'SR5', page: 195,
     note: tk('No damage: if STR + net hits exceeds the target\'s Physical limit, they are subdued (held). Against a target you hold: +2 dice, the net hits tighten the hold.') },
-  { id: 'push', name: tk('Push'), en: 'Push', kind: 'melee', type: 'simple', noDamage: true, source: 'RG', page: 123,
-    note: tk('Simple Action, no damage: the target is pushed out of reach.') },
+  { id: 'push', name: tk('Push'), en: 'Push', kind: 'melee', type: 'simple', unarmed: true, noGrapple: true, move: 'push', noDamage: true, source: 'RG', page: 123,
+    note: tk('Unarmed, Simple Action, no damage, not in a grapple: on a hit the target is pushed out of your reach (1 m at least).') },
+  { id: 'shove', name: tk('Shove'), en: 'Shove', kind: 'melee', type: 'simple', unarmed: true, move: 'shove', noDamage: true, source: 'RG', page: 123,
+    note: tk('Unarmed, Simple Action, running at the target, no damage: STR + net hits above its Physical limit push it net hits meters away; a miss and you fall prone.') },
+  { id: 'sacrifice-move', name: tk('Sacrifice Move'), en: 'Sacrifice Move', kind: 'melee', type: 'complex', unarmed: true, move: 'sacrifice-move', noDamage: true, source: 'RG', page: 123,
+    note: tk('Unarmed, Complex Action, running at the target, no damage: STR + BOD + net hits above its Physical limit push it net hits meters away, and both of you are prone; a miss and you fall prone.') },
+  { id: 'throw-person', name: tk('Throw Person'), en: 'Throw Person', kind: 'melee', type: 'simple', unarmed: true, needsHold: true, move: 'throw', noDamage: true,
+    unlock: ['Throw Person', 'Projection'], source: 'RG', page: 123,
+    note: tk('Unarmed, from a Clinch or Subduing: STR + net hits above its Physical limit throw the target net hits meters (at most STR − its BOD), damage = net hits, prone. A miss: it escapes the hold.') },
+  { id: 'throw-person-interrupt', name: tk('Throw Person (interrupt)'), en: 'Throw Person (Interrupt)', kind: 'melee', type: 'interrupt', ini: 10, unarmed: true, needsHold: true,
+    move: 'throw', noDamage: true, unlock: ['Throw Person', 'Projection'], source: 'RG', page: 123,
+    note: tk('Interrupt (−10 init.) after a successful block: a Throw Person.') },
+  { id: 'sacrifice-throw', name: tk('Sacrifice Throw'), en: 'Sacrifice Throw', kind: 'melee', type: 'interrupt', ini: 10, unarmed: true, needsHold: true, move: 'sacrifice-throw',
+    noDamage: true, unlock: ['Sacrifice Throw', 'Sacrificial Throw', 'Bélier'], source: 'RG', page: 125,
+    note: tk('Interrupt (−10 init.), from a Clinch or Subduing: STR + BOD + net hits above its Physical limit throw the target 1 + net hits meters (at most STR − its BOD), damage = net hits; both prone. A miss: you fall, hurt by its net hits over your Physical limit.') },
   { id: 'clinch', name: tk('Clinch'), en: 'Clinch', kind: 'test', type: 'simple', unlock: ['Clinch', 'Accrochage'], attr: 'AGI', skillId: 'gymnastics', limit: 'physical',
     noDamage: true, source: 'RG', page: 119, note: tk('AGI + Gymnastics vs REA + INT: Superior Position (+2 dice against the target), the target cannot move away.') },
   { id: 'escape', name: tk('Escape'), en: 'Escape', kind: 'test', type: 'complex', attr: 'STR', skillId: 'unarmed_combat', limit: 'physical', source: 'RG', page: 120,
@@ -927,7 +954,35 @@ export const ACTION_BY_ID: Record<string, CombatActionDef> = Object.fromEntries(
 // attack. Knockdown (p. 194), Subduing (p. 195) and the grapple holds (Run & Gun p. 119-120) follow.
 // ---------------------------------------------------------------------------------------------------------------------
 export type CalledShotId = 'vitals' | 'blast-out' | 'dirty-trick' | 'harder-knock' | 'knock-down' | 'shake-up' | 'split-damage' | 'trick-shot'
-  | 'break-weapon' | 'disarm' | 'entanglement' | 'feint' | 'pin' | 'reversal' | 'specific';
+  | 'break-weapon' | 'disarm' | 'entanglement' | 'feint' | 'pin' | 'reversal' | 'specific' | AmmoShotId;
+/** Ammo-specific called shots (Run & Gun p. 116-118). */
+export type AmmoShotId = 'bellringer' | 'bulls-eye' | 'down-the-gullet' | 'extreme-intimidation' | 'finger-popper' | 'flame-on' | 'flash-blind'
+  | 'muck-in-eye' | 'hit-em' | 'light-em-up' | 'more-muck' | 'nasty-finger-prick' | 'pins-and-needles' | 'ricochet' | 'shake-boom' | 'shake-pop'
+  | 'shredded-flesh' | 'spinner' | 'tag' | 'troll-finger-popper' | 'warning-shot';
+/** Ammunition kinds the ammo-specific called shots name (Run & Gun p. 118, « Called Shots by Ammo Type »). */
+export type AmmoType = 'apds' | 'assault-cannon' | 'av' | 'capsule' | 'ex-explosive' | 'explosive' | 'flare' | 'flechette' | 'frangible' | 'gauss' | 'gel'
+  | 'gyrojet' | 'gyrojet-plus' | 'gyrojet-taser' | 'gyrojet-tracker' | 'hi-c' | 'hollow' | 'injection' | 'stick-n-shock' | 'taser' | 'tracer' | 'tracker';
+/** What an ammo-specific called shot does on a hit (Run & Gun p. 116-118). */
+export interface AmmoShotFx {
+  /** Initiative Score lost (Bellringer, Shake Rattle and…). */
+  ini?: number;
+  /** An enhanced Dirty Trick: dice on the target's next action. */
+  dirty?: number;
+  /** An enhanced Blast Out of Hands: the item flies this many meters further. */
+  blastOut?: number;
+  /** The damage is resisted with Body alone (armor does not count). */
+  bodyOnly?: boolean;
+  /** A Composure test (threshold, or the attack's net hits) or: −10 Initiative / −1 shaken / an attitude shift (the GM). */
+  fear?: { threshold: number | 'net'; fail: 'ini' | 'shaken' | 'attitude' };
+  /** Flash Blind: blinded (both eyes) for a Combat Turn. */
+  flash?: boolean;
+  /** Bleedout when the target took damage. */
+  bleed?: boolean;
+  /** Bulls-Eye: AP × the rounds of the burst (×3 at most); a burst only. */
+  apBurst?: boolean;
+  /** The rest is the GM's (a log line). */
+  gm?: boolean;
+}
 export interface CalledShotDef {
   id: CalledShotId;
   name: string;
@@ -959,6 +1014,12 @@ export interface CalledShotDef {
    * martialarts.xml), or true for any martial art style.
    */
   martialArt?: string[] | true;
+  /** Ammo-specific (Run & Gun p. 116-118): offered only with one of these loaded. */
+  ammo?: AmmoType[];
+  /** The most damage it can do (Run & Gun p. 116-118); 0 = no damage. */
+  dvLimit?: number;
+  /** Its effect on a hit (ammo-specific shots). */
+  fx?: AmmoShotFx;
   note: string;
   source: string;
   page: number;
@@ -1001,19 +1062,78 @@ export const CALLED_SHOTS: CalledShotDef[] = [
     martialArt: true, note: tk('Unarmed, against the opponent who holds or clinches you: on a hit the roles are reversed, you get Superior Position.') },
   { id: 'specific', name: tk('Specific Target'), en: 'Specific Target', mod: CALLED_SHOT_MOD, location: true, source: 'RG', page: 112,
     note: tk('Aim at a body part: its own modifier and DV limit, net hits do not add DV; each net hit after the first adds one of its effects if the target is damaged.') },
+  // Ammo-specific called shots (Run & Gun p. 116-118, table p. 118): offered with that ammunition loaded. « DV limit » caps the
+  // damage (0 = none). Through and Through (a second target behind the first) stays the GM's; Up the Ante and That Hit the Spot!
+  // come with Specific Target (UP_THE_ANTE_AMMO, HIT_THE_SPOT_AMMO).
+  ...([
+    ['bellringer', tk('Bellringer'), 'Bellringer', ['gel'], -8, 4, { ini: 10 }, 116, tk('A gel round to the head: Stunned, −10 Initiative Score.')],
+    ['bulls-eye', tk('Bulls-Eye Double-Tap/Burst'), 'Bulls-Eye Double-Tap/Burst', ['apds'], -4, undefined, { apBurst: true }, 116, tk('A burst whose rounds follow the first: AP × the rounds of the burst (×3 at most).')],
+    ['down-the-gullet', tk('Down the Gullet'), 'Down the Gullet', ['capsule'], -8, 2, { gm: true }, 116, tk('A capsule round into the open mouth: the toxin\'s Power +2 (the GM applies the toxin).')],
+    ['extreme-intimidation', tk('Extreme Intimidation!'), 'Extreme Intimidation!', ['assault-cannon'], -4, 0, { fear: { threshold: 'net', fail: 'ini' } }, 116, tk('No damage: Composure (net hits) or −10 Initiative Score.')],
+    ['finger-popper', tk('Finger Popper'), 'Finger Popper', ['explosive', 'gel', 'gyrojet-plus', 'hollow'], -4, 2, { blastOut: 1, bodyOnly: true }, 116, tk('Blast Out of Hands that hurts: base damage resisted with Body alone, 2 at most; the item flies 1 m further.')],
+    ['flame-on', tk('Flame On!'), 'Flame On!', ['tracer'], -6, 1, { gm: true }, 116, tk('Ignites flammable materials (the GM).')],
+    ['flash-blind', tk('Flash Blind'), 'Flash Blind', ['flare'], -6, 2, { flash: true }, 116, tk('Blinded: −8 on the next actions, no visual Perception for ten Combat Turns.')],
+    ['muck-in-eye', tk('Here\'s Muck in Your Eye!'), 'Here\'s Muck in Your Eye!', ['explosive', 'frangible', 'gyrojet-plus', 'hollow'], -4, 0, { dirty: -5 }, 116, tk('No damage, enhanced Dirty Trick: −5 on the next action.')],
+    ['hit-em', tk('Hit \'em Where It Counts'), 'Hit \'em Where It Counts', ['injection'], -6, 1, { gm: true }, 116, tk('The toxin\'s Power +2 and its Speed one step faster (the GM applies the toxin).')],
+    ['light-em-up', tk('Light \'em Up'), 'Light \'em Up', ['flare', 'gyrojet'], -10, 1, { gm: true }, 116, tk('Ignites flammable materials (the GM).')],
+    ['more-muck', tk('More Muck, Better Duck!'), 'More Muck, Better Duck!', ['ex-explosive'], -4, 0, { dirty: -6 }, 117, tk('No damage, enhanced Dirty Trick: −6 on the next action.')],
+    ['nasty-finger-prick', tk('Nasty Finger Prick'), 'Nasty Finger Prick', ['flechette'], -4, 2, { blastOut: 0, bodyOnly: true }, 117, tk('Blast Out of Hands that hurts: base damage resisted with Body alone, 2 at most.')],
+    ['pins-and-needles', tk('On Pins and Needles'), 'On Pins and Needles', ['flechette'], -4, 0, { gm: true }, 117, tk('Needles in the ground around the target: rough terrain, half Movement, one shot per square meter; barefoot: 3P resisted with Body (the GM).')],
+    ['ricochet', tk('Ricochet Shot'), 'Ricochet Shot', ['hi-c', 'gyrojet'], -6, undefined, { fear: { threshold: 2, fail: 'shaken' } }, 117, tk('Bounced off something with Armor above 6: Composure (2) or −1 for being shaken.')],
+    ['shake-boom', tk('Shake, Rattle, and BOOM!'), 'Shake, Rattle, and BOOM!', ['ex-explosive'], -4, 0, { ini: 8 }, 117, tk('No damage, enhanced Shake Up: −8 Initiative Score.')],
+    ['shake-pop', tk('Shake, Rattle, and Pop!'), 'Shake, Rattle, and Pop!', ['explosive', 'gyrojet-plus'], -4, 0, { ini: 6 }, 117, tk('No damage, enhanced Shake Up: −6 Initiative Score.')],
+    ['shredded-flesh', tk('Shredded Flesh'), 'Shredded Flesh', ['flechette'], -4, 10, { bleed: true }, 117, tk('Bleedout if the target is damaged.')],
+    ['spinner', tk('Spinner'), 'Spinner', ['gel', 'gyrojet'], -4, 2, { dirty: -4 }, 117, tk('A gel round to the shoulder: Dirty Trick, −4 on the next action.')],
+    ['tag', tk('Tag!'), 'Tag!', ['tracker', 'gyrojet-tracker'], -4, 0, { gm: true }, 117, tk('No damage: the tracker round sticks in the target\'s armor.')],
+    ['troll-finger-popper', tk('Troll Finger Popper'), 'Troll Finger Popper', ['ex-explosive'], -4, 3, { blastOut: 2, bodyOnly: true }, 118, tk('Blast Out of Hands that hurts: base damage resisted with Body alone, 3 at most; the item flies 2 m further.')],
+    ['warning-shot', tk('Warning Shot'), 'Warning Shot', ['injection'], -6, 1, { fear: { threshold: 4, fail: 'attitude' } }, 118, tk('Composure (4) or the target shifts its attitude in the attacker\'s favor (the GM).')],
+  ] as Array<[AmmoShotId, string, string, AmmoType[], number, number | undefined, AmmoShotFx, number, string]>).map(([id, name, en, ammo, mod, dvLimit, fx, page, note]): CalledShotDef => ({
+    id, name, en, mod, ammo, ...(dvLimit !== undefined ? { dvLimit } : {}), ...(dvLimit === 0 ? { noDamage: true } : {}), fx, note, source: 'RG', page,
+  })),
 ];
+/** Specific Target with this ammunition: the location's DV limit doubles (« Up the Ante », Run & Gun p. 118). */
+export const UP_THE_ANTE_AMMO: AmmoType[] = ['assault-cannon', 'av'];
+/** Specific Target with this ammunition: a localized effect on top (« That Hit the Spot! », Run & Gun p. 117). */
+export const HIT_THE_SPOT_AMMO: AmmoType[] = ['av', 'gyrojet-taser', 'stick-n-shock', 'taser'];
+
+/** Ammunition names → kinds (catalog English names first, then French; EX-Explosive is not Explosive, a Gyrojet variant not plain Gyrojet). */
+const AMMO_RX: Array<[AmmoType, RegExp]> = [
+  ['ex-explosive', /\bex[- ]?explosive|super-?explosi/], ['explosive', /explosi/], ['gyrojet-plus', /gyrojet plus/], ['gyrojet-taser', /gyrojet taser/],
+  ['gyrojet-tracker', /gyrojet tracker/], ['gyrojet', /gyrojet/], ['stick-n-shock', /stick[- ]?n[- ]?shock/], ['assault-cannon', /assault cannon|canon d'assaut/],
+  ['av', /\bav\b|anti-?char/], ['apds', /\bapds\b|\badps\b/], ['capsule', /capsule/], ['flare', /\bflare|detresse/], ['flechette', /flechette/],
+  ['frangible', /frangible|cartouches frag\b/], ['gauss', /gauss/], ['gel', /\bgel\b/], ['hi-c', /\bhi-c\b/], ['hollow', /hollow|pointe creuse/],
+  ['injection', /injection/], ['taser', /taser/], ['tracer', /tracer|tracante/], ['tracker', /tracker|traceur/],
+];
+/** The kinds of ammunition loaded (weapon.ammoKind), for the ammo-specific called shots. */
+export function ammoTypesOf(ammo: { name?: string; nameFr?: string } | string | null | undefined): AmmoType[] {
+  // The first name only: a catalog item's English one (a French name could match another kind: « Capsules de gaz »).
+  for (const raw of [typeof ammo === 'string' ? ammo : ammo?.name || ammo?.nameFr]) {
+    const n = norm(raw);
+    if (!n) continue;
+    const got = new Set(AMMO_RX.filter(([, rx]) => rx.test(n)).map(([t]) => t));
+    if (got.has('ex-explosive')) got.delete('explosive');
+    if (got.has('gyrojet-plus') || got.has('gyrojet-taser') || got.has('gyrojet-tracker')) got.delete('gyrojet');
+    if (got.has('stick-n-shock')) {
+      got.delete('flechette');
+      got.delete('taser');
+    }
+    if (got.size) return [...got];
+  }
+  return [];
+}
 export const CALLED_SHOT_DEF_BY_ID: Record<string, CalledShotDef> = Object.fromEntries(CALLED_SHOTS.map((c) => [c.id, c]));
 
 /** The weapons of Entanglement (Run & Gun p. 111): chain whip, leather whip, manriki, kusarigama, rope dart, lariat. */
 const ENTANGLE_RX = /whip|fouet|manri|kusari|rope|corde|lariat|lasso|cha[iî]ne?/i;
 /** The weapon traits a called shot asks for. */
-export function calledShotWeapon(w: { kind?: string; skill?: string; name?: string; nameEn?: string; nameFr?: string } | null | undefined) {
+export function calledShotWeapon(w: { kind?: string; skill?: string; name?: string; nameEn?: string; nameFr?: string; ammoKind?: { name?: string; nameFr?: string } | null } | null | undefined) {
   const names = [w?.name, w?.nameEn, w?.nameFr].filter(Boolean).join(' ');
   return {
     melee: w?.kind === 'melee',
     unarmed: w?.kind === 'melee' && w.skill === 'unarmed_combat',
     entangle: w?.kind === 'melee' && w.skill === 'exotic_weapon' && ENTANGLE_RX.test(names),
     thrown: w?.skill === 'archery' || w?.skill === 'throwing_weapons',
+    ammo: w?.kind === 'melee' ? [] : ammoTypesOf(w?.ammoKind),
   };
 }
 
@@ -1052,6 +1172,7 @@ export function calledShotBlock(def: CalledShotDef | null | undefined, o: Called
   if (def.unarmed && w && !w.unarmed) return tk('This called shot needs an Unarmed Combat attack');
   if (def.entangle && w && !w.entangle) return tk('Entanglement needs a whip, a chain or a rope');
   if (def.thrown && w && !w.thrown) return tk('Pin needs a bow or a throwing weapon');
+  if (def.ammo && !(w && def.ammo.some((a) => w.ammo.includes(a)))) return tk('This called shot needs its ammunition loaded');
   if (def.stunOnly && o.damageType !== 'S') return tk('This called shot needs a Stun weapon');
   if (o.unlocked === false) return tk('This called shot needs martial art training');
   if (def.outOfCombat) return o.combat ? tk('Trick Shot: out of combat only') : null;
@@ -1146,6 +1267,10 @@ export const CALLED_SHOT_EASE: Array<{ shot: CalledShotId; techniques: string[];
   { shot: 'vitals', techniques: ['Randori (Vitals)', 'Randori (Organes vitaux)'], page: 140 },
   { shot: 'specific', techniques: ['Randori (Specific Location)'], locations: ['eye'], page: 140 },
   { shot: 'harder-knock', techniques: ['Thunder Strike', 'Frappe éclair'], page: 141 },
+  { shot: 'split-damage', techniques: ['Silken Storm', 'Tempête soyeuse'], page: 140 },
+  { shot: 'pin', techniques: ['Soaring Shackles', 'Entraves étincelantes'], page: 141 },
+  { shot: 'trick-shot', techniques: ['Tricking', 'Triche'], page: 141 },
+  { shot: 'feint', techniques: ['Two-Headed Snake', 'Serpent à deux mains'], page: 141 },
 ];
 /**
  * Dice lines of a called shot for this attacker: the shot's (or the location's) modifier, then each technique that lowers it
@@ -1184,6 +1309,59 @@ export function weaponBaseAccuracy(w: { accuracy?: number | string | null } | nu
 }
 
 /** Escape test of a hold (Run & Gun p. 111-120): Unarmed Combat + STR (Complex) — Entanglement: Escape Artist + AGI (Complex); Pin: BOD + STR (Simple). */
+// ---------------------------------------------------------------------------------------------------------------------
+// Multiple Attacks (SR5 p. 196, Run & Gun p. 139): a Free Action; the pool, every modifier and Edge counted, is split as evenly
+// as possible between the attacks, at most half the combat skill (rounded down). Multiple Opponent Combat adds 1 die against
+// 2-3 opponents, 2 against 4+, before the split.
+// ---------------------------------------------------------------------------------------------------------------------
+/** The most attacks in one Action Phase: half the combat skill. */
+export const maxMultipleAttacks = (skillRating: number): number => Math.floor(Math.max(0, num(skillRating)) / 2);
+/** Dice of attack `index` (0-based) out of `of` from a pool of `total`: as even as possible, the first ones get the odd dice. */
+export const splitPool = (total: number, of: number, index: number): number => {
+  const n = Math.max(1, Math.round(num(of)));
+  const t = Math.max(0, Math.round(num(total)));
+  return Math.floor(t / n) + (index < t % n ? 1 : 0);
+};
+/** Special actions that can be split between targets (others take their own action: Run & Gun p. 139). */
+export const MULTI_ATTACK_ACTIONS = ['charge', 'herding'];
+/** Multiple Opponent Combat (Run & Gun p. 139): +1 die against 2-3 opponents, +2 against 4 or more. */
+export function multipleOpponentBonus(actor: ActorLike | null | undefined, opponents: number): number {
+  if (opponents < 2 || !unlockNames(actor).has(norm('Multiple Opponent Combat')) && !unlockNames(actor).has(norm('Attaque de plusieurs opposants'))) return 0;
+  return opponents >= 4 ? 2 : 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Push, Shove, Sacrifice Move, Throw Person, Sacrifice Throw (Run & Gun p. 123-125)
+// ---------------------------------------------------------------------------------------------------------------------
+/** How far a thrown character flies: the net hits (Sacrifice Throw: 1 + net hits), at most STR − its BOD meters (0: less than a meter). */
+export const throwDistance = (net: number, str: number, bod: number, sacrifice = false): number =>
+  Math.max(0, Math.min(num(net) + (sacrifice ? 1 : 0), num(str) - num(bod)));
+/** Rooted Tree (Run & Gun p. 140): +1 to the Physical limit against Push, Shove and Sacrifice Move. */
+export const rootedTree = (actor: ActorLike | null | undefined): number => (['Rooted Tree', 'Enracinement'].some((n) => unlockNames(actor).has(norm(n))) ? 1 : 0);
+/** Yielding Force (Throw) (Run & Gun p. 141): +1 die to Throw Person and Sacrifice Throw. */
+export const yieldingForceThrow = (actor: ActorLike | null | undefined): number =>
+  (['Yielding Force (Throw)', 'Force de rupture (Projection)'].some((n) => unlockNames(actor).has(norm(n))) ? 1 : 0);
+
+/**
+ * Where a character pushed or thrown `cells` away from `from` stops: cell by cell along the line from `from` through `at`,
+ * before a wall (tiles and segment walls, `canStep`) or an occupied cell. Same cell: pushed east.
+ */
+export function pushLanding(map: Parameters<typeof canStep>[0], from: Point, at: Point, cells: number, occupied: (p: Point) => boolean = () => false): Point {
+  let dx = at.x - from.x, dy = at.y - from.y;
+  if (!dx && !dy) dx = 1;
+  const m = Math.max(Math.abs(dx), Math.abs(dy));
+  const ux = dx / m, uy = dy / m;
+  const grid = buildGrid(map);
+  let cur = { x: Math.round(at.x), y: Math.round(at.y) };
+  for (let k = 1; k <= Math.max(0, Math.round(cells)); k++) {
+    const next = { x: Math.round(at.x + ux * k), y: Math.round(at.y + uy * k) };
+    if ((next.x === cur.x && next.y === cur.y)) continue;
+    if (!canStep(map, cur, next, grid) || occupied(next)) break;
+    cur = next;
+  }
+  return cur;
+}
+
 export function escapeTestOf(kind: string | null | undefined): { attr: AttrKey; attr2?: AttrKey; skillId?: string; type: 'simple' | 'complex'; source: string; page: number } {
   if (kind === 'entangle') return { attr: 'AGI', skillId: 'escape_artist', type: 'complex', source: 'RG', page: 111 };
   if (kind === 'pin') return { attr: 'BOD', attr2: 'STR', type: 'simple', source: 'RG', page: 112 };
@@ -1425,6 +1603,7 @@ export function actionsForWeapon(
     if (a.kind === 'melee' && !melee) return false;
     if (a.kind === 'ranged' && melee) return false;
     if (a.fire && fireIds && !fireIds.includes(a.fire)) return false;
+    if (a.unarmed && w?.skill !== 'unarmed_combat') return false; // Push, Shove, throws (Run & Gun p. 123-125)
     return allowLocked || isUnlocked(a, actor, names);
   }).map((a) => ({ ...a, locked: !isUnlocked(a, actor, names) }));
 }

@@ -10,6 +10,7 @@ import { CALLED_SHOT_DEF_BY_ID, calledShotBlock, beatsPhysicalLimit, knockedDown
 import {
   calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction, afflictionDice, extendUntil, escapeTestOf,
   breakableStats, isUnlocked, ACTION_BY_ID, holdsOn,
+  ammoTypesOf, splitPool, maxMultipleAttacks, throwDistance, pushLanding, multipleOpponentBonus, CALLED_SHOTS,
 } from '../shared/combat.ts';
 import type { EnvironmentInput, WeaponLike } from '../shared/combat.ts';
 import type { ActorLike, EffectUntil } from '../shared/types.ts';
@@ -155,7 +156,7 @@ try {
     assert.equal(calledShotBlock(D['trick-shot'], { combat: false }), null, 'no target needed out of combat');
     assert.match(calledShotBlock(D['trick-shot'], { combat: true })!, /out of combat/);
     assert.match(calledShotBlock(D['dirty-trick'], { target: true, allowed: ['vitals'] })!, /does not allow/);
-    assert.ok(Object.values(D).every((c) => c.mod === -4), 'all −4 (Specific Target: the location replaces it)');
+    assert.ok(Object.values(D).filter((c) => !c.ammo).every((c) => c.mod === -4), 'all −4 (Specific Target: the location replaces it)');
     assert.equal(Object.values(D).filter((c) => c.source === 'SR5').length, 8);
     // Pages checked against the books: Blast Out of Hands … Knock Down on SR5 p. 195, Shake Up … Vitals on p. 196.
     assert.deepEqual(Object.values(D).filter((c) => c.source === 'SR5').map((c) => `${c.id} ${c.page}`), [
@@ -251,6 +252,43 @@ try {
     assert.equal(poolModifiers(mods, rollContext(a, { skillId: 'pistols' })).total, -4);
     assert.equal(poolModifiers(mods, rollContext(a, { attr: 'REA', attr2: 'INT', test: 'defense' })).total, 0, 'not on defense');
     assert.equal(poolModifiers(mods, rollContext(a, { attr: 'BOD', test: 'soak' })).total, 0, 'not on soak');
+  });
+
+  await test('ammo-specific called shots (R&G p. 116-118): ammunition kinds, offered only with the ammunition loaded', () => {
+    assert.deepEqual(ammoTypesOf({ name: 'Ammo: Gel Rounds', nameFr: 'Mun. : Cartouches gel' }), ['gel']);
+    assert.deepEqual(ammoTypesOf({ name: 'Ammo: EX-Explosive Rounds' }), ['ex-explosive']);
+    assert.deepEqual(ammoTypesOf({ name: 'Ammo: Explosive Rounds' }), ['explosive']);
+    assert.deepEqual(ammoTypesOf({ name: 'Ammo: Stick-n-Shock Flechette Rounds' }), ['stick-n-shock']);
+    assert.deepEqual(ammoTypesOf({ name: 'Ammo: Fuel Canister', nameFr: 'Mun. : Capsules de gaz' }), [], 'the English name decides');
+    assert.deepEqual(ammoTypesOf(null), []);
+    const D = CALLED_SHOT_DEF_BY_ID;
+    const gelGun = { kind: 'ranged', skill: 'pistols', name: 'Ares Predator', ammoKind: { name: 'Ammo: Gel Rounds' } };
+    const plain = { kind: 'ranged', skill: 'pistols', name: 'Ares Predator', ammoKind: { name: 'Ammo: Regular Ammo' } };
+    assert.equal(calledShotBlock(D.bellringer, { target: true, weapon: gelGun }), null);
+    assert.match(calledShotBlock(D.bellringer, { target: true, weapon: plain })!, /ammunition/);
+    assert.deepEqual([D.bellringer.mod, D.bellringer.dvLimit, D.bellringer.page], [-8, 4, 116]);
+    assert.equal(D['more-muck'].noDamage, true, 'DV limit 0: no damage');
+    assert.equal(CALLED_SHOTS.filter((c) => c.ammo).length, 21);
+    // Technique reductions found on a second read: Silken Storm, Soaring Shackles, Tricking, Two-Headed Snake.
+    const silk = { martialArts: [{ name: 'Boxe', techniques: [{ name: 'Tempête soyeuse' }] }] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual(calledShotLines(D['split-damage'], silk).map((l) => l.value), [-4, 1]);
+  });
+  await test('Multiple Attacks (SR5 p. 196), throws (R&G p. 123-125), pushes on the map', () => {
+    assert.equal(maxMultipleAttacks(5), 2);
+    assert.equal(maxMultipleAttacks(3), 1);
+    assert.deepEqual([0, 1, 2].map((i) => splitPool(11, 3, i)), [4, 4, 3], 'as even as possible');
+    assert.equal(throwDistance(5, 6, 4), 2, 'at most STR − BOD');
+    assert.equal(throwDistance(1, 6, 4, true), 2, 'Sacrifice Throw: 1 + net hits');
+    assert.equal(throwDistance(3, 3, 5), 0, 'a heavier target: less than a meter');
+    const moc = { martialArts: [{ name: 'Krav Maga', techniques: [{ name: 'Multiple Opponent Combat' }] }] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual([multipleOpponentBonus(moc, 2), multipleOpponentBonus(moc, 4), multipleOpponentBonus({} as ActorLike, 3)], [1, 2, 0]);
+    const map = { width: 10, height: 3, tiles: ['..........', '.....#....', '..........'] } as unknown as Parameters<typeof pushLanding>[0]; // partial map fixture
+    assert.deepEqual(pushLanding(map, { x: 1, y: 1 }, { x: 2, y: 1 }, 5), { x: 4, y: 1 }, 'stops before the wall');
+    assert.deepEqual(pushLanding(map, { x: 1, y: 0 }, { x: 2, y: 0 }, 2, (p) => p.x === 4), { x: 3, y: 0 }, 'stops before a token');
+    const fists: WeaponLike = { kind: 'melee', skill: 'unarmed_combat', name: 'Mains nues' };
+    const blade: WeaponLike = { kind: 'melee', skill: 'blades', name: 'Nodachi' };
+    const ids = (w: WeaponLike) => actionsForWeapon({} as ActorLike, w, { allowLocked: true }).map((a) => a.id);
+    assert.ok(ids(fists).includes('shove') && !ids(blade).includes('shove') && !ids(blade).includes('push'), 'unarmed only');
   });
 
   const gm = await client(srv.url, await login(srv.url, { role: 'gm', password: 'lazarus' }));
@@ -991,6 +1029,130 @@ try {
     assert.ok(logKeys().some((k) => /bleeds out/.test(k)));
     await gm.send('combat/end', {});
     await gm.send('attack/clear', { all: true });
+  });
+
+  console.log('Push, Shove, throws, Multiple Attacks, ammo-specific called shots (R&G p. 116-125, SR5 p. 196)');
+  const tokOf = (id: string) => gm.state.maps[mapId].tokens.find((t) => t.actorId === id && !t.vehicleId)!;
+  const placeAnthony = async (x: number, y: number) => {
+    await gm.send('maps/updateToken', { mapId, tokenId: tokOf('pc_anthony').id, patch: { x, y, status: [] } });
+    await settle();
+  };
+  await test('Push: unarmed only, the target goes out of reach; not from a grapple', async () => {
+    await fresh();
+    await placeAnthony(20, 2);
+    const d = await dummy(21, 2);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targetTokenId: d.token.id, actionId: 'push' }), /Unarmed Combat/);
+    await dice(ALL6, ALL1);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'push' });
+    await gm.send('attack/defend', { attackId: r.attackId });
+    await settle();
+    assert.equal(tokOf(d.id).x, 22, 'one cell further');
+    assert.equal(gm.state.actors[d.id].condition.physical, 0, 'no damage');
+    // Clinched: no Push.
+    await dice(ALL6, ALL1);
+    const c = await gm.send('attack/roll', { actorId: 'pc_anthony', attr: 'AGI', skillId: 'gymnastics', actionId: 'clinch', targetTokenId: d.token.id, label: 'Clinch' });
+    await gm.send('attack/defend', { attackId: c.attackId });
+    await settle();
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'push' }), /grapple/);
+    await gm.send('attack/grapple', { holdId: holdBy(gm.state.attacks.holds, 'pc_anthony', d.id)!.id, op: 'release' });
+  });
+  await test('Shove: STR + net hits beat the Physical limit → net hits meters back; a miss and the shover falls', async () => {
+    await fresh();
+    await placeAnthony(20, 5);
+    const d = await dummy(21, 5);
+    await dice([6, 6, 2, 2, 2, 2, 2, 2, 2, 2, 2], ALL1); // 11 dice: 2 hits
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'shove' });
+    const res = await gm.send('attack/defend', { attackId: r.attackId });
+    assert.equal(res.attack.net, 2);
+    await settle();
+    assert.equal(tokOf(d.id).x, 23, 'two meters back');
+    await dice([2]); // no hit: missed at once, no defense roll
+    await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'shove' });
+    await settle();
+    assert.ok(statusOf(tokOf('pc_anthony').id).includes('à terre'), 'the shover trips');
+    await placeAnthony(20, 5);
+  });
+  await test('Throw Person: from a clinch, STR + net hits beat the Physical limit → thrown (STR − BOD m at most), prone, DV = net hits', async () => {
+    await fresh();
+    await placeAnthony(20, 8);
+    const d = await dummy(21, 8);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'throw-person' }), /Clinch or Subduing hold/);
+    await rejects(p1.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'throw-person' }), /unlocked/);
+    await dice(ALL6, ALL1);
+    const c = await gm.send('attack/roll', { actorId: 'pc_anthony', attr: 'AGI', skillId: 'gymnastics', actionId: 'clinch', targetTokenId: d.token.id, label: 'Clinch' });
+    await gm.send('attack/defend', { attackId: c.attackId });
+    await dice(ALL6, ALL1);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'throw-person' });
+    assert.match(r.breakdown, /Superior Position \+2/);
+    const res = await gm.send('attack/defend', { attackId: r.attackId });
+    await settle();
+    assert.equal(tokOf(d.id).x, 23, 'STR 6 − BOD 4 = 2 m');
+    assert.ok(statusOf(d.token.id).includes('à terre'));
+    assert.equal(holdBy(gm.state.attacks.holds, 'pc_anthony', d.id), null, 'thrown out of the clinch');
+    const dmg = gm.state.attacks.list.find((a) => a.targetId === d.id && a.status === 'soak')!;
+    assert.equal(dmg?.dv, res.attack.net);
+  });
+  await test('Sacrifice Throw that fails: the thrower ends prone', async () => {
+    await fresh();
+    await placeAnthony(20, 11);
+    const d = await dummy(21, 11);
+    await dice(ALL6, ALL1);
+    const c = await gm.send('attack/roll', { actorId: 'pc_anthony', attr: 'AGI', skillId: 'gymnastics', actionId: 'clinch', targetTokenId: d.token.id, label: 'Clinch' });
+    await gm.send('attack/defend', { attackId: c.attackId });
+    await dice([5, 2, 2, 2, 2, 2, 2, 2, 2, 2], ALL6);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targetTokenId: d.token.id, actionId: 'sacrifice-throw' });
+    await gm.send('attack/defend', { attackId: r.attackId });
+    await settle();
+    assert.ok(statusOf(tokOf('pc_anthony').id).includes('à terre'));
+    await gm.send('attack/grapple', { holdId: holdBy(gm.state.attacks.holds, 'pc_anthony', d.id)!.id, op: 'release' });
+    await placeAnthony(20, 11);
+  });
+  await test('Multiple Attacks: the pool split between two targets, at most half the skill, no called shot', async () => {
+    await fresh();
+    await placeAnthony(20, 14);
+    const a = await dummy(21, 14);
+    const b = await dummy(21, 15);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targets: [a.token.id, b.token.id], calledShot: 'vitals' }), /called shot/);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS, skillId: 'unarmed_combat', targets: [a.token.id, b.token.id], actionId: 'push' }), /own action/);
+    await dice(ALL6, ALL6);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI, skillId: 'blades', targets: [a.token.id, b.token.id] });
+    assert.equal(r.multi.length, 2);
+    assert.deepEqual(r.multi.map((m: { pool: number }) => m.pool), [6, 5], 'Blades 6 + AGI 5 = 11 → 6 / 5');
+    assert.match(r.breakdown, /multiple attacks −5/);
+    await settle();
+    const atks = r.multi.map((m: { attackId: string }) => atkOf(m.attackId));
+    assert.deepEqual(atks.map((x: { targetId: string }) => x.targetId), [a.id, b.id]);
+    assert.deepEqual(atks.map((x: { multi?: { index: number } }) => x.multi?.index), [0, 1]);
+  });
+  await test('ammo-specific called shots: Spinner (gel) caps the DV at 2 and plays a Dirty Trick; Finger Popper: Body alone, the gun flies, a marker on the map', async () => {
+    await fresh();
+    await placeAnthony(20, 17);
+    const GEL = await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'weapons', item: {
+      name: 'Gel Pistol', kind: 'ranged', skill: 'pistols', damage: '8S', accuracy: 6, ap: '0', ammo: '15(c)', ammoLoaded: 15, mode: 'SA', equipped: true,
+      ammoKind: { name: 'Ammo: Gel Rounds', nameFr: 'Mun. : Cartouches gel' },
+    } });
+    await settle();
+    const d = await dummy(22, 17);
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: d.token.id, calledShot: 'spinner' }), /ammunition/);
+    await dice(ALL6, ALL1, ALL1);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: GEL, skillId: 'pistols', targetTokenId: d.token.id, calledShot: 'spinner' });
+    assert.match(r.breakdown, /Spinner −4/);
+    const def = await gm.send('attack/defend', { attackId: r.attackId });
+    assert.equal(def.attack.modifiedDv, 2, 'DV limit 2');
+    await settle();
+    assert.equal(affl(d.id, 'dirtyTrick')[0]?.value, -4);
+    // Finger Popper: the Fichetti flies (net hits − 1 + 1 m), a « ⚔ » label lands on the map, the damage is soaked with Body alone.
+    const d2 = await dummy(22, 18);
+    await dice(ALL6, ALL1, ALL1);
+    const f = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: GEL, skillId: 'pistols', targetTokenId: d2.token.id, calledShot: 'finger-popper' });
+    await gm.send('attack/defend', { attackId: f.attackId });
+    const s = await gm.send('attack/soak', { attackId: f.attackId });
+    await settle();
+    assert.ok(gm.state.actors[d2.id].weapons.find((w) => /Fichetti/.test(w.name))!.equipped === false);
+    const soakLog = (gm.state.log as Array<{ id: string; roll?: { breakdown?: string } }>).find((e) => e.id === s.attack.soakLogId)?.roll?.breakdown || '';
+    assert.match(soakLog, /no armor/);
+    assert.doesNotMatch(soakLog, /armor 9/);
+    assert.ok((gm.state.maps[mapId].drawings || []).some((x: { kind: string; text?: string }) => x.kind === 'text' && /Fichetti/.test(x.text || '')), 'item marker');
   });
 } catch (err) {
   failures++;

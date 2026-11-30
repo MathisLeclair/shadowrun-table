@@ -99,6 +99,13 @@ export function HoldsPanel({ game }: { game: GameView }) {
   );
 }
 
+/** The settings' groups: core called shots, Run & Gun ones, ammo-specific ones (Run & Gun p. 116-118). */
+const SHOT_GROUPS: Array<{ key: string; label: string; has: (c: (typeof CALLED_SHOTS)[number]) => boolean }> = [
+  { key: 'core', label: tk('Core rulebook'), has: (c) => c.source === 'SR5' },
+  { key: 'rg', label: tk('Run & Gun'), has: (c) => c.source === 'RG' && !c.ammo },
+  { key: 'ammo', label: tk('With a special ammunition'), has: (c) => !!c.ammo },
+];
+
 /** GM: the called shots at characters the table allows (none ticked off = all allowed). */
 export function CalledShotSettings({ game }: { game: GameView }) {
   const allowed = game.attacks?.calledShots ?? null;
@@ -112,8 +119,15 @@ export function CalledShotSettings({ game }: { game: GameView }) {
       <div className="faint small">
         {t('Called shots at characters allowed at this table:')} <BookRef source="SR5" page={195} /> <BookRef source="RG" page={110} />
       </div>
-      {CALLED_SHOTS.map((c) => (
-        <Toggle key={c.id} value={!allowed || allowed.includes(c.id)} onChange={(v) => set(c.id, v)} label={t(c.name)} title={t(c.note)} />
+      {SHOT_GROUPS.map((g) => (
+        <div className="col gap-s" key={g.key}>
+          <span className="field-label">{t(g.label)}</span>
+          <div className="row wrap gap-s">
+            {CALLED_SHOTS.filter(g.has).map((c) => (
+              <Toggle key={c.id} value={!allowed || allowed.includes(c.id)} onChange={(v) => set(c.id, v)} label={t(c.name)} title={t(c.note)} />
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   );

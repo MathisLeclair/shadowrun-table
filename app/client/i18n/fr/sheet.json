@@ -1631,5 +1631,11 @@
   "{n} on hearing tests": "{n} aux tests liés à l’ouïe",
   "{n} dice on actions": "{n} dés aux actions",
   "{name} (both sides)": "{name} (des deux côtés)",
-  "{result} — the bleeding stops (Bleedout, Run & Gun p. 114)": "{result} — le saignement s’arrête (Saignement, Run & Gun p. 114)"
+  "{result} — the bleeding stops (Bleedout, Run & Gun p. 114)": "{result} — le saignement s’arrête (Saignement, Run & Gun p. 114)",
+  "Multiple attacks: split the pool between targets (at most {n})": "Attaques multiples : partager la réserve entre les cibles ({n} au plus)",
+  "Free Action. Dice per attack: {shares}": "Action gratuite. Dés par attaque : {shares}",
+  "Tick two targets or more": "Coche au moins deux cibles",
+  "{target} ({n} dice)": "{target} ({n} dés)",
+  "The attacks wait for each target's defense.": "Les attaques attendent la défense de chaque cible.",
+  "Not enough dice to split between {n} attacks": "Pas assez de dés pour les partager entre {n} attaques"
 }

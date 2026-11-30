@@ -12,7 +12,10 @@ import {
   SUPERIOR_POSITION, SUBDUED_STATUS, type CalledShotDef, calledShotUnlocked, calledShotLines, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction,
   stillActive, isGrapple, holdsOn, escapeTestOf, breakableStats, WEAPON_BARRIER, BREAK_ACCURACY_FLOOR, CALLED_SHOT_EASE, unlockNames,
   norm, HIT_EFFECTS, weaponBaseAccuracy, type HitLocationDef, type HitEffectId,
+  IN_COVER_STATUS, pushLanding, rootedTree, throwDistance, ammoTypesOf, UP_THE_ANTE_AMMO, HIT_THE_SPOT_AMMO, maxMultipleAttacks, MULTI_ATTACK_ACTIONS,
+  multipleOpponentBonus, yieldingForceThrow,
 } from '../../shared/combat.ts';
+import { MAX_MAP_DRAWINGS, DRAW_COLORS, DRAW_WIDTHS, MAX_TEXT } from '../../shared/drawings.ts';
 import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed, ON_BODY } from '../../client/modules/sheet/inventory.ts';
 import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '../../shared/vision.ts';
 import { effectsLookup, deriveFull } from '../lib/modifiers.ts';
@@ -394,11 +397,7 @@ function applyHitEffects(ctx: ActionContext, atk: Attack, target: Actor): void {
         break;
       case 'brokenGrip': {
         afflict(ctx, target, 'brokenGrip', by, { turns: dv });
-        const w = heldItem(target);
-        if (w) {
-          w.equipped = false;
-          say(tk('{target} drops its {weapon} (Broken Grip).'), { weapon: biName(w as Named) });
-        }
+        dropItem(ctx, atk, target, tk('{target} drops its {weapon} (Broken Grip).'));
         break;
       }
       case 'weakSide':
@@ -451,10 +450,219 @@ function applyHitEffects(ctx: ActionContext, atk: Attack, target: Actor): void {
     }
     applied.push(e);
   }
+  if (atk.hitTheSpot) hitTheSpot(ctx, atk, target, location, dv);
   atk.hitEffects = applied;
   if (applied.length) {
     say(tk('Hit to the {location}: {effects} (Run & Gun p. {page}).'), { location: { t: location.name }, page: location.page, effects: applied.map((e) => ({ t: HIT_EFFECTS[e].name })) });
   }
+}
+
+/** The target drops what it holds in hand (Broken Grip, That Hit the Spot!): stowed, a marker at its feet. */
+function dropItem(ctx: ActionContext, atk: Attack, target: Actor, key: string): void {
+  const w = heldItem(target);
+  if (!w) return;
+  w.equipped = false;
+  const { map, tok } = attackToken(ctx, atk, target.id);
+  if (tok) dropMarker(map, { x: Math.round(tok.x), y: Math.round(tok.y) }, w, ctx, atk.gmOnly);
+  logAttack(ctx, key, { target: target.name, weapon: biName(w as Named) }, atk.gmOnly);
+}
+
+/**
+ * That Hit the Spot! (Run & Gun p. 117): Specific Target with taser, Stick-n-Shock or AV rounds adds a localized effect — eye:
+ * Blinded; ear: Deafened; arm / hand: drops the item; leg / foot: Agility (2) or prone.
+ */
+function hitTheSpot(ctx: ActionContext, atk: Attack, target: Actor, location: HitLocationDef, dv: number): void {
+  const by = atk.attackerName;
+  if (location.id === 'eye') afflict(ctx, target, 'blinded', by, { turns: dv });
+  else if (location.id === 'ear') afflict(ctx, target, 'deafened', by, { turns: dv });
+  else if (location.limb === 'arm') dropItem(ctx, atk, target, tk('{target} drops its {weapon} (That Hit the Spot!).'));
+  else if (location.limb === 'leg') {
+    const hits = reflexTest(ctx, atk, target, ['AGI'], tk('Agility test'), 2);
+    if (hits < 2) knockDown(ctx, target, atk.mapId, tk('{target} falls prone ({hits} hit(s), threshold {n}, Run & Gun p. 114).'), { hits, n: 2 }, atk.gmOnly);
+  }
+}
+
+/** The token of an actor on the attack's map (its own, not a vehicle's). */
+const attackToken = (ctx: ActionContext, atk: Attack, actorId: ActorId | null): { map: GameMap | null; tok: Token | null } => {
+  const map = atk.mapId ? ctx.state.maps?.[atk.mapId] || null : null;
+  return { map, tok: actorId ? tokenOf(map, actorId) : null };
+};
+
+/**
+ * A dropped or knocked-away item on the map (Blast Out of Hands, Broken Grip — issue 103): a text label of the map drawings
+ * (shared/drawings.ts) at that cell, on the party layer (the GM layer for a hidden fight); anyone who can erase drawings removes it.
+ */
+function dropMarker(map: GameMap | null, at: Point, w: Loose, ctx: ActionContext, gmOnly?: boolean): void {
+  if (!map) return;
+  const list = (map.drawings = Array.isArray(map.drawings) ? map.drawings : []);
+  if (list.length >= MAX_MAP_DRAWINGS) return;
+  list.push({
+    id: ctx.uid('drw'), by: 'gm', layer: gmOnly ? 'gm' : 'party', kind: 'text', points: [[at.x + 0.5, at.y + 0.5]], color: DRAW_COLORS[2], width: DRAW_WIDTHS[1],
+    text: `⚔ ${nameOf(w as Named)}`.slice(0, MAX_TEXT), ts: ctx.now,
+  });
+}
+
+/**
+ * Blast Out of Hands (SR5 p. 195), and the ammo shots that enhance it (Run & Gun p. 116-118, `extra` meters): the target's ready
+ * weapon (a gun first) flies (net hits − 1 + extra) m away from the shooter and is stowed; a marker shows where it lands.
+ */
+function blastOutItem(ctx: ActionContext, atk: Attack, target: Actor, extra: number): void {
+  const w = heldItem(target);
+  if (!w) {
+    logAttack(ctx, tk('{attacker} hits {target}’s hand, but it holds no weapon.'), { attacker: atk.attackerName, target: target.name }, atk.gmOnly);
+    return;
+  }
+  w.equipped = false;
+  const meters = Math.max(0, (atk.net || 0) - 1) + extra;
+  const { map, tok } = attackToken(ctx, atk, target.id);
+  const from = attackToken(ctx, atk, atk.attackerId).tok;
+  if (map && tok) {
+    const cells = Math.round(meters / (Number(map.metersPerCell) || 1));
+    dropMarker(map, from ? pushLanding(map, from, tok, cells) : { x: tok.x, y: tok.y }, w, ctx, atk.gmOnly);
+  }
+  logAttack(ctx, tk('{target}’s {weapon} flies {m} m away: no longer ready (SR5 p. 195).'), { target: target.name, weapon: biName(w as Named), m: meters }, atk.gmOnly);
+}
+
+/**
+ * Move a character's token `meters` away from `from` (Push, Shove, a throw: Run & Gun p. 123-125), cell by cell along the line,
+ * stopping before a wall or another token. Returns the meters it moved (null without both tokens on the map).
+ */
+function moveAway(ctx: ActionContext, atk: Attack, fromId: ActorId, target: Actor, meters: number): number | null {
+  const { map, tok } = attackToken(ctx, atk, target.id);
+  const from = attackToken(ctx, atk, fromId).tok;
+  if (!map || !tok || !from) return null;
+  const mpc = Number(map.metersPerCell) || 1;
+  const cells = Math.round(meters / mpc);
+  const at = pushLanding(map, from, tok, cells, (p) => (map.tokens || []).some((t) => t !== tok && Math.round(t.x) === p.x && Math.round(t.y) === p.y));
+  const moved = Math.max(Math.abs(at.x - Math.round(tok.x)), Math.abs(at.y - Math.round(tok.y)));
+  if (moved) {
+    tok.x = at.x;
+    tok.y = at.y;
+    tok.status = (tok.status || []).filter((x) => x !== IN_COVER_STATUS); // a token that moves loses its cover (SR5 p. 166)
+  }
+  return Math.round(moved * mpc * 10) / 10;
+}
+
+/** A damage soak attack from a throw (Run & Gun p. 123, 125): DV = the net hits, Physical (Stun when the armor beats it). */
+function throwDamage(ctx: ActionContext, atk: Attack, from: Actor, to: Actor, dv: number): void {
+  if (dv <= 0) return;
+  const { tok } = attackToken(ctx, atk, to.id);
+  pushAttack(ctx, {
+    mapId: atk.mapId, kind: 'melee', attackerId: from.id, attackerName: from.name, targetId: to.id, targetTokenId: tok?.id || null, targetName: to.name,
+    weaponName: { fr: 'Projection', en: 'Throw' }, hits: 0, dv, modifiedDv: dv, type: 'P', ap: 0, status: 'soak', ...(atk.gmOnly ? { gmOnly: true } : {}),
+  });
+}
+
+/**
+ * Push, Shove, Sacrifice Move, Throw Person, Sacrifice Throw after the defense (Run & Gun p. 123-125): positions, prone, holds, the
+ * throw's damage. `atk.net` is the attack's net hits (≤ 0: it failed). Rooted Tree adds 1 to the Physical limit against the
+ * pushes (p. 140).
+ */
+function resolveMove(ctx: ActionContext, atk: Attack, target: Actor): void {
+  const action = atk.actionId ? ACTION_BY_ID[atk.actionId] : null;
+  const attacker = atk.attackerId ? ctx.state.actors[atk.attackerId] : null;
+  if (!action?.move || !attacker) return;
+  const gmOnly = atk.gmOnly;
+  const net = atk.net ?? atk.hits - (atk.defenseHits || 0);
+  const str = attr(attacker, 'STR');
+  const bod = attr(attacker, 'BOD');
+  const limit = physicalLimit(target);
+  const params = { attacker: attacker.name, target: target.name };
+  const fall = (who: Actor, key: string, more: I18nParams = {}) => knockDown(ctx, who, atk.mapId, key, more, gmOnly);
+  if (action.move === 'push') {
+    if (net <= 0) return;
+    const m = moveAway(ctx, atk, attacker.id, target, Math.max(1, (atk.reach || 0) + 1));
+    logAttack(ctx, tk('{attacker} pushes {target} out of reach ({m} m, Run & Gun p. 123).'), { ...params, m: m ?? Math.max(1, (atk.reach || 0) + 1) }, gmOnly);
+    return;
+  }
+  if (action.move === 'shove' || action.move === 'sacrifice-move') {
+    const sac = action.move === 'sacrifice-move';
+    if (net <= 0) {
+      fall(attacker, tk('{target} trips and falls prone (Run & Gun p. 123).'));
+      return;
+    }
+    const lim = limit + rootedTree(target);
+    const total = str + (sac ? bod : 0);
+    if (!beatsPhysicalLimit(total, net, lim)) {
+      logAttack(ctx, tk('{attacker} meets a wall: {target} does not move ({total} + {n} net hit(s) do not beat Physical limit {limit}).'), { ...params, total, n: net, limit: lim }, gmOnly);
+      return;
+    }
+    const m = moveAway(ctx, atk, attacker.id, target, net);
+    logAttack(ctx, tk('{attacker} sends {target} {m} m back (Run & Gun p. 123).'), { ...params, m: m ?? net }, gmOnly);
+    if (sac) {
+      fall(target, tk('{target} falls prone.'));
+      fall(attacker, tk('{target} falls prone.'));
+    }
+    return;
+  }
+  // Throw Person / Sacrifice Throw: from the attacker's grapple on the target.
+  const sac = action.move === 'sacrifice-throw';
+  const hold = holdBy(slice(ctx.state).holds, attacker.id, target.id);
+  if (net <= 0) {
+    if (sac) {
+      // The opponent's net hits over the thrower's Physical limit (Run & Gun p. 125).
+      const dv = Math.max(0, -net - physicalLimit(attacker));
+      fall(attacker, tk('{target} throws itself down for nothing (Run & Gun p. 125).'));
+      throwDamage(ctx, atk, target, attacker, dv);
+    } else if (hold) {
+      releaseHold(ctx, hold);
+      logAttack(ctx, tk('{target} slips out of {attacker}’s throw and escapes the hold (Run & Gun p. 123).'), params, gmOnly);
+    }
+    return;
+  }
+  const total = str + (sac ? bod : 0);
+  if (!beatsPhysicalLimit(total, net, limit)) {
+    if (sac) {
+      fall(target, tk('{target} falls prone.'));
+      fall(attacker, tk('{target} falls prone.'));
+      logAttack(ctx, tk('Both go down, no damage: {total} + {n} net hit(s) do not beat Physical limit {limit} (Run & Gun p. 125).'), { total, n: net, limit }, gmOnly);
+    } else logAttack(ctx, tk('{target} is not thrown and stays in the hold: STR {total} + {n} net hit(s) do not beat Physical limit {limit} (Run & Gun p. 123).'), { ...params, total, n: net, limit }, gmOnly);
+    return;
+  }
+  const max = throwDistance(net, str, attr(target, 'BOD'), sac);
+  const m = max > 0 ? moveAway(ctx, atk, attacker.id, target, max) : 0;
+  if (hold) releaseHold(ctx, hold);
+  logAttack(ctx, tk('{attacker} throws {target} {m} m: {n} DV, prone (Run & Gun p. {page}).'), { ...params, m: m ?? max, n: net, page: sac ? 125 : 123 }, gmOnly);
+  fall(target, tk('{target} falls prone.'));
+  if (sac) fall(attacker, tk('{target} falls prone.'));
+  throwDamage(ctx, atk, attacker, target, net);
+}
+
+/**
+ * An ammo-specific called shot that hit (Run & Gun p. 116-118): Initiative lost, an enhanced Dirty Trick or Blast Out of Hands, a
+ * Composure test, Flash Blind; Shredded Flesh's Bleedout waits for the soak; the rest is a log line for the GM.
+ */
+function applyAmmoShot(ctx: ActionContext, atk: Attack, target: Actor, shot: CalledShotDef): void {
+  const fx = shot.fx!;
+  const gmOnly = atk.gmOnly;
+  const say = (key: string, params: I18nParams = {}) => logAttack(ctx, key, { target: target.name, shot: { t: shot.name }, page: shot.page, ...params }, gmOnly);
+  if (fx.ini) {
+    const score = loseInitiative(ctx, target.id, fx.ini, shot.en);
+    say(score === null ? tk('{shot}: {target} would lose {n} Initiative in a fight (Run & Gun p. {page}).') : tk('{shot}: {target} loses {n} Initiative (Run & Gun p. {page}).'), { n: fx.ini });
+  }
+  if (fx.dirty) {
+    target.afflictions = (target.afflictions || []).filter((a) => a.kind !== 'dirtyTrick');
+    afflict(ctx, target, 'dirtyTrick', atk.attackerName, { turns: 2, value: fx.dirty, nextAction: true });
+    say(tk('{shot}: {target} gets {n} dice on its next action (Run & Gun p. {page}).'), { n: fx.dirty });
+  }
+  if (fx.blastOut !== undefined) blastOutItem(ctx, atk, target, fx.blastOut);
+  if (fx.flash) {
+    afflict(ctx, target, 'blinded', atk.attackerName, { turns: 1, count: 2 });
+    say(tk('{shot}: {target} is blinded, −8 on its actions this Combat Turn (Run & Gun p. {page}).'));
+  }
+  if (fx.fear) {
+    const threshold = fx.fear.threshold === 'net' ? Math.max(1, atk.net || 0) : fx.fear.threshold;
+    const hits = reflexTest(ctx, atk, target, ['CHA', 'WIL'], tk('Composure'), threshold);
+    if (hits >= threshold) say(tk('{target} keeps its nerve ({hits} hit(s), threshold {n}).'), { hits, n: threshold });
+    else if (fx.fear.fail === 'ini') {
+      loseInitiative(ctx, target.id, 10, shot.en);
+      say(tk('{shot}: {target} loses its nerve, −10 Initiative (Run & Gun p. {page}).'));
+    } else if (fx.fear.fail === 'shaken') {
+      afflict(ctx, target, 'shaken', atk.attackerName, { turns: 1 });
+      say(tk('{shot}: {target} is shaken, −1 on its actions (Run & Gun p. {page}).'));
+    } else say(tk('{shot}: {target} loses its nerve and turns toward the attacker’s side (the GM, Run & Gun p. {page}).'));
+  }
+  if (fx.gm) say(tk('{shot} on {target}: {effect} (Run & Gun p. {page}).'), { effect: { t: shot.note } });
 }
 
 /**
@@ -465,15 +673,9 @@ function applyCharacterShot(ctx: ActionContext, atk: Attack, target: Actor, shot
   const gmOnly = atk.gmOnly;
   const attacker = atk.attackerId ? ctx.state.actors[atk.attackerId] : null;
   const net = atk.net || 0;
-  if (shot.id === 'blast-out') {
-    const w = heldItem(target);
-    if (!w) {
-      logAttack(ctx, tk('{attacker} hits {target}’s hand, but it holds no weapon.'), { attacker: atk.attackerName, target: target.name }, gmOnly);
-      return;
-    }
-    w.equipped = false;
-    logAttack(ctx, tk('{target}’s {weapon} flies {m} m away: no longer ready (SR5 p. 195).'), { target: target.name, weapon: biName(w as Named), m: Math.max(0, net - 1) }, gmOnly);
-  } else if (shot.id === 'dirty-trick') {
+  if (shot.fx) applyAmmoShot(ctx, atk, target, shot);
+  else if (shot.id === 'blast-out') blastOutItem(ctx, atk, target, 0);
+  else if (shot.id === 'dirty-trick') {
     const def = AFFLICTIONS.dirtyTrick;
     const list = (target.afflictions = (Array.isArray(target.afflictions) ? target.afflictions : []).filter((a) => a.kind !== 'dirtyTrick'));
     list.push({ id: ctx.uid('aff'), kind: 'dirtyTrick', source: atk.attackerName, sourceEn: atk.attackerName, ts: ctx.now, until: untilFor(ctx.state.combat, ctx.now, { turns: def.turns }), nextAction: true });
@@ -992,9 +1194,13 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
     runHitHooks(ctx, atk);
   } else {
     atk.status = 'soak';
-    // Specific Target (Run & Gun p. 112): the net hits add no DV, the location caps it.
+    // Specific Target (Run & Gun p. 112): the net hits add no DV, the location caps it (Up the Ante: twice that, p. 118). An
+    // ammo-specific shot caps the damage at its DV limit; one that blasts the weapon away does its base damage (p. 116-118).
     const location = atk.calledShot === 'specific' ? HIT_LOCATION_BY_ID[atk.location || ''] : null;
-    atk.modifiedDv = location ? locationDv(atk.dv, location) : atk.dv + atk.net;
+    const ammoShot = atk.calledShot ? CALLED_SHOT_DEF_BY_ID[atk.calledShot] : null;
+    if (location) atk.modifiedDv = Math.min(atk.dv, location.dvLimit * (atk.upTheAnte ? 2 : 1));
+    else if (ammoShot?.dvLimit !== undefined) atk.modifiedDv = Math.min(ammoShot.dvLimit, atk.dv + (ammoShot.fx?.blastOut !== undefined ? 0 : atk.net));
+    else atk.modifiedDv = atk.dv + atk.net;
     logAttack(ctx, tk('{attacker} hits {target}: DV {dv}{type}, AP {ap}.'), { attacker: atk.attackerName, target: atk.targetName, dv: atk.modifiedDv, type: atk.type, ap: atk.ap }, gmOnly);
     // Elemental indirect spell: the extra effect (catching fire, shorting out, brittle armor…) is the GM's (SR5 pp. 170-171).
     if (atk.kind === 'spell' && atk.spell?.element) {
@@ -1012,6 +1218,7 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
   if (shot && atk.net > 0) applyCharacterShot(ctx, atk, target, shot);
   knockDownGlitch(ctx, atk);
   resolveGrapple(ctx, atk, target);
+  resolveMove(ctx, atk, target);
   if (atk.net > 0) energyAuraBacklash(ctx, atk, target);
   return roll;
 }
@@ -1135,7 +1342,8 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
     else logAttack(ctx, tk('{target} resists it all ({dv}{type}).'), { target: atk.targetName, dv, type: atk.type }, atk.gmOnly);
     return roll;
   }
-  const internal: RollInternal = { ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng() };
+  // An ammo shot resisted with Body alone (Run & Gun p. 116-118): no armor.
+  const internal: RollInternal = { ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng(), ...(atk.bodyOnly ? { noArmor: true } : {}) };
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'BOD', test: 'soak', label: tk('Soak'), applyWounds: false, limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
   }, internal);
@@ -1160,8 +1368,12 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
   } else if (boxes > 0) applyDamage(ctx, target, boxes, type);
   else logAttack(ctx, tk('{target} resists it all ({dv}{type}).'), { target: atk.targetName, dv, type: atk.type }, atk.gmOnly);
   if (atk.damage) checkKnockdown(ctx, atk, target, atk.damage);
-  // Specific Target (Run & Gun p. 112): the effects only when the target took damage.
+  // Specific Target (Run & Gun p. 112): the effects only when the target took damage. Shredded Flesh: Bleedout (p. 117).
   if (atk.damage && atk.location) applyHitEffects(ctx, atk, target);
+  if (atk.damage && atk.calledShot && CALLED_SHOT_DEF_BY_ID[atk.calledShot]?.fx?.bleed) {
+    afflict(ctx, target, 'bleedout', atk.attackerName, { ms: 24 * 3600 * 1000 });
+    logAttack(ctx, tk('{target} bleeds: 1P for every action but First Aid (Run & Gun p. 117).'), { target: target.name }, atk.gmOnly);
+  }
   return roll;
 }
 
@@ -1205,6 +1417,8 @@ type AttackRollPayload = RollPayload & {
   breakWhat?: unknown;
   /** Escape / Reversal: the hold to break (several restraints at once). */
   holdId?: unknown;
+  /** Multiple Attacks (SR5 p. 196): the target tokens (2 or more) sharing the pool. */
+  targets?: unknown;
 };
 type AttackIdPayload = { attackId?: unknown };
 type DefendPayload = { attackId?: unknown; options?: unknown; situations?: unknown; modifier?: unknown; explode?: unknown };
@@ -1217,6 +1431,456 @@ type GrapplePayload = { holdId?: unknown; op?: unknown };
 /** Specific Target effect ids a payload may name. */
 const effectIds = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.slice(0, 8).map((x) => str(x, 20)))] : []);
 type SettingsPayload = { calledShots?: unknown };
+
+/**
+ * One attack roll (`attack/roll`): the target / aimed point / special action / called shot, the roll, the costs, the attack record.
+ * `multi`: attack `index` of `of` of Multiple Attacks (SR5 p. 196) — its share of the pool, the costs and the Free Action counted once.
+ */
+function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: number; of: number } | null) {
+  const actor = actorOf(ctx, str(p.actorId, 60));
+  if (!ctx.owns(actor.id)) ctx.fail('You can only roll for your own character');
+  const weapon = p.weaponId ? (actor.weapons || []).find((w) => w && w.id === str(p.weaponId, 60)) : null;
+  if (p.weaponId && !weapon) ctx.fail('Weapon not found');
+  // A spirit's natural attacks hit the physical plane only when it is materialized (SR5 p. 398); astral: magic/astralAttack.
+  if (weapon?.natural && actor.spirit && !actor.spirit.materialized) ctx.fail('{name} is in astral form: materialize it, or make an astral attack', { name: actor.name });
+  const action = p.actionId ? ACTION_BY_ID[str(p.actionId, 40)] : null;
+  if (p.actionId && !action) ctx.fail('Unknown action');
+  const payload: AttackRollPayload = { ...p };
+  delete payload.targetTokenId;
+  delete payload.targetActorId;
+  delete payload.point;
+  delete payload.actionId;
+  delete payload.profileId;
+  delete payload.toxinId;
+  delete payload.passive;
+  delete payload.calledShot;
+  delete payload.location;
+  delete payload.effects;
+  delete payload.breakWhat;
+  delete payload.holdId;
+  pruneExpired(ctx.state, ctx.now);
+  pruneHolds(ctx.state, ctx.now);
+  delete payload.mapId;
+  // Vehicle-mounted weapon: Gunnery with the attribute / limit of the control mode, or the drone's Pilot + Targeting.
+  const gun = weapon?.vehicleId ? gunneryOptions(ctx, actor, weapon, !!p.passive) : null;
+  if (gun) Object.assign(payload, gun.payload);
+  // Special action: unlocked (technique / quality), fits the weapon, once per turn, Edge.
+  if (action) {
+    if (!ctx.isGM && !isUnlocked(action, actor)) ctx.fail('{name} hasn\'t unlocked “{action}”', { name: actor.name, action: { t: action.name } });
+    if (action.kind === 'test') {
+      if (weapon && !action.weaponSkill) ctx.fail('This action isn\'t done with a weapon');
+    } else {
+      if (!weapon) ctx.fail('Choose a weapon for this action');
+      if (action.kind === 'melee' && weapon.kind !== 'melee') ctx.fail('“{action}” needs a melee weapon', { action: { t: action.name } });
+      if (action.kind === 'ranged' && weapon.kind === 'melee') ctx.fail('“{action}” needs a ranged weapon', { action: { t: action.name } });
+      // Push, Shove, Sacrifice Move, throws: Unarmed Combat only (Run & Gun p. 123-125).
+      if (action.unarmed && weapon.skill !== 'unarmed_combat') ctx.fail('“{action}” needs an Unarmed Combat attack', { action: { t: action.name } });
+      if (action.fire) {
+        if (!usesAmmo(weapon) || !fireOptions(weapon).some((o) => o.id === action.fire)) ctx.fail('“{action}”: fire mode not available with this weapon', { action: { t: action.name } });
+        payload.fireMode = action.fire;
+      }
+    }
+    const turn = turnOf(ctx.state, actor.id);
+    // A later attack of Multiple Attacks: the first one paid the costs and passed these checks.
+    if (!multi || multi.index === 0) {
+      if (action.once && turn?.once.includes(action.id)) ctx.fail('“{action}”: once per Combat Turn only', { action: { t: action.name } });
+      const edgeNeeded = (action.edge || 0) + (payload.explode ? 1 : 0);
+      if (edgeNeeded && (actor.edge?.current ?? 0) < edgeNeeded) ctx.fail('{name} doesn\'t have enough Edge left', { name: actor.name });
+    }
+  }
+  const laterMulti = !!multi && multi.index > 0;
+  // Target: a token on the map (players: not a hidden one), or an actor (GM, no map).
+  const map = mapFor(ctx, p.mapId);
+  let targetToken: Token | null = null;
+  let target: Actor | null = null;
+  if (p.targetTokenId) {
+    targetToken = (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60)) || null;
+    if (!targetToken || (!ctx.isGM && targetToken.hidden)) ctx.fail('Target not found on the map');
+    if (targetToken.actorId) target = ctx.state.actors[targetToken.actorId] || null;
+  } else if (p.targetActorId) {
+    target = actorOf(ctx, str(p.targetActorId, 60));
+    if (!ctx.isGM && target.type === 'npc' && target.hidden) ctx.fail('Target not found');
+    targetToken = tokenOf(map, target.id);
+  }
+  // A vehicle token: the attack targets the vehicle (its owner defends / soaks for it), not the passengers (SR5 p. 205).
+  const targetVehicle = targetToken?.vehicleId && target ? vehicleOf(target, targetToken.vehicleId) : null;
+  if (targetToken?.vehicleId && !targetVehicle) ctx.fail('Vehicle not found');
+  if (target && target.id === actor.id && !targetVehicle) ctx.fail('You can\'t target yourself');
+  // Push, Shove, throws (Run & Gun p. 123-125): a character; the throws from a Clinch or Subduing hold on it; no Push from a grapple.
+  if (action?.move && (!target || targetVehicle)) ctx.fail('“{action}” needs a character target', { action: { t: action.name } });
+  if (action?.needsHold && !(target && holdBy(slice(ctx.state).holds, actor.id, target.id))) ctx.fail('“{action}” needs a Clinch or Subduing hold on the target', { action: { t: action.name } });
+  if (action?.noGrapple && slice(ctx.state).holds!.some((h) => isGrapple(h) && (h.holderId === actor.id || h.heldId === actor.id))) {
+    ctx.fail('“{action}”: not while in a grapple or a clinch', { action: { t: action.name } });
+  }
+  // Called shot at a vehicle component (Run & Gun p. 115), or at a character (SR5 p. 195-196).
+  const shotId = p.calledShot ? str(p.calledShot, 20) : '';
+  const calledShot = shotId && targetVehicle ? CALLED_SHOT_BY_ID[shotId] || null : null;
+  if (shotId && targetVehicle && !calledShot) ctx.fail('Called shots at a component need a vehicle target');
+  const charShot: CalledShotDef | null = shotId && !targetVehicle ? CALLED_SHOT_DEF_BY_ID[shotId] || null : null;
+  if (shotId && !targetVehicle) {
+    if (!charShot) ctx.fail(CALLED_SHOT_BY_ID[shotId] ? 'Called shots at a component need a vehicle target' : 'Unknown called shot');
+    if (action?.id === 'called-shot') ctx.fail('One called shot per attack');
+    if (!weapon || action?.kind === 'test' || isAreaWeapon(weapon)) ctx.fail('A called shot needs a weapon attack at a target');
+    const why = calledShotBlock(charShot, {
+      melee: weapon.kind === 'melee', damageType: weaponDamage(actor, weapon).type, combat: !!ctx.state.combat?.active, target: !!target, allowed: slice(ctx.state).calledShots ?? null,
+      weapon, unlocked: ctx.isGM || calledShotUnlocked(charShot, actor),
+      heldByTarget: !!(target && holdBy(slice(ctx.state).holds, target.id, actor.id)),
+    });
+    if (why) ctx.fail(why);
+    if (charShot.id === 'split-damage' && target && !canSplitDamage(Number(deriveFull(target).armor) || 0, apOf(weapon) + (action?.ap || 0))) {
+      ctx.fail('Splitting the Damage needs a target whose armor is above the attack’s AP');
+    }
+    // Bulls-Eye Double-Tap/Burst (Run & Gun p. 116): a burst of 2 rounds or more.
+    if (charShot.fx?.apBurst) {
+      const fo = fireOptions(weapon).find((o) => o.id === (action?.fire || payload.fireMode)) || fireOptions(weapon)[0];
+      if (!fo || fo.rounds < 2) ctx.fail('Bulls-Eye needs a burst (2 rounds or more)');
+    }
+  }
+  // The ammunition loaded: the ammo-specific shots' extras with Specific Target (Run & Gun p. 117-118).
+  const loadedAmmo = weapon && usesAmmo(weapon) ? ammoTypesOf(weapon.ammoKind) : [];
+  // Specific Target (Run & Gun p. 112-115): the location aimed at, and the effects wanted in order.
+  const location = charShot?.location ? HIT_LOCATION_BY_ID[str(p.location, 20)] || null : null;
+  if (charShot?.location && !location) ctx.fail('Choose the location aimed at');
+  // Escape (Run & Gun p. 111-120): only for a held character (the hold named, else its grapple first); the hold's net hits are
+  // the threshold. Reversal (interrupt, Run & Gun p. 124): the grapple of an opponent who has Superior Position over the actor.
+  const holdsOnMe = holdsOn(slice(ctx.state).holds, actor.id);
+  const asked = p.holdId ? holdsOnMe.find((h) => h.id === str(p.holdId, 60)) || null : null;
+  const escapeFrom = action?.id === 'escape' ? asked || holdOn(slice(ctx.state).holds, actor.id) : null;
+  if (action?.id === 'escape' && !escapeFrom) ctx.fail('{name} is not held', { name: actor.name });
+  const reverseFrom = action?.id === 'reversal' ? (asked && isGrapple(asked) ? asked : holdsOnMe.find(isGrapple) || null) : null;
+  if (action?.id === 'reversal' && !reverseFrom) ctx.fail('{name} is not held', { name: actor.name });
+  // Superior Position (Run & Gun p. 119): the attacker holds / clinches the target, +2 dice on melee attacks against it.
+  const superior = !!(target && weapon?.kind === 'melee' && holdBy(slice(ctx.state).holds, actor.id, target.id));
+  // Openings (Run & Gun p. 111-112): a Feint on this target (its defense), a failed Disarm of this target (+2 with that weapon).
+  const s0 = slice(ctx.state);
+  const feintOn = target && !charShot?.noDamage ? (s0.openings || []).find((o) => o.kind === 'feint' && o.attackerId === actor.id && o.defenderId === target!.id) || null : null;
+  const counter = target && weapon ? (s0.openings || []).find((o) => o.kind === 'counter' && o.attackerId === actor.id && o.defenderId === target!.id && o.weaponId === weapon.id) || null : null;
+  // Broken Grip (Run & Gun p. 113): −1 per injured arm on Subduing and Clinch.
+  const grip = action?.id === 'subduing' || action?.id === 'clinch' ? (actor.afflictions || []).find((a) => a.kind === 'brokenGrip' && stillActive(a.until, ctx.state.combat, ctx.now)) : null;
+  // Target lock of the firing vehicle (SR5 p. 184) and Target Device of its rigger (Rigger 5.0 p. 30).
+  const lock = gun && targetToken ? (ctx.state.rigging?.locks || []).find((l) => l.actorId === actor.id && l.vehicleId === gun.vehicle.id && l.targetTokenId === targetToken!.id) || null : null;
+  const turnKey = combatTurnKey(ctx.state);
+  const designation = gun && targetToken ? (ctx.state.rigging?.designations || []).find((d) => d.riggerId === actor.id && d.targetTokenId === targetToken!.id && (d.turn === null || d.turn === turnKey)) || null : null;
+  // A mounted weapon fires from its vehicle's token when the vehicle is on the map.
+  const attackerToken = (gun ? vehicleToken(map, actor.id, gun.vehicle.id) : null) || tokenOf(map, actor.id);
+  const mpc = Number(map?.metersPerCell) || 1;
+  const area = weapon && isAreaWeapon(weapon);
+  let point: Point | null = null;
+  if (area) {
+    if (isObj(p.point) && map) point = { x: int(p.point.x, 0, map.width - 1), y: int(p.point.y, 0, map.height - 1) };
+    else if (targetToken) point = { x: targetToken.x, y: targetToken.y };
+  }
+  // Environmental modifier (SR5 p. 175) from the token distance (range column), the target cell's light, the map weather,
+  // smoke clouds on the line of fire and flash-paks, after the attacker's vision: « long range (34 m) −3 » when the range
+  // is the only condition, else « env. (range, light) −6 ». Labels are dictionary keys (sheet/common.tsx rollBreakdown).
+  const bonus: RollBonusLine[] = [];
+  let range: Loose | null = null;
+  let env: Loose | null = null;
+  const aimAt = point || (targetToken ? { x: targetToken.x, y: targetToken.y } : null);
+  // Line of sight and cover of the target (SR5 p. 189-190, shared/vision.ts coverBetween): a ranged attack at a character's token,
+  // both tokens on the map (not blasts, not vehicles, not a test action). No line of sight = Blind Fire (SR5 p. 178).
+  let cover: CoverInfo | null = null;
+  if (weapon && weapon.kind !== 'melee' && !area && action?.kind !== 'test' && attackerToken && targetToken && !targetVehicle && map) {
+    cover = coverBetween(map, attackerToken, targetToken, { targetProne: (targetToken.status || []).includes(PRONE_STATUS), metersPerCell: mpc });
+  }
+  if (weapon && weapon.kind !== 'melee' && attackerToken && aimAt) {
+    range = rangeFor(weapon, actor, cellDistance(attackerToken, aimAt, mpc));
+    env = environmentFor({
+      map, from: attackerToken, to: aimAt, meters: range?.meters ?? cellDistance(attackerToken, aimAt, mpc),
+      rangeIndex: range ? RANGE_BANDS.findIndex((b) => b.id === range!.id) : null,
+      litRatio: (map!.lighting || 'bright') !== 'bright' ? createVisionContext(map!).litRatio : null,
+      blasts: activeBlasts(slice(ctx.state).blasts.filter((b) => b.mapId === map!.id), ctx.state.combat, ctx.now),
+      senses: attackSenses(actor, tokenVision(attackerToken, actor, effectsLookup()), weapon),
+      blind: !!cover && !cover.los,
+    });
+    if (env.rangeOnly) {
+      if (range?.mod) bonus.push({ label: `${range.label} (${range.meters} m)`, value: range.mod });
+    } else if (env.value) {
+      // Short label (roll lines are cut at 40 characters): the columns that count, « env. (range, light) −6 ».
+      const cols = ['range', 'visibility', 'light', 'wind'].filter((k) => env!.levels[k] > 0).map((k) => (k === 'light' && env!.blind ? 'blind fire' : k));
+      bonus.push({ label: cols.length === 1 && cols[0] === 'blind fire' ? 'blind fire' : `env. (${cols.join(', ')})`, value: env.value });
+    }
+  }
+  if (action?.dice) bonus.push({ label: action.name, value: action.dice });
+  if (calledShot) bonus.push({ label: calledShot.label, value: calledShot.mod });
+  // The called shot's modifier (a location's for Specific Target), then the techniques that lower it (Run & Gun p. 135-141).
+  const shotLines = charShot ? calledShotLines(charShot, actor, { location, holdKind: target ? holdBy(slice(ctx.state).holds, target.id, actor.id)?.kind : null }) : [];
+  for (const l of shotLines) bonus.push({ label: l.label, value: l.value });
+  if (superior) bonus.push({ label: tk('Superior Position'), value: SUPERIOR_POSITION });
+  // Yielding Force (Throw): +1 die to the throws (Run & Gun p. 141). Multiple Opponent Combat: +1 / +2 before the split (p. 139).
+  if ((action?.move === 'throw' || action?.move === 'sacrifice-throw') && yieldingForceThrow(actor)) bonus.push({ label: 'Yielding Force (Throw)', value: 1 });
+  const opponents = multi ? multipleOpponentBonus(actor, multi.of) : 0;
+  if (opponents) bonus.push({ label: 'Multiple Opponent Combat', value: opponents });
+  if (counter) bonus.push({ label: tk('Failed disarm'), value: counter.value });
+  if (grip) bonus.push({ label: tk('Broken Grip'), value: -(grip.count || 1) });
+  // Escape from an entanglement: Escape Artist + AGI (Complex); from a pin: BOD + STR (Simple) — Run & Gun p. 111-112.
+  const escapeTest = escapeFrom ? escapeTestOf(escapeFrom.kind) : null;
+  // Reversal (interrupt): Defiant Dance lowers the threshold by 1 against a subdue hold (Run & Gun p. 137).
+  const reverseThreshold = reverseFrom
+    ? Math.max(1, reverseFrom.net - (reverseFrom.kind === 'subdue' && CALLED_SHOT_EASE.some((e) => e.shot === 'reversal' && e.techniques.some((t) => unlockNames(actor).has(norm(t)))) ? 1 : 0))
+    : 0;
+  if (designation?.net) bonus.push({ label: tk('Target Device'), value: designation.net });
+  // Launcher ammunition: the minigrenade profile listed on the sheet gives DV / AP / blast.
+  // Without one (Chummer did not list it): the loaded minigrenade, or the catalog minigrenade chosen in the dialog.
+  let profile: Loose | null = null;
+  if (weapon && rangeClass(weapon) === 'grenadeLauncher' && !isLauncherProfile(weapon)) {
+    const rounds = launcherRounds(actor, weapon);
+    const pick = p.profileId ? rounds.find((r: Loose) => r.id === str(p.profileId, 60)) : rounds.find((r: Loose) => r.loaded || r.sheet);
+    if (p.profileId && !pick) ctx.fail('Unknown ammunition for this grenade launcher');
+    if (!pick) ctx.fail('Choose the minigrenade to fire');
+    profile = pick.w;
+  }
+  const source = profile || weapon;
+  const dmg: { dv: number | null; type: DamageType } = source ? weaponDamage(actor, source) : { dv: null, type: 'P' };
+  const atkId = ctx.uid('atk');
+  if (action?.kind === 'test') {
+    // Own pool, no weapon (Clinch, Kip-Up, Reading the Defense: weapon skill + INT).
+    if (action.weaponSkill && weapon) payload.skillId = weapon.skill;
+    else if (action.skillId) payload.skillId = action.skillId;
+    payload.attr = action.attr;
+    delete payload.weaponId;
+    payload.label = action.name;
+    if (escapeTest) {
+      payload.attr = escapeTest.attr;
+      if (escapeTest.attr2) payload.attr2 = escapeTest.attr2;
+      else delete payload.attr2;
+      if (escapeTest.skillId) payload.skillId = escapeTest.skillId;
+      else delete payload.skillId;
+    }
+  }
+  const targetName = targetVehicle?.name || target?.name || targetToken?.name || '';
+  const roll = performRoll(ctx, payload, {
+    ...(multi ? { split: { of: multi.of, index: multi.index } } : {}),
+    ...(gun ? gun.internal : {}),
+    bonus: [...bonus, ...(gun?.internal.bonus || [])], rounds: action?.rounds, rng: nextRng(),
+    logExtra: { attackId: target || point ? atkId : undefined, ...(targetName ? { targetName } : {}), ...(action ? { actionName: action.name } : {}), ...(range ? { range: { band: range.id, meters: range.meters, ...(range.beyond ? { beyond: true } : {}) } } : {}) },
+  });
+  // Costs of the special action, once the roll went through.
+  if (action && !laterMulti) {
+    if (action.edge) actor.edge.current = Math.max(0, actor.edge.current - action.edge);
+    if (action.ini) spendInitiative(ctx, actor.id, action.ini, action.name);
+    const turn = turnOf(ctx.state, actor.id);
+    if (action.once && turn) turn.once.push(action.id);
+  }
+  // Action counter of the tracker (SR5 p. 164-167): the special action's own type, else the fire option's (SS/SA/BF/FA
+  // Simple, SA burst/LB/FA 10/suppressive Complex), a melee attack Complex, a thrown weapon Simple.
+  // Multiple Attacks: the attack and the Free Action are counted once, by the first attack (SR5 p. 164, 196).
+  if ((action || source) && !laterMulti) {
+    if (multi) recordAction(ctx, { actorId: actor.id }, { type: 'free', label: { t: 'Multiple attacks' }, actionId: 'multiple-attacks', auto: true });
+    const fireAction = FIRE_BY_ID[String(roll.fire?.mode || payload.fireMode || '')]?.action;
+    // A vehicle-mounted weapon takes a Complex Action in any fire mode (SR5 p. 183); breaking free of a pin a Simple one.
+    const type = escapeTest?.type || action?.type || (gun ? 'complex' : attackActionType({ fireAction, melee: weapon?.kind === 'melee' }));
+    const what: I18nMessage = action
+      ? source ? { t: '{a} · {b}', params: { a: { t: action.name }, b: biName(source) } } : { t: action.name }
+      : { t: tk('Attack — {weapon}'), params: { weapon: biName(source!) } };
+    // A drone firing on its own records on its own tracker entry.
+    const droneEntry = gun?.internal.basePool ? ctx.state.combat?.entries.find((e) => e.kind === 'drone' && e.vehicleId === gun.vehicle.id && !e.out) : null;
+    recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type, label: what, attack: action?.kind !== 'test', auto: true });
+    // Calling a shot is a Free Action on top of the attack (SR5 p. 163, 195).
+    if (calledShot || charShot || action?.id === 'called-shot') {
+      recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type: 'free', label: { t: 'Call a shot' }, actionId: 'call-shot', auto: true });
+    }
+  }
+  const gmOnly = !!roll.secret || !!(actor.type === 'npc' && actor.hidden);
+  const s = slice(ctx.state);
+  const base = {
+    ts: ctx.now, mapId: map?.id || null, attackerId: actor.id, attackerName: actor.name, attackLogId: roll.logId, hits: roll.hits,
+    weaponName: source ? biName(source) : null, ...(action ? { actionId: action.id, actionName: action.name } : {}), ...(gmOnly ? { gmOnly: true } : {}),
+  };
+  // Trick Shot (SR5 p. 196): out of combat, the hits become bonus dice on the next Intimidation test — no attack on anybody.
+  if (charShot?.outOfCombat) {
+    logAttack(ctx, tk('Trick shot: {name} gets +{n} dice on their next Intimidation test (or a known ally’s, SR5 p. 196).'), { name: actor.name, n: roll.hits }, gmOnly);
+    const { entry, ...out } = roll;
+    return out;
+  }
+  // Escape (Run & Gun p. 111-120): hits ≥ the hold's net hits break free. A failed Break Free from a pin adds the missing hits
+  // to the boxes of ripping free this Action Phase (Run & Gun p. 112).
+  if (escapeFrom) {
+    const params = { name: actor.name, holder: escapeFrom.holderName, n: roll.hits, threshold: escapeFrom.net };
+    if (roll.hits >= escapeFrom.net) {
+      releaseHold(ctx, escapeFrom);
+      logAttack(ctx, escapeFrom.kind === 'pin' ? tk('{name} breaks free of the pin ({n} hit(s), threshold {threshold}).') : tk('{name} escapes {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
+    } else {
+      if (escapeFrom.kind === 'pin') escapeFrom.shortfall = escapeFrom.net - roll.hits;
+      logAttack(ctx, escapeFrom.kind === 'pin' ? tk('{name} fails to break free of the pin ({n} hit(s), threshold {threshold}).') : tk('{name} fails to escape {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
+    }
+    const { entry, ...out } = roll;
+    return { ...out, escaped: roll.hits >= escapeFrom.net };
+  }
+  // Reversal (interrupt, Run & Gun p. 124): hits ≥ the hold's net hits (Defiant Dance: −1) turn the grapple around.
+  if (reverseFrom) {
+    const params = { name: actor.name, holder: reverseFrom.holderName, n: roll.hits, threshold: reverseThreshold };
+    const ok = roll.hits >= reverseThreshold;
+    if (ok) reverseHold(ctx, reverseFrom, roll.hits, gmOnly);
+    else logAttack(ctx, tk('{name} fails to reverse {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || reverseFrom.gmOnly);
+    const { entry, ...out } = roll;
+    return { ...out, reversed: ok };
+  }
+  // Area weapon: scatter, blast, a soak for every token caught in it.
+  if (area && point && map) {
+    const from = attackerToken ? { x: attackerToken.x, y: attackerToken.y } : null;
+    let land: Landing;
+    if (roll.critGlitch && from) land = { x: from.x, y: from.y, meters: cellDistance(from, point, mpc), scattered: true, fumble: true };
+    else {
+      land = rollScatter({ from, to: point, hits: roll.hits, dice: scatterDice(weapon), threshold: THROW_THRESHOLD, metersPerCell: mpc, width: map.width, height: map.height });
+      // Glitch: the scatter distance is doubled (SR5 p. 182, motion sensor).
+      if (roll.glitch && land.scattered) {
+        const clampTo = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v * 10) / 10));
+        land = { ...land, meters: land.meters * 2, x: clampTo(point.x + (land.x - point.x) * 2, map.width), y: clampTo(point.y + (land.y - point.y) * 2, map.height), glitch: true };
+      }
+    }
+    const blast: BlastProfile = blastOf(source, actor) || { dv: null, type: 'P', ap: 0, falloff: null, radius: null, damaging: false };
+    // What the blast leaves: an explosion (until the end of the Combat Turn) or a cloud / flash-pak (until the end of the fight).
+    const effect = areaEffectOf(source);
+    const lasting = LASTING_EFFECTS.includes(effect);
+    if (lasting && !blast.radius && !blastReach(blast)) blast.radius = 10;
+    const asked = TOXIN_BY_ID[str(p.toxinId, 20)];
+    const gas = asked && !asked.vector.includes('injection') ? asked : null; // injection toxins go in a syringe, not a grenade
+    const toxin = effect === 'gas' ? gas || TOXIN_BY_ID[toxinFromText(source) as string] || TOXIN_BY_ID.cs : null;
+    if (toxin) blast.damaging = false; // the toxin replaces the grenade's damage
+    if (action?.dv && blast.damaging) blast.dv! += action.dv;
+    const hits: BlastHit[] = [];
+    if (toxin) {
+      // Gas: a Toxin Resistance Test (BOD + WIL) for every token caught (a chemical seal, or a gas mask against an
+      // inhalation-only toxin, protects).
+      for (const tok of map.tokens || []) {
+        if (!tok.actorId || !ctx.state.actors[tok.actorId] || tok.vehicleId) continue; // a sealed vehicle is not poisoned
+        const m = cellDistance(tok, land, mpc);
+        if (m > blast.radius!) continue;
+        const victim = ctx.state.actors[tok.actorId];
+        const hidden = gmOnly || (victim.type === 'npc' && victim.hidden);
+        if (toxinProtection(victim, toxin) === 'immune') {
+          logAttack(ctx, tk('{target} is protected from the gas ({toxin}).'), { target: victim.name, toxin: { t: toxin.name } }, hidden);
+          continue;
+        }
+        const atk = push<Attack>(ctx.state, s.list, {
+          ...base, id: ctx.uid('atk'), kind: 'toxin', targetId: victim.id, targetTokenId: tok.id, targetName: victim.name,
+          toxinId: toxin.id, toxinName: { fr: toxin.name, en: toxin.en }, dv: toxin.power, modifiedDv: toxin.power, type: toxin.effects.includes('physical') ? 'P' : 'S',
+          ap: toxin.penetration, meters: m, status: 'soak', ...(hidden ? { gmOnly: true } : {}),
+        }, MAX_ATTACKS);
+        hits.push({ actorId: victim.id, tokenId: tok.id, name: victim.name, dv: toxin.power, meters: m, attackId: atk.id });
+      }
+    } else if (blast.damaging) {
+      for (const tok of map.tokens || []) {
+        if (!tok.actorId || !ctx.state.actors[tok.actorId]) continue;
+        const m = cellDistance(tok, land, mpc);
+        const dv = blastDvAt(blast, m);
+        if (dv <= 0) continue;
+        const victim = ctx.state.actors[tok.actorId];
+        const hitVehicle = tok.vehicleId ? vehicleOf(victim, tok.vehicleId) : null;
+        if (tok.vehicleId) {
+          // Area attacks damage the vehicle (and its passengers, who have their own tokens or are the GM's call — SR5 p. 205).
+          if (!hitVehicle) continue;
+          const atk = addVehicleSoak(ctx, {
+            owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), attacker: actor, weaponName: biName(source), mapId: map.id, tokenId: tok.id,
+            gmOnly: gmOnly || (victim.type === 'npc' && !!victim.hidden),
+          });
+          if (blast.type === 'S') atk.type = 'S';
+          hits.push({ actorId: victim.id, tokenId: tok.id, name: hitVehicle.name, dv, meters: m, attackId: atk.id });
+          continue;
+        }
+        const atk = push<Attack>(ctx.state, s.list, {
+          ...base, id: ctx.uid('atk'), kind: 'blast', targetId: victim.id, targetTokenId: tok.id, targetName: victim.name,
+          dv, type: blast.type, ap: blast.ap + (action?.ap || 0), meters: m, status: 'soak', modifiedDv: dv,
+          ...(gmOnly || (victim.type === 'npc' && victim.hidden) ? { gmOnly: true } : {}),
+        }, MAX_ATTACKS);
+        hits.push({ actorId: victim.id, tokenId: tok.id, name: victim.name, dv, meters: m, attackId: atk.id });
+      }
+    }
+    const b = push<Blast>(ctx.state, s.blasts, {
+      id: atkId, ts: ctx.now, mapId: map.id, attackerId: actor.id, attackerName: actor.name, weaponName: biName(source), from, aim: point,
+      x: land.x, y: land.y, meters: land.meters, scattered: !!land.scattered, dir: land.dir || null, dist: land.dist || null,
+      ...(land.fumble ? { fumble: true } : {}), ...(land.glitch ? { glitch: true } : {}), hitsRolled: roll.hits,
+      dv: blast.damaging ? blast.dv : null, type: blast.type, ap: blast.ap, falloff: blast.falloff, radius: blast.radius, reach: blastReach(blast), hits, ...(gmOnly ? { gmOnly: true } : {}),
+      effect, until: untilFor(ctx.state.combat, ctx.now, lasting ? { long: true } : { turns: 1 }), ...(toxin ? { toxinId: toxin.id, toxinName: { fr: toxin.name, en: toxin.en } } : {}),
+    }, MAX_BLASTS);
+    if (land.scattered) logAttack(ctx, tk('{weapon} scatters {m} m ({dir} on the diagram).'), { weapon: biName(source), m: land.meters, dir: land.dir ? land.dir[0] + land.dir[1] : '—' }, gmOnly);
+    else logAttack(ctx, tk('{weapon} lands right on the aimed point.'), { weapon: biName(source) }, gmOnly);
+    return { ...roll, entry: undefined, blastId: b.id, blast: b };
+  }
+  if (!target) {
+    const { entry, ...out } = roll;
+    return out;
+  }
+  // Targeted attack: the defender rolls next (no hit = missed at once).
+  const fireDef = roll.fire ? (roll.fire.defense !== undefined ? roll.fire.defense : FIRE_BY_ID[roll.fire.mode ?? '']?.defense || 0) : 0;
+  const noDamage = !!(action?.noDamage || charShot?.noDamage);
+  const atk = push<Attack>(ctx.state, s.list, {
+    ...base, id: atkId, kind: weapon?.kind === 'melee' || action?.kind === 'test' ? 'melee' : 'ranged', targetId: target.id, targetTokenId: targetToken?.id || null, targetName,
+    dv: noDamage ? null : dmg.dv === null ? null : dmg.dv + (action?.dv || 0) + (charShot?.dv || 0),
+    // Harder Knock (SR5 p. 195): the Stun weapon deals Physical damage.
+    type: charShot?.id === 'harder-knock' ? 'P' : dmg.type,
+    // Bulls-Eye Double-Tap/Burst (Run & Gun p. 116): AP × the rounds of the burst, ×3 at most.
+    ap: charShot?.fx?.apBurst ? apOf(source) * Math.min(3, Math.max(1, roll.fire?.rounds || 1)) : apOf(source) + (action?.ap || 0),
+    reach: weapon?.kind === 'melee' ? (Number(weapon.reach) || 0) + (action?.reach || 0) + (/troll/i.test(actor.metatype || '') ? 1 : 0) : 0,
+    defenseMod: (fireDef || 0) - (lock?.net || 0), ...(fireDef || lock ? { defenseLabel: lock ? (fireDef ? tk('fire mode, target lock') : tk('target lock')) : tk('fire mode') } : {}), actionDefense: action?.defense || 0,
+    ...(calledShot ? { calledShot: calledShot.id } : charShot ? { calledShot: charShot.id } : {}),
+    ...(roll.critGlitch ? { glitch: 'critical' as const } : roll.glitch ? { glitch: 'glitch' as const } : {}),
+    ...(weapon && usesAmmo(weapon) && isGelAmmo(weapon.ammoKind) ? { gel: true } : {}), ...(superior ? { superior: true } : {}),
+    ...(noDamage ? { noDamage: true } : {}), ...(range ? { range: { band: range.id, meters: range.meters } } : {}),
+    ...(cover ? { cover: { level: cover.level, los: cover.los, obscured: cover.obscured, reason: cover.reason } } : {}),
+    ...(weapon?.natural ? { natural: { power: weapon.natural.power, element: weapon.natural.element ?? null } } : {}),
+    ...(targetVehicle ? { vehicle: { vehicleId: targetVehicle.id, name: targetVehicle.name }, ...(/\(e\)|elec/i.test(String(source?.damage || '')) ? { electric: true } : {}) } : {}),
+    // Specific Target (Run & Gun p. 112-115), Break Weapon (p. 111), a Feint used up (p. 111-112).
+    ...(location ? { location: location.id, wantEffects: hitEffectsFor(location, effectIds(p.effects), 99), piercing: weapon?.kind !== 'melee' || weapon.skill === 'blades' } : {}),
+    ...(charShot?.id === 'break-weapon' ? { breakWhat: p.breakWhat === 'reach' ? 'reach' as const : 'accuracy' as const } : {}),
+    ...(feintOn ? { feint: Math.abs(feintOn.value) } : {}),
+    ...(shotLines.some((l) => l.technique) ? { shotEase: shotLines.filter((l) => l.technique).length } : {}),
+    // Ammo shots (Run & Gun p. 116-118): Body alone against an enhanced Blast Out of Hands; Specific Target with AV / assault
+    // cannon rounds (Up the Ante) or stun rounds (That Hit the Spot!).
+    ...(charShot?.fx?.bodyOnly ? { bodyOnly: true } : {}),
+    ...(location && loadedAmmo.some((a) => UP_THE_ANTE_AMMO.includes(a)) ? { upTheAnte: true } : {}),
+    ...(location && loadedAmmo.some((a) => HIT_THE_SPOT_AMMO.includes(a)) ? { hitTheSpot: true } : {}),
+    ...(multi ? { multi: { index: multi.index, of: multi.of } } : {}),
+    status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }),
+    ...(target.type === 'npc' && target.hidden ? { gmOnly: true } : {}),
+  }, MAX_ATTACKS);
+  // The openings this attack used (Run & Gun p. 111-112).
+  if (feintOn || counter) s.openings = (s.openings || []).filter((o) => o !== feintOn && o !== counter);
+  if (atk.status === 'missed') {
+    logAttack(ctx, tk('{attacker} misses {target}.'), { attacker: atk.attackerName, target: atk.targetName }, atk.gmOnly);
+    knockDownGlitch(ctx, atk);
+    disarmFailed(ctx, atk);
+    resolveMove(ctx, atk, target); // a Shove that misses: the attacker falls; a throw that misses: the target slips out
+  }
+  const { entry, ...out } = roll;
+  return { ...out, attackId: atk.id };
+}
+
+/**
+ * Multiple Attacks (SR5 p. 196, Run & Gun p. 139): one weapon at 2+ targets in one Action Phase, a Free Action. At most half the
+ * weapon's skill; no called shot (calling one is the Phase's other Free Action) and no special action that takes its own action
+ * (Charge and Herding split fine). Every target is checked before the first roll; each attack takes its share of the pool
+ * (`rollAttack` with `multi`), Edge spent once. Returns the first roll plus `multi: [{ attackId, targetName, hits, … }]`.
+ */
+function rollMultiple(ctx: ActionContext, p: AttackRollPayload) {
+  const actor = actorOf(ctx, str(p.actorId, 60));
+  if (!ctx.owns(actor.id)) ctx.fail('You can only roll for your own character');
+  const weapon = p.weaponId ? (actor.weapons || []).find((w) => w && w.id === str(p.weaponId, 60)) : null;
+  if (!weapon) ctx.fail('Multiple attacks need a weapon');
+  if (isAreaWeapon(weapon) || weapon.vehicleId) ctx.fail('Multiple attacks: not with an area or a vehicle weapon');
+  if (p.calledShot) ctx.fail('Multiple attacks: no called shot (one Free Action per Action Phase)');
+  const actionId = p.actionId ? str(p.actionId, 40) : '';
+  if (actionId && !MULTI_ATTACK_ACTIONS.includes(actionId)) ctx.fail('“{action}” takes its own action: no multiple attacks', { action: { t: ACTION_BY_ID[actionId]?.name || actionId } });
+  const targets = Array.isArray(p.targets) ? [...new Set(p.targets.slice(0, 12).map((x) => str(x, 60)))] : [];
+  if (targets.length < 2) ctx.fail('Choose two targets or more for multiple attacks');
+  const rating = Number((actor.skills || []).find((s) => s.id === weapon.skill)?.rating) || 0;
+  const max = maxMultipleAttacks(rating);
+  if (targets.length > max) ctx.fail('{name} can make {n} attacks at most (half the combat skill)', { name: actor.name, n: max });
+  const map = mapFor(ctx, p.mapId);
+  for (const id of targets) {
+    const tok = (map?.tokens || []).find((t) => t.id === id);
+    if (!tok || (!ctx.isGM && tok.hidden) || !tok.actorId || !ctx.state.actors[tok.actorId]) ctx.fail('Target not found on the map');
+    if (tok.actorId === actor.id && !tok.vehicleId) ctx.fail('You can\'t target yourself');
+  }
+  const results = targets.map((targetTokenId, index) => rollAttack(ctx, { ...p, targets: undefined, targetActorId: undefined, targetTokenId }, { index, of: targets.length }));
+  return {
+    ...results[0],
+    multi: results.map((r) => ({
+      attackId: (r as { attackId?: string }).attackId, targetName: r.targetName, hits: r.hits, pool: r.pool, dice: r.dice, extra: r.extra, glitch: r.glitch, critGlitch: r.critGlitch,
+    })),
+  };
+}
 
 const actions: ServerModule['actions'] = {};
 if (process.env.SR_ATTACK_TEST === '1') {
@@ -1245,379 +1909,9 @@ const mod: ServerModule = {
     'attack/roll': {
       role: 'any',
       handler(ctx: ActionContext, p: AttackRollPayload = {}) {
-        const actor = actorOf(ctx, str(p.actorId, 60));
-        if (!ctx.owns(actor.id)) ctx.fail('You can only roll for your own character');
-        const weapon = p.weaponId ? (actor.weapons || []).find((w) => w && w.id === str(p.weaponId, 60)) : null;
-        if (p.weaponId && !weapon) ctx.fail('Weapon not found');
-        // A spirit's natural attacks hit the physical plane only when it is materialized (SR5 p. 398); astral: magic/astralAttack.
-        if (weapon?.natural && actor.spirit && !actor.spirit.materialized) ctx.fail('{name} is in astral form: materialize it, or make an astral attack', { name: actor.name });
-        const action = p.actionId ? ACTION_BY_ID[str(p.actionId, 40)] : null;
-        if (p.actionId && !action) ctx.fail('Unknown action');
-        const payload: AttackRollPayload = { ...p };
-        delete payload.targetTokenId;
-        delete payload.targetActorId;
-        delete payload.point;
-        delete payload.actionId;
-        delete payload.profileId;
-        delete payload.toxinId;
-        delete payload.passive;
-        delete payload.calledShot;
-        delete payload.location;
-        delete payload.effects;
-        delete payload.breakWhat;
-        delete payload.holdId;
-        pruneExpired(ctx.state, ctx.now);
-        pruneHolds(ctx.state, ctx.now);
-        delete payload.mapId;
-        // Vehicle-mounted weapon: Gunnery with the attribute / limit of the control mode, or the drone's Pilot + Targeting.
-        const gun = weapon?.vehicleId ? gunneryOptions(ctx, actor, weapon, !!p.passive) : null;
-        if (gun) Object.assign(payload, gun.payload);
-        // Special action: unlocked (technique / quality), fits the weapon, once per turn, Edge.
-        if (action) {
-          if (!ctx.isGM && !isUnlocked(action, actor)) ctx.fail('{name} hasn\'t unlocked “{action}”', { name: actor.name, action: { t: action.name } });
-          if (action.kind === 'test') {
-            if (weapon && !action.weaponSkill) ctx.fail('This action isn\'t done with a weapon');
-          } else {
-            if (!weapon) ctx.fail('Choose a weapon for this action');
-            if (action.kind === 'melee' && weapon.kind !== 'melee') ctx.fail('“{action}” needs a melee weapon', { action: { t: action.name } });
-            if (action.kind === 'ranged' && weapon.kind === 'melee') ctx.fail('“{action}” needs a ranged weapon', { action: { t: action.name } });
-            if (action.fire) {
-              if (!usesAmmo(weapon) || !fireOptions(weapon).some((o) => o.id === action.fire)) ctx.fail('“{action}”: fire mode not available with this weapon', { action: { t: action.name } });
-              payload.fireMode = action.fire;
-            }
-          }
-          const turn = turnOf(ctx.state, actor.id);
-          if (action.once && turn?.once.includes(action.id)) ctx.fail('“{action}”: once per Combat Turn only', { action: { t: action.name } });
-          const edgeNeeded = (action.edge || 0) + (payload.explode ? 1 : 0);
-          if (edgeNeeded && (actor.edge?.current ?? 0) < edgeNeeded) ctx.fail('{name} doesn\'t have enough Edge left', { name: actor.name });
-        }
-        // Target: a token on the map (players: not a hidden one), or an actor (GM, no map).
-        const map = mapFor(ctx, p.mapId);
-        let targetToken: Token | null = null;
-        let target: Actor | null = null;
-        if (p.targetTokenId) {
-          targetToken = (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60)) || null;
-          if (!targetToken || (!ctx.isGM && targetToken.hidden)) ctx.fail('Target not found on the map');
-          if (targetToken.actorId) target = ctx.state.actors[targetToken.actorId] || null;
-        } else if (p.targetActorId) {
-          target = actorOf(ctx, str(p.targetActorId, 60));
-          if (!ctx.isGM && target.type === 'npc' && target.hidden) ctx.fail('Target not found');
-          targetToken = tokenOf(map, target.id);
-        }
-        // A vehicle token: the attack targets the vehicle (its owner defends / soaks for it), not the passengers (SR5 p. 205).
-        const targetVehicle = targetToken?.vehicleId && target ? vehicleOf(target, targetToken.vehicleId) : null;
-        if (targetToken?.vehicleId && !targetVehicle) ctx.fail('Vehicle not found');
-        if (target && target.id === actor.id && !targetVehicle) ctx.fail('You can\'t target yourself');
-        // Called shot at a vehicle component (Run & Gun p. 115), or at a character (SR5 p. 195-196).
-        const shotId = p.calledShot ? str(p.calledShot, 20) : '';
-        const calledShot = shotId && targetVehicle ? CALLED_SHOT_BY_ID[shotId] || null : null;
-        if (shotId && targetVehicle && !calledShot) ctx.fail('Called shots at a component need a vehicle target');
-        const charShot: CalledShotDef | null = shotId && !targetVehicle ? CALLED_SHOT_DEF_BY_ID[shotId] || null : null;
-        if (shotId && !targetVehicle) {
-          if (!charShot) ctx.fail(CALLED_SHOT_BY_ID[shotId] ? 'Called shots at a component need a vehicle target' : 'Unknown called shot');
-          if (action?.id === 'called-shot') ctx.fail('One called shot per attack');
-          if (!weapon || action?.kind === 'test' || isAreaWeapon(weapon)) ctx.fail('A called shot needs a weapon attack at a target');
-          const why = calledShotBlock(charShot, {
-            melee: weapon.kind === 'melee', damageType: weaponDamage(actor, weapon).type, combat: !!ctx.state.combat?.active, target: !!target, allowed: slice(ctx.state).calledShots ?? null,
-            weapon, unlocked: ctx.isGM || calledShotUnlocked(charShot, actor),
-            heldByTarget: !!(target && holdBy(slice(ctx.state).holds, target.id, actor.id)),
-          });
-          if (why) ctx.fail(why);
-          if (charShot.id === 'split-damage' && target && !canSplitDamage(Number(deriveFull(target).armor) || 0, apOf(weapon) + (action?.ap || 0))) {
-            ctx.fail('Splitting the Damage needs a target whose armor is above the attack’s AP');
-          }
-        }
-        // Specific Target (Run & Gun p. 112-115): the location aimed at, and the effects wanted in order.
-        const location = charShot?.location ? HIT_LOCATION_BY_ID[str(p.location, 20)] || null : null;
-        if (charShot?.location && !location) ctx.fail('Choose the location aimed at');
-        // Escape (Run & Gun p. 111-120): only for a held character (the hold named, else its grapple first); the hold's net hits are
-        // the threshold. Reversal (interrupt, Run & Gun p. 124): the grapple of an opponent who has Superior Position over the actor.
-        const holdsOnMe = holdsOn(slice(ctx.state).holds, actor.id);
-        const asked = p.holdId ? holdsOnMe.find((h) => h.id === str(p.holdId, 60)) || null : null;
-        const escapeFrom = action?.id === 'escape' ? asked || holdOn(slice(ctx.state).holds, actor.id) : null;
-        if (action?.id === 'escape' && !escapeFrom) ctx.fail('{name} is not held', { name: actor.name });
-        const reverseFrom = action?.id === 'reversal' ? (asked && isGrapple(asked) ? asked : holdsOnMe.find(isGrapple) || null) : null;
-        if (action?.id === 'reversal' && !reverseFrom) ctx.fail('{name} is not held', { name: actor.name });
-        // Superior Position (Run & Gun p. 119): the attacker holds / clinches the target, +2 dice on melee attacks against it.
-        const superior = !!(target && weapon?.kind === 'melee' && holdBy(slice(ctx.state).holds, actor.id, target.id));
-        // Openings (Run & Gun p. 111-112): a Feint on this target (its defense), a failed Disarm of this target (+2 with that weapon).
-        const s0 = slice(ctx.state);
-        const feintOn = target && !charShot?.noDamage ? (s0.openings || []).find((o) => o.kind === 'feint' && o.attackerId === actor.id && o.defenderId === target!.id) || null : null;
-        const counter = target && weapon ? (s0.openings || []).find((o) => o.kind === 'counter' && o.attackerId === actor.id && o.defenderId === target!.id && o.weaponId === weapon.id) || null : null;
-        // Broken Grip (Run & Gun p. 113): −1 per injured arm on Subduing and Clinch.
-        const grip = action?.id === 'subduing' || action?.id === 'clinch' ? (actor.afflictions || []).find((a) => a.kind === 'brokenGrip' && stillActive(a.until, ctx.state.combat, ctx.now)) : null;
-        // Target lock of the firing vehicle (SR5 p. 184) and Target Device of its rigger (Rigger 5.0 p. 30).
-        const lock = gun && targetToken ? (ctx.state.rigging?.locks || []).find((l) => l.actorId === actor.id && l.vehicleId === gun.vehicle.id && l.targetTokenId === targetToken!.id) || null : null;
-        const turnKey = combatTurnKey(ctx.state);
-        const designation = gun && targetToken ? (ctx.state.rigging?.designations || []).find((d) => d.riggerId === actor.id && d.targetTokenId === targetToken!.id && (d.turn === null || d.turn === turnKey)) || null : null;
-        // A mounted weapon fires from its vehicle's token when the vehicle is on the map.
-        const attackerToken = (gun ? vehicleToken(map, actor.id, gun.vehicle.id) : null) || tokenOf(map, actor.id);
-        const mpc = Number(map?.metersPerCell) || 1;
-        const area = weapon && isAreaWeapon(weapon);
-        let point: Point | null = null;
-        if (area) {
-          if (isObj(p.point) && map) point = { x: int(p.point.x, 0, map.width - 1), y: int(p.point.y, 0, map.height - 1) };
-          else if (targetToken) point = { x: targetToken.x, y: targetToken.y };
-        }
-        // Environmental modifier (SR5 p. 175) from the token distance (range column), the target cell's light, the map weather,
-        // smoke clouds on the line of fire and flash-paks, after the attacker's vision: « long range (34 m) −3 » when the range
-        // is the only condition, else « env. (range, light) −6 ». Labels are dictionary keys (sheet/common.tsx rollBreakdown).
-        const bonus: RollBonusLine[] = [];
-        let range: Loose | null = null;
-        let env: Loose | null = null;
-        const aimAt = point || (targetToken ? { x: targetToken.x, y: targetToken.y } : null);
-        // Line of sight and cover of the target (SR5 p. 189-190, shared/vision.ts coverBetween): a ranged attack at a character's token,
-        // both tokens on the map (not blasts, not vehicles, not a test action). No line of sight = Blind Fire (SR5 p. 178).
-        let cover: CoverInfo | null = null;
-        if (weapon && weapon.kind !== 'melee' && !area && action?.kind !== 'test' && attackerToken && targetToken && !targetVehicle && map) {
-          cover = coverBetween(map, attackerToken, targetToken, { targetProne: (targetToken.status || []).includes(PRONE_STATUS), metersPerCell: mpc });
-        }
-        if (weapon && weapon.kind !== 'melee' && attackerToken && aimAt) {
-          range = rangeFor(weapon, actor, cellDistance(attackerToken, aimAt, mpc));
-          env = environmentFor({
-            map, from: attackerToken, to: aimAt, meters: range?.meters ?? cellDistance(attackerToken, aimAt, mpc),
-            rangeIndex: range ? RANGE_BANDS.findIndex((b) => b.id === range!.id) : null,
-            litRatio: (map!.lighting || 'bright') !== 'bright' ? createVisionContext(map!).litRatio : null,
-            blasts: activeBlasts(slice(ctx.state).blasts.filter((b) => b.mapId === map!.id), ctx.state.combat, ctx.now),
-            senses: attackSenses(actor, tokenVision(attackerToken, actor, effectsLookup()), weapon),
-            blind: !!cover && !cover.los,
-          });
-          if (env.rangeOnly) {
-            if (range?.mod) bonus.push({ label: `${range.label} (${range.meters} m)`, value: range.mod });
-          } else if (env.value) {
-            // Short label (roll lines are cut at 40 characters): the columns that count, « env. (range, light) −6 ».
-            const cols = ['range', 'visibility', 'light', 'wind'].filter((k) => env!.levels[k] > 0).map((k) => (k === 'light' && env!.blind ? 'blind fire' : k));
-            bonus.push({ label: cols.length === 1 && cols[0] === 'blind fire' ? 'blind fire' : `env. (${cols.join(', ')})`, value: env.value });
-          }
-        }
-        if (action?.dice) bonus.push({ label: action.name, value: action.dice });
-        if (calledShot) bonus.push({ label: calledShot.label, value: calledShot.mod });
-        // The called shot's modifier (a location's for Specific Target), then the techniques that lower it (Run & Gun p. 135-141).
-        const shotLines = charShot ? calledShotLines(charShot, actor, { location, holdKind: target ? holdBy(slice(ctx.state).holds, target.id, actor.id)?.kind : null }) : [];
-        for (const l of shotLines) bonus.push({ label: l.label, value: l.value });
-        if (superior) bonus.push({ label: tk('Superior Position'), value: SUPERIOR_POSITION });
-        if (counter) bonus.push({ label: tk('Failed disarm'), value: counter.value });
-        if (grip) bonus.push({ label: tk('Broken Grip'), value: -(grip.count || 1) });
-        // Escape from an entanglement: Escape Artist + AGI (Complex); from a pin: BOD + STR (Simple) — Run & Gun p. 111-112.
-        const escapeTest = escapeFrom ? escapeTestOf(escapeFrom.kind) : null;
-        // Reversal (interrupt): Defiant Dance lowers the threshold by 1 against a subdue hold (Run & Gun p. 137).
-        const reverseThreshold = reverseFrom
-          ? Math.max(1, reverseFrom.net - (reverseFrom.kind === 'subdue' && CALLED_SHOT_EASE.some((e) => e.shot === 'reversal' && e.techniques.some((t) => unlockNames(actor).has(norm(t)))) ? 1 : 0))
-          : 0;
-        if (designation?.net) bonus.push({ label: tk('Target Device'), value: designation.net });
-        // Launcher ammunition: the minigrenade profile listed on the sheet gives DV / AP / blast.
-        // Without one (Chummer did not list it): the loaded minigrenade, or the catalog minigrenade chosen in the dialog.
-        let profile: Loose | null = null;
-        if (weapon && rangeClass(weapon) === 'grenadeLauncher' && !isLauncherProfile(weapon)) {
-          const rounds = launcherRounds(actor, weapon);
-          const pick = p.profileId ? rounds.find((r: Loose) => r.id === str(p.profileId, 60)) : rounds.find((r: Loose) => r.loaded || r.sheet);
-          if (p.profileId && !pick) ctx.fail('Unknown ammunition for this grenade launcher');
-          if (!pick) ctx.fail('Choose the minigrenade to fire');
-          profile = pick.w;
-        }
-        const source = profile || weapon;
-        const dmg: { dv: number | null; type: DamageType } = source ? weaponDamage(actor, source) : { dv: null, type: 'P' };
-        const atkId = ctx.uid('atk');
-        if (action?.kind === 'test') {
-          // Own pool, no weapon (Clinch, Kip-Up, Reading the Defense: weapon skill + INT).
-          if (action.weaponSkill && weapon) payload.skillId = weapon.skill;
-          else if (action.skillId) payload.skillId = action.skillId;
-          payload.attr = action.attr;
-          delete payload.weaponId;
-          payload.label = action.name;
-          if (escapeTest) {
-            payload.attr = escapeTest.attr;
-            if (escapeTest.attr2) payload.attr2 = escapeTest.attr2;
-            else delete payload.attr2;
-            if (escapeTest.skillId) payload.skillId = escapeTest.skillId;
-            else delete payload.skillId;
-          }
-        }
-        const targetName = targetVehicle?.name || target?.name || targetToken?.name || '';
-        const roll = performRoll(ctx, payload, {
-          ...(gun ? gun.internal : {}),
-          bonus: [...bonus, ...(gun?.internal.bonus || [])], rounds: action?.rounds, rng: nextRng(),
-          logExtra: { attackId: target || point ? atkId : undefined, ...(targetName ? { targetName } : {}), ...(action ? { actionName: action.name } : {}), ...(range ? { range: { band: range.id, meters: range.meters, ...(range.beyond ? { beyond: true } : {}) } } : {}) },
-        });
-        // Costs of the special action, once the roll went through.
-        if (action) {
-          if (action.edge) actor.edge.current = Math.max(0, actor.edge.current - action.edge);
-          if (action.ini) spendInitiative(ctx, actor.id, action.ini, action.name);
-          const turn = turnOf(ctx.state, actor.id);
-          if (action.once && turn) turn.once.push(action.id);
-        }
-        // Action counter of the tracker (SR5 p. 164-167): the special action's own type, else the fire option's (SS/SA/BF/FA
-        // Simple, SA burst/LB/FA 10/suppressive Complex), a melee attack Complex, a thrown weapon Simple.
-        if (action || source) {
-          const fireAction = FIRE_BY_ID[String(roll.fire?.mode || payload.fireMode || '')]?.action;
-          // A vehicle-mounted weapon takes a Complex Action in any fire mode (SR5 p. 183); breaking free of a pin a Simple one.
-          const type = escapeTest?.type || action?.type || (gun ? 'complex' : attackActionType({ fireAction, melee: weapon?.kind === 'melee' }));
-          const what: I18nMessage = action
-            ? source ? { t: '{a} · {b}', params: { a: { t: action.name }, b: biName(source) } } : { t: action.name }
-            : { t: tk('Attack — {weapon}'), params: { weapon: biName(source!) } };
-          // A drone firing on its own records on its own tracker entry.
-          const droneEntry = gun?.internal.basePool ? ctx.state.combat?.entries.find((e) => e.kind === 'drone' && e.vehicleId === gun.vehicle.id && !e.out) : null;
-          recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type, label: what, attack: action?.kind !== 'test', auto: true });
-          // Calling a shot is a Free Action on top of the attack (SR5 p. 163, 195).
-          if (calledShot || charShot || action?.id === 'called-shot') {
-            recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type: 'free', label: { t: 'Call a shot' }, actionId: 'call-shot', auto: true });
-          }
-        }
-        const gmOnly = !!roll.secret || !!(actor.type === 'npc' && actor.hidden);
-        const s = slice(ctx.state);
-        const base = {
-          ts: ctx.now, mapId: map?.id || null, attackerId: actor.id, attackerName: actor.name, attackLogId: roll.logId, hits: roll.hits,
-          weaponName: source ? biName(source) : null, ...(action ? { actionId: action.id, actionName: action.name } : {}), ...(gmOnly ? { gmOnly: true } : {}),
-        };
-        // Trick Shot (SR5 p. 196): out of combat, the hits become bonus dice on the next Intimidation test — no attack on anybody.
-        if (charShot?.outOfCombat) {
-          logAttack(ctx, tk('Trick shot: {name} gets +{n} dice on their next Intimidation test (or a known ally’s, SR5 p. 196).'), { name: actor.name, n: roll.hits }, gmOnly);
-          const { entry, ...out } = roll;
-          return out;
-        }
-        // Escape (Run & Gun p. 111-120): hits ≥ the hold's net hits break free. A failed Break Free from a pin adds the missing hits
-        // to the boxes of ripping free this Action Phase (Run & Gun p. 112).
-        if (escapeFrom) {
-          const params = { name: actor.name, holder: escapeFrom.holderName, n: roll.hits, threshold: escapeFrom.net };
-          if (roll.hits >= escapeFrom.net) {
-            releaseHold(ctx, escapeFrom);
-            logAttack(ctx, escapeFrom.kind === 'pin' ? tk('{name} breaks free of the pin ({n} hit(s), threshold {threshold}).') : tk('{name} escapes {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
-          } else {
-            if (escapeFrom.kind === 'pin') escapeFrom.shortfall = escapeFrom.net - roll.hits;
-            logAttack(ctx, escapeFrom.kind === 'pin' ? tk('{name} fails to break free of the pin ({n} hit(s), threshold {threshold}).') : tk('{name} fails to escape {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || escapeFrom.gmOnly);
-          }
-          const { entry, ...out } = roll;
-          return { ...out, escaped: roll.hits >= escapeFrom.net };
-        }
-        // Reversal (interrupt, Run & Gun p. 124): hits ≥ the hold's net hits (Defiant Dance: −1) turn the grapple around.
-        if (reverseFrom) {
-          const params = { name: actor.name, holder: reverseFrom.holderName, n: roll.hits, threshold: reverseThreshold };
-          const ok = roll.hits >= reverseThreshold;
-          if (ok) reverseHold(ctx, reverseFrom, roll.hits, gmOnly);
-          else logAttack(ctx, tk('{name} fails to reverse {holder}’s hold ({n} hit(s), threshold {threshold}).'), params, gmOnly || reverseFrom.gmOnly);
-          const { entry, ...out } = roll;
-          return { ...out, reversed: ok };
-        }
-        // Area weapon: scatter, blast, a soak for every token caught in it.
-        if (area && point && map) {
-          const from = attackerToken ? { x: attackerToken.x, y: attackerToken.y } : null;
-          let land: Landing;
-          if (roll.critGlitch && from) land = { x: from.x, y: from.y, meters: cellDistance(from, point, mpc), scattered: true, fumble: true };
-          else {
-            land = rollScatter({ from, to: point, hits: roll.hits, dice: scatterDice(weapon), threshold: THROW_THRESHOLD, metersPerCell: mpc, width: map.width, height: map.height });
-            // Glitch: the scatter distance is doubled (SR5 p. 182, motion sensor).
-            if (roll.glitch && land.scattered) {
-              const clampTo = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v * 10) / 10));
-              land = { ...land, meters: land.meters * 2, x: clampTo(point.x + (land.x - point.x) * 2, map.width), y: clampTo(point.y + (land.y - point.y) * 2, map.height), glitch: true };
-            }
-          }
-          const blast: BlastProfile = blastOf(source, actor) || { dv: null, type: 'P', ap: 0, falloff: null, radius: null, damaging: false };
-          // What the blast leaves: an explosion (until the end of the Combat Turn) or a cloud / flash-pak (until the end of the fight).
-          const effect = areaEffectOf(source);
-          const lasting = LASTING_EFFECTS.includes(effect);
-          if (lasting && !blast.radius && !blastReach(blast)) blast.radius = 10;
-          const asked = TOXIN_BY_ID[str(p.toxinId, 20)];
-          const gas = asked && !asked.vector.includes('injection') ? asked : null; // injection toxins go in a syringe, not a grenade
-          const toxin = effect === 'gas' ? gas || TOXIN_BY_ID[toxinFromText(source) as string] || TOXIN_BY_ID.cs : null;
-          if (toxin) blast.damaging = false; // the toxin replaces the grenade's damage
-          if (action?.dv && blast.damaging) blast.dv! += action.dv;
-          const hits: BlastHit[] = [];
-          if (toxin) {
-            // Gas: a Toxin Resistance Test (BOD + WIL) for every token caught (a chemical seal, or a gas mask against an
-            // inhalation-only toxin, protects).
-            for (const tok of map.tokens || []) {
-              if (!tok.actorId || !ctx.state.actors[tok.actorId] || tok.vehicleId) continue; // a sealed vehicle is not poisoned
-              const m = cellDistance(tok, land, mpc);
-              if (m > blast.radius!) continue;
-              const victim = ctx.state.actors[tok.actorId];
-              const hidden = gmOnly || (victim.type === 'npc' && victim.hidden);
-              if (toxinProtection(victim, toxin) === 'immune') {
-                logAttack(ctx, tk('{target} is protected from the gas ({toxin}).'), { target: victim.name, toxin: { t: toxin.name } }, hidden);
-                continue;
-              }
-              const atk = push<Attack>(ctx.state, s.list, {
-                ...base, id: ctx.uid('atk'), kind: 'toxin', targetId: victim.id, targetTokenId: tok.id, targetName: victim.name,
-                toxinId: toxin.id, toxinName: { fr: toxin.name, en: toxin.en }, dv: toxin.power, modifiedDv: toxin.power, type: toxin.effects.includes('physical') ? 'P' : 'S',
-                ap: toxin.penetration, meters: m, status: 'soak', ...(hidden ? { gmOnly: true } : {}),
-              }, MAX_ATTACKS);
-              hits.push({ actorId: victim.id, tokenId: tok.id, name: victim.name, dv: toxin.power, meters: m, attackId: atk.id });
-            }
-          } else if (blast.damaging) {
-            for (const tok of map.tokens || []) {
-              if (!tok.actorId || !ctx.state.actors[tok.actorId]) continue;
-              const m = cellDistance(tok, land, mpc);
-              const dv = blastDvAt(blast, m);
-              if (dv <= 0) continue;
-              const victim = ctx.state.actors[tok.actorId];
-              const hitVehicle = tok.vehicleId ? vehicleOf(victim, tok.vehicleId) : null;
-              if (tok.vehicleId) {
-                // Area attacks damage the vehicle (and its passengers, who have their own tokens or are the GM's call — SR5 p. 205).
-                if (!hitVehicle) continue;
-                const atk = addVehicleSoak(ctx, {
-                  owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), attacker: actor, weaponName: biName(source), mapId: map.id, tokenId: tok.id,
-                  gmOnly: gmOnly || (victim.type === 'npc' && !!victim.hidden),
-                });
-                if (blast.type === 'S') atk.type = 'S';
-                hits.push({ actorId: victim.id, tokenId: tok.id, name: hitVehicle.name, dv, meters: m, attackId: atk.id });
-                continue;
-              }
-              const atk = push<Attack>(ctx.state, s.list, {
-                ...base, id: ctx.uid('atk'), kind: 'blast', targetId: victim.id, targetTokenId: tok.id, targetName: victim.name,
-                dv, type: blast.type, ap: blast.ap + (action?.ap || 0), meters: m, status: 'soak', modifiedDv: dv,
-                ...(gmOnly || (victim.type === 'npc' && victim.hidden) ? { gmOnly: true } : {}),
-              }, MAX_ATTACKS);
-              hits.push({ actorId: victim.id, tokenId: tok.id, name: victim.name, dv, meters: m, attackId: atk.id });
-            }
-          }
-          const b = push<Blast>(ctx.state, s.blasts, {
-            id: atkId, ts: ctx.now, mapId: map.id, attackerId: actor.id, attackerName: actor.name, weaponName: biName(source), from, aim: point,
-            x: land.x, y: land.y, meters: land.meters, scattered: !!land.scattered, dir: land.dir || null, dist: land.dist || null,
-            ...(land.fumble ? { fumble: true } : {}), ...(land.glitch ? { glitch: true } : {}), hitsRolled: roll.hits,
-            dv: blast.damaging ? blast.dv : null, type: blast.type, ap: blast.ap, falloff: blast.falloff, radius: blast.radius, reach: blastReach(blast), hits, ...(gmOnly ? { gmOnly: true } : {}),
-            effect, until: untilFor(ctx.state.combat, ctx.now, lasting ? { long: true } : { turns: 1 }), ...(toxin ? { toxinId: toxin.id, toxinName: { fr: toxin.name, en: toxin.en } } : {}),
-          }, MAX_BLASTS);
-          if (land.scattered) logAttack(ctx, tk('{weapon} scatters {m} m ({dir} on the diagram).'), { weapon: biName(source), m: land.meters, dir: land.dir ? land.dir[0] + land.dir[1] : '—' }, gmOnly);
-          else logAttack(ctx, tk('{weapon} lands right on the aimed point.'), { weapon: biName(source) }, gmOnly);
-          return { ...roll, entry: undefined, blastId: b.id, blast: b };
-        }
-        if (!target) {
-          const { entry, ...out } = roll;
-          return out;
-        }
-        // Targeted attack: the defender rolls next (no hit = missed at once).
-        const fireDef = roll.fire ? (roll.fire.defense !== undefined ? roll.fire.defense : FIRE_BY_ID[roll.fire.mode ?? '']?.defense || 0) : 0;
-        const noDamage = !!(action?.noDamage || charShot?.noDamage);
-        const atk = push<Attack>(ctx.state, s.list, {
-          ...base, id: atkId, kind: weapon?.kind === 'melee' || action?.kind === 'test' ? 'melee' : 'ranged', targetId: target.id, targetTokenId: targetToken?.id || null, targetName,
-          dv: noDamage ? null : dmg.dv === null ? null : dmg.dv + (action?.dv || 0) + (charShot?.dv || 0),
-          // Harder Knock (SR5 p. 195): the Stun weapon deals Physical damage.
-          type: charShot?.id === 'harder-knock' ? 'P' : dmg.type, ap: apOf(source) + (action?.ap || 0),
-          reach: weapon?.kind === 'melee' ? (Number(weapon.reach) || 0) + (action?.reach || 0) + (/troll/i.test(actor.metatype || '') ? 1 : 0) : 0,
-          defenseMod: (fireDef || 0) - (lock?.net || 0), ...(fireDef || lock ? { defenseLabel: lock ? (fireDef ? tk('fire mode, target lock') : tk('target lock')) : tk('fire mode') } : {}), actionDefense: action?.defense || 0,
-          ...(calledShot ? { calledShot: calledShot.id } : charShot ? { calledShot: charShot.id } : {}),
-          ...(roll.critGlitch ? { glitch: 'critical' as const } : roll.glitch ? { glitch: 'glitch' as const } : {}),
-          ...(weapon && usesAmmo(weapon) && isGelAmmo(weapon.ammoKind) ? { gel: true } : {}), ...(superior ? { superior: true } : {}),
-          ...(noDamage ? { noDamage: true } : {}), ...(range ? { range: { band: range.id, meters: range.meters } } : {}),
-          ...(cover ? { cover: { level: cover.level, los: cover.los, obscured: cover.obscured, reason: cover.reason } } : {}),
-          ...(weapon?.natural ? { natural: { power: weapon.natural.power, element: weapon.natural.element ?? null } } : {}),
-          ...(targetVehicle ? { vehicle: { vehicleId: targetVehicle.id, name: targetVehicle.name }, ...(/\(e\)|elec/i.test(String(source?.damage || '')) ? { electric: true } : {}) } : {}),
-          // Specific Target (Run & Gun p. 112-115), Break Weapon (p. 111), a Feint used up (p. 111-112).
-          ...(location ? { location: location.id, wantEffects: hitEffectsFor(location, effectIds(p.effects), 99), piercing: weapon?.kind !== 'melee' || weapon.skill === 'blades' } : {}),
-          ...(charShot?.id === 'break-weapon' ? { breakWhat: p.breakWhat === 'reach' ? 'reach' as const : 'accuracy' as const } : {}),
-          ...(feintOn ? { feint: Math.abs(feintOn.value) } : {}),
-          ...(shotLines.some((l) => l.technique) ? { shotEase: shotLines.filter((l) => l.technique).length } : {}),
-          status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }),
-          ...(target.type === 'npc' && target.hidden ? { gmOnly: true } : {}),
-        }, MAX_ATTACKS);
-        // The openings this attack used (Run & Gun p. 111-112).
-        if (feintOn || counter) s.openings = (s.openings || []).filter((o) => o !== feintOn && o !== counter);
-        if (atk.status === 'missed') {
-          logAttack(ctx, tk('{attacker} misses {target}.'), { attacker: atk.attackerName, target: atk.targetName }, atk.gmOnly);
-          knockDownGlitch(ctx, atk);
-          disarmFailed(ctx, atk);
-        }
-        const { entry, ...out } = roll;
-        return { ...out, attackId: atk.id };
+        // Multiple Attacks (SR5 p. 196): several targets share the pool.
+        if (Array.isArray(p.targets) && p.targets.length > 1) return rollMultiple(ctx, p);
+        return rollAttack(ctx, p, null);
       },
     },
 

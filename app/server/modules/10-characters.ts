@@ -22,6 +22,7 @@ import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts'
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { recordAction } from '../lib/combat-actions.ts';
+import { splitPool } from '../../shared/combat.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
 import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
@@ -904,6 +905,13 @@ export type RollInternal = {
   limitName?: 'physical' | 'mental' | 'social' | 'astral';
   /** Named lines added to the computed limit (a crowd backing its leader, 37-social); nothing when the test has no limit. */
   limitBonus?: RollBonusLine[];
+  /**
+   * Multiple Attacks (SR5 p. 196): this roll is attack `index` (0-based) of `of`; the pool, every modifier and Edge counted, is
+   * split as evenly as possible (shared/combat.ts splitPool). The Edge point is spent once, by the first attack.
+   */
+  split?: { of: number; index: number };
+  /** Soak with Body alone: armor does not count (an ammo shot's « resisted with Body », Run & Gun p. 116-118). */
+  noArmor?: boolean;
 };
 /** Called after a Second Chance rerolled a logged roll (37-social: a social test's net hits follow its rolls). */
 export const secondChanceHooks: Array<(ctx: ActionContext, entry: LogEntry) => void> = [];
@@ -1015,7 +1023,10 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     value: l.value, state: l.state, ...(l.mod.condition ? { condition: l.mod.condition } : {}), ...(l.mod.wireless ? { wireless: true } : {}),
     ...(l.mod.source.book ? { book: l.mod.source.book, page: l.mod.source.page } : {}),
   });
-  if (actor && test === 'soak') {
+  if (actor && test === 'soak' && internal.noArmor) {
+    parts.push('no armor');
+    internal.armorUsed = 0;
+  } else if (actor && test === 'soak') {
     // Soak: Body + armor (worn armor, its mods, implants / qualities armor) — never the client's figure.
     const full = derivedWithModifiers(actor, mods);
     const ap = Math.round(Number(internal.ap) || 0);
@@ -1077,14 +1088,23 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     }
   }
   const explode = !!payload.explode;
+  const laterSplit = !!internal.split && internal.split.index > 0; // a later attack of Multiple Attacks: the Edge point is already spent
   if (explode) {
     if (!actor) ctx.fail('Choose a character to use Edge');
-    if (actor.edge.current <= 0) ctx.fail('{name} has no Edge left', { name: actor.name });
+    if (actor.edge.current <= 0 && !laterSplit) ctx.fail('{name} has no Edge left', { name: actor.name });
     const e = attr(actor, 'EDG');
     pool += e;
     parts.push(`Edge +${e}`);
   }
   pool = Math.min(100, pool);
+  // Multiple Attacks (SR5 p. 196): this attack's share of the whole pool.
+  if (internal.split && internal.split.of > 1) {
+    const { of, index } = internal.split;
+    if (index === 0 && pool < of) ctx.fail('Not enough dice to split between {n} attacks', { n: of });
+    const share = Math.max(1, splitPool(pool, of, index));
+    if (share < pool) parts.push(`multiple attacks −${pool - share}`);
+    pool = share;
+  }
   if (pool <= 0) ctx.fail('Dice pool of zero: automatic failure');
   let limit = null;
   let limitLabel = null;
@@ -1147,7 +1167,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
       }
     } else limit = auto;
   }
-  if (explode) actor!.edge.current -= 1;
+  if (explode && !laterSplit) actor!.edge.current -= 1;
   const fire = shot ? applyShot(actor!, weapon!, shot) : null;
   const r = rollDice(pool, { limit, explode, rng: internal.rng });
   if (!label) {
