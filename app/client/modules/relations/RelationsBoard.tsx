@@ -8,21 +8,24 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './relations.css';
-import { Button, Empty, cx } from '../../lib/ui.tsx';
+import { Button, Empty, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
+import { setUI, useUI } from '../../lib/ui-store.ts';
 import { send } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
-import { REL_STATUSES, freeSpot, linkKindDef, nodeKindDef } from '/shared/relations.ts';
-import { cardImage, cardMissing, cardName, relationsOf } from './common.tsx';
-import { LinkPanel, NodePanel } from './RelPanels.tsx';
+import { REL_STATUSES, deriveLinks, freeSpot, linkKindDef, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
+import { cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
+import { refInfo } from '/shared/relations.ts';
+import { AutoLinkPanel, LinkPanel, NodePanel } from './RelPanels.tsx';
 import AddNodeModal from './AddNodeModal.tsx';
 import type { GameView, RelLink, RelNode } from '../../../shared/types.ts';
 
 type CardData = { node: RelNode; name: string; image: string; missing: boolean };
 type CardFlowNode = Node<CardData, 'card'>;
-type LinkData = { link: RelLink; label: string; offset: number };
+/** A stored link, or an automatic one (`derived`, drawn dashed, never stored). */
+type LinkData = { link?: RelLink; derived?: DerivedLink; label: string; offset: number };
 type LinkFlowEdge = Edge<LinkData, 'link'>;
 
-export type Selection = { type: 'node' | 'link'; id: string } | null;
+export type Selection = { type: 'node' | 'link' | 'auto'; id: string } | null;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Card
@@ -149,8 +152,14 @@ function Board({ game, openCampaign }: BoardProps) {
     });
   }, [rel.nodes, game.actors, game.bestiary, game.maps, game.city, game.campaign, sel]);
 
+  // Automatic links (quests, contacts, threads): recomputed from the campaign data, only between cards on the board.
+  const derived = useMemo<DerivedLink[]>(
+    () => (rel.settings.autoLinks ? deriveLinks(refSource(game), Object.values(rel.nodes), Object.values(rel.links)) : []),
+    [rel.settings.autoLinks, rel.nodes, rel.links, game.actors, game.bestiary, game.campaign],
+  );
+
   const edges = useMemo<LinkFlowEdge[]>(() => {
-    // Parallel links of the same pair get offsets 0, ±1, ±2… (×12 px).
+    // Parallel links of the same pair get offsets 0, ±1, ±2… (×24 px).
     const pairs = new Map<string, RelLink[]>();
     for (const l of Object.values(rel.links)) {
       const key = [l.from, l.to].sort().join('|');
@@ -162,7 +171,7 @@ function Board({ game, openCampaign }: BoardProps) {
       list.sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
       list.forEach((l, i) => offsets.set(l.id, list.length === 1 ? 0 : (i - (list.length - 1) / 2) * 24));
     }
-    return Object.values(rel.links).map((l) => {
+    const stored: LinkFlowEdge[] = Object.values(rel.links).map((l) => {
       const def = linkKindDef(l.kind);
       const selected = sel?.type === 'link' && sel.id === l.id;
       return {
@@ -176,7 +185,52 @@ function Board({ game, openCampaign }: BoardProps) {
         markerEnd: l.directed ? { type: MarkerType.ArrowClosed, color: def.color, width: 18, height: 18 } : undefined,
       };
     });
-  }, [rel.links, sel, game.config]);
+    const auto: LinkFlowEdge[] = derived.map((d) => {
+      const selected = sel?.type === 'auto' && sel.id === d.id;
+      return {
+        id: d.id,
+        type: 'link',
+        source: d.from,
+        target: d.to,
+        selected,
+        className: 'rel-auto',
+        data: { derived: d, label: t(d.label.key, d.label.params), offset: 0 },
+        style: { stroke: 'var(--dim)', strokeWidth: selected ? 3 : 1.5, strokeDasharray: '2 5' },
+        markerEnd: d.directed ? { type: MarkerType.ArrowClosed, color: 'var(--dim)', width: 16, height: 16 } : undefined,
+      };
+    });
+    return [...stored, ...auto];
+  }, [rel.links, derived, sel, game.config]);
+
+  // « Show on board » from another tab: select and centre the card, or offer to add it.
+  const relFocus = useUI().relFocus as RelFocus | null | undefined;
+  const [centerOn, setCenterOn] = useState<{ id: string; nonce: number } | null>(null);
+  useEffect(() => {
+    if (!relFocus) return;
+    setUI({ relFocus: null });
+    const card = Object.values(rel.nodes).find((n) => n.ref && refKey(n.ref) === refKey(relFocus.ref));
+    if (card) {
+      setSel({ type: 'node', id: card.id });
+      setCenterOn({ id: card.id, nonce: relFocus.nonce });
+      return;
+    }
+    const name = refInfo(refSource(game), relFocus.ref).name || t('(unnamed)');
+    (async () => {
+      if (!(await confirmAction(t('“{name}” is not on the board yet. Add it?', { name })))) return;
+      const id = await send<string>('relations/addNode', { node: { ref: relFocus.ref, ...viewCenter() } }).catch(() => null);
+      if (id) {
+        setSel({ type: 'node', id });
+        setCenterOn({ id, nonce: Date.now() });
+      }
+    })();
+  }, [relFocus?.nonce]);
+  // Centre once the card is in the state (a new card arrives with the next broadcast).
+  useEffect(() => {
+    const n = centerOn && rel.nodes[centerOn.id];
+    if (!n) return;
+    flow.setCenter(n.x + 95, n.y + 30, { zoom: Math.max(flow.getZoom(), 1), duration: 400 });
+    setCenterOn(null);
+  }, [centerOn, rel.nodes]);
 
   const onNodesChange = useCallback((changes: NodeChange<CardFlowNode>[]) => {
     // Selection and removal are driven by the server state / our own panel, not by React Flow.
@@ -202,6 +256,7 @@ function Board({ game, openCampaign }: BoardProps) {
   // A selection whose card / link is gone (deleted elsewhere, or not broadcast yet) simply shows no panel.
   const selNode = sel?.type === 'node' ? rel.nodes[sel.id] : undefined;
   const selLink = sel?.type === 'link' ? rel.links[sel.id] : undefined;
+  const selAuto = sel?.type === 'auto' ? derived.find((d) => d.id === sel.id) : undefined;
 
   return (
     <div className="rel-page">
@@ -213,6 +268,12 @@ function Board({ game, openCampaign }: BoardProps) {
           {t('Fit to screen')}
         </Button>
         <span className="muted small">{t('{n} cards · {l} links', { n: count, l: Object.keys(rel.links).length })}</span>
+        <Toggle
+          value={rel.settings.autoLinks}
+          onChange={(autoLinks) => send('relations/settings', { autoLinks }).catch(() => {})}
+          label={t('Automatic links')}
+          title={t('Dotted links drawn from the campaign: quests and their NPCs, maps and threads, contacts of characters')}
+        />
         <span className="faint small rel-hint">{t('Drag the knob on the right of a card onto another card to link them.')}</span>
       </div>
       <div className="rel-main">
@@ -227,7 +288,7 @@ function Board({ game, openCampaign }: BoardProps) {
             connectionMode={ConnectionMode.Loose}
             connectionRadius={40}
             onNodeClick={(_, n) => setSel({ type: 'node', id: n.id })}
-            onEdgeClick={(_, e) => setSel({ type: 'link', id: e.id })}
+            onEdgeClick={(_, e) => setSel({ type: e.data?.derived ? 'auto' : 'link', id: e.id })}
             onPaneClick={() => setSel(null)}
             onNodeDragStart={(_, _n, dragged) => dragged.forEach((n) => dragging.current.add(n.id))}
             onNodeDragStop={(_, _n, dragged) => {
@@ -255,10 +316,11 @@ function Board({ game, openCampaign }: BoardProps) {
             </div>
           )}
         </div>
-        {(selNode || selLink) && (
+        {(selNode || selLink || selAuto) && (
           <aside className="rel-side">
             {selNode && <NodePanel key={selNode.id} game={game} node={selNode} onSelect={setSel} openCampaign={openCampaign} />}
             {selLink && <LinkPanel key={selLink.id} game={game} link={selLink} onSelect={setSel} />}
+            {selAuto && <AutoLinkPanel key={selAuto.id} game={game} link={selAuto} onSelect={setSel} />}
           </aside>
         )}
       </div>

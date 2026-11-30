@@ -12,6 +12,7 @@ import {
 import { RewardsDialog } from '../sheet/CharactersPage.tsx';
 import type { CampaignAct, GameView, Quest, QuestPhase, QuestStatus } from '../../../shared/types.ts';
 import type { CampaignNav, DocsState, Focus } from './types.ts';
+import { ShowOnBoardButton } from '../relations/common.tsx';
 
 const FILTERS = [
   { id: 'all', label: tk('quests::All') },
@@ -372,6 +373,7 @@ function QuestCard({ game, quest, acts, open, onToggle, nav, docs, first, last, 
               <Button small variant="ghost" disabled={last} title={t("Move down in the act")} onClick={() => send('campaign/moveQuest', { questId: quest.id, dir: 1 })}>
                 ↓ {t('Move down')}
               </Button>
+              <ShowOnBoardButton refTo={{ type: 'quest', id: quest.id }} />
             </div>
             <Button
               small

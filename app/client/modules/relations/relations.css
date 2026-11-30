@@ -106,3 +106,4 @@
 }
 .rel-add-free .rel-add-kind { width: auto; flex: none; }
 .rel-add-free .input.grow { min-width: 0; }
+.rel-swatch-auto { background: transparent; border: 2px dotted var(--dim); }

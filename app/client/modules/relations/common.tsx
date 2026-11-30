@@ -1,4 +1,6 @@
-// Relationship board helpers shared by the board, its panels and the add dialog.
+// Relationship board helpers shared by the board, its panels, the add dialog and the « Show on board » buttons of
+// other modules (sheet, quests, threads, maps).
+import { Button } from '../../lib/ui.tsx';
 import { goTab, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
 import { refInfo, nodeName, type RefSource } from '/shared/relations.ts';
@@ -92,3 +94,27 @@ export function refOptions(game: GameView): RefOption[] {
 }
 
 export const refKey = (ref: RelRef): string => `${ref.type}:${ref.id}`;
+
+/** Pending « Show on board » request (UI store `relFocus`), read by the Campaign page and the board. */
+export interface RelFocus {
+  ref: RelRef;
+  nonce: number;
+}
+
+/** Opens Campaign → Connections and centres the card standing for `ref` (or offers to add it). */
+export function showOnBoard(ref: RelRef): void {
+  try {
+    localStorage.setItem('sr.campaign.tab', JSON.stringify('board'));
+  } catch {}
+  setUI({ sheetActorId: null, relFocus: { ref, nonce: Date.now() } satisfies RelFocus });
+  goTab('campaign');
+}
+
+/** « Show on board » button for other modules (GM only: the caller decides). */
+export function ShowOnBoardButton({ refTo, small = true }: { refTo: RelRef; small?: boolean }) {
+  return (
+    <Button small={small} variant="ghost" title={t('Find it on the relationship board (Campaign → Connections)')} onClick={() => showOnBoard(refTo)}>
+      {t('Show on board')}
+    </Button>
+  );
+}

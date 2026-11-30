@@ -2,9 +2,9 @@
 import { useRef } from 'react';
 import { Button, Field, Select, TextInput, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
 import { send, upload } from '../../lib/net.ts';
-import { t } from '../../lib/i18n.ts';
+import { t, tk } from '../../lib/i18n.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, linkKindDef, nodeKindDef, refInfo } from '/shared/relations.ts';
+import { REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, linkKindDef, nodeKindDef, refInfo, type DerivedLink, type DerivedReason } from '/shared/relations.ts';
 import { MdEditor } from '../campaign/common.tsx';
 import { REF_TYPE_LABELS, cardImage, cardMissing, cardName, openLabel, openRef, refSource } from './common.tsx';
 import type { Selection } from './RelationsBoard.tsx';
@@ -217,6 +217,57 @@ export function LinkPanel({ game, link, onSelect }: LinkPanelProps) {
           {t('Delete the link')}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Why an automatic link is drawn (English keys). */
+const DERIVED_WHY: Record<DerivedReason, string> = {
+  'quest-npc': tk('This NPC is linked to the quest (Campaign → Quests).'),
+  'quest-map': tk('This map is linked to the quest (Campaign → Quests).'),
+  'quest-thread': tk('The quest and the plot thread name each other.'),
+  contact: tk('This character has a contact with that name on their sheet.'),
+};
+
+interface AutoLinkPanelProps {
+  game: GameView;
+  link: DerivedLink;
+  onSelect: (s: Selection) => void;
+}
+
+/** An automatic link: where it comes from, and « Make it a real link » to label it, change it or reveal it later. */
+export function AutoLinkPanel({ game, link, onSelect }: AutoLinkPanelProps) {
+  const rel = game.relations!;
+  const from = rel.nodes[link.from];
+  const to = rel.nodes[link.to];
+  const label = t(link.label.key, link.label.params);
+  const promote = async () => {
+    const id = await send<string>('relations/addLink', { link: { from: link.from, to: link.to, kind: link.kind, label, directed: link.directed } }).catch(() => null);
+    if (id) onSelect({ type: 'link', id });
+  };
+  return (
+    <div className="rel-panel">
+      <div className="rel-panel-head">
+        <span className="rel-swatch big rel-swatch-auto" />
+        <div className="grow">
+          <div className="rel-panel-title">{label}</div>
+          <div className="small muted">{t('Automatic link')}</div>
+        </div>
+      </div>
+      <div className="rel-link-ends">
+        <button type="button" className="rel-chip" onClick={() => from && onSelect({ type: 'node', id: from.id })}>
+          {from ? cardName(game, from) : '?'}
+        </button>
+        <span className="mono">{link.directed ? '→' : '—'}</span>
+        <button type="button" className="rel-chip" onClick={() => to && onSelect({ type: 'node', id: to.id })}>
+          {to ? cardName(game, to) : '?'}
+        </button>
+      </div>
+      <p className="small muted">{t(DERIVED_WHY[link.reason])}</p>
+      <Button small variant="primary" onClick={promote}>
+        {t('Make it a real link')}
+      </Button>
+      <p className="faint small">{t('A real link can be labelled, coloured and given notes. The automatic one is then no longer drawn.')}</p>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useUI, setUI, getUI, toast } from '../../lib/ui-store.ts';
 import { themeOptions, lightingOptions, themeLabel, lightingLabel, renderThumbnail, isImageMap, wallsKey } from './renderer.ts';
 import { t, compare, getLang } from '../../lib/i18n.ts';
 import type { GameMap, GameView } from '../../../shared/types.ts';
+import { ShowOnBoardButton } from '../relations/common.tsx';
 
 const byName = (a: unknown, b: unknown) => String(a).localeCompare(String(b), getLang(), { numeric: true });
 import { MapEditor } from './editor.tsx';
@@ -265,6 +266,7 @@ function MapCard({ map, active, latest, onLibrary, onHost }: MapCardProps) {
             {t('Show')}
           </Button>
         )}
+        <ShowOnBoardButton refTo={{ type: 'map', id: map.id }} />
         {map.library && (
           <Button small variant="ghost" onClick={onLibrary} title={t('Update from the library or publish your fixes to it')}>
             {t('Library…')}

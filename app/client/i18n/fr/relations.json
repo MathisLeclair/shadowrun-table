@@ -63,5 +63,20 @@
   "Business": "Affaires",
   "Owns / controls": "Possède / contrôle",
   "Located at": "Se trouve à",
-  "{name} (already on the board)": "{name} (déjà sur le tableau)"
+  "{name} (already on the board)": "{name} (déjà sur le tableau)",
+  "This NPC is linked to the quest (Campaign → Quests).": "Ce PNJ est lié à la quête (Campagne → Quêtes).",
+  "This map is linked to the quest (Campaign → Quests).": "Cette carte est liée à la quête (Campagne → Quêtes).",
+  "The quest and the plot thread name each other.": "La quête et la piste se citent l'une l'autre.",
+  "This character has a contact with that name on their sheet.": "Ce personnage a un contact de ce nom sur sa fiche.",
+  "Automatic link": "Lien automatique",
+  "Make it a real link": "En faire un vrai lien",
+  "A real link can be labelled, coloured and given notes. The automatic one is then no longer drawn.": "Un vrai lien peut recevoir un libellé, une couleur et des notes. Le lien automatique n'est alors plus dessiné.",
+  "“{name}” is not on the board yet. Add it?": "« {name} » n'est pas encore sur le tableau. L'ajouter ?",
+  "Automatic links": "Liens automatiques",
+  "Dotted links drawn from the campaign: quests and their NPCs, maps and threads, contacts of characters": "Liens en pointillés tirés de la campagne : quêtes et leurs PNJ, cartes et pistes, contacts des personnages",
+  "Find it on the relationship board (Campaign → Connections)": "Le retrouver sur le tableau des liens (Campagne → Liens)",
+  "Show on board": "Voir sur le tableau",
+  "In this quest": "Dans cette quête",
+  "Takes place at": "Se déroule à",
+  "Contact (C{c} / L{l})": "Contact (R{c} / L{l})"
 }

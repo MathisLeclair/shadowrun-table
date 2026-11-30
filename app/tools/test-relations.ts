@@ -1,7 +1,7 @@
 // Relationship board tests: node tools/test-relations.ts  (pure helpers + isolated server on port 3700 or SR_TEST_PORT,
 // exit code != 0 on failure)
 import assert from 'node:assert/strict';
-import { CARD_BOX, REL_LINK_KINDS, freeSpot, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
+import { CARD_BOX, REL_LINK_KINDS, deriveLinks, freeSpot, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
 import { startServer, login, client, settle } from './test-client.ts';
 import type { RelationsState } from '../shared/types.ts';
 
@@ -69,6 +69,53 @@ await test('freeSpot: the spot itself when free, else the nearest free grid cell
   const s2 = freeSpot(cards, { x: 0, y: 0 });
   assert.notDeepEqual(s2, s1);
   assert.deepEqual(freeSpot(cards, { x: 0, y: 0 }), s2, 'deterministic');
+});
+
+
+await test('deriveLinks: quest ↔ NPCs (template, actor, spawned actor), maps, named threads', () => {
+  const s = {
+    actors: { a1: { id: 'a1', name: 'Reyes', templateId: 'tpl_reyes' }, a2: { id: 'a2', name: 'Bricks', type: 'pc', contacts: [] } },
+    maps: { m1: { id: 'm1', name: 'Labo' } },
+    bestiary: { tpl_ashe: { name: 'Dorian Ashe' } },
+    campaign: {
+      quests: [{ id: 'q1', title: 'Le labo', summary: 'Suivre la piste Hollow Pine', gmNotes: '', npcs: ['tpl_ashe', 'tpl_reyes'], maps: ['m1'] }],
+      threads: [{ id: 't1', label: 'Hollow Pine', notes: '' }, { id: 't2', label: 'Autre', notes: 'rien' }],
+    },
+  } as unknown as RefSource;
+  const cards = [
+    { id: 'cq', label: '', ref: { type: 'quest' as const, id: 'q1' } },
+    { id: 'ca', label: '', ref: { type: 'template' as const, id: 'tpl_ashe' } },
+    { id: 'cr', label: '', ref: { type: 'actor' as const, id: 'a1' } },
+    { id: 'cm', label: '', ref: { type: 'map' as const, id: 'm1' } },
+    { id: 'ct', label: '', ref: { type: 'thread' as const, id: 't1' } },
+    { id: 'ct2', label: '', ref: { type: 'thread' as const, id: 't2' } },
+  ];
+  const d = deriveLinks(s, cards, []);
+  const pairs = d.map((l) => `${l.reason}:${l.from}>${l.to}`).sort();
+  assert.deepEqual(pairs, ['quest-map:cq>cm', 'quest-npc:cq>ca', 'quest-npc:cq>cr', 'quest-thread:cq>ct']);
+  assert.equal(d.find((l) => l.reason === 'quest-map')!.directed, true);
+  // A stored link between the same two cards hides the automatic one.
+  assert.equal(deriveLinks(s, cards, [{ from: 'ca', to: 'cq' }]).some((l) => l.to === 'ca'), false);
+});
+
+await test('deriveLinks: contacts matched by name (accents, case), on actor and bestiary cards', () => {
+  const s = {
+    actors: { pc: { id: 'pc', name: 'Jane', type: 'pc', contacts: [{ name: 'perrine cabana', connection: 4, loyalty: 3 }, { name: 'Nobody' }] } },
+    maps: {},
+    bestiary: { tpl_p: { name: 'Perrine Cabana', contacts: [{ name: 'Jane' }] } },
+  } as unknown as RefSource;
+  const cards = [
+    { id: 'cj', label: '', ref: { type: 'actor' as const, id: 'pc' } },
+    { id: 'cp', label: 'Pérrine Cabana' },
+    { id: 'ct', label: '', ref: { type: 'template' as const, id: 'tpl_p' } },
+  ];
+  const d = deriveLinks(s, cards, []);
+  const jp = d.find((l) => l.from === 'cj' && l.to === 'cp');
+  assert.ok(jp, 'contact matched on a free card by its label');
+  assert.deepEqual(jp!.label, { key: 'Contact (C{c} / L{l})', params: { c: 4, l: 3 } });
+  assert.ok(d.some((l) => l.from === 'cj' && l.to === 'ct'), 'and on the bestiary card');
+  // ct → cj (the template's own contact) is the same pair as cj → ct: drawn once.
+  assert.equal(d.filter((l) => [l.from, l.to].sort().join() === 'cj,ct').length, 1);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
