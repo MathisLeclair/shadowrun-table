@@ -10,7 +10,8 @@ core-owned: `client/modules/core/Workspace.tsx` (UI), `client/lib/layout.ts` (pu
 |---|---|---|
 | **Split view** | top bar ◫ button, Ctrl/Cmd+click or middle click on a tab, or right-click → « Open in split view » | draggable divider (double-click: 50/50); bar of the second pane: tab picker, swap ⇄, side by side / stacked, float, pop out, close |
 | **Floating panels** | right-click a tab → « Open as floating panel », or ❐ in the split bar | drag by the title bar, resize by the corner, click to bring to front; always keeps its bar inside the main area |
-| **Pop-out window** | right-click a tab → « Pop out… », ⧉ in a pane bar or in the dock header | `/t/<slug>/?pane=<tab id>`: a real browser window, can go to another screen; main and dock tabs |
+| **Pop-out window** | right-click a tab → « Pop out… », ⧉ in a pane bar | `/t/<slug>/?pane=<tab id>`: a real browser window, can go to another screen |
+| **Panel pop-out** | ⧉ in the dock header | `/t/<slug>/?pane=dock`: the whole dock (Log & dice, Initiative, Sounds, Assistant…) with its tab bar in one window; ⇲ in it puts it back |
 | **Dock width** | drag the dock's left edge (double-click: default 370px) | 260–760px, at most 60% of the window |
 
 Clicking a top tab shows it in the main pane: a tab in the split pane swaps with the main one, a floating tab closes
@@ -106,7 +107,12 @@ ambience). Each window has its **own UI store**: selection, target, `viewMapId`�
 brings its window back. A blocked pop-up shows a toast.
 
 A popped-out tab leaves the table window while its window is open, and comes back when that window closes:
-- **Dock** tabs (Log & dice, Initiative, Sounds…) leave the dock; with every dock tab out, the dock folds away.
+- **The whole dock** (`DOCK_PANE` = `dock`, ⧉ in the dock header): the dock folds away and the top bar's ⇥ button
+  becomes ⧉, which brings the panel window to the front. The panel window has the dock's tab bar (its own choice of
+  tab) and ⇲ « Put the panel back », which closes it (`putBack()`: says « back » so the dock returns at once; a tab
+  opened by hand, which a script can't close, turns into a table window instead). Phones ignore it and keep their dock.
+- **Single dock tabs** (`?pane=log`…, no button any more, only by URL) leave the dock; with every dock tab out, the
+  dock folds away.
 - **Main** tabs leave the main pane, the split pane and the floats (`popTab()` in `layout.ts`: popping the main tab
   hands the main pane to the split tab, else to the next tab). The top bar still lists them, dimmed and marked ⧉:
   click brings the window to the front, right-click → « Bring back to this window » closes it (when the browser lets

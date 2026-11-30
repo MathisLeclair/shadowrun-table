@@ -52,6 +52,9 @@ export function useLayout(): Layout {
   return l;
 }
 
+/** Pane id of the whole dock (all its tabs, with their tab bar) popped out as one window. */
+export const DOCK_PANE = 'dock';
+
 /** Tab shown alone in this window when it is a pop-out (?pane=<id>), else null. */
 export const POPOUT_TAB: string | null = (() => {
   try {
@@ -68,7 +71,8 @@ export const POPOUT_TAB: string | null = (() => {
 // that stops answering comes back. Pings are answered from a message event, which a hidden or minimized pop-out still
 // handles at once (its timers would be throttled). Windows opened from here are also checked with w.closed.
 // ---------------------------------------------------------------------------
-type PopMsg = { type: 'open' | 'closed' | 'close'; tab: string } | { type: 'ping' };
+// open / closed: a pop-out came / went · back: a pop-out gives its tab back now · close: the table window takes it back.
+type PopMsg = { type: 'open' | 'closed' | 'back' | 'close'; tab: string } | { type: 'ping' };
 const PING_MS = 3000;
 const STALE_MS = 10000;
 
@@ -92,6 +96,8 @@ const pending = new Map<string, ReturnType<typeof setTimeout>>(); // « closed �
 const seen = new Map<string, number>(); // last « open » heard from each popped tab
 const opened = new Map<string, Window>(); // windows opened from this one
 let timer: ReturnType<typeof setInterval> | null = null;
+// Pop-out window only: it gave its tab back (no more « open » / « closed » from it until it is reloaded).
+let released = false;
 
 function setPopped(tab: string, on: boolean) {
   const t0 = pending.get(tab);
@@ -134,7 +140,6 @@ function check() {
 if (POPOUT_TAB) {
   // Pop-out window: say which tab it shows; « closed » when it goes away (also sent on a reload, then « open » again).
   const tab = POPOUT_TAB;
-  let released = false;
   if (channel)
     channel.onmessage = (e: MessageEvent<PopMsg>) => {
       const m = e.data;
@@ -155,6 +160,7 @@ if (POPOUT_TAB) {
       const m = e.data;
       if (!m || m.type === 'ping' || m.type === 'close' || typeof m.tab !== 'string') return;
       if (m.type === 'open') setPopped(m.tab, true);
+      else if (m.type === 'back') setPopped(m.tab, false);
       else if (!pending.has(m.tab) && popped.has(m.tab))
         // A reload of the pop-out says « closed » then « open »: wait a little so the tab doesn't flash back here.
         pending.set(
@@ -163,6 +169,20 @@ if (POPOUT_TAB) {
         );
     };
   post({ type: 'ping' });
+}
+
+/**
+ * In a pop-out window: give the tab back to the table window and close this one. A tab the user opened by hand can't
+ * be closed by script: it turns into a table window instead.
+ */
+export function putBack() {
+  if (!POPOUT_TAB) return;
+  released = true;
+  post({ type: 'back', tab: POPOUT_TAB });
+  window.close();
+  setTimeout(() => {
+    if (!window.closed) location.href = location.pathname;
+  }, 300);
 }
 
 /** The tabs currently open in their own window (left out of this window). */

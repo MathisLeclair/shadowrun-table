@@ -58,4 +58,5 @@
 .ws-pop { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .ws-pop > .main { flex: 1; }
 .ws-pop-dock { overflow: auto; background: var(--bg2); }
+.ws-pop-panel { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
 .ws-pop-offline { flex: none; background: var(--red); color: #fff; text-align: center; font: 600 12px var(--sans); padding: 3px; }

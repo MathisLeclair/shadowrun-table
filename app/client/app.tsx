@@ -10,9 +10,9 @@ import { connect, getToken, setToken, useGame, useConnected, logout, api, send, 
 import { useUI, getUI, setUI, toast, useLang } from './lib/ui-store.ts';
 import { t, tn, errorText, getLang, setLang, isLang, storedLang, storeLang, browserLang, expectUserLang, loadDictionaries } from './lib/i18n.ts';
 import { mainTabs, dockTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
-import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
+import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, DockOutButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
 import { PhoneNav } from './modules/core/PhoneNav.tsx';
-import { POPOUT_TAB, useLayout, usePoppedOut } from './lib/layout-store.ts';
+import { POPOUT_TAB, DOCK_PANE, useLayout, usePoppedOut, putBack } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
 import type { GameView } from '../shared/types.ts';
 
@@ -262,7 +262,10 @@ function Shell() {
     if (narrow && getUI().dockOpen) setUI({ dockOpen: false });
   }, [current?.id]);
   if (!game || !role || !current) return <div className="loading">{t('Connecting to the Matrix…')}</div>;
-  const docks = dockTabs.filter((tb) => tb.roles.includes(role) && !popped.has(tb.id));
+  // The whole dock popped out (DOCK_PANE): no dock here, a top bar button finds its window. Phones keep their dock
+  // (their bottom bar needs it).
+  const dockOut = popped.has(DOCK_PANE) && !narrow;
+  const docks = dockOut ? [] : dockTabs.filter((tb) => tb.roles.includes(role) && !popped.has(tb.id));
   const dock = docks.find((tb) => tb.id === ui.dockTab) || docks[0];
   const Dock = dock?.component;
   const dockShown = ui.dockOpen && !!Dock;
@@ -294,10 +297,14 @@ function Shell() {
               <LangSwitch value={lang} onChange={pickLangLoggedIn} />
               {connDot}
               {pill}
-              {docks.length > 0 && (
-                <button className="icon-btn" title={ui.dockOpen ? t('Hide the panel') : t('Show the panel')} onClick={() => setUI({ dockOpen: !ui.dockOpen })}>
-                  {ui.dockOpen ? '⇥' : '⇤'}
-                </button>
+              {dockOut ? (
+                <DockOutButton />
+              ) : (
+                docks.length > 0 && (
+                  <button className="icon-btn" title={ui.dockOpen ? t('Hide the panel') : t('Show the panel')} onClick={() => setUI({ dockOpen: !ui.dockOpen })}>
+                    {ui.dockOpen ? '⇥' : '⇤'}
+                  </button>
+                )
               )}
               <button className="icon-btn" title={t('Log out')} onClick={logout}>
                 ⏻
@@ -320,7 +327,7 @@ function Shell() {
               value={dock.id}
               onChange={(id) => setUI({ dockTab: id })}
             />
-            <DockPopButton tab={dock.id} />
+            <DockPopButton />
             {narrow && (
               <button type="button" className="icon-btn ws-btn" title={t('Close')} aria-label={t('Close')} onClick={() => setUI({ dockOpen: false })}>
                 ✕
@@ -367,8 +374,9 @@ function SheetModal({ game, lang }: { game: GameView; lang: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Pop-out window (/t/<slug>/?pane=<tab id>): one main or dock tab alone, e.g. on a second screen.
-// Same login (the token is shared by the browser), its own connection; no ambience audio (the main window plays it).
+// Pop-out window (/t/<slug>/?pane=<tab id>): one main or dock tab alone, or the whole dock (?pane=dock), e.g. on a
+// second screen. Same login (the token is shared by the browser), its own connection; no ambience audio (the main
+// window plays it).
 // ---------------------------------------------------------------------------
 function PopoutShell({ tabId }: { tabId: string }) {
   const game = useGame();
@@ -376,10 +384,11 @@ function PopoutShell({ tabId }: { tabId: string }) {
   const lang = useLang();
   const role = game?.me.role;
   const fits = (tb: (typeof mainTabs)[number]) => !!game && !!role && tb.roles.includes(role) && (!tb.visible || tb.visible(game));
-  const main = mainTabs.find((tb) => tb.id === tabId && fits(tb));
-  const dockTab = main ? null : dockTabs.find((tb) => tb.id === tabId && fits(tb));
+  const isDock = tabId === DOCK_PANE;
+  const main = isDock ? null : mainTabs.find((tb) => tb.id === tabId && fits(tb));
+  const dockTab = isDock || main ? null : dockTabs.find((tb) => tb.id === tabId && fits(tb));
   const tab = main || dockTab;
-  const label = tab ? t(tab.label) : '';
+  const label = isDock ? t('Panel') : tab ? t(tab.label) : '';
   const tableName = game?.config?.campaignName;
   useEffect(() => {
     if (label) document.title = tableName ? t('{tab} — {name}', { tab: label, name: tableName }) : label;
@@ -390,12 +399,46 @@ function PopoutShell({ tabId }: { tabId: string }) {
     <div className="ws-pop">
       {!online && <div className="ws-pop-offline">{t('Disconnected — reconnecting…')}</div>}
       {game.ui?.announcement && <div className="announcement">{game.ui.announcement}</div>}
-      <main className={'main' + (dockTab ? ' ws-pop-dock' : '')}>{C ? <C key={lang} game={game} /> : <div className="loading">{t('This view is not available')}</div>}</main>
+      {isDock ? (
+        <main className="main ws-pop-dock ws-pop-panel">
+          <DockWindow game={game} lang={lang} />
+        </main>
+      ) : (
+        <main className={'main' + (dockTab ? ' ws-pop-dock' : '')}>{C ? <C key={lang} game={game} /> : <div className="loading">{t('This view is not available')}</div>}</main>
+      )}
       <SheetModal game={game} lang={lang} />
       {popoutGlobalComponents.map((G, i) => (
         <G key={i} game={game} />
       ))}
     </div>
+  );
+}
+
+/** The whole dock in a pop-out window: its tab bar (own choice of tab, per window) and a button to put it back. */
+function DockWindow({ game, lang }: { game: GameView; lang: string }) {
+  const ui = useUI();
+  const role = game.me.role;
+  const docks = dockTabs.filter((tb) => tb.roles.includes(role));
+  const dock = docks.find((tb) => tb.id === ui.dockTab) || docks[0];
+  const Dock = dock?.component;
+  if (!dock || !Dock) return <div className="loading">{t('This view is not available')}</div>;
+  return (
+    <>
+      <div className="ws-dock-head">
+        <Tabs
+          className="dock-tabs"
+          tabs={docks.map((d) => ({ id: d.id, label: t(d.label), badge: d.badge ? d.badge(game) : null }))}
+          value={dock.id}
+          onChange={(id) => setUI({ dockTab: id })}
+        />
+        <button type="button" className="icon-btn ws-btn" title={t('Put the panel back in the table window')} aria-label={t('Put the panel back in the table window')} onClick={putBack}>
+          ⇲
+        </button>
+      </div>
+      <div className="dock-body">
+        <Dock key={lang} game={game} />
+      </div>
+    </>
   );
 }
 

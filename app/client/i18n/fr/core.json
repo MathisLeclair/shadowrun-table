@@ -202,5 +202,9 @@
   "Recrop": "Recadrer",
   "Bring its window to the front": "Mettre sa fenêtre au premier plan",
   "Bring back to this window": "Ramener dans cette fenêtre",
-  "In its own window · click: bring it to the front · right-click: bring it back here": "Dans sa propre fenêtre · clic : la mettre au premier plan · clic droit : la ramener ici"
+  "In its own window · click: bring it to the front · right-click: bring it back here": "Dans sa propre fenêtre · clic : la mettre au premier plan · clic droit : la ramener ici",
+  "Panel": "Panneau",
+  "Pop the panel out to a new window": "Détacher le panneau dans une nouvelle fenêtre",
+  "The panel is in its own window: click to bring it to the front": "Le panneau est dans sa propre fenêtre : cliquer pour la mettre au premier plan",
+  "Put the panel back in the table window": "Remettre le panneau dans la fenêtre de la table"
 }
