@@ -280,3 +280,179 @@ export function deriveLinks(src: DeriveSource, cards: DeriveCard[], links: Array
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Finding your way: neighbourhood (focus mode) and the « Tidy up » force layout (#115).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Ids of the cards within `depth` links of `id` (itself included). Links are followed both ways. */
+export function neighbourhood(links: Array<{ from: string; to: string }>, id: string, depth: number): Set<string> {
+  const adj = new Map<string, string[]>();
+  for (const l of links) {
+    if (!adj.has(l.from)) adj.set(l.from, []);
+    if (!adj.has(l.to)) adj.set(l.to, []);
+    adj.get(l.from)!.push(l.to);
+    adj.get(l.to)!.push(l.from);
+  }
+  const seen = new Set([id]);
+  let frontier = [id];
+  for (let d = 0; d < depth && frontier.length; d++) {
+    const next: string[] = [];
+    for (const n of frontier) for (const m of adj.get(n) || []) if (!seen.has(m)) (seen.add(m), next.push(m));
+    frontier = next;
+  }
+  return seen;
+}
+
+export interface LayoutOptions {
+  /** Only these cards move (default: all); the others still push and pull. */
+  movable?: Set<string>;
+  iterations?: number;
+  /** Ideal distance between linked card centres. */
+  spacing?: number;
+}
+
+/**
+ * Deterministic force layout (Fruchterman-Reingold with linear cooling and a pull toward the centre): linked cards pull
+ * together, every pair pushes apart, starting from the current positions. Returns the new top-left positions of the movable cards, rounded.
+ */
+export function forceLayout(
+  cards: Array<{ id: string; x: number; y: number }>,
+  links: Array<{ from: string; to: string }>,
+  { movable, iterations = 200, spacing = 240 }: LayoutOptions = {},
+): Record<string, { x: number; y: number }> {
+  const n = cards.length;
+  if (!n) return {};
+  const idx = new Map(cards.map((c, i) => [c.id, i]));
+  const px = cards.map((c) => c.x + CARD_BOX.w / 2);
+  const py = cards.map((c) => c.y + CARD_BOX.h / 2);
+  const moves = cards.map((c) => !movable || movable.has(c.id));
+  // Cards on the same spot are spread on a small circle first (by index: deterministic).
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < i; j++) {
+      if (Math.abs(px[i] - px[j]) < 1 && Math.abs(py[i] - py[j]) < 1 && moves[i]) {
+        px[i] += Math.cos(i * 2.399) * 40;
+        py[i] += Math.sin(i * 2.399) * 40;
+      }
+    }
+  }
+  const edges = links.map((l) => [idx.get(l.from), idx.get(l.to)]).filter((e): e is [number, number] => e[0] !== undefined && e[1] !== undefined && e[0] !== e[1]);
+  const k = spacing;
+  // A start much wider than the result should be (a board spread by hand, a previous layout) is shrunk first.
+  {
+    const ids = [...Array(n).keys()].filter((i) => moves[i]);
+    if (ids.length > 1) {
+      const xs = ids.map((i) => px[i]);
+      const ys = ids.map((i) => py[i]);
+      const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const target = spacing * Math.sqrt(ids.length) * 1.2;
+      if (size > target) {
+        const mx = xs.reduce((a, b) => a + b, 0) / ids.length;
+        const my = ys.reduce((a, b) => a + b, 0) / ids.length;
+        const f = target / size;
+        for (const i of ids) {
+          px[i] = mx + (px[i] - mx) * f;
+          py[i] = my + (py[i] - my) * f;
+        }
+      }
+    }
+  }
+  // Centre of the cards: everything is pulled toward it (gravity), so groups without links do not drift away.
+  const cx0 = px.reduce((a, b) => a + b, 0) / n;
+  const cy0 = py.reduce((a, b) => a + b, 0) / n;
+  const gravity = 0.6;
+  const t0 = spacing / 2;
+  const dx = new Float64Array(n);
+  const dy = new Float64Array(n);
+  for (let it = 0; it < iterations; it++) {
+    dx.fill(0);
+    dy.fill(0);
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        let ex = px[i] - px[j];
+        let ey = py[i] - py[j];
+        let d2 = ex * ex + ey * ey;
+        if (d2 < 1) {
+          ex = ((i - j) % 3) + 0.5;
+          ey = 1;
+          d2 = ex * ex + ey * ey;
+        }
+        const d = Math.sqrt(d2);
+        // Cards are wide: push harder sideways when they overlap.
+        const f = (k * k) / d;
+        const fx = (ex / d) * f;
+        const fy = (ey / d) * f;
+        dx[i] += fx;
+        dy[i] += fy;
+        dx[j] -= fx;
+        dy[j] -= fy;
+      }
+    }
+    for (const [a, b] of edges) {
+      const ex = px[a] - px[b];
+      const ey = py[a] - py[b];
+      const d = Math.sqrt(ex * ex + ey * ey) || 1;
+      const f = (d * d) / k;
+      const fx = (ex / d) * f;
+      const fy = (ey / d) * f;
+      dx[a] -= fx;
+      dy[a] -= fy;
+      dx[b] += fx;
+      dy[b] += fy;
+    }
+    for (let i = 0; i < n; i++) {
+      const gx = px[i] - cx0;
+      const gy = py[i] - cy0;
+      const gd = Math.sqrt(gx * gx + gy * gy);
+      if (gd > 0) {
+        dx[i] -= (gx / gd) * ((gravity * gd * gd) / k);
+        dy[i] -= (gy / gd) * ((gravity * gd * gd) / k);
+      }
+    }
+    // Linear cooling: big moves first, then small adjustments.
+    const temp = Math.max(1, t0 * (1 - it / iterations));
+    for (let i = 0; i < n; i++) {
+      if (!moves[i]) continue;
+      const d = Math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]) || 1;
+      const step = Math.min(d, temp);
+      px[i] += (dx[i] / d) * step;
+      py[i] += (dy[i] / d) * step;
+    }
+  }
+  // Cards are wide boxes, not points: push apart the ones still overlapping, along the axis that overlaps least.
+  for (let pass = 0; pass < 40; pass++) {
+    let moved = false;
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (!moves[i] && !moves[j]) continue;
+        const ox = CARD_BOX.w - Math.abs(px[i] - px[j]);
+        const oy = CARD_BOX.h - Math.abs(py[i] - py[j]);
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        const share = moves[i] && moves[j] ? 0.5 : 1;
+        if (ox / CARD_BOX.w < oy / CARD_BOX.h) {
+          const s = (px[i] < px[j] || (px[i] === px[j] && i < j) ? -1 : 1) * ox * share;
+          if (moves[i]) px[i] += s;
+          if (moves[j]) px[j] -= s;
+        } else {
+          const s = (py[i] < py[j] || (py[i] === py[j] && i < j) ? -1 : 1) * oy * share;
+          if (moves[i]) py[i] += s;
+          if (moves[j]) py[j] -= s;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  const out: Record<string, { x: number; y: number }> = {};
+  cards.forEach((c, i) => {
+    if (moves[i]) out[c.id] = { x: Math.round(px[i] - CARD_BOX.w / 2), y: Math.round(py[i] - CARD_BOX.h / 2) };
+  });
+  return out;
+}
+
+/** Does a card match a search (name, subtitle, tags; accent / case-insensitive)? */
+export function cardMatches(name: string, card: { subtitle?: string; tags?: string[] }, needle: string): boolean {
+  const q = fold(needle);
+  if (!q) return true;
+  return fold(`${name} ${card.subtitle || ''} ${(card.tags || []).join(' ')}`).includes(q);
+}

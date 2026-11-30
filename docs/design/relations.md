@@ -1,6 +1,6 @@
 # Relationship board — design (issue #112)
 
-Status: **partly built** (#113 GM board, #114 automatic links done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
+Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
 facts move to `docs/modules/relations.md` and this page keeps only what is still to do.
 
 Goal: the GM sees the campaign as a web — NPCs, runners, corporations, gangs, places, projects and plot threads, and
@@ -100,14 +100,10 @@ to build.
 Built 2026-11-30: `deriveLinks()`, dotted links, « Make it a real link », « Show on board » from the sheet, quests,
 threads and maps. Facts: [modules/relations.md](../modules/relations.md#automatic-links).
 
-## Finding your way in a big board — *#115*
+## Finding your way in a big board — *#115, done*
 
-- Search box (label, subtitle, tags) that centres on the match.
-- Filters: node kinds, status (hide dead / gone), act, tag; « focus » mode = the selected node and its neighbours at
-  depth 1 or 2, the rest faded.
-- « Tidy up »: force layout (`forceLayout()` in `shared/relations.ts`, pure and deterministic, tested in Node) for the
-  selected nodes or all, saved through `moveNodes`.
-- Colour legend of link kinds; groups = org nodes with « member-of » links (no nested canvas).
+Built 2026-11-30: search, filters, focus mode, « Tidy up », legend. Facts:
+[modules/relations.md](../modules/relations.md#finding-your-way).
 
 ## Player reveals — *#116*
 
