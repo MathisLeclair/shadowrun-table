@@ -1,7 +1,7 @@
 // Relationship board tests: node tools/test-relations.ts  (pure helpers + isolated server on port 3700 or SR_TEST_PORT,
 // exit code != 0 on failure)
 import assert from 'node:assert/strict';
-import { CARD_BOX, REL_LINK_KINDS, deriveLinks, freeSpot, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
+import { CARD_BOX, REL_LINK_KINDS, cardMatches, deriveLinks, forceLayout, freeSpot, neighbourhood, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
 import { startServer, login, client, settle } from './test-client.ts';
 import type { RelationsState } from '../shared/types.ts';
 
@@ -116,6 +116,37 @@ await test('deriveLinks: contacts matched by name (accents, case), on actor and 
   assert.ok(d.some((l) => l.from === 'cj' && l.to === 'ct'), 'and on the bestiary card');
   // ct → cj (the template's own contact) is the same pair as cj → ct: drawn once.
   assert.equal(d.filter((l) => [l.from, l.to].sort().join() === 'cj,ct').length, 1);
+});
+
+
+await test('neighbourhood: depth 1 and 2, both directions', () => {
+  const links = [{ from: 'a', to: 'b' }, { from: 'c', to: 'b' }, { from: 'c', to: 'd' }, { from: 'x', to: 'y' }];
+  assert.deepEqual([...neighbourhood(links, 'a', 1)].sort(), ['a', 'b']);
+  assert.deepEqual([...neighbourhood(links, 'a', 2)].sort(), ['a', 'b', 'c']);
+  assert.deepEqual([...neighbourhood(links, 'b', 1)].sort(), ['a', 'b', 'c']);
+  assert.deepEqual([...neighbourhood(links, 'z', 2)], ['z']);
+});
+
+await test('forceLayout: deterministic, spreads stacked cards, keeps linked cards closer, fixed cards stay', () => {
+  const cards = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 0, y: 0 }, { id: 'c', x: 0, y: 0 }, { id: 'd', x: 0, y: 0 }, { id: 'f', x: 500, y: 500 }];
+  const links = [{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }];
+  const movable = new Set(['a', 'b', 'c', 'd']);
+  const p1 = forceLayout(cards, links, { movable });
+  assert.deepEqual(p1, forceLayout(cards, links, { movable }), 'same input, same output');
+  assert.equal(p1.f, undefined, 'a fixed card is not returned');
+  const dist = (u: string, v: string) => Math.hypot(p1[u].x - p1[v].x, p1[u].y - p1[v].y);
+  for (const [u, v] of [['a', 'b'], ['a', 'c'], ['b', 'd'], ['c', 'd']]) assert.ok(dist(u, v) > CARD_BOX.h, `${u}-${v} no longer stacked`);
+  assert.ok(dist('a', 'b') < dist('a', 'c') && dist('c', 'd') < dist('b', 'd'), 'linked cards closer than unlinked ones');
+  assert.deepEqual(forceLayout([], []), {});
+});
+
+await test('cardMatches: name, subtitle, tags, accents and case', () => {
+  assert.equal(cardMatches('Perrine Cabana', {}, 'perr'), true);
+  assert.equal(cardMatches('X', { subtitle: 'Fixer de Redmond' }, 'redmond'), true);
+  assert.equal(cardMatches('X', { tags: ['Corpo'] }, 'corpo'), true);
+  assert.equal(cardMatches('Élise', {}, 'elise'), true);
+  assert.equal(cardMatches('X', {}, 'zzz'), false);
+  assert.equal(cardMatches('X', {}, '  '), true);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

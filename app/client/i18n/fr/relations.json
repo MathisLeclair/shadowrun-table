@@ -78,5 +78,22 @@
   "Show on board": "Voir sur le tableau",
   "In this quest": "Dans cette quête",
   "Takes place at": "Se déroule à",
-  "Contact (C{c} / L{l})": "Contact (R{c} / L{l})"
+  "Contact (C{c} / L{l})": "Contact (R{c} / L{l})",
+  "Find a card…": "Chercher une carte…",
+  "{n} found": "{n} trouvée(s)",
+  "Show: {kind}": "Afficher : {kind}",
+  "Hide: {kind}": "Masquer : {kind}",
+  "Hide dead / gone": "Masquer morts / disparus",
+  "All acts": "Tous les actes",
+  "All tags": "Toutes les étiquettes",
+  "Focus: off": "Focus : non",
+  "Focus: neighbours": "Focus : voisins",
+  "Focus: 2 steps": "Focus : 2 niveaux",
+  "Fade the cards far from the selected one": "Estomper les cartes éloignées de la carte sélectionnée",
+  "Select a card to focus on it": "Sélectionnez une carte pour faire le focus dessus",
+  "Clear filters": "Effacer les filtres",
+  "Rearrange the {n} cards shown? Linked cards are pulled together.": "Réorganiser les {n} cartes affichées ? Les cartes liées sont rapprochées.",
+  "Spread the cards shown: linked cards are pulled together, the others pushed apart": "Répartir les cartes affichées : les cartes liées se rapprochent, les autres s'écartent",
+  "Tidy up": "Ranger",
+  "Legend": "Légende"
 }

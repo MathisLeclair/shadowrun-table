@@ -12,11 +12,12 @@ import { Button, Empty, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
 import { setUI, useUI } from '../../lib/ui-store.ts';
 import { send } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
-import { REL_STATUSES, deriveLinks, freeSpot, linkKindDef, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
+import { REL_STATUSES, cardMatches, deriveLinks, forceLayout, freeSpot, linkKindDef, neighbourhood, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
 import { cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
 import { refInfo } from '/shared/relations.ts';
 import { AutoLinkPanel, LinkPanel, NodePanel } from './RelPanels.tsx';
 import AddNodeModal from './AddNodeModal.tsx';
+import { FilterBar, Legend, cardVisible, useBoardFilter } from './BoardTools.tsx';
 import type { GameView, RelLink, RelNode } from '../../../shared/types.ts';
 
 type CardData = { node: RelNode; name: string; image: string; missing: boolean };
@@ -158,6 +159,25 @@ function Board({ game, openCampaign }: BoardProps) {
     [rel.settings.autoLinks, rel.nodes, rel.links, game.actors, game.bestiary, game.campaign],
   );
 
+  // Filters hide cards; search and focus fade the others.
+  const [filter, setFilter] = useBoardFilter();
+  const [legend, setLegend] = useState(false);
+  const fkey = JSON.stringify([filter.hiddenKinds, filter.hideGone, filter.act, filter.tag]);
+  const visible = useMemo(() => new Set(Object.values(rel.nodes).filter((n) => cardVisible(n, filter)).map((n) => n.id)), [rel.nodes, fkey]);
+  const matchIds = useMemo(
+    () => (filter.q.trim() ? new Set(Object.values(rel.nodes).filter((n) => visible.has(n.id) && cardMatches(cardName(game, n), n, filter.q)).map((n) => n.id)) : null),
+    [rel.nodes, visible, filter.q, game.actors, game.bestiary, game.maps, game.campaign],
+  );
+  const focusIds = useMemo(
+    () => (filter.focus && sel?.type === 'node' && rel.nodes[sel.id] ? neighbourhood([...Object.values(rel.links), ...derived], sel.id, filter.focus) : null),
+    [filter.focus, sel, rel.nodes, rel.links, derived],
+  );
+  const lit = (id: string) => (!matchIds || matchIds.has(id)) && (!focusIds || focusIds.has(id));
+  const shownNodes = useMemo(
+    () => nodes.map((n) => ({ ...n, hidden: !visible.has(n.id), className: lit(n.id) ? undefined : 'rel-faded' })),
+    [nodes, visible, matchIds, focusIds],
+  );
+
   const edges = useMemo<LinkFlowEdge[]>(() => {
     // Parallel links of the same pair get offsets 0, ±1, ±2… (×24 px).
     const pairs = new Map<string, RelLink[]>();
@@ -201,6 +221,32 @@ function Board({ game, openCampaign }: BoardProps) {
     });
     return [...stored, ...auto];
   }, [rel.links, derived, sel, game.config]);
+  const shownEdges = useMemo(
+    () => edges.map((e) => (lit(e.source) && lit(e.target) ? e : { ...e, className: cx(e.className, 'rel-faded') })),
+    [edges, matchIds, focusIds],
+  );
+
+  /** Enter in the search box: select and centre the first match. */
+  const findFirst = () => {
+    const id = matchIds && [...matchIds][0];
+    const n = id && rel.nodes[id];
+    if (!n) return;
+    setSel({ type: 'node', id: n.id });
+    flow.setCenter(n.x + 95, n.y + 30, { zoom: Math.max(flow.getZoom(), 1), duration: 400 });
+  };
+
+  /** « Tidy up »: force layout of the cards shown, saved in batches. */
+  const tidy = async () => {
+    const cards = Object.values(rel.nodes).filter((n) => visible.has(n.id));
+    if (cards.length < 2) return;
+    if (!(await confirmAction(t('Rearrange the {n} cards shown? Linked cards are pulled together.', { n: cards.length })))) return;
+    const ids = new Set(cards.map((c) => c.id));
+    const ls = [...Object.values(rel.links), ...derived].filter((l) => ids.has(l.from) && ids.has(l.to));
+    const pos = forceLayout(cards, ls, { movable: ids });
+    const moves = Object.entries(pos).map(([id, p]) => ({ id, ...p }));
+    for (let i = 0; i < moves.length; i += 200) await send('relations/moveNodes', { moves: moves.slice(i, i + 200) }).catch(() => {});
+    setTimeout(() => flow.fitView({ padding: 0.15, maxZoom: 1.2, duration: 400 }), 300);
+  };
 
   // « Show on board » from another tab: select and centre the card, or offer to add it.
   const relFocus = useUI().relFocus as RelFocus | null | undefined;
@@ -268,6 +314,12 @@ function Board({ game, openCampaign }: BoardProps) {
           {t('Fit to screen')}
         </Button>
         <span className="muted small">{t('{n} cards · {l} links', { n: count, l: Object.keys(rel.links).length })}</span>
+        <Button small onClick={tidy} disabled={visible.size < 2} title={t('Spread the cards shown: linked cards are pulled together, the others pushed apart')}>
+          {t('Tidy up')}
+        </Button>
+        <Button small variant={legend ? 'primary' : 'ghost'} onClick={() => setLegend(!legend)}>
+          {t('Legend')}
+        </Button>
         <Toggle
           value={rel.settings.autoLinks}
           onChange={(autoLinks) => send('relations/settings', { autoLinks }).catch(() => {})}
@@ -276,11 +328,12 @@ function Board({ game, openCampaign }: BoardProps) {
         />
         <span className="faint small rel-hint">{t('Drag the knob on the right of a card onto another card to link them.')}</span>
       </div>
+      <FilterBar game={game} filter={filter} setFilter={setFilter} matches={matchIds?.size || 0} hasSelection={sel?.type === 'node'} onFind={findFirst} />
       <div className="rel-main">
         <div className="rel-canvas" ref={wrap}>
           <ReactFlow<CardFlowNode, LinkFlowEdge>
-            nodes={nodes}
-            edges={edges}
+            nodes={shownNodes}
+            edges={shownEdges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
@@ -304,12 +357,17 @@ function Board({ game, openCampaign }: BoardProps) {
             fitView
             fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
             colorMode="dark"
-            proOptions={{ hideAttribution: true }}
+            attributionPosition="top-right"
           >
             <Background gap={24} size={1} />
             <Controls showInteractive={false} />
             <MiniMap pannable zoomable nodeColor={(n) => `var(--rel-${(n as CardFlowNode).data.node.kind})`} maskColor="rgba(11, 14, 18, 0.7)" />
           </ReactFlow>
+          {legend && (
+            <div className="rel-legend-wrap">
+              <Legend />
+            </div>
+          )}
           {!count && (
             <div className="rel-empty">
               <Empty>{t('No card yet. Add the people, organisations and places of your story, then link them.')}</Empty>

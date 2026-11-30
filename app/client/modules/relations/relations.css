@@ -107,3 +107,33 @@
 .rel-add-free .rel-add-kind { width: auto; flex: none; }
 .rel-add-free .input.grow { min-width: 0; }
 .rel-swatch-auto { background: transparent; border: 2px dotted var(--dim); }
+
+/* Filters, focus, legend (#115) */
+.rel-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rel-search { display: flex; align-items: center; gap: 6px; }
+.rel-search .input { width: 200px; }
+.rel-kind-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.rel-kind-chips .rel-chip { --k: var(--rel-person); opacity: .45; }
+.rel-kind-chips .rel-chip.on-kind { opacity: 1; border-color: var(--k); color: var(--text); }
+.rel-chip.rk-org { --k: var(--rel-org); }
+.rel-chip.rk-place { --k: var(--rel-place); }
+.rel-chip.rk-thing { --k: var(--rel-thing); }
+.rel-chip.rk-event { --k: var(--rel-event); }
+.rel-chip.rk-quest { --k: var(--rel-quest); }
+.rel-chip.rk-thread { --k: var(--rel-thread); }
+.rel-filter-select { width: auto; }
+.rel-canvas .react-flow__node.rel-faded { opacity: .18; }
+.rel-canvas .react-flow__edge.rel-faded { opacity: .1; }
+.rel-legend { display: flex; gap: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 12px; color: var(--text); }
+.rel-legend-col { display: flex; flex-direction: column; gap: 3px; }
+.rel-legend-row { --k: var(--rel-person); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rel-legend-row.rk-org { --k: var(--rel-org); }
+.rel-legend-row.rk-place { --k: var(--rel-place); }
+.rel-legend-row.rk-thing { --k: var(--rel-thing); }
+.rel-legend-row.rk-event { --k: var(--rel-event); }
+.rel-legend-row.rk-quest { --k: var(--rel-quest); }
+.rel-legend-row.rk-thread { --k: var(--rel-thread); }
+.rel-legend-card { width: 14px; height: 10px; border-left: 3px solid var(--k); border-radius: 2px; background: var(--bg); }
+.rel-legend-wrap { position: absolute; top: 8px; left: 8px; z-index: 5; pointer-events: none; }
+.rel-canvas .react-flow__attribution { background: transparent; opacity: .5; }
+.rel-canvas .react-flow__attribution a { color: var(--faint); }

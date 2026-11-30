@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | server | `server/modules/74-relations.ts` (owner of `state.relations`) |
-| shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`, `deriveLinks`) |
-| client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
+| shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`, `deriveLinks`, `neighbourhood`, `forceLayout`, `cardMatches`) |
+| client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `BoardTools` (filters, legend), `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
 | tests | `node tools/test-relations.ts` (port 3700, `SR_TEST_PORT` to override; 3700-3709 reserved) |
 
 The campaign as a web: cards for people, organisations, places, things, events, quests and plot threads, and the
 links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**. Drawn with
-React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (player reveals, party board, filters, import/export): [design/relations.md](../design/relations.md).
+React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (player reveals, party board, import/export): [design/relations.md](../design/relations.md).
 
 ## State
 
@@ -89,3 +89,20 @@ edited, coloured and later revealed).
 toolbar (actors), each quest's footer, each thread card and each map card: sets `relFocus` in the UI store and the
 Campaign sub-tab to « board », goes to Campaign; the board then selects and centres the card standing for that ref, or
 asks to add it (at a free spot of the view) when it is not on the board.
+
+## Finding your way
+
+Under the toolbar (`BoardTools.tsx`, state kept per browser in `localStorage` `sr.relations.filter` / `sr.relations.q`):
+
+- **Search** (name, subtitle, tags; accent / case-insensitive, `cardMatches`): non-matching cards and their links fade;
+  Enter selects and centres the first match.
+- **Filters** hide cards (and their links): kind chips, « Hide dead / gone », act (`actIds`), tag. « Clear filters ».
+- **Focus**: off / neighbours / 2 steps — with a card selected, the cards farther away (stored and automatic links,
+  `neighbourhood`) fade.
+- **Tidy up**: `forceLayout` on the cards shown (after a confirmation), saved with `relations/moveNodes` in batches
+  of 200. Deterministic Fruchterman-Reingold: links pull, every pair pushes, a pull toward the centre keeps unlinked
+  groups close, a start wider than √n × spacing is shrunk first, and a last pass pushes apart cards whose boxes still
+  overlap. ~25 ms for 150 cards.
+- **Legend**: card kinds and link kinds, as an overlay of the canvas.
+
+React Flow's small attribution link stays visible (top right), as its authors ask of non-Pro users.
