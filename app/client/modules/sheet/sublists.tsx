@@ -29,7 +29,7 @@ export const lifestyleBaseLabel = (b: string | null | undefined): string => {
  * Internal)… The parent's catalog entry is loaded for its capacity / stats / price. Returns the sub-item to add.
  */
 async function withParentValues(file: string, item: AnyItem, entry: CatalogItem | null | undefined, list: string, parent: AnyItem): Promise<AnyItem> {
-  if (!['accessories', 'armormods', 'vehiclemods'].includes(file) || !entry) return item;
+  if (!['accessories', 'armormods', 'vehiclemods', 'gearoptions'].includes(file) || !entry) return item;
   let parentCat: CatalogItem | null = null;
   try {
     const data = await loadCatalog<CatalogItem>(list);
@@ -46,7 +46,7 @@ async function withParentValues(file: string, item: AnyItem, entry: CatalogItem 
 }
 
 /** Catalogs that feed each nested list (GM « + Depuis le catalogue »). Techniques come from the martial art's own entry. */
-const SUB_CATALOGS: Record<string, string> = { 'weapons.accessories': 'accessories', 'armor.mods': 'armormods', 'vehicles.mods': 'vehiclemods', 'lifestyles.qualities': 'lifestylequalities' };
+const SUB_CATALOGS: Record<string, string> = { 'weapons.accessories': 'accessories', 'armor.mods': 'armormods', 'vehicles.mods': 'vehiclemods', 'gear.options': 'gearoptions', 'lifestyles.qualities': 'lifestylequalities' };
 
 /** Field schemas of the nested editors. `fx` = stored inside item.effects. Labels are English UI keys. */
 const mountOptions = () => Object.keys(MOUNT_LABELS).map((m) => ({ value: m, label: mountLabel(m) }));
@@ -64,6 +64,10 @@ const SUB_FIELDS: Record<string, FieldDef[]> = {
     { k: 'name', label: tk('Name'), w: 170 }, { k: 'category', label: tk('Category'), w: 90 }, { k: 'rating', label: tk('Rating'), type: 'num' }, { k: 'slots', label: tk('Slots'), type: 'num' },
     { k: 'included', label: tk('Built-in'), type: 'bool' }, { k: 'cost', label: tk('Cost (¥)'), type: 'num', step: 100 }, { k: 'notes', label: tk('Notes'), w: 140 },
   ],
+  'gear.options': [
+    { k: 'name', label: tk('Name'), w: 170 }, { k: 'rating', label: tk('Rating'), type: 'num' }, { k: 'capacity', label: tk('Capacity'), type: 'num' },
+    { k: 'included', label: tk('Built-in'), type: 'bool' }, { k: 'cost', label: tk('Cost (¥)'), type: 'num', step: 50 }, { k: 'notes', label: tk('Notes'), w: 140 },
+  ],
   'lifestyles.qualities': [
     { k: 'name', label: tk('Name'), w: 190 }, { k: 'category', label: tk('Category'), w: 110 }, { k: 'cost', label: tk('¥ / month'), type: 'num', step: 25 },
     { k: 'multiplier', label: tk('% of rent'), type: 'num', step: 5 }, { k: 'baseOnly', label: tk('% of base cost only'), type: 'bool' }, { k: 'lp', label: tk('LP'), type: 'num' }, { k: 'notes', label: tk('Notes'), w: 140 },
@@ -73,6 +77,7 @@ const SUB_FIELDS: Record<string, FieldDef[]> = {
 const BLANK_SUB: Record<string, AnyItem> = {
   accessories: { name: tk('New accessory'), mount: 'Top', cost: 0, effects: {} },
   mods: { name: tk('New modification'), capacity: 0, slots: 0, cost: 0 },
+  options: { name: tk('New option'), capacity: 1, cost: 0 },
   qualities: { name: tk('New option'), category: 'Positive', cost: 0, multiplier: 0 },
   techniques: { name: tk('New technique') },
 };
@@ -90,6 +95,8 @@ export function subEffect(sub: string, x: AnyItem): string {
     if (e.armor) bits.push(t('Armor {v}', { v: signed(e.armor) }));
     if (x.capacity) bits.push(`[${fmtNum(x.capacity)}]`);
     if (x.slots) bits.push(tn2(x.slots));
+  } else if (sub === 'options') {
+    if (x.capacity && !x.included) bits.push(`[${fmtNum(x.capacity)}]`);
   } else if (sub === 'qualities') {
     if (x.multiplier) bits.push(`${signed(x.multiplier)} %`);
     if (x.cost) bits.push(`${x.cost > 0 ? '+' : '−'}${fmtNuyen(Math.abs(x.cost))}`);
@@ -185,6 +192,21 @@ export function SubEditor({ actor, list, item }: { actor: Actor; list: string; i
     send('actor/addSubItem', { ...base, item: { ...b, name: t(b.name) } }).catch(() => {});
   };
   const catalog = SUB_CATALOGS[key];
+  // Gear options: the picker offers the option categories the item takes (glasses: vision enhancements…).
+  const [addons, setAddons] = useState<string[] | undefined>(undefined);
+  useEffect(() => {
+    if (key !== 'gear.options' || !picker) return;
+    let alive = true;
+    loadCatalog<CatalogItem>('gear')
+      .then((d) => {
+        const e = Array.isArray(d) ? d.find((x) => (item.catalogId && x.id === item.catalogId) || fold(x.name) === fold(item.name) || (!!x.nameFr && fold(x.nameFr) === fold(item.name))) : null;
+        if (alive) setAddons((e?.stats as { addons?: string[] } | undefined)?.addons || []);
+      })
+      .catch(() => alive && setAddons([]));
+    return () => {
+      alive = false;
+    };
+  }, [key, picker, item.catalogId, item.name]);
   return <div className="sh-subeditor">
     <div className="sh-sub-title">{t((SUB_LABELS as Record<string, string>)[sub])} — {item.name}</div>
     {items.length
@@ -206,7 +228,7 @@ export function SubEditor({ actor, list, item }: { actor: Actor; list: string; i
       {(catalog || sub === 'techniques') && <Button small variant="primary" onClick={() => setPicker(true)}>{t('+ From the catalog')}</Button>}
     </div>
     {picker && sub === 'techniques' && <TechniquePicker actor={actor} art={item} onClose={() => setPicker(false)} />}
-    {picker && catalog && <CatalogPicker actor={actor} list={list} catalogs={[catalog]} onClose={() => setPicker(false)} onPick={async (conv: CatalogConversion, entry: CatalogItem) => {
+    {picker && catalog && (key !== 'gear.options' || addons !== undefined) && <CatalogPicker actor={actor} list={list} catalogs={[catalog]} only={addons} onClose={() => setPicker(false)} onPick={async (conv: CatalogConversion, entry: CatalogItem) => {
         if (!conv?.sub) return;
         try {
           const subItem = await withParentValues(catalog, conv.item, entry, list, item);

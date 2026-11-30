@@ -181,7 +181,7 @@ interface AfflictionDef {
 /** Item lists → catalog files of the effects index (data/catalog/effects.json). */
 export const SOURCE_FILES: Record<string, string[]> = {
   armor: ['armor'], armorMods: ['armormods'], augmentations: ['cyberware', 'bioware'], qualities: ['qualities'], powers: ['powers'],
-  gear: ['gear'], techniques: ['techniques'], spells: ['spells'],
+  gear: ['gear'], gearOptions: ['gearoptions'], techniques: ['techniques'], spells: ['spells'],
 };
 
 /** Shared toggles of the roll dialog (several conditions use the same one: every « must be visible » piece of clothing). */
@@ -587,6 +587,8 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
       const fx = focusEffects(g);
       if (fx.length) add('gear', g, { name: g.name, ...(g.nameFr ? { nameFr: g.nameFr } : {}), source: 'SR5', page: 319, effects: fx as unknown as Effect[] });
     }
+    // Options fitted inside (glasses' Vision Enhancement…): they count while the item is worn / on.
+    for (const o of (g as { options?: SourceItem[] }).options || []) if (o) add('gear', g, find(SOURCE_FILES.gearOptions, o), o);
   }
   for (const ma of actor.martialArts || []) for (const tq of ma?.techniques || []) if (tq) add('martialArts', ma, find(SOURCE_FILES.techniques, tq), tq);
   // Metamagics (shared/magic.ts metamagicEffects): Centering on Drain Resistance, Shielding on Counterspelling.
@@ -762,8 +764,12 @@ export function qualityAutomation(q: { catalogId?: string; name?: string; nameFr
 }
 
 /** Gear items whose catalog entry has effects (they get an « actif » switch on the sheet). */
-export function gearHasEffects(item: { catalogId?: string; name?: string; nameFr?: string } | null | undefined, lookup: ModifierLookup | null | undefined): boolean {
-  return !!(item && lookup && (lookup('gear', item.catalogId, item.name) || (item.nameFr && lookup('gear', null, item.nameFr))));
+type NamedRef = { catalogId?: string; name?: string; nameFr?: string };
+/** Has the gear item (or one of its options) catalog effects? Then the sheet shows its worn / on toggle. */
+export function gearHasEffects(item: (NamedRef & { options?: Array<NamedRef | null> }) | null | undefined, lookup: ModifierLookup | null | undefined): boolean {
+  if (!item || !lookup) return false;
+  const has = (file: string, x: NamedRef | null) => !!x && !!(lookup(file, x.catalogId, x.name) || (x.nameFr && lookup(file, null, x.nameFr)));
+  return has('gear', item) || (item.options || []).some((o) => has('gearoptions', o));
 }
 
 // ---------------------------------------------------------------------------

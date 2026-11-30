@@ -14,7 +14,7 @@ import { uid } from '../../../shared/util.ts';
 import { chummerTradition } from '../traditions.ts';
 import { guessContainerKind, ammoKindOf, isThrownExplosive, parseAmmo } from '../../../client/modules/sheet/inventory.ts';
 import type {
-  Accessory, Actor, AmmoKind, ArmorMod, Augmentation, AttrKey, Container, ContainerKind, I18nMessage, I18nParams, ItemBase, KnowledgeSkill, KnowledgeType, Lang, Lifestyle,
+  Accessory, Actor, AmmoKind, ArmorMod, Augmentation, AttrKey, Container, ContainerKind, GearOption, I18nMessage, I18nParams, ItemBase, KnowledgeSkill, KnowledgeType, Lang, Lifestyle,
   LifestyleQuality, MountPoint, VehicleMod, Weapon,
 } from '../../../shared/types.ts';
 
@@ -493,7 +493,19 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
       ...(loc ? { location: loc } : {}), ...(ammoFor ? { ammoFor: String(ammoFor).slice(0, 40) } : {}),
     }, g);
     a.gear.push(item);
-    const kids = (g.get('children')?.all('gear') || []).filter((ch) => ch.val('name') && !bool(ch.val('includedinparent')));
+    const all = (g.get('children')?.all('gear') || []).filter((ch) => ch.val('name') && !bool(ch.val('includedinparent')));
+    // Options (vision enhancements of glasses…) go inside the item; an option's own children follow the same rule.
+    const options: GearOption[] = [];
+    const kids: Element[] = [];
+    const sort = (nodes: Element[]) => {
+      for (const ch of nodes) {
+        if (!isGearOption(ch)) { kids.push(ch); continue; }
+        options.push(gearOptionFromNode(ch, makeId));
+        sort((ch.get('children')?.all('gear') || []).filter((x) => x.val('name') && !bool(x.val('includedinparent'))));
+      }
+    };
+    sort(all);
+    if (options.length) (item as { options?: GearOption[] }).options = options;
     const guid = g.val('guid').trim().toLowerCase();
     if (guid && isBagGear(g, kids)) {
       const bag: Container = { id: `chumgear_${guid}`, name: item.name.slice(0, 60), kind: 'bag', itemId: item.id };
@@ -786,6 +798,27 @@ function locationsOf(c: Element): Locations {
  * or none of the children is an accessory of it (a capacity slot « [n] », a category the parent takes as add-on, the
  * parent's own category other than Custom: rope of a grapple gun, refills of a medkit). Matrix devices never are.
  */
+/**
+ * A child gear node that is an option of its parent (Chummer <requireparent />: glasses' vision enhancements, a
+ * microphone's audio enhancements…): it becomes gear[].options, not a gear item of its own.
+ */
+function isGearOption(ch: Element): boolean {
+  const id = sourceOf(ch);
+  if (!id) return false;
+  return !!appCatalog('gearoptions').byId.get(id) || !!findDataItem('gear', { id })?.has('requireparent');
+}
+
+/** <gear> option node → gear[].options item (capacity « [1] » / « [Rating] » evaluated at its rating). */
+function gearOptionFromNode(ch: Element, makeId: MakeId): GearOption {
+  const rating = num(ch.val('rating'));
+  const cap = chummerEval(String(ch.val('capacity')).replace(/[[\]]/g, ''), { Rating: rating });
+  const notes = optNotes(ch);
+  return {
+    ...subHead('gear', ch, makeId), ...(rating ? { rating } : {}), ...(cap ? { capacity: cap } : {}), cost: costOf(ch, { Rating: rating }), avail: ch.val('avail'),
+    ...(notes ? { notes } : {}),
+  };
+}
+
 function isBagGear(g: Element, kids: Element[]): boolean {
   if (!kids.length || MATRIX_CATS.test(g.val('category'))) return false;
   if ([g.val('gearname'), g.val('name')].some((n) => guessContainerKind(n) === 'bag')) return true;

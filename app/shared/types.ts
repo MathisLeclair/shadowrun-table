@@ -675,11 +675,27 @@ export interface Augmentation extends ItemBase {
   paid?: number;
 }
 
+/**
+ * Option fitted inside a gear item (gear[].options): vision enhancements of glasses, audio enhancements of a microphone…
+ * Catalog: data/catalog/gearoptions.json (Chummer gear with <requireparent />). Its effects count while the gear is active.
+ */
+export interface GearOption extends ItemBase {
+  rating?: number | null;
+  /** Capacity used in the parent (Chummer « [1] », « [Rating] »). */
+  capacity?: number;
+  cost?: number;
+  avail?: string;
+  included?: boolean;
+  paid?: number | null;
+}
+
 export interface Gear extends ItemBase {
   category: string;
   rating?: number;
   qty: number;
-  /** Worn / switched on: its catalog effects count (shared/modifiers.js). */
+  /** Options fitted inside (glasses' vision enhancements…): their effects count while the item is active. */
+  options?: GearOption[];
+  /** Worn / switched on: its catalog effects (and its options') count (shared/modifiers.js). */
   active?: boolean;
   /** Focus (category Foci): bonded to its owner (SR5 p. 318). false = bought, not bonded yet; absent = older sheets (counted as bonded). */
   bonded?: boolean;
@@ -1416,8 +1432,8 @@ export interface ActorItemLists {
   martialArts: MartialArt;
 }
 export type ItemListName = keyof ActorItemLists;
-/** Nested lists (`SUB_LISTS`): weapons → accessories, armor/vehicles → mods, lifestyles → qualities, martialArts → techniques. */
-export type SubListName = 'accessories' | 'mods' | 'qualities' | 'techniques';
+/** Nested lists (`SUB_LISTS`): weapons → accessories, armor/vehicles → mods, gear → options, lifestyles → qualities, martialArts → techniques. */
+export type SubListName = 'accessories' | 'mods' | 'options' | 'qualities' | 'techniques';
 
 // =====================================================================================================================
 // Bestiary & combat — owner: 30-combat.js
@@ -3426,7 +3442,7 @@ export interface ChummerState {
 
 export type CatalogFile =
   | 'weapons' | 'armor' | 'gear' | 'cyberware' | 'bioware' | 'vehicles' | 'qualities' | 'spells' | 'powers' | 'programs'
-  | 'lifestyles' | 'accessories' | 'armormods' | 'vehiclemods' | 'lifestylequalities' | 'martialarts';
+  | 'lifestyles' | 'accessories' | 'armormods' | 'vehiclemods' | 'lifestylequalities' | 'martialarts' | 'gearoptions';
 
 /** Value that may be a Chummer formula string ('Rating * 2', 'FixedValues(1,2,3)'). */
 export type Formula = number | string;
@@ -3499,6 +3515,13 @@ export interface GearStats {
   dataProcessing?: number;
   firewall?: number;
   programs?: number;
+  /** Option categories it takes (Chummer <addoncategory>): 'Vision Enhancements', 'Audio Enhancements'… */
+  addons?: string[];
+}
+
+/** gearoptions.json: capacity used in the parent ('[1]', '[Rating]'). */
+export interface GearOptionStats {
+  capacity?: string;
 }
 
 export interface WareStats {
@@ -3653,6 +3676,7 @@ export interface CatalogStatsByFile {
   vehiclemods: VehicleModStats;
   lifestylequalities: LifestyleQualityStats;
   martialarts: MartialArtStats;
+  gearoptions: GearOptionStats;
 }
 export type CatalogStats = CatalogStatsByFile[CatalogFile];
 

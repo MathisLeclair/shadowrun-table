@@ -121,7 +121,7 @@ export const ITEM_CATALOGS: Partial<Record<ItemListName, string[]>> = {
   qualities: ['qualities'], powers: ['powers'], spells: ['spells'], lifestyles: ['lifestyles'], martialArts: ['martialarts'], sins: ['gear'],
 };
 export const SUB_CATALOGS: Record<string, string[]> = {
-  'weapons.accessories': ['accessories'], 'armor.mods': ['armormods'], 'vehicles.mods': ['vehiclemods'], 'lifestyles.qualities': ['lifestylequalities'],
+  'weapons.accessories': ['accessories'], 'armor.mods': ['armormods'], 'vehicles.mods': ['vehiclemods'], 'gear.options': ['gearoptions'], 'lifestyles.qualities': ['lifestylequalities'],
   'martialArts.techniques': ['techniques'], // inside martialarts.json entries (stats.techniques)
 };
 /** Lists whose items may carry a rulebook reference (contacts / knowledge / skills: no). */

@@ -269,6 +269,21 @@ await test('gear: effects only while switched on (item.active); a GM-chosen skil
   const pm = poolModifiers(collectModifiers(jane, lookup), rollContext(jane, { skillId: 'con' }), {});
   assert.equal(pm.total, 2);
 });
+await test('gear options: glasses with Vision Enhancement 2 — toggle shown, +2 visual Perception limit while worn', () => {
+  const jane = pc('pc_jane');
+  const plain = { id: 'g_gl', name: 'Glasses', catalogId: 'b218dbd1-5706-4d9e-a6a7-ab9b658c3acd', rating: 4, qty: 1, category: 'Vision Devices' } as Gear;
+  assert.ok(!gearHasEffects(plain, lookup), 'bare glasses: nothing to switch on');
+  const glasses = { ...plain, options: [{ id: 'o1', name: 'Vision Enhancement', catalogId: '588c3193-4298-4a73-b45a-c5f8fd175133', rating: 2, capacity: 2 }, { id: 'o2', name: 'Flare Compensation', catalogId: '7fc23c2f-b41a-46b0-9ed7-9dc93986fab3', capacity: 1 }] } as Gear;
+  assert.ok(gearHasEffects(glasses, lookup), 'an option with effects makes the glasses switchable');
+  jane.gear.push(glasses);
+  const mine = () => collectModifiers(jane, lookup).filter((m) => m.source.itemId === 'g_gl');
+  assert.equal(mine().length, 0, 'not worn: no effect');
+  glasses.active = true;
+  const lim = mine().find((m) => m.type === 'limit')!;
+  assert.equal(lim.target, 'mental');
+  assert.equal(lim.value, 2, 'the option\'s own rating');
+  assert.equal(lim.condition, 'skills-active-perception-visual');
+});
 await test('monitors and wounds: Will to Live, High Pain Tolerance, overrides win', () => {
   const a = pc('pc_anthony');
   const d0 = derive(a);

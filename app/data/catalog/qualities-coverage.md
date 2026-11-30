@@ -7,7 +7,7 @@ no effect data, only unsupported Chummer tags, or a narrative effect), **creatio
 nothing to do at the table). The sheet shows a marker on « partly » and « not automated » qualities. ✍ = hand-written effect
 (`tools/lib/effect-overrides.ts`). Unsupported tags: see [effects-coverage.md](effects-coverage.md).
 
-Qualities: 795 — automated 193, partly 69, not automated 463, creation only 70; with hand-written data: 95.
+Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70; with hand-written data: 102.
 
 ## By book
 
@@ -25,7 +25,7 @@ Qualities: 795 — automated 193, partly 69, not automated 463, creation only 70
 | HT | 2 | 2 | 5 | 0 |
 | KC | 13 | 2 | 41 | 3 |
 | NF | 0 | 0 | 1 | 3 |
-| R5 | 2 | 0 | 7 | 0 |
+| R5 | 7 | 0 | 2 | 0 |
 | RF | 75 | 28 | 168 | 18 |
 | RG | 2 | 0 | 13 | 1 |
 | SAG | 0 | 0 | 3 | 0 |
@@ -36,7 +36,7 @@ Qualities: 795 — automated 193, partly 69, not automated 463, creation only 70
 | TCT | 5 | 1 | 5 | 2 |
 | TSG | 0 | 0 | 0 | 1 |
 
-## Not automated (463)
+## Not automated (458)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -258,13 +258,8 @@ Qualities: 795 — automated 193, partly 69, not automated 463, creation only 70
 | Well, Actually... | KC 79 | -12 |  | no effect data |
 | Wired User | KC 100 | -5 |  | no effect data |
 | Candle in the Darkness | NF 177 | 5 |  | no effect data |
-| Chaser | R5 33 | 4 |  | no effect data |
 | Dealer Connection | R5 33 | 3 |  | `dealerconnection` |
-| Motion Sickness | R5 33 | -4 |  | no effect data |
-| Speed Demon | R5 33 | 3 |  | no effect data |
-| Stunt Driver | R5 33 | 4 |  | no effect data |
-| Subtle Pilot | R5 33 | 4 |  |  |
-| Too Much Data | R5 34 | -3 |  | no effect data |
+| Motion Sickness | R5 33 | -4 |  | GM: Nausea while in a fast vehicle (SR5 p. 409) |
 | 360-degree Eyesight | RF 111 | 4 |  | no effect data |
 | Adrenaline Surge | RF 145 | 12 |  | no effect data |
 | Albinism I | RF 151 | -4 |  | no effect data |
@@ -578,7 +573,7 @@ Qualities: 795 — automated 193, partly 69, not automated 463, creation only 70
 | Unsteady Hands | SR5 87 | -7 | skillAttribute:AGI -2 (if q-symptoms) ✍ | GM: AGI + BOD (4) test after each stressful encounter |
 | Elevated Stress | TCT 189 | -8 | resist:toxincontactresist -1; resist:toxiningestionresist -1; resist:toxininhalationresist -1; resist:toxininjectionresist -1 | `physiologicaladdictionalreadyaddicted`, `physiologicaladdictionfirsttime`, `psychologicaladdictionalreadyaddicted`, `psychologicaladdictionfirsttime` |
 
-## Automated (193)
+## Automated (198)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -658,7 +653,12 @@ Qualities: 795 — automated 193, partly 69, not automated 463, creation only 70
 | Sloppy Code | KC 79 | -3 | skillGroup:stealth -2 (if t-when-in-hosts) |  |
 | Sprite Combustion | KC 99 | -13 | skill:registering -1 |  |
 | Accident Prone | R5 33 | -4 | skillCategory:vehicle -2 ✍ |  |
-| Grease Monkey | R5 33 | 8 | skillGroup:engineering +1 |  |
+| Chaser | R5 33 | 4 |  | elsewhere: +2 on Chase Actions (shared/vehicles.ts qualityLines) |
+| Grease Monkey | R5 33 | 8 | skillGroup:engineering +1; skillGroup:engineering +1 ✍ |  |
+| Speed Demon | R5 33 | 3 |  | elsewhere: +1 on Vehicle Tests at Speed 3+ when aboard or jumped in (shared/vehicles.ts qualityLines) |
+| Stunt Driver | R5 33 | 4 |  | elsewhere: +2 on chase Stunts (shared/vehicles.ts qualityLines) |
+| Subtle Pilot | R5 33 | 4 |  | elsewhere: −2 to sensor tests locking the vehicle it steers (shared/vehicles.ts subtlePilotPenalty) |
+| Too Much Data | R5 34 | -3 |  | elsewhere: −2 on Vehicle Tests while directing 4+ vehicles in a chase (shared/vehicles.ts qualityLines) |
 | Animal Empathy | RF 145 | 3 | skill:animal_handling +2 |  |
 | Animal Pelage (Insulating Pelt) | RF 111 | 4 | resist:coldarmor +4 |  |
 | Arcane Arrester | RF 111 | 10 | stat:spellResistance +2 |  |

@@ -456,7 +456,7 @@ export function appCatalog(name: string): AppCatalog {
 
 /** Catalog file names that can hold a given Chummer data kind. */
 export const KIND_CATALOGS: Record<DataKind, string[]> = {
-  weapons: ['weapons'], armor: ['armor'], gear: ['gear', 'programs'], cyberware: ['cyberware'], bioware: ['bioware'],
+  weapons: ['weapons'], armor: ['armor'], gear: ['gear', 'programs', 'gearoptions'], cyberware: ['cyberware'], bioware: ['bioware'],
   qualities: ['qualities'], powers: ['powers'], spells: ['spells'], lifestyles: ['lifestyles'], vehicles: ['vehicles'], complexforms: [],
   lifestylequalities: ['lifestylequalities'], accessories: ['accessories'], armormods: ['armormods'], vehiclemods: ['vehiclemods'], martialarts: ['martialarts'], techniques: [],
 };

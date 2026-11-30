@@ -6,16 +6,16 @@ normalized by `tools/lib/bonus-effects.ts` into `effects` (see ARCHITECTURE.md �
 (applied to rolls / limits / derived values, or shown as information: resistances, attribute maximums, `baked` attribute / initiative bonuses);
 « unsupported » = kept as `{ type: 'unsupported', tag }` on the entry (chargen, karma costs, critter powers… — nothing is silently dropped).
 
-Entries with effects: 1145 (304 with at least one unsupported tag). Effects: 1786 supported, 426 unsupported.
+Entries with effects: 1150 (304 with at least one unsupported tag). Effects: 1799 supported, 426 unsupported.
 
 | tag | supported | unsupported | effect types | files |
 |---|---:|---:|---|---|
 | selecttext | 262 | 0 | choice | armor, gear, cyberware, bioware, qualities, powers, lifestylequalities, spells |
 | selecttradition | 0 | 132 |  | gear |
-| limitmodifier | 125 | 0 | limit | armor, armormods, gear, cyberware, bioware, qualities |
+| limitmodifier | 128 | 0 | limit | armor, armormods, gear, gearoptions, cyberware, bioware, qualities |
 | specificskill | 111 | 0 | skill | armor, gear, cyberware, bioware, qualities, powers |
 | specificattribute | 103 | 0 | attribute, attributeMax | cyberware, bioware, qualities, powers |
-| hand | 71 | 0 | flag, skillCategory, allTests, stat, skillAttribute, skill, limit, matrixAction | cyberware, qualities |
+| hand | 80 | 0 | skill, limit, flag, skillCategory, allTests, stat, skillAttribute, matrixAction, skillGroup | gear, cyberware, qualities |
 | conditionmonitor | 68 | 0 | monitor | cyberware, bioware, qualities, powers |
 | critterpowers | 0 | 68 |  | qualities |
 | enableattribute | 60 | 0 | chargen | qualities |
@@ -137,6 +137,7 @@ Entries with effects: 1145 (304 with at least one unsupported tag). Effects: 178
 | selectside | 2 | 0 | chargen | qualities |
 | selectweapon | 0 | 2 |  | gear |
 | skillsoft | 0 | 2 |  | gear |
+| smartlink | 2 | 0 | flag | gearoptions, cyberware |
 | specialmodificationlimit | 2 | 0 | chargen | qualities |
 | spellcategorydamage | 0 | 2 |  | qualities |
 | weaponcategorydv | 0 | 2 |  | qualities, powers |
@@ -203,7 +204,6 @@ Entries with effects: 1145 (304 with at least one unsupported tag). Effects: 178
 | skillgroupcategorykarmacostmultiplier | 1 | 0 | chargen | qualities |
 | skillgroupdisablechoice | 1 | 0 | chargen | qualities |
 | skillsoftaccess | 0 | 1 |  | cyberware |
-| smartlink | 1 | 0 | flag | cyberware |
 | sonicresist | 1 | 0 | resist | cyberware |
 | specialattburnmultiplier | 1 | 0 | chargen | qualities |
 | spelldescriptordamage | 0 | 1 |  | qualities |
@@ -226,17 +226,17 @@ Entries with effects: 1145 (304 with at least one unsupported tag). Effects: 178
 | choice | 267 |
 | resist | 178 |
 | stat | 171 |
-| limit | 140 |
-| skill | 137 |
+| limit | 144 |
+| skill | 144 |
 | monitor | 68 |
 | skillCategory | 63 |
 | attribute | 54 |
 | attributeMax | 51 |
 | armor | 29 |
 | skillAttribute | 28 |
-| flag | 21 |
+| flag | 22 |
 | initiativeDice | 20 |
-| skillGroup | 17 |
+| skillGroup | 18 |
 | initiative | 9 |
 | personaAttribute | 8 |
 | allTests | 6 |
@@ -260,6 +260,7 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | t-involves-a-significant-event-in-ork-or-troll-history | 4 | (free text) |  |  | événement marquant de l’histoire ork ou troll | a significant event of ork or troll history | t-involves-a-significant-event-in-ork-or-troll-history |
 | t-urban | 4 | (free text) |  |  | en milieu urbain | in urban areas | t-urban |
 | q-spirit-type | 3 | (free text) |  |  | type d’esprit choisi | the chosen spirit type | q-spirit-type |
+| skills-active-first-aid-medicine | 3 | LimitCondition_SkillsActiveFirstAidMedicine | Uniquement pour les Premiers Soins et la Médecine | Only for First Aid and Medicine | Premiers soins et Médecine | First Aid and Medicine | automatic |
 | skills-active-gymnastics-climbing | 3 | LimitCondition_SkillsActiveGymnasticsClimbing | Uniquement pour l'escalade | Only for Gymnastics (Climbing) | Gymnastique (escalade) | Gymnastics (climbing) | climbing |
 | skills-active-performance-singing | 3 | LimitCondition_SkillsActivePerformanceSinging | Uniquement pour le chant | Only for Performance (Singing) | Représentation (chant) | Performance (singing) | skills-active-performance-singing |
 | skillwires | 3 | LimitCondition_Skillwires | Uniquement pour les compétences câblées | Only for Skillwires | compétences câblées | skillwires | skillwires |
@@ -272,13 +273,16 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | climbing-tests | 2 | LimitCondition_ClimbingTests | Uniquement pour l'escalade | For climbing only | escalade | climbing | climbing |
 | cyberware-cyberfins | 2 | LimitCondition_CyberwareCyberfins | Uniquement pour les réparation, l'écriture ou la danse. Doit être activé. | Only for making repairs, typing, dancing etc., Must be engaged | réparations, frappe, danse… (activé) | repairs, striking, dancing… (activated) | cyberware-cyberfins |
 | gang-visible | 2 | LimitCondition_GangVisible | Pour les membres de gang seulement. Doit être visible. | Gang members only, Must be visible. | avec des membres du gang, si visible | with gang members, if visible | gang-visible |
+| gear-autopicker | 2 | LimitCondition_GearAutopicker | Uniquement pour les serrures mécaniques | Only for picking mechanical locks | serrures mécaniques | mechanical locks | gear-autopicker |
 | public-visible | 2 | LimitCondition_PublicVisible | Pour le grand public seulement. Doit être visible. | General public only, Must be visible. | avec le grand public, si visible | with the general public, if visible | public-visible |
 | q-fear | 2 | (free text) |  |  | pour résister à la peur ou à l’intimidation | resisting fear or intimidation | q-fear |
 | q-online-fame | 2 | (free text) |  |  | dans la Matrice, avec ceux qui connaissent ton persona | over the Matrix, with people who know your persona | q-online-fame |
 | shield-physical-penalty | 2 | LimitCondition_ShieldPhysicalPenalty | Pour les actions où le bouclier peut gêner. | For actions where Shield might get in the way. | quand le bouclier gêne | when the shield gets in the way | shield-physical-penalty |
 | skill-group-stealth-naked | 2 | LimitCondition_SkillGroupStealthNaked | Uniquement pour la furtivité de groupe. Doivent être totalement nus. | Only for Stealth group, Must be completely naked | groupe Furtivité, complètement nu·e | Stealth group, completely naked | naked |
-| skills-active-first-aid-medicine | 2 | LimitCondition_SkillsActiveFirstAidMedicine | Uniquement pour les Premiers Soins et la Médecine | Only for First Aid and Medicine | Premiers soins et Médecine | First Aid and Medicine | automatic |
 | skills-active-perception | 2 | LimitCondition_SkillsActivePerception | Uniquement pour la perception | Only for Perception | Perception | Perception | automatic |
+| skills-active-perception-hearing | 2 | LimitCondition_SkillsActivePerceptionHearing | Uniquement pour la perception auditive | Only for Perception (Hearing) | Perception auditive | Auditory Perception | perception-hearing |
+| skills-active-perception-spatial-recognizer | 2 | LimitCondition_SkillsActivePerceptionSpatialRecognizer | Uniquement pour localiser la source d'un son | Only for Perception to find the source of a sound | localiser la source d’un son | locating the source of a sound | skills-active-perception-spatial-recognizer |
+| skills-active-perception-visual | 2 | LimitCondition_SkillsActivePerceptionVisual | Uniquement pour la perception visuelle | Only for Perception (Visual) | Perception visuelle | Visual Perception | perception-visual |
 | skills-active-swimming | 2 | LimitCondition_SkillsActiveSwimming | Uniquement pour la nage | Only for Swimming | Natation | Swimming | automatic |
 | sports-fans | 2 | LimitCondition_SportsFans | Fans d'équipe de sport | Fans of Sports Team | avec les fans de l’équipe | with the team’s fans | sports-fans |
 | sports-rivals | 2 | LimitCondition_SportsRivals | Rivaux de l'équipe de sport | Rivals of Sports Team | avec les supporters rivaux | with rival fans | sports-rivals |
@@ -306,7 +310,6 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | cyberware-snake-fingers | 1 | LimitCondition_CyberwareSnakeFingers | Uniquement avec de la dextérité manuelle. | Only with manual dexterity | dextérité manuelle | manual dexterity | cyberware-snake-fingers |
 | exclude-intimidation | 1 | LimitCondition_ExcludeIntimidation | N'inclue pas l'intimidation | Does not include Intimidation | sauf Intimidation | except Intimidation | automatic |
 | exclude-intimidation-visible | 1 | LimitCondition_ExcludeIntimidationVisible | Pour tous les tests sauf l'Intimidation. Doit être visible. | For all tests except Intimidation, Must be visible. | sauf Intimidation, si visible | except Intimidation, if visible | visible |
-| gear-autopicker | 1 | LimitCondition_GearAutopicker | Uniquement pour les serrures mécaniques | Only for picking mechanical locks | serrures mécaniques | mechanical locks | gear-autopicker |
 | intimidation | 1 | LimitCondition_Intimidation | Uniquement pour l'intimidation | Only for Intimidation | Intimidation | Intimidation | automatic |
 | megacorp | 1 | LimitCondition_Megacorp | Limité à une seule Mégacorp | Limited to Single Megacorp | avec une seule mégacorpo | with a single megacorp | megacorp |
 | national-language-ranks | 1 | LimitCondition_NationalLanguageRanks | Vous devez avoir un rang de 4+ dans la langue nationale | Must have 4+ Ranks in National Language | avec 4+ rangs dans la langue nationale | with 4+ ranks in the national language | national-language-ranks |
@@ -326,9 +329,6 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | skills-active-escape-artist-grapple-loose | 1 | LimitCondition_SkillsActiveEscapeArtistGrappleLoose | Uniquement pour l'évasion et le grappin. Doit être souple | Only for Escape Artist and Grappling, Must be loosened | Évasion et lutte, desserré | Escape Artist and grappling, loosened | skills-active-escape-artist-grapple-loose |
 | skills-active-leadership | 1 | LimitCondition_SkillsActiveLeadership |  | Only for Leadership | Leadership | Leadership | automatic |
 | skills-active-navigation | 1 | LimitCondition_SkillsActiveNavigation | Uniquement pour la navigation | Only for Navigation | Navigation | Navigation | automatic |
-| skills-active-perception-hearing | 1 | LimitCondition_SkillsActivePerceptionHearing | Uniquement pour la perception auditive | Only for Perception (Hearing) | Perception auditive | Auditory Perception | perception-hearing |
-| skills-active-perception-spatial-recognizer | 1 | LimitCondition_SkillsActivePerceptionSpatialRecognizer | Uniquement pour localiser la source d'un son | Only for Perception to find the source of a sound | localiser la source d’un son | locating the source of a sound | skills-active-perception-spatial-recognizer |
-| skills-active-perception-visual | 1 | LimitCondition_SkillsActivePerceptionVisual | Uniquement pour la perception visuelle | Only for Perception (Visual) | Perception visuelle | Visual Perception | perception-visual |
 | skills-active-performance | 1 | LimitCondition_SkillsActivePerformance | Uniquement pour la représentation | Only for Performance | Représentation | Performance | automatic |
 | skills-active-performance-synthtrument | 1 | LimitCondition_SkillsActivePerformanceSynthtrument | Uniquement pour la représentation avec un synthéstrument linké | Only for Performance, Must use linked synthtrument | Représentation avec un synthétiseur relié | Performance with a linked synthesizer | skills-active-performance-synthtrument |
 | skills-active-sneaking-naked | 1 | LimitCondition_SkillsActiveSneakingNaked | Uniquement pour la furtivité. Doit être complètement nu·e | Only for Sneaking, Must be completely naked | Furtivité, complètement nu·e | Sneaking, completely naked | naked |
