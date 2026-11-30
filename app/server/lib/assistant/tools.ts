@@ -12,6 +12,8 @@ import { applyEdits, cleanEdits, diffLines, toLF } from './diff.ts';
 import type { FieldDiff } from './diff.ts';
 import { QUEST_STATUS, THREAD_STATES } from '../../modules/70-campaign.ts';
 import { NEWS_STYLES } from '../../../shared/news.ts';
+import { REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_STATUS_IDS, neighbourhood, nodeName, type RefSource } from '../../../shared/relations.ts';
+import { ensureRelations, resolveRefByName } from '../../modules/74-relations.ts';
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ActionPayload, ActionResponse, Actor, Campaign, GameMap, I18nParams, TableState } from '../../../shared/types.ts';
 import type { Proposal, ProposalKind, ProposalPreview, ToolInput } from './conversations.ts';
@@ -287,6 +289,63 @@ export const TOOL_DEFS: BetaTool[] = [
     }, ['target', 'summary']),
   },
   {
+    name: 'get_relations',
+    description:
+      'The relationship board (Campaign → Connections): cards (people, organisations, places, things, events, quests, threads) with what they point to, status, tags, acts and who sees them, and the links between them (kind, label, direction). '
+      + 'Give `focus` (a card id or name) to get only that card and its neighbours. GM notes are shortened: ask with full=true for one card.',
+    input_schema: obj({
+      focus: { type: 'string', description: 'Card id or name: only it and the cards within `depth` links.' },
+      depth: { type: 'integer', description: 'With focus: 1 (default) or 2.' },
+      full: { type: 'boolean', description: 'Full GM notes (use with focus).' },
+    }),
+  },
+  {
+    name: 'propose_relations',
+    description:
+      'Propose cards and links to add to (or update on) the relationship board. Cards: give your own short `id` (e.g. "ashe") so links can refer to it; '
+      + '`ref` points a card at existing data by name ({ type?: actor|template|map|district|quest|thread, name }) — a card already standing for that data is updated instead of duplicated. '
+      + 'Links use the card ids (yours or existing ones from get_relations). Nothing is revealed to players. Applied only when the GM clicks « Appliquer ».',
+    eager_input_streaming: true,
+    input_schema: obj({
+      summary: { type: 'string', description: 'One line describing the proposal.' },
+      nodes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: S,
+            kind: { type: 'string', enum: REL_NODE_KIND_IDS },
+            ref: { type: 'object', properties: { type: S, name: S }, required: ['name'] },
+            label: { type: 'string', description: 'Name on the card (default: the name of what ref points to).' },
+            subtitle: S,
+            body: { type: 'string', description: 'GM notes, markdown.' },
+            status: { type: 'string', enum: REL_STATUS_IDS },
+            tags: { type: 'array', items: S },
+            acts: { type: 'array', items: S, description: 'Act titles (or their start, « Acte 2 »).' },
+            playerLabel: { type: 'string', description: 'What players call it if revealed later (« Mr. Johnson »).' },
+            playerBody: { type: 'string', description: 'What players would learn if revealed later.' },
+          },
+          required: ['id'],
+        },
+      },
+      links: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            from: S,
+            to: S,
+            kind: { type: 'string', enum: REL_LINK_KIND_IDS },
+            label: S,
+            directed: { type: 'boolean' },
+            notes: S,
+          },
+          required: ['from', 'to'],
+        },
+      },
+    }, ['summary']),
+  },
+  {
     name: 'propose_doc_edit',
     description: `Propose a change to a campaign document (markdown file in the docs list), or a new document. Either \`edits\` (exact replacements, for an existing document) or \`content\` (the whole text: a new document, or a full rewrite of a document under ${DOC_PAGE} characters that you have read in full). The card shows a before/after diff; the previous version is backed up when applied.`,
     eager_input_streaming: true,
@@ -395,6 +454,8 @@ function runRead(name: string, input: ToolInput, { state, docsDir }: ToolEnv): T
       return searchDocs(docsDir, input.query);
     case 'get_campaign':
       return json(campaignForModel(state.campaign));
+    case 'get_relations':
+      return json(relationsForModel(state, input));
     case 'get_campaign_entry': {
       const r = resolveTarget(String(input.target || ''), input, state);
       if ('error' in r) return { error: r.error };
@@ -523,6 +584,13 @@ export function buildOps(kind: string, input: ToolInput, state: TableState): Bui
     }
     case 'campaign_edit':
       return buildCampaignEdit(input, state);
+    case 'relations': {
+      const nodes = Array.isArray(input.nodes) ? input.nodes : [];
+      const links = Array.isArray(input.links) ? input.links : [];
+      if (!nodes.length && !links.length) return { error: 'Donne au moins une carte (nodes) ou un lien (links).' };
+      // Never reveals anything: player-side fields are kept, reveal states are not part of the import.
+      return { ops: [{ type: 'relations/import', payload: { board: { version: 1, nodes, links } } }] };
+    }
     default:
       return { error: `Type de proposition inconnu : ${kind}` };
   }
@@ -668,7 +736,7 @@ export function writeDocFile(w: Extract<DocWrite, { name: string }>, backupDir: 
 
 const KIND_OF_TOOL: Record<string, ProposalKind> = {
   propose_map: 'map', propose_map_edits: 'map_edits', propose_npc: 'npc', propose_handout: 'handout', propose_news: 'news', propose_campaign_entry: 'campaign',
-  propose_campaign_edit: 'campaign_edit', propose_doc_edit: 'doc',
+  propose_campaign_edit: 'campaign_edit', propose_doc_edit: 'doc', propose_relations: 'relations',
 };
 
 /** One-line card title: the entry's name and the model's summary. */
@@ -749,6 +817,18 @@ function runPropose(name: string, input: ToolInput, env: ToolEnv): ToolOut {
     title = cardTitle(built.label, input.summary);
     preview.changes = built.changes;
     if (built.playersSee) preview.playersSee = true;
+  } else if (kind === 'relations') {
+    const report = results[0] as { added: number; updated: number; linksAdded: number; linksUpdated: number; unresolved: string[]; ids: Record<string, string> };
+    title = cardTitle('', input.summary) || 'Tableau des liens';
+    const names = (input.nodes || []).map((n: ToolInput) => `- **${n.label || n.ref?.name || n.id}**${n.subtitle ? ` — ${n.subtitle}` : ''}`);
+    const byId = (id: string) => (input.nodes || []).find((n: ToolInput) => n.id === id)?.label || (input.nodes || []).find((n: ToolInput) => n.id === id)?.ref?.name || sim.relations?.nodes?.[report.ids?.[id] || id]?.label || id;
+    const ls = (input.links || []).map((l: ToolInput) => `- ${byId(l.from)} → ${byId(l.to)} (${l.kind || 'knows'}${l.label ? ` : ${l.label}` : ''})`);
+    preview.text = [
+      `${report.added} carte(s) ajoutée(s), ${report.updated} mise(s) à jour ; ${report.linksAdded} lien(s) ajouté(s), ${report.linksUpdated} mis à jour.`,
+      report.unresolved.length ? `Introuvables (cartes libres) : ${report.unresolved.join(', ')}` : '',
+      names.length ? `\n${names.join('\n')}` : '',
+      ls.length ? `\n${ls.join('\n')}` : '',
+    ].filter(Boolean).join('\n');
   }
   const p: Proposal = {
     id: uid('prop'), kind, sub: kind === 'campaign' || kind === 'campaign_edit' ? input.kind || input.target : undefined, title: clip(title, 120) as string,
@@ -783,6 +863,7 @@ export function toolLabel(name: string, input: ToolInput = {}): ToolLabel {
     case 'search_docs': return { key: tk('Searched the documents: {q}'), params: { q: input.query } };
     case 'list_docs': return { key: tk('Document list') };
     case 'get_campaign': return { key: tk('Campaign tracker') };
+    case 'get_relations': return { key: tk('Relationship board') };
     case 'get_campaign_entry': return { key: tk('Campaign tracker') };
     case 'list_actors': return { key: tk('Character list') };
     case 'get_actor': return { key: tk('Sheet: {name}'), params: { name: input.id } };
@@ -794,4 +875,37 @@ export function toolLabel(name: string, input: ToolInput = {}): ToolLabel {
     case 'search_catalog': return { key: tk('Catalog: {q}'), params: { q: input.query } };
     default: return { key: name };
   }
+}
+
+/** get_relations: the board in a compact form (GM notes shortened unless full), optionally around one card. */
+function relationsForModel(state: TableState, input: ToolInput): unknown {
+  const r = ensureRelations(state);
+  const src = state as unknown as RefSource;
+  let ids: Set<string> | null = null;
+  if (input.focus) {
+    const f = String(input.focus);
+    const key = f.toLowerCase();
+    const hit = r.nodes[f] || Object.values(r.nodes).find((n) => nodeName(src, n).toLowerCase() === key);
+    if (!hit) {
+      const ref = resolveRefByName(state, { name: f });
+      const byRef = ref && Object.values(r.nodes).find((n) => n.ref?.type === ref.type && n.ref.id === ref.id);
+      if (!byRef) return { error: `Carte introuvable : ${f}` };
+      ids = neighbourhood(Object.values(r.links), byRef.id, input.depth === 2 ? 2 : 1);
+    } else ids = neighbourhood(Object.values(r.links), hit.id, input.depth === 2 ? 2 : 1);
+  }
+  const acts = new Map((state.campaign?.acts || []).map((a) => [a.id, a.title]));
+  const cards = Object.values(r.nodes)
+    .filter((n) => !ids || ids.has(n.id))
+    .map((n) => ({
+      id: n.id, kind: n.kind, name: nodeName(src, n), ...(n.subtitle ? { subtitle: n.subtitle } : {}),
+      ...(n.ref ? { ref: n.ref } : {}), ...(n.status !== 'active' ? { status: n.status } : {}),
+      ...(n.tags.length ? { tags: n.tags } : {}), ...(n.actIds.length ? { acts: n.actIds.map((a) => acts.get(a) || a) } : {}),
+      ...(n.body ? { notes: input.full ? n.body : clip(n.body, 300) } : {}),
+      revealed: n.revealedTo === 'all' ? 'all' : n.revealedTo.length ? `${n.revealedTo.length} player(s)` : 'no',
+      ...(n.playerLabel ? { playerLabel: n.playerLabel } : {}),
+    }));
+  const links = Object.values(r.links)
+    .filter((l) => !ids || (ids.has(l.from) && ids.has(l.to)))
+    .map((l) => ({ id: l.id, from: l.from, to: l.to, kind: l.kind, ...(l.label ? { label: l.label } : {}), ...(l.directed ? { directed: true } : {}) }));
+  return { cards, links, ...(ids ? {} : { counts: { cards: cards.length, links: links.length } }) };
 }

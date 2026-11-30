@@ -3,9 +3,11 @@
 // district, quest, thread: `ref`), whose live name and portrait the board shows. The GM reveals cards and links to
 // players, who receive only those (`playerRelations`: their investigation board in Dossiers).
 // See docs/modules/relations.md and docs/design/relations.md.
-import type { ActionContext, PartyLink, PartyNode, RelLink, RelNode, RelRef, RelationsState, ServerModule, TableState, UserId } from '../../shared/types.ts';
+import type { ActionContext, PartyLink, PartyNode, RelLink, RelNode, RelRef, RelRefType, RelationsState, ServerModule, TableState, UserId } from '../../shared/types.ts';
+import { deepClone } from '../../shared/util.ts';
+import { errorBody } from '../lib/i18n.ts';
 import {
-  PARTY_COLORS, REL_LIMITS as L, REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_PLAYER_LIMITS as PL, REL_REF_TYPES, REL_STATUS_IDS, kindForRef, linkKindDef, playerRelations, refInfo,
+  PARTY_COLORS, REL_LIMITS as L, REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_PLAYER_LIMITS as PL, REL_REF_TYPES, REL_STATUS_IDS, forceLayout, freeSpot, kindForRef, linkKindDef, playerRelations, refInfo,
 } from '../../shared/relations.ts';
 
 type Raw = Record<string, unknown>;
@@ -172,6 +174,232 @@ function refreshRefNames(state: TableState): void {
     const info = refInfo(state, n.ref);
     if (info.exists && info.name && info.name !== n.refName) n.refName = info.name;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Import / export (#118): the board as JSON, merged by id. Shared by `relations/import`, tools/relations-import.ts
+// (a stopped table's state file) and the GM assistant's propose_relations.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** One card of a board file. `ref` may name its target instead of giving its id: { type?, name }. */
+export interface BoardFileNode {
+  id?: string;
+  kind?: string;
+  ref?: { type?: string; id?: string; name?: string };
+  label?: string;
+  subtitle?: string;
+  body?: string;
+  image?: string;
+  status?: string;
+  tags?: string[];
+  actIds?: string[];
+  /** Act titles (or their start, « Acte 2 »), instead of ids. */
+  acts?: string[];
+  x?: number;
+  y?: number;
+  playerLabel?: string;
+  playerBody?: string;
+  revealImage?: boolean;
+}
+export interface BoardFileLink {
+  id?: string;
+  /** Card ids of the file (or of the board). */
+  from?: string;
+  to?: string;
+  kind?: string;
+  label?: string;
+  directed?: boolean;
+  notes?: string;
+  playerLabel?: string;
+}
+export interface BoardFile {
+  version?: number;
+  nodes?: BoardFileNode[];
+  links?: BoardFileLink[];
+}
+export interface ImportReport {
+  added: number;
+  updated: number;
+  linksAdded: number;
+  linksUpdated: number;
+  /** Cards whose `ref` matched nothing: imported as free cards. */
+  unresolved: string[];
+  /** Entries left out, with the reason. */
+  skipped: string[];
+  /** File id → board id. */
+  ids: Record<string, string>;
+}
+
+const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Finds what a { type?, name } points to, by name (accent / case-insensitive); actors before bestiary templates. */
+export function resolveRefByName(state: TableState, ref: { type?: string; name?: string }): RelRef | null {
+  const key = fold(ref.name);
+  if (!key) return null;
+  const types: RelRefType[] = oneOf(REL_REF_TYPES, ref.type) ? [ref.type] : ['actor', 'template', 'map', 'district', 'quest', 'thread'];
+  for (const type of types) {
+    let hit: string | undefined;
+    if (type === 'actor') {
+      const list = Object.values(state.actors || {}).filter((a) => a && fold(a.name) === key);
+      hit = (list.find((a) => a.type === 'npc' && !a.templateId) || list.find((a) => a.type === 'pc') || list[0])?.id;
+    } else if (type === 'template') hit = Object.entries(state.bestiary || {}).find(([, t]) => t && fold(t.name) === key)?.[0];
+    else if (type === 'map') hit = Object.values(state.maps || {}).find((m) => m && fold(m.name) === key)?.id;
+    else if (type === 'district') hit = (state.city?.districts || []).find((d) => fold(d.name) === key || d.id === ref.name)?.id;
+    else if (type === 'quest') hit = (state.campaign?.quests || []).find((q) => fold(q.title) === key)?.id;
+    else if (type === 'thread') hit = (state.campaign?.threads || []).find((t) => fold(t.label) === key)?.id;
+    if (hit) return { type, id: hit };
+  }
+  return null;
+}
+
+/** Act ids from titles: exact (folded) title, else the act whose title starts with it (« Acte 2 »). */
+function actsByTitle(state: TableState, titles: unknown): string[] {
+  if (!Array.isArray(titles)) return [];
+  const acts = state.campaign?.acts || [];
+  const out: string[] = [];
+  for (const t of titles) {
+    const k = fold(t);
+    if (!k) continue;
+    const a = acts.find((x) => fold(x.title) === k) || acts.find((x) => fold(x.title).startsWith(k));
+    if (a && !out.includes(a.id)) out.push(a.id);
+  }
+  return out;
+}
+
+/**
+ * Merges a board file into the state: cards by id (or by ref: a card standing for the same data is updated), links
+ * by id (or by same ends and kind, so a re-import does not duplicate). Reveals are never imported. New cards without a
+ * position are laid out next to the cards they link to. Throws on a malformed file; skips (and reports) bad entries.
+ */
+export function importBoard(state: TableState, raw: unknown, { uid, now }: { uid: (prefix: string) => string; now: number }): ImportReport {
+  if (!isObj(raw)) throw new Error('Invalid board file');
+  const file = raw as BoardFile;
+  const r = ensureRelations(state);
+  refreshRefNames(state);
+  const report: ImportReport = { added: 0, updated: 0, linksAdded: 0, linksUpdated: 0, unresolved: [], skipped: [], ids: {} };
+  const fresh: string[] = [];
+  const nodes = Array.isArray(file.nodes) ? file.nodes.slice(0, L.nodes) : [];
+  for (const rn of nodes) {
+    if (!isObj(rn)) continue;
+    const fileId = cleanId(rn.id);
+    let ref: RelRef | undefined;
+    if (isObj(rn.ref)) {
+      const t = rn.ref.type;
+      const byId = oneOf(REL_REF_TYPES, t) && rn.ref.id ? { type: t, id: str(rn.ref.id, 120) } : null;
+      ref = (byId && refInfo(state, byId).exists ? byId : resolveRefByName(state, rn.ref as { type?: string; name?: string })) || undefined;
+      if (!ref) report.unresolved.push(str(rn.ref.name || rn.label || rn.ref.id, 80));
+    }
+    // The card to update: same id, else the card standing for the same data.
+    let n = fileId ? r.nodes[fileId] : undefined;
+    if (!n && ref) n = Object.values(r.nodes).find((x) => x.ref && x.ref.type === ref!.type && x.ref.id === ref!.id);
+    const fields: Raw = { ...rn };
+    delete fields.revealedTo;
+    if (Array.isArray(rn.acts)) fields.actIds = [...new Set([...(Array.isArray(rn.actIds) ? rn.actIds : []), ...actsByTitle(state, rn.acts)])];
+    if (!ref && isObj(rn.ref) && !rn.label) fields.label = rn.ref.name;
+    if (n) {
+      applyNodeFields(n, fields, state);
+      if (typeof rn.x === 'number' && typeof rn.y === 'number') {
+        n.x = coord(rn.x);
+        n.y = coord(rn.y);
+      }
+      report.updated++;
+    } else {
+      if (Object.keys(r.nodes).length >= L.nodes) {
+        report.skipped.push(`${str(rn.label || fileId, 60)}: the board is full`);
+        continue;
+      }
+      const id = fileId && !r.nodes[fileId] && !r.party.nodes[fileId] ? fileId : uid('rn');
+      n = {
+        id, kind: ref ? kindForRef(ref.type, state, ref.id) : 'person', label: '', subtitle: '', body: '', image: '', status: 'active', tags: [], actIds: [],
+        x: coord(rn.x), y: coord(rn.y), ts: now, revealedTo: [], playerLabel: '', playerBody: '', revealImage: false,
+      };
+      if (ref) {
+        n.ref = ref;
+        n.refName = refInfo(state, ref).name;
+      }
+      applyNodeFields(n, fields, state);
+      if (!n.label && !n.ref) {
+        report.skipped.push(`${fileId || '?'}: no name`);
+        continue;
+      }
+      r.nodes[n.id] = n;
+      report.added++;
+      if (typeof rn.x !== 'number' || typeof rn.y !== 'number') fresh.push(n.id);
+    }
+    if (fileId) report.ids[fileId] = n.id;
+  }
+
+  const links = Array.isArray(file.links) ? file.links.slice(0, L.links) : [];
+  const card = (v: unknown) => {
+    const id = cleanId(v);
+    return r.nodes[report.ids[id] || id];
+  };
+  for (const rl of links) {
+    if (!isObj(rl)) continue;
+    const from = card(rl.from);
+    const to = card(rl.to);
+    if (!from || !to || from.id === to.id) {
+      report.skipped.push(`link ${str(rl.from, 40)} → ${str(rl.to, 40)}: unknown card`);
+      continue;
+    }
+    const kind = oneOf(REL_LINK_KIND_IDS, rl.kind) ? rl.kind : 'knows';
+    const fileId = cleanId(rl.id);
+    let l = (fileId && r.links[fileId]) || Object.values(r.links).find((x) => x.kind === kind && ((x.from === from.id && x.to === to.id) || (x.from === to.id && x.to === from.id)));
+    if (l) {
+      applyLinkFields(l, rl);
+      report.linksUpdated++;
+      continue;
+    }
+    if (Object.keys(r.links).length >= L.links) {
+      report.skipped.push(`link ${from.id} → ${to.id}: too many links`);
+      continue;
+    }
+    l = { id: fileId && !r.links[fileId] ? fileId : uid('rl'), from: from.id, to: to.id, kind, label: '', directed: linkKindDef(kind).directed, notes: '', ts: now, revealedTo: [], playerLabel: '' };
+    applyLinkFields(l, rl);
+    r.links[l.id] = l;
+    report.linksAdded++;
+  }
+
+  // New cards without a position: next to their linked cards (or around the board), then spread among the others.
+  if (fresh.length) {
+    const all = Object.values(r.nodes);
+    const placed = all.filter((n) => !fresh.includes(n.id));
+    const cx = placed.length ? placed.reduce((a, n) => a + n.x, 0) / placed.length : 0;
+    const cy = placed.length ? placed.reduce((a, n) => a + n.y, 0) / placed.length : 0;
+    for (const id of fresh) {
+      const n = r.nodes[id];
+      const near = Object.values(r.links).filter((l) => l.from === id || l.to === id).map((l) => r.nodes[l.from === id ? l.to : l.from]).filter((m) => m && !fresh.includes(m.id));
+      const at = near.length ? { x: near.reduce((a, m) => a + m.x, 0) / near.length, y: near.reduce((a, m) => a + m.y, 0) / near.length } : { x: cx, y: cy };
+      const spot = freeSpot(placed, at);
+      n.x = spot.x;
+      n.y = spot.y;
+      placed.push(n);
+    }
+    const pos = forceLayout(all, Object.values(r.links), { movable: new Set(fresh) });
+    for (const [id, p] of Object.entries(pos)) {
+      r.nodes[id].x = p.x;
+      r.nodes[id].y = p.y;
+    }
+  }
+  return report;
+}
+
+/** The board as a file (`GET /api/relations/export`): refs carry their name too, so another table can resolve them. */
+export function exportBoard(state: TableState): BoardFile & { exportedAt: number } {
+  const r = ensureRelations(state);
+  refreshRefNames(state);
+  return {
+    version: 1,
+    exportedAt: Date.now(),
+    nodes: Object.values(r.nodes).map((n) => ({
+      id: n.id, kind: n.kind,
+      ...(n.ref ? { ref: { type: n.ref.type, id: n.ref.id, name: refInfo(state, n.ref).name || n.refName || '' } } : {}),
+      label: n.label, subtitle: n.subtitle, body: n.body, image: n.image, status: n.status, tags: n.tags, actIds: n.actIds,
+      acts: n.actIds.map((a) => (state.campaign?.acts || []).find((x) => x.id === a)?.title).filter((x): x is string => !!x),
+      x: n.x, y: n.y, playerLabel: n.playerLabel, playerBody: n.playerBody, revealImage: n.revealImage,
+    })),
+    links: Object.values(r.links).map((l) => ({ id: l.id, from: l.from, to: l.to, kind: l.kind, label: l.label, directed: l.directed, notes: l.notes, playerLabel: l.playerLabel })),
+  };
 }
 
 const mod: ServerModule = {
@@ -385,6 +613,16 @@ const mod: ServerModule = {
       },
     },
 
+    // { board: BoardFile, dryRun? } → ImportReport (dryRun: nothing changes). Reveals are never imported.
+    'relations/import': {
+      role: 'gm',
+      handler(ctx: ActionContext, { board, dryRun }: { board?: unknown; dryRun?: unknown }) {
+        if (!isObj(board)) return ctx.fail('Invalid board file');
+        const target = dryRun ? (deepClone(ctx.state) as TableState) : ctx.state;
+        return importBoard(target, board, { uid: ctx.uid, now: ctx.now });
+      },
+    },
+
     // { autoLinks?, partyBoard? }
     'relations/settings': {
       role: 'gm',
@@ -499,6 +737,18 @@ const mod: ServerModule = {
         return { ok: true };
       },
     },
+  },
+
+  routes(app, { requireGM, getState }) {
+    // The GM's board as JSON (download).
+    const express = app as { get(path: string, ...handlers: unknown[]): void };
+    express.get('/api/relations/export', requireGM, (req: { srTable?: { id?: string } }, res: { status(n: number): { json(v: unknown): void }; setHeader(k: string, v: string): void; json(v: unknown): void }) => {
+      const state = getState(req);
+      if (!state) return res.status(404).json(errorBody('Table not found'));
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="relations-${String(req.srTable?.id || 'table').replace(/[^\w-]/g, '_')}.json"`);
+      res.json(exportBoard(state));
+    });
   },
 
   filter(view, user, full) {

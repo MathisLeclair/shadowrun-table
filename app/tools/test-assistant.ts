@@ -415,6 +415,40 @@ try {
   };
   const pendingOf = (view: any) => view.items.filter((i: ConvItem) => i.type === 'proposal' && i.proposal.status === 'pending').map((i: ConvItem) => i.proposal);
 
+  await test('propose_relations / get_relations: simulated, applied through relations/import, never revealed', async () => {
+    const npc = await gm.send<string>('actor/create', { type: 'npc', name: 'Perrine Cabana' });
+    const { view, results } = await turn('Ajoute le réseau de Perrine', [
+      toolUse('propose_relations', {
+        summary: 'Réseau de Perrine',
+        nodes: [
+          { id: 'perrine', ref: { type: 'actor', name: 'perrine cabana' }, subtitle: 'Fixer', body: 'REL-SECRET-789' },
+          { id: 'agc', kind: 'org', label: 'AG Chemie' },
+        ],
+        links: [{ from: 'perrine', to: 'agc', kind: 'business', label: 'Contrats' }],
+      }),
+      toolUse('propose_relations', { summary: 'vide' }),
+    ]);
+    assert.equal(results[1].is_error, true, 'an empty proposal is refused');
+    const props = pendingOf(view).filter((x: any) => x.kind === 'relations');
+    assert.equal(props.length, 1);
+    assert.equal(props[0].title, 'Réseau de Perrine');
+    assert.match(props[0].preview.text, /2 carte\(s\) ajoutée\(s\)/);
+    assert.equal(Object.keys((gm.state as any).relations.nodes).length, 0, 'nothing created before Apply');
+    const r = await api(`/api/assistant/proposals/${props[0].id}/apply`, gmTok, { method: 'POST' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await settle();
+    const nodes = Object.values((gm.state as any).relations.nodes) as any[];
+    const card = nodes.find((n) => n.ref?.id === npc);
+    assert.ok(card, 'the card points at the actor found by name');
+    assert.deepEqual(card.revealedTo, []);
+    assert.equal(Object.keys((gm.state as any).relations.links).length, 1);
+    assert.ok(!JSON.stringify(player.state).includes('REL-SECRET-789'));
+    const { results: r2 } = await turn('Montre le réseau', [toolUse('get_relations', { focus: 'Perrine Cabana' })]);
+    const got = JSON.parse(r2[0].content);
+    assert.equal(got.cards.length, 2);
+    assert.equal(got.links[0].kind, 'business');
+  });
+
   await test('propose_news: simulated, applied through campaign/addNews, stays hidden; edit target news', async () => {
     const pc = Object.values(gm.state.actors).find((a) => a.type === 'pc')!;
     script.push({

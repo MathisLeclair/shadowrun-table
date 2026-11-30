@@ -11,7 +11,7 @@ import type { Table } from '../tables.ts';
 
 /** Input of a tool call, as written by the model (foreign data: validated by the tools and the actions). */
 export type ToolInput = Record<string, any>;
-export type ProposalKind = 'map' | 'map_edits' | 'npc' | 'handout' | 'news' | 'campaign' | 'campaign_edit' | 'doc';
+export type ProposalKind = 'map' | 'map_edits' | 'npc' | 'handout' | 'news' | 'campaign' | 'campaign_edit' | 'doc' | 'relations';
 export type ProposalStatus = 'pending' | 'applied' | 'partial' | 'failed' | 'dismissed';
 /** What a proposal card shows before it is applied (see runPropose in tools.ts). */
 export interface ProposalPreview {

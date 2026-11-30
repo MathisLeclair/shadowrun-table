@@ -5,12 +5,13 @@
 | server | `server/modules/74-relations.ts` (owner of `state.relations`) |
 | shared | `shared/relations.ts` (node kinds, link kinds, statuses, limits, `refInfo`, `nodeName`, `freeSpot`, `deriveLinks`, `neighbourhood`, `forceLayout`, `cardMatches`) |
 | client | `client/modules/relations/` (`RelationsBoard`, `RelPanels`, `AddNodeModal`, `BoardTools` (filters, legend), `PlayerBoard` (investigation board), `flow.tsx` (card, link), `common.tsx`, `relations.css`, classes `rel-…`); French `client/i18n/fr/relations.json` |
-| tests | `node tools/test-relations.ts` (port 3700, `SR_TEST_PORT` to override; 3700-3709 reserved) |
+| tools | `tools/relations-import.ts` (merge a board file into a stopped table's state.json) |
+| tests | `node tools/test-relations.ts` (port 3700, `SR_TEST_PORT` to override; 3700-3709 reserved); assistant tools in `tools/test-assistant.ts` |
 
 The campaign as a web: cards for people, organisations, places, things, events, quests and plot threads, and the
 links between them, on a board the GM pans, zooms and rearranges. GM sub-tab **Campaign → Connections**; players see
 what the GM reveals on their **investigation board** (Dossiers). Drawn with
-React Flow (`@xyflow/react`, pinned 12.12.1). Still to build (import/export, assistant tools): [design/relations.md](../design/relations.md).
+React Flow (`@xyflow/react`, pinned 12.12.1). Design and remaining work: [design/relations.md](../design/relations.md).
 
 ## State
 
@@ -158,3 +159,28 @@ Under the toolbar (`BoardTools.tsx`, state kept per browser in `localStorage` `s
 - **Legend**: card kinds and link kinds, as an overlay of the canvas.
 
 React Flow's small attribution link stays visible (top right), as its authors ask of non-Pro users.
+
+## Import and export
+
+- **Export** (toolbar, `GET /api/relations/export`, GM): the board as JSON (`exportBoard`): cards with their `ref`
+  (type, id **and name**), acts by id and title, positions, player texts; links. Reveal states and the party layer are
+  not exported.
+- **Import** (toolbar « Import… », `relations/import { board, dryRun? }`, GM): `importBoard` merges the file — a dry run
+  first, the GM confirms the summary. Cards: by `id` if it exists on the board, else the card already standing for the
+  same data, else a new card (keeping the file's id when free). `ref` may give an id or a name (`{ type?, name }`:
+  actors — an NPC not spawned from a template first — then bestiary templates, maps, districts, quests, threads;
+  accent / case-insensitive); unmatched refs become free cards named after it (reported). `acts` by title (exact, else
+  the act starting with it). Links: by id, else same two cards and kind (a re-import updates instead of duplicating);
+  `from` / `to` are file ids or board ids. **Reveals are never imported.** New cards without `x`/`y` land next to the
+  cards they link to, then a force layout spreads them (only them). Report: `{ added, updated, linksAdded,
+  linksUpdated, unresolved, skipped, ids }`.
+- **Offline**: `node tools/relations-import.ts --state <data/tables/<id>/state.json> --file <board.json> [--dry-run]` —
+  the same merge on the state file of a **stopped** server (a running one would overwrite it), after copying it to
+  `state.json.relations-<date>.bak`, written atomically.
+
+## GM assistant
+
+Read tool `get_relations` (`focus` card id or name + `depth`, `full` for whole GM notes): compact cards (name, kind,
+ref, status, tags, acts, who sees it, player name) and links. Propose tool `propose_relations` (`summary`, `nodes`,
+`links` in the import format above; the model gives its own short ids): simulated, shown as a card « Relationship
+board » with a summary of what is added, applied through `relations/import` when the GM clicks Apply; never reveals.

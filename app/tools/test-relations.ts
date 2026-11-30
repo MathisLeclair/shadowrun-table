@@ -1,9 +1,14 @@
 // Relationship board tests: node tools/test-relations.ts  (pure helpers + isolated server on port 3700 or SR_TEST_PORT,
 // exit code != 0 on failure)
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { CARD_BOX, REL_LINK_KINDS, cardMatches, playerRelations, deriveLinks, forceLayout, freeSpot, neighbourhood, kindForRef, linkKindDef, nodeName, refInfo, type RefSource } from '../shared/relations.ts';
 import { startServer, login, client, settle } from './test-client.ts';
-import { ensureRelations } from '../server/modules/74-relations.ts';
+import { ensureRelations, importBoard } from '../server/modules/74-relations.ts';
 import type { PlayerRelationsView, RelationsState } from '../shared/types.ts';
 
 let failures = 0;
@@ -188,6 +193,34 @@ await test('ensureRelations: boards saved before reveals get the player fields',
   assert.equal(r.nodes.a.playerBody, '');
   assert.equal(r.nodes.a.revealImage, false);
   assert.deepEqual(r.links.l.revealedTo, []);
+});
+
+
+await test('tools/relations-import.ts: merges into a state file, writes a backup, dry run writes nothing', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-relimport-'));
+  const statePath = path.join(dir, 'state.json');
+  const boardPath = path.join(dir, 'board.json');
+  fs.writeFileSync(statePath, JSON.stringify({ version: 1, config: {}, users: {}, actors: { a1: { id: 'a1', type: 'npc', name: 'Dorian Ashe' } }, maps: {}, campaign: { acts: [], quests: [], threads: [] } }));
+  fs.writeFileSync(boardPath, JSON.stringify({ nodes: [{ id: 'ashe', ref: { name: 'Dorian Ashe' } }, { id: 'agc', kind: 'org', label: 'AG Chemie' }], links: [{ from: 'ashe', to: 'agc', kind: 'works-for' }] }));
+  const tool = path.join(path.dirname(fileURLToPath(import.meta.url)), 'relations-import.ts');
+  const run = (...extra: string[]) => execFileSync(process.execPath, [...process.execArgv.filter((a) => a.includes('strip-types')), tool, '--state', statePath, '--file', boardPath, ...extra], { encoding: 'utf8' });
+  const dry = run('--dry-run');
+  assert.match(dry, /Cards: 2 added/);
+  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).relations, undefined, 'dry run: nothing written');
+  const out = run();
+  assert.match(out, /Links: 1 added/);
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  const cards = Object.values(state.relations.nodes) as Array<{ ref?: { id: string } }>;
+  assert.equal(cards.length, 2);
+  assert.ok(cards.some((c) => c.ref?.id === 'a1'));
+  assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.relations-') && f.endsWith('.bak')).length, 1, 'a backup next to the state');
+  run();
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(statePath, 'utf8')).relations.nodes).length, 2, 'running it twice does not duplicate');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('importBoard: a malformed file throws', () => {
+  assert.throws(() => importBoard({} as never, 'nope', { uid: (p) => p + '_1', now: 1 }), /Invalid board file/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -418,6 +451,73 @@ try {
     await settle();
     assert.equal(Object.keys((p1.state.relations as PlayerRelationsView).party.nodes).length, 0);
     p2.close();
+  });
+
+
+  await test('import: refs by name, acts by title, file ids for links, dry run, idempotent, no reveals, export round trip', async () => {
+    const actor = await gm.send<string>('actor/create', { type: 'npc', name: 'Élise Varga' });
+    const acts = (gm.state.campaign as { acts: Array<{ id: string; title: string }> }).acts;
+    const board = {
+      version: 1,
+      nodes: [
+        { id: 'elise', ref: { name: 'elise varga' }, subtitle: 'Decker', acts: ['Acte 1'], revealedTo: 'all' },
+        { id: 'ghost', ref: { type: 'actor', name: 'Nobody Here' } },
+        { id: 'corp', kind: 'org', label: 'Hollow Pine', x: 40, y: 50, playerLabel: 'A shell company' },
+        { id: 'bad' },
+      ],
+      links: [
+        { from: 'elise', to: 'corp', kind: 'works-for', label: 'Paid by' },
+        { from: 'elise', to: 'missing' },
+      ],
+    };
+    const before = JSON.stringify(rel());
+    const dry = await gm.send<any>('relations/import', { board, dryRun: true });
+    assert.equal(dry.added, 3);
+    assert.deepEqual(dry.unresolved, ['Nobody Here']);
+    assert.equal(dry.skipped.length, 2, 'a card without a name and a link to an unknown card');
+    await settle();
+    assert.equal(JSON.stringify(rel()), before, 'a dry run changes nothing');
+
+    const rep = await gm.send<any>('relations/import', { board });
+    await settle();
+    const elise = rel().nodes[rep.ids.elise];
+    assert.deepEqual(elise.ref, { type: 'actor', id: actor });
+    assert.equal(elise.subtitle, 'Decker');
+    // An exact title wins over a title that only starts with it.
+    const act1 = acts.find((a) => a.title === 'Acte 1') || acts.find((a) => a.title.startsWith('Acte 1'));
+    if (act1) assert.deepEqual(elise.actIds, [act1.id]);
+    assert.deepEqual(elise.revealedTo, [], 'reveals are never imported');
+    assert.equal(rel().nodes[rep.ids.ghost].label, 'Nobody Here', 'unresolved ref → free card');
+    assert.deepEqual([rel().nodes[rep.ids.corp].x, rel().nodes[rep.ids.corp].y], [40, 50]);
+    assert.equal(rel().nodes[rep.ids.corp].playerLabel, 'A shell company');
+    const link = Object.values(rel().links).find((l) => l.from === rep.ids.elise && l.to === rep.ids.corp)!;
+    assert.equal(link.label, 'Paid by');
+    assert.equal(link.directed, true);
+    const e = rel().nodes[rep.ids.elise];
+    const g = rel().nodes[rep.ids.ghost];
+    assert.ok(Math.abs(e.x - g.x) >= 100 || Math.abs(e.y - g.y) >= 40, 'new cards are spread, not stacked');
+
+    // Again: the same cards and link are updated, not duplicated.
+    const count = [Object.keys(rel().nodes).length, Object.keys(rel().links).length];
+    const again = await gm.send<any>('relations/import', { board: { nodes: [{ ref: { name: 'Élise Varga' }, status: 'dead' }], links: [{ from: rep.ids.elise, to: rep.ids.corp, kind: 'works-for', notes: 'n2' }] } });
+    await settle();
+    assert.equal(again.updated, 1);
+    assert.equal(again.linksUpdated, 1);
+    assert.deepEqual([Object.keys(rel().nodes).length, Object.keys(rel().links).length], count);
+    assert.equal(rel().nodes[rep.ids.elise].status, 'dead');
+    await assert.rejects(p1.send('relations/import', { board }));
+
+    // Export: GM only, refs carry their names.
+    const gmToken = (gm.socket.auth as { token: string }).token;
+    const res = await fetch(`${srv.url}/api/relations/export`, { headers: { Authorization: `Bearer ${gmToken}` } });
+    assert.equal(res.status, 200);
+    const file = await res.json();
+    const exported = file.nodes.find((n: any) => n.id === rep.ids.elise);
+    assert.equal(exported.ref.name, 'Élise Varga');
+    assert.ok(file.links.length >= 1);
+    const denied = await fetch(`${srv.url}/api/relations/export`);
+    assert.notEqual(denied.status, 200);
+    for (const id of Object.values(rep.ids) as string[]) await gm.send('relations/deleteNode', { nodeId: id });
   });
 
   await test('settings: auto links toggle', async () => {
