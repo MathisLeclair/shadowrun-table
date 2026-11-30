@@ -69,6 +69,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | page | answers |
 |---|---|
 | [design/magic.md](design/magic.md) | magic flow (issue #7, built in #12–#23): plan, decisions, sub-issues |
+| [design/relations.md](design/relations.md) | relationship board (issue #112, sub-issues #113–#119): plan, decisions, data model |
 
 ## SR5 rules
 
