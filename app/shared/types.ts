@@ -2746,11 +2746,49 @@ export interface RelLink {
   playerLabel: string;
 }
 
+/** Colour of a party pin (a sticky note). */
+export type PartyPinColor = 'amber' | 'cyan' | 'magenta' | 'green' | 'violet';
+
+/** A lead the players pinned on their investigation board. */
+export interface PartyNode {
+  id: string;
+  /** ≤ 80, never empty. */
+  label: string;
+  /** Markdown ≤ 2000. */
+  note: string;
+  color: PartyPinColor;
+  x: number;
+  y: number;
+  createdBy: UserId;
+  ts: Timestamp;
+}
+
+/** A link the players drew (between their pins and / or revealed cards). */
+export interface PartyLink {
+  id: string;
+  from: string;
+  to: string;
+  /** ≤ 80 ('' = a plain line). */
+  label: string;
+  createdBy: UserId;
+  ts: Timestamp;
+}
+
+/** The players' own layer of the investigation board, shared by the party. */
+export interface PartyBoard {
+  nodes: Record<string, PartyNode>;
+  links: Record<string, PartyLink>;
+  /** Where the party moved revealed cards (default: the GM's position). */
+  positions: Record<string, { x: number; y: number }>;
+}
+
 /** `state.relations`. */
 export interface RelationsState {
   nodes: Record<string, RelNode>;
   links: Record<string, RelLink>;
-  settings: { autoLinks: boolean };
+  party: PartyBoard;
+  /** partyBoard: players may pin leads, draw links and move cards on their board. */
+  settings: { autoLinks: boolean; partyBoard: boolean };
 }
 
 /** A card as a player receives it (revealed to them only). */
@@ -2784,8 +2822,13 @@ export interface PlayerRelLink {
 /** `view.relations` of a player: their investigation board. */
 export interface PlayerRelationsView {
   player: true;
+  /** Revealed cards, at the party's positions. */
   nodes: Record<string, PlayerRelNode>;
   links: Record<string, PlayerRelLink>;
+  /** The party's own pins and links (links only when this player sees both ends). */
+  party: { nodes: Record<string, PartyNode>; links: Record<string, PartyLink> };
+  /** Players may edit the party layer. */
+  partyBoard: boolean;
 }
 
 // =====================================================================================================================

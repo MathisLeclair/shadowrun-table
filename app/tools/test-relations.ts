@@ -203,7 +203,7 @@ try {
     assert.ok(rel());
     assert.equal(typeof rel().nodes, 'object');
     assert.equal(rel().settings.autoLinks, true);
-    assert.deepEqual(p1.state.relations, { player: true, nodes: {}, links: {} });
+    assert.deepEqual(p1.state.relations, { player: true, nodes: {}, links: {}, party: { nodes: {}, links: {} }, partyBoard: true });
   });
 
   let corp = '';
@@ -363,6 +363,60 @@ try {
     await settle();
     assert.equal(Object.keys((p2.state.relations as PlayerRelationsView).nodes).length, 0);
     assert.deepEqual(rel().nodes[a].revealedTo, []);
+    p2.close();
+  });
+
+
+  await test('party board: pins, links, moves; authors only edit their own; hidden cards stay out; GM lock', async () => {
+    const p2 = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur Trois' }));
+    const u1 = p1.state.me.id;
+    const shown = await gm.send<string>('relations/addNode', { node: { kind: 'org', label: 'Shown corp', x: 10, y: 20 } });
+    const hidden = await gm.send<string>('relations/addNode', { node: { kind: 'org', label: 'Hidden corp' } });
+    await gm.send('relations/reveal', { nodeIds: [shown], to: [u1] });
+
+    const pin = await p1.send<string>('relations/partyAddNode', { label: '  The van  ', note: 'Seen twice', color: 'cyan', x: 5, y: 6 });
+    await assert.rejects(p1.send('relations/partyAddNode', { label: '   ' }), /name/);
+    await settle();
+    const v2 = p2.state.relations as PlayerRelationsView;
+    assert.equal(v2.party.nodes[pin].label, 'The van', 'the whole party sees the pin');
+    assert.equal(v2.party.nodes[pin].color, 'cyan');
+    await assert.rejects(p2.send('relations/partyUpdateNode', { nodeId: pin, patch: { label: 'Mine now' } }), /Only its author/);
+    await p1.send('relations/partyUpdateNode', { nodeId: pin, patch: { note: 'Seen three times', color: 'nope' } });
+
+    // Links: to a revealed card yes, to a hidden one no; another player who does not see the card does not get it.
+    const pl = await p1.send<string>('relations/partyAddLink', { from: pin, to: shown, label: 'Parked there' });
+    await assert.rejects(p1.send('relations/partyAddLink', { from: pin, to: hidden }), /Card not found/);
+    await assert.rejects(p1.send('relations/partyAddLink', { from: pin, to: pin }), /itself/);
+    // Moves: a revealed card goes to the party layout (the GM board does not move), a hidden one is ignored.
+    const mv = await p1.send<{ moved: number }>('relations/partyMove', { moves: [{ id: shown, x: 300, y: 400 }, { id: hidden, x: 1, y: 1 }, { id: pin, x: 50, y: 60 }] });
+    assert.equal(mv.moved, 2);
+    await settle();
+    const v1 = p1.state.relations as PlayerRelationsView;
+    assert.equal(v1.party.links[pl].label, 'Parked there');
+    assert.equal(v1.party.nodes[pin].note, 'Seen three times');
+    assert.equal(v1.party.nodes[pin].color, 'cyan');
+    assert.deepEqual([v1.nodes[shown].x, v1.nodes[shown].y], [300, 400]);
+    assert.deepEqual([rel().nodes[shown].x, rel().nodes[shown].y], [10, 20]);
+    assert.equal((p2.state.relations as PlayerRelationsView).party.links[pl], undefined, 'p2 does not see the card');
+    assert.ok(rel().party.nodes[pin], 'the GM sees the party layer');
+
+    // Lock: players refused, the GM may still tidy up.
+    await gm.send('relations/settings', { partyBoard: false });
+    await settle();
+    assert.equal((p1.state.relations as PlayerRelationsView).partyBoard, false);
+    await assert.rejects(p1.send('relations/partyAddNode', { label: 'x' }), /locked/);
+    await gm.send('relations/settings', { partyBoard: true });
+
+    // Deleting the GM card drops the party's links to it and its party position.
+    await gm.send('relations/deleteNode', { nodeId: shown });
+    await settle();
+    assert.equal(rel().party.links[pl], undefined);
+    assert.equal(rel().party.positions[shown], undefined);
+    await assert.rejects(p2.send('relations/partyDeleteNode', { nodeId: pin }), /Only its author/);
+    await gm.send('relations/partyDeleteNode', { nodeId: pin });
+    await gm.send('relations/deleteNode', { nodeId: hidden });
+    await settle();
+    assert.equal(Object.keys((p1.state.relations as PlayerRelationsView).party.nodes).length, 0);
     p2.close();
   });
 

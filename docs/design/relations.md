@@ -1,6 +1,6 @@
 # Relationship board — design (issue #112)
 
-Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools, #116 player reveals done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
+Status: **partly built** (#113 GM board, #114 automatic links, #115 board tools, #116 player reveals, #117 party board done). Each section ends with the sub-issue that builds it (list at the end). When a part lands, its
 facts move to `docs/modules/relations.md` and this page keeps only what is still to do.
 
 Goal: the GM sees the campaign as a web — NPCs, runners, corporations, gangs, places, projects and plot threads, and
@@ -110,13 +110,10 @@ Built 2026-11-30: search, filters, focus mode, « Tidy up », legend. Facts:
 Built 2026-11-30: `relations/reveal|hide`, player texts, the « Players » panel section, « player view » preview, the
 Dossiers investigation board and its unread badge. Facts: [modules/relations.md](../modules/relations.md#reveals-gm).
 
-## Party board — *#117*
+## Party board — *#117, done*
 
-- Players can add their own nodes (free text: label, note, colour) and links (label) on the investigation board, move
-  any card there (party layout `party.positions`, shared by the party), and delete their own pins. Actions
-  `relations/party*` (`role: 'any'`), limits above. The GM sees the party board (read-only toggle on their board) to
-  know what the players suspect.
-- `settings.partyBoard` lets the GM turn it off (the board stays read-only).
+Built 2026-11-30: pins, party links, party layout, GM lock. Facts:
+[modules/relations.md](../modules/relations.md#investigation-board-players).
 
 ## Import, export and the GM assistant — *#118*
 
