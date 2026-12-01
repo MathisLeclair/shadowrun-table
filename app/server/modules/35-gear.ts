@@ -16,6 +16,7 @@ import { ANTIDOTE_MS, addictionOf, addictionWeeks, drugDefOf, isAwakened, stimPa
 import type { ToxinDef } from '../../shared/combat.ts';
 import { isBleedingOut } from '../../shared/healing.ts';
 import { attr } from '../../shared/sr5.ts';
+import { wirelessActive } from '../../shared/matrix.ts';
 import { advanceEffects, daysNow, endEffect, pauseEffects, resumeEffects, runningDrug, startEffect, sweepEffects, tickCombatTurn } from '../lib/gear-effects.ts';
 import { downtimeHooks } from '../lib/downtime.ts';
 import { combatHooks } from './30-combat.ts';
@@ -571,7 +572,8 @@ function patchHandler(u: GearUseContext): GearUseResult {
     }
     case 'traumaPatch': {
       // An immediate stabilization test with Body instead of First Aid / Medicine: BOD + LOG [Mental] (3); wireless: stabilized.
-      const wireless = u.options.wireless !== false && !item.wirelessOff;
+      // Wireless bonus: the patch's own switch, and the user's connection ladder (AR / VR: wireless on).
+      const wireless = u.options.wireless !== false && !item.wirelessOff && wirelessActive(a, ctx.state.matrix?.personas?.[a.id]);
       const source = { t: tk('Trauma patch') };
       const r = wireless
         ? gearHooks.stabilize!(ctx, t, { auto: true, source })
@@ -939,7 +941,8 @@ export function bypassLock(ctx: ActionContext, p: GearLockPayload): { result: Lo
   const inFight = inRunningFight(ctx, a);
   const modifier = Math.max(-30, Math.min(30, Math.round(Number(p.modifier) || 0)));
   const explode = !!p.explode;
-  const wireless = p.wireless !== false;
+  // Wireless bonuses: the dialog's switch, and the connection ladder (AR / VR only).
+  const wireless = p.wireless !== false && wirelessActive(a, ctx.state.matrix?.personas?.[a.id]);
   const gmOnly = hiddenNpc(ctx, a, map) || undefined;
   // The tool comes out of the bag.
   if (tool && !isCarried(a, tool.item.location) && reachOf(a, tool.item.location) === 1) tool.item.location = ON_BODY;

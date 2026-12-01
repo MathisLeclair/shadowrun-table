@@ -12,7 +12,7 @@ import {
   matrixInitiative, dumpshock, hostAttributes, defaultIcFor, icAttackPool, skillRating, loadedProgramIds,
   OS_TICK_MS, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, deviceWorks, jamNoise, type MatrixActionDef, type MatrixTargetKind,
   panMaster, panDevices, panDefensePool, panDeviceRating, type PanDevice, type PanMaster, type PanCatalog, type PanCatalogEntry,
-  SEARCH_LEVELS, searchLevel, searchMinutes, panMode, isHackingProgram, allowedModes,
+  SEARCH_LEVELS, searchLevel, searchMinutes, panMode, isHackingProgram, allowedModes, connectionOf, nearbyIcons, type NearbyIcon,
 } from '../../shared/matrix.ts';
 import { uid, deepClone, slug } from '../../shared/util.ts';
 import { cleanConditions } from '../../shared/modifiers.ts';
@@ -28,7 +28,7 @@ import { wallMidpoint } from '../../shared/vision.ts';
 import notesModule from './75-notes.ts';
 import campaignModule from './70-campaign.ts';
 import type {
-  ActionContext, ActionDef, Actor, ActorId, AsdfKey, BiName, GameMap, MatrixScan, MatrixReveal, RevealOption, HostKnowledge, EmitTarget, GameView, Host, HostDevice, HostFile, HostIc, I18nMessage, I18nParams, IcType,
+  ActionContext, ActionDef, Actor, ActorId, AsdfKey, BiName, GameMap, GridDevice, GridDeviceView, NearbyIconView, MatrixScan, MatrixReveal, RevealOption, HostKnowledge, EmitTarget, GameView, Host, HostDevice, HostFile, HostIc, I18nMessage, I18nParams, IcType,
   MatrixMark, MatrixMarkOnMe, MatrixMode, MatrixState, NewLogEntry, Persona, PersonaFile, PlayerHostView, ServerModule, SessionUser, SfxId, TableState, UserId,
 } from '../../shared/types.ts';
 
@@ -54,6 +54,8 @@ interface Target {
   pan?: { device: PanDevice; master: PanMaster | null };
   /** An NPC running silent this decker has not spotted yet: Matrix Perception is opposed by Logic + Sleaze (SR5 p. 235). */
   silent?: boolean;
+  /** Grid device (kind 'grid'), outside any host. */
+  grid?: GridDevice;
 }
 /** A defense pool (null = no opposition, pending = the GM rolls). */
 type Defense = { pending?: false; pool: number; parts: Array<{ label: string; value: number; key?: string; params?: I18nParams }>; labelMsg: MsgLike } | { pending: true } | null;
@@ -148,6 +150,8 @@ function slice(state: TableState): MatrixState & { personas: Record<ActorId, Per
   // fight, an alerted host with an intruder launches its next IC at each new Combat Turn (SR5 p. 248).
   m.settings.osTimer = !!m.settings.osTimer;
   m.settings.autoLaunchIc = m.settings.autoLaunchIc !== false;
+  // autoSpot: icons within 100 m that are not running silent are spotted without a roll (SR5 p. 235).
+  m.settings.autoSpot = !!m.settings.autoSpot;
   return m as MatrixState & { personas: Record<ActorId, Persona> };
 }
 
@@ -155,9 +159,13 @@ function computeSlots(actor: Actor | Loose | null | undefined): number {
   return deckCatalogSlots(actor?.matrix?.device) || 4;
 }
 
+/** Does the character carry a Matrix device (sheet device, commlink / deck in the gear, or a wireless PAN device)? */
+const hasDevice = (actor: Actor | Loose | null | undefined): boolean => !!actor && !!(actor.matrix || masterOf(actor as Actor) || devicesOf(actor as Actor).length);
+
 function blankPersona(actor: Actor | Loose): Persona {
+  // Connection ladder Off → On → AR → VR: a character with a device starts « On » (online, visible, no wireless bonuses).
   return {
-    actorId: actor.id, online: false, mode: 'cold', asdf: (identityAsdf() as Persona['asdf']), loadedPrograms: [],
+    actorId: actor.id, online: hasDevice(actor), mode: 'on', asdf: (identityAsdf() as Persona['asdf']), loadedPrograms: [],
     marks: [], marksOnMe: [], overwatch: 0, osKnown: null, matrixDamage: 0, noise: 0, hostId: null,
     penalties: {}, linkLocked: null, fullDefense: false, bricked: false, traced: false, files: [],
     programSlots: computeSlots(actor), slotsOverride: false, deviceName: actor.matrix?.device || '',
@@ -180,7 +188,13 @@ function normalizePersona(p: Persona, actor: Actor | null | undefined): Persona 
   const b = blankPersona(actor || { id: p.actorId, matrix: {} });
   const lp = p as unknown as Loose;
   for (const k of Object.keys(b)) if (lp[k] === undefined) lp[k] = (b as unknown as Loose)[k];
-  if (!MODES.includes(p.mode)) p.mode = 'cold';
+  if (!MODES.includes(p.mode)) p.mode = 'on';
+  // Ladder: Off = offline with the PAN offline (wireless off). An offline persona whose PAN is on (older saves) is « On ».
+  if (!p.online && p.pan !== 'offline' && !p.bricked && actor && hasDevice(actor)) {
+    p.online = true;
+    p.mode = 'on';
+  }
+  if (p.gridSpotted !== undefined && !isObj(p.gridSpotted)) delete p.gridSpotted;
   if (!isPermutation(p.asdf)) p.asdf = (identityAsdf() as Persona['asdf']);
   for (const k of ['loadedPrograms', 'marks', 'marksOnMe', 'files']) if (!Array.isArray(lp[k])) lp[k] = [];
   if (!isObj(p.penalties)) p.penalties = {};
@@ -352,6 +366,7 @@ function goOffline(ctx: ActionContext, actor: Actor, persona: Persona, { dumped 
   const out: I18nMessage[] = [];
   const mode = persona.mode;
   persona.online = false;
+  persona.pan = 'offline'; // ladder: Off (wireless off) until the character steps back up
   persona.hostId = null;
   persona.fullDefense = false;
   persona.linkLocked = null;
@@ -537,9 +552,30 @@ function revealOptions(state: TableState, actor: Actor, persona: Persona, action
     }
     return out;
   }
-  // Matrix Perception = icons (SR5 p. 235): with no target, the icons around — during a fight, the NPCs' PANs.
+  // Matrix Perception = icons (SR5 p. 235): with no target, the icons within 100 m of the decker's token (silent ones as
+  // « something is there »; with autoSpot, PANs are already seen: only their commlink's ratings). No token: the NPCs of
+  // the running fight.
   if (target.kind === 'none') {
-    if (state.combat?.active) {
+    const near = nearbyFor(state, actor.id);
+    if (near.onMap) {
+      const auto = slice(state).settings.autoSpot;
+      for (const ic of near.icons) {
+        if (ic.kind === 'grid') {
+          const dev = gridOf(state)[ic.id];
+          if (!dev || gridFound(state, persona, dev)) continue;
+          if (ic.silent) out.push({ id: `silent-grid:${dev.id}`, group: { t: 'Icons running silent' }, label: { t: 'An icon is running silent nearby' }, detail: dev.name });
+          else if (!auto) out.push({ id: `grid:${dev.id}`, group: { t: 'Grid devices' }, label: dev.name, detail: { t: 'DR {n} · {d} m', params: { n: dev.rating, d: ic.distance } } });
+          continue;
+        }
+        const who = state.actors?.[ic.id];
+        if (!who) continue;
+        if (ic.silent && !(persona.silentSpotted || []).includes(who.id)) {
+          out.push({ id: `silent-icon:${who.id}`, group: { t: 'Icons running silent' }, label: { t: 'An icon is running silent nearby' }, detail: who.name });
+          continue;
+        }
+        out.push(...panOptions(persona, who).filter((o) => !auto || o.id.startsWith('pan-master:')));
+      }
+    } else if (state.combat?.active) {
       const ids = new Set((state.combat.entries || []).filter((e) => e.actorId && !e.out).map((e) => e.actorId as ActorId));
       for (const id of ids) {
         const npc = state.actors?.[id];
@@ -597,6 +633,42 @@ function panOptions(persona: Persona, owner: Actor): RevealOption[] {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Spotting: icons within 100 m (SR5 p. 235), grid devices
+// ---------------------------------------------------------------------------
+/** Grid devices (outside any host). */
+function gridOf(state: TableState): Record<string, GridDevice> {
+  return (slice(state).gridDevices ||= {});
+}
+/** Icons within 100 m of the character's token (silent ones flagged). */
+function nearbyFor(state: TableState, actorId: string): { onMap: boolean; icons: NearbyIcon[] } {
+  const m = slice(state);
+  return nearbyIcons({ maps: state.maps, scene: state.scene, combat: state.combat, actors: state.actors, personas: m.personas, gridDevices: m.gridDevices }, actorId, (a) => hasDevice(a as Actor));
+}
+/** Spotted without a roll: the table's autoSpot is on and the icon is within 100 m, not running silent. */
+function autoSeen(state: TableState, actorId: string, kind: 'persona' | 'grid', id: string): boolean {
+  if (!slice(state).settings.autoSpot) return false;
+  return nearbyFor(state, actorId).icons.some((i) => i.kind === kind && i.id === id && !i.silent);
+}
+/** Has the decker spotted this grid device (a reveal, a mark, or autoSpot)? */
+function gridFound(state: TableState, persona: Persona, dev: GridDevice): boolean {
+  if (persona.gridSpotted?.[dev.id]) return true;
+  if (marksOnKey(persona, `grid:${dev.id}`) > 0) return true;
+  return !dev.silent && autoSeen(state, persona.actorId, 'grid', dev.id);
+}
+/** An owned grid device is slaved to its owner's PAN (defends and resists like a PAN device, SR5 p. 233). */
+function gridPan(state: TableState, dev: GridDevice): { owner: Actor; pan: NonNullable<Target['pan']> } | null {
+  const owner = dev.ownerId ? state.actors?.[dev.ownerId] : null;
+  if (!owner) return null;
+  return { owner, pan: { device: { id: dev.id, kind: 'gear', name: dev.name, deviceRating: dev.rating } as PanDevice, master: masterOf(owner) } };
+}
+/** Defense of an unowned grid device: Device Rating as both the attribute and the Matrix attribute. */
+function gridDefense(dev: GridDevice): Defense {
+  const r = Number(dev.rating) || 0;
+  const part = { label: fr({ t: 'Device Rating' }), key: tk('Device Rating'), value: r };
+  return { pool: r * 2, parts: [part, { ...part }], labelMsg: dev.name };
+}
+
 /** A Matrix Perception / Matrix Search with hits: waits for the GM, who picks what the decker learns (GmRevealPrompt). */
 function newReveal(ctx: ActionContext, actor: Actor, persona: Persona, actionId: string, target: Target, hits: number, extra: Partial<MatrixReveal> = {}): MatrixReveal {
   const m = slice(ctx.state);
@@ -639,6 +711,13 @@ function applyReveal(state: TableState, actor: Actor, persona: Persona, optionId
     if (kind === 'ic') (item as HostIc).detected = true;
     return true;
   }
+  if (kind === 'grid') {
+    const dev = gridOf(state)[a];
+    if (!dev) return false;
+    (persona.gridSpotted ||= {})[dev.id] = Date.now();
+    return true;
+  }
+  if (kind === 'silent-grid') return !!gridOf(state)[a]; // information only: an opposed Perception on it finds it
   const owner = state.actors?.[a];
   if (!owner) return false;
   if (kind === 'silent-icon') return true; // information only: the decker must still find it (Perception on them, opposed)
@@ -783,7 +862,8 @@ export function jamFor(ctx: ActionContext, actor: Actor, target: { device?: Host
   if (!zones.length) return 0;
   const mid = actorMapId(ctx.state, actor.id);
   let n = jamNoise(zones, mid ? ctx.state.maps?.[mid] : null, actor.id);
-  const at = target?.device ? linkedPoint(ctx.state, target.device) : null;
+  const g = target?.device as GridDevice | undefined;
+  const at = g?.mapId && ctx.state.maps?.[g.mapId] && !g.link ? { map: ctx.state.maps[g.mapId], x: g.x, y: g.y } : target?.device ? linkedPoint(ctx.state, target.device) : null;
   if (at) n = Math.max(n, jamNoise(zones, at.map, { x: at.x, y: at.y }));
   return n;
 }
@@ -841,7 +921,7 @@ function syncMatrixCombat(ctx: ActionContext): void {
     if (!actor?.matrix || !p.online || !fighting.has(p.actorId)) continue;
     // The decker's own entry follows the connection mode (next initiative roll).
     const own = c.entries.find((e) => e.actorId === p.actorId && !isVirtual(e));
-    const mode = p.mode === 'ar' ? 'physical' : p.mode;
+    const mode = p.mode === 'ar' || p.mode === 'on' ? 'physical' : p.mode;
     if (own && own.mode !== mode && (own.mode === 'physical' || own.mode === 'ar' || own.mode === 'cold' || own.mode === 'hot')) own.mode = mode as typeof own.mode;
     if (p.agent?.loaded) wantAgent.set(agentEntryKey(p.actorId), { p, actor });
     const host = p.hostId ? m.hosts[p.hostId] : null;
@@ -944,6 +1024,7 @@ function resolveTarget(ctx: ActionContext, persona: Persona, action: MatrixActio
       t.actor = ctx.state.actors?.[sa] || null;
       t.persona = t.actor?.matrix ? ensurePersona(ctx.state, t.actor) : null;
     }
+    if (sk === 'grid') t.grid = gridOf(ctx.state)[sa];
   } else if (kind === 'host' || kind === 'ic' || kind === 'device' || kind === 'file') {
     const host = getHost(ctx, a);
     if (!canSeeHost(ctx.state, ctx.user, host)) ctx.fail('Host not found');
@@ -987,13 +1068,32 @@ function resolveTarget(ctx: ActionContext, persona: Persona, action: MatrixActio
     panGate(ctx, persona, owner, action, { device: true });
     const device = devicesOf(owner).find((d) => d.id === b);
     if (!device) return ctx.fail('Device not found');
-    if (own && !persona.scans?.[owner.id]?.devices?.some((d) => d.id === device.id)) ctx.fail('Spot this device first (Matrix Perception on its owner)');
+    if (own && !persona.scans?.[owner.id]?.devices?.some((d) => d.id === device.id) && !autoSeen(ctx.state, persona.actorId, 'persona', owner.id)) {
+      ctx.fail('Spot this device first (Matrix Perception on its owner)');
+    }
     t.actor = owner;
     t.persona = owner.matrix ? ensurePersona(ctx.state, owner) : null;
     t.pan = { device, master: masterOf(owner) };
     t.device = panState(ctx.state, owner.id, device);
     t.key = `pan:${owner.id}:${device.id}`;
     t.nameMsg = { t: '{device} ({owner})', params: { device: biName(device), owner: owner.name } };
+  } else if (kind === 'grid') {
+    const dev = gridOf(ctx.state)[a];
+    if (!dev) return ctx.fail('Device not found');
+    if (!gridFound(ctx.state, persona, dev)) {
+      // Running silent: only Matrix Perception on it (opposed) finds it; otherwise it must be spotted first.
+      if (dev.silent && action.id === 'matrixPerception') t.silent = true;
+      else if (own) ctx.fail('Spot this device first (Matrix Perception, « look around »)');
+    }
+    t.grid = dev;
+    t.device = dev;
+    const slaved = gridPan(ctx.state, dev);
+    if (slaved) {
+      t.actor = slaved.owner;
+      t.pan = slaved.pan;
+    }
+    t.key = `grid:${dev.id}`;
+    t.nameMsg = dev.name;
   } else if (kind === 'manual') {
     const name = str(p.targetName, 60).trim();
     // The key keeps the French default so marks stay found whatever the UI language (the client uses the same slug).
@@ -1015,7 +1115,9 @@ function withCommlink(actor: Actor): Actor {
 /** Defense pool for an action against a target, or null (no opposition) / { pending: true } (GM to roll). labelMsg = who defends. */
 function defenseFor(ctx: ActionContext, action: MatrixActionDef, target: Target, p: MatrixActionPayload): Defense {
   if (target.silent && action.id === 'matrixPerception') {
-    // Finding an icon running silent: Opposed Computer + Intuition [Data Processing] v. Logic + Sleaze (SR5 p. 235).
+    // Finding an icon running silent: Opposed Computer + Intuition [Data Processing] v. Logic + Sleaze (SR5 p. 235). An
+    // unowned grid device: Device Rating for both.
+    if (target.grid && !target.pan) return gridDefense(target.grid);
     if (!target.actor!.attributes) return { pending: true };
     return { ...(personaDefensePool(withCommlink(target.actor!), target.persona, ['LOG', 'sleaze'], action.id) as Loose), labelMsg: target.actor!.name } as Defense;
   }
@@ -1039,6 +1141,7 @@ function defenseFor(ctx: ActionContext, action: MatrixActionDef, target: Target,
     return { pool: r * 2, parts: [{ label: fr({ t: '{what} {r} × 2', params }), key: '{what} {r} × 2', params, value: r * 2 }], labelMsg: { t: label } };
   }
   if (target.kind === 'markOnMe') {
+    if (target.grid) return gridDefense(target.grid);
     if (target.host) return { ...(hostDefensePool(target.host, action) as Loose), labelMsg: target.host.name } as Defense;
     if (target.actor) return { ...(personaDefensePool(target.actor, target.persona, d, action.id) as Loose), labelMsg: target.actor.name } as Defense;
     return { pending: true };
@@ -1048,6 +1151,7 @@ function defenseFor(ctx: ActionContext, action: MatrixActionDef, target: Target,
     if (!target.actor!.attributes) return { pending: true };
     return { ...(panDefensePool(target.actor!, target.pan.master, target.pan.device, d) as Loose), labelMsg: target.nameMsg as MsgLike } as Defense;
   }
+  if (target.grid) return gridDefense(target.grid);
   if (target.kind === 'persona') {
     if (!target.actor!.attributes) return { pending: true };
     return { ...(personaDefensePool(withCommlink(target.actor!), target.persona, d, action.id) as Loose), labelMsg: target.actor!.name } as Defense;
@@ -1359,7 +1463,14 @@ function performAction(ctx: ActionContext, actor: Actor, persona: Persona, actio
       case 'matrixPerception': {
         // One piece of information per net hit (SR5 p. 241): the GM picks what the decker learns.
         let hits = dr ? net : r.hits;
-        if (target.silent && target.actor) {
+        if (target.grid) {
+          // A grid device looked at with success is spotted (a silent one costs the first net hit, as below).
+          (persona.gridSpotted ||= {})[target.grid.id] = Date.now();
+          if (target.silent) {
+            outcomes.push({ t: '{who} spots {target}, running silent.', params: { who: actor.name, target: tgt } });
+            hits -= 1;
+          }
+        } else if (target.silent && target.actor) {
           // The first net hit finds the icon running silent; the others are used as usual (SR5 p. 235).
           persona.silentSpotted = [...new Set([...(persona.silentSpotted || []), target.actor.id])];
           outcomes.push({ t: '{who} spots {target}, running silent.', params: { who: actor.name, target: tgt } });
@@ -1684,6 +1795,14 @@ function cleanDevice(x: unknown): HostDevice | null {
     link, on: x.on !== false,
   };
 }
+/** A grid device (GM input or stored): a host device placed on a map cell, with an optional owner. */
+function cleanGrid(x: unknown, state: TableState): GridDevice | null {
+  const base = cleanDevice(x);
+  if (!base || !isObj(x)) return null;
+  const owner = x.ownerId ? state.actors?.[str(x.ownerId, 80)] : null;
+  return { ...base, mapId: str(x.mapId, 80), x: clampInt(x.x, 0, 999, 0), y: clampInt(x.y, 0, 999, 0), ownerId: owner ? owner.id : null, silent: !!x.silent };
+}
+
 function normalizeHost(h: Loose, id: string): Host {
   h.id = id;
   h.name = str(h.name, 80) || 'Host';
@@ -1787,11 +1906,12 @@ const actions: Record<string, ActionDef> = {
   }),
 
   // { actorId, mode: 'ar'|'cold'|'hot' } — connect, or switch interface mode when already online.
+  // Connection ladder: On / AR / Cold VR / Hot VR (Off = matrix/disconnect or setPan offline). From Off, the PAN comes back.
   'matrix/connect': any((ctx: ActionContext, { actorId, mode }: ActorPayload & { mode?: MatrixMode } = {}) => {
-    const { actor, persona } = ownPersona(ctx, actorId);
+    const { actor, persona } = ownPresence(ctx, actorId);
     if (!MODES.includes(mode as MatrixMode)) ctx.fail('Unknown connection mode');
     if (persona.bricked) ctx.fail('{name}’s deck is bricked: it must be repaired', { name: actor.name });
-    if (persona.pan === 'offline') ctx.fail('{name}’s PAN is offline: switch it online or silent first', { name: actor.name });
+    if (persona.pan === 'offline') delete persona.pan;
     // VR needs a sim module (SR5 p. 438-439): built into cyberdecks; a commlink needs one, a hot-sim one for hot-sim VR.
     // The GM may still connect anyone in VR.
     if (!allowedModes(actor).includes(mode as MatrixMode) && !ctx.isGM) {
@@ -1810,7 +1930,7 @@ const actions: Record<string, ActionDef> = {
 
   // { actorId, dump? } — graceful by default; GM may dump the persona (dumpshock in VR).
   'matrix/disconnect': any((ctx: ActionContext, { actorId, dump }: ActorPayload & { dump?: boolean } = {}) => {
-    const { actor, persona } = ownPersona(ctx, actorId);
+    const { actor, persona } = ownPresence(ctx, actorId);
     if (!persona.online) return { online: false };
     const forced = !!dump && ctx.isGM;
     if (!forced && persona.linkLocked) ctx.fail('Link-lock: use the “Jack Out” action to try to break it');
@@ -1836,6 +1956,12 @@ const actions: Record<string, ActionDef> = {
     }
     if (mode === 'online') delete persona.pan;
     else persona.pan = mode;
+    // Ladder: an online or silent PAN from Off steps back up to « On ».
+    if (mode !== 'offline' && !persona.online) {
+      if (persona.bricked) ctx.fail('{name}’s deck is bricked: it must be repaired', { name: actor.name });
+      persona.online = true;
+      persona.mode = 'on';
+    }
     const label = { online: tk('online'), silent: tk('running silent'), offline: tk('offline (wireless off)') }[mode];
     mlog(ctx, { author: actor.name, msgs: [{ t: '{name}’s PAN is now {mode}.', params: { name: actor.name, mode: { t: label } } }, ...msgs], matrix: { event: 'pan', actorId, mode } });
     recordAction(ctx, { actorId: actor.id }, { type: 'simple', label: { t: tk('Switch PAN mode: {mode}'), params: { mode: { t: label } } }, auto: true });
@@ -2348,6 +2474,63 @@ const actions: Record<string, ActionDef> = {
   }),
 
   // { hideOverwatch?, osTimer?, autoLaunchIc? }
+  // { mapId, x?, y?, name?, rating?, link?, ownerId?, silent? } → { id } — a device on the grid (no host) at a map cell
+  // (default: the linked object's cell, else the map's centre).
+  'matrix/gridCreate': gm((ctx: ActionContext, p: Loose = {}) => {
+    const map = ctx.state.maps?.[str(p.mapId, 80)];
+    if (!map) return ctx.fail('Map not found');
+    const name = str(p.name, 80).trim() || (ctx.t ? ctx.t(tk('Matrix device')) : formatSource('Matrix device'));
+    const draft = cleanGrid({ ...p, id: uid('grid'), name, rating: p.rating ?? 3, mapId: map.id, x: p.x ?? 0, y: p.y ?? 0 }, ctx.state)!;
+    if (p.x === undefined || p.y === undefined) {
+      const at = draft.link ? linkedPoint(ctx.state, draft) : null;
+      draft.x = at ? at.x : Math.floor((map.width || 1) / 2);
+      draft.y = at ? at.y : Math.floor((map.height || 1) / 2);
+    }
+    gridOf(ctx.state)[draft.id] = draft;
+    if (draft.link) syncDeviceLink(ctx, draft);
+    return { id: draft.id };
+  }),
+
+  // { id, patch: { name, rating, notes, link, offline, on, silent, ownerId, mapId, x, y, damage, bricked, formatted, controlledBy } }
+  'matrix/gridUpdate': gm((ctx: ActionContext, { id, patch }: { id?: string; patch?: Loose } = {}) => {
+    const grid = gridOf(ctx.state);
+    const cur = grid[str(id, 40)];
+    if (!cur) return ctx.fail('Device not found');
+    if (!isObj(patch)) return ctx.fail('Invalid change');
+    const keys = ['name', 'rating', 'notes', 'link', 'offline', 'on', 'silent', 'ownerId', 'mapId', 'x', 'y', 'damage', 'bricked', 'formatted', 'controlledBy'];
+    const next = cleanGrid({ ...cur, ...Object.fromEntries(keys.filter((k) => patch![k] !== undefined).map((k) => [k, patch![k]])), id: cur.id }, ctx.state)!;
+    if (!ctx.state.maps?.[next.mapId]) ctx.fail('Map not found');
+    const key = (d: GridDevice) => `${deviceWorks(d)}|${d.on !== false}|${d.link ? `${d.link.mapId}:${d.link.kind}:${d.link.targetId}` : ''}`;
+    const changed = key(cur) !== key(next);
+    grid[cur.id] = next;
+    if (changed) syncDeviceLink(ctx, next);
+    return { device: next };
+  }),
+
+  // { id } — repair a hacked grid device (damage, bricked, formatted, offline, control).
+  'matrix/gridReset': gm((ctx: ActionContext, { id }: { id?: string } = {}) => {
+    const dev = gridOf(ctx.state)[str(id, 40)];
+    if (!dev) return ctx.fail('Device not found');
+    Object.assign(dev, { damage: 0, bricked: false, formatted: false, offline: false, controlledBy: null });
+    syncDeviceLink(ctx, dev);
+    return { device: dev };
+  }),
+
+  // { id } — delete a grid device (marks and spotting on it go too).
+  'matrix/gridDelete': gm((ctx: ActionContext, { id }: { id?: string } = {}) => {
+    const grid = gridOf(ctx.state);
+    const dev = grid[str(id, 40)];
+    if (!dev) return { ok: true };
+    delete grid[dev.id];
+    for (const p of Object.values(slice(ctx.state).personas)) {
+      p.marks = (p.marks || []).filter((x) => x.targetId !== `grid:${dev.id}`);
+      p.marksOnMe = (p.marksOnMe || []).filter((x) => x.sourceId !== `grid:${dev.id}`);
+      if (p.gridSpotted) delete p.gridSpotted[dev.id];
+    }
+    return { ok: true };
+  }),
+
+  // { hideOverwatch?, osTimer?, autoLaunchIc?, autoSpot? }
   'matrix/settings': gm((ctx: ActionContext, p: Partial<MatrixState['settings']> = {}) => {
     const m = slice(ctx.state);
     if (p.hideOverwatch !== undefined) m.settings.hideOverwatch = !!p.hideOverwatch;
@@ -2357,6 +2540,7 @@ const actions: Record<string, ActionDef> = {
       if (m.settings.osTimer) for (const per of Object.values(m.personas)) if ((per.overwatch as number) > 0) per.osClock = ctx.now || Date.now();
     }
     if (p.autoLaunchIc !== undefined) m.settings.autoLaunchIc = !!p.autoLaunchIc;
+    if (p.autoSpot !== undefined) m.settings.autoSpot = !!p.autoSpot;
     return { settings: m.settings };
   }),
 };
@@ -2381,6 +2565,11 @@ const mod: ServerModule = {
     for (const [id, h] of Object.entries(m.hosts)) {
       if (!isObj(h)) delete m.hosts[id];
       else normalizeHost(h, id);
+    }
+    for (const [id, g] of Object.entries(m.gridDevices || {})) {
+      const dev = isObj(g) && state.maps?.[(g as Loose).mapId] ? cleanGrid({ ...g, id }, state) : null;
+      if (dev) m.gridDevices![id] = dev;
+      else delete m.gridDevices![id];
     }
     for (const [id, p] of Object.entries(m.personas)) {
       const actor = state.actors?.[id];
@@ -2422,6 +2611,40 @@ const mod: ServerModule = {
       }
     }
     delete m.pans;
+    // Icons within 100 m (setting autoSpot): characters' PANs and grid devices that are not running silent.
+    const auto = !!full.matrix?.settings?.autoSpot;
+    const near = new Map<string, NearbyIcon[]>();
+    for (const p of Object.values(personas)) {
+      const nb = nearbyFor(full, p.actorId);
+      const icons = nb.icons.filter((i) => !i.silent);
+      near.set(p.actorId, icons);
+      if (!auto) continue;
+      p.nearbyOffMap = !nb.onMap;
+      p.nearby = icons.map((i): NearbyIconView => {
+        if (i.kind === 'grid') return { kind: 'grid', id: i.id, name: i.name, distance: i.distance };
+        const owner = full.actors?.[i.id];
+        const devices = owner ? devicesOf(owner).map((d) => {
+          const st = pans[i.id]?.[d.id];
+          return { ...d, ...(st ? { state: { damage: st.damage || 0, monitor: matrixMonitor(d.deviceRating), bricked: !!st.bricked, formatted: !!st.formatted, offline: !!st.offline } } : {}) };
+        }) : [];
+        const master = owner ? masterOf(owner) : null;
+        return { kind: 'persona', id: i.id, name: i.name, distance: i.distance, ...(master ? { masterName: master.name } : {}), devices };
+      });
+    }
+    // Grid devices: the ones a character spotted, marked or sees nearby (autoSpot). Never their position.
+    const grid: Record<string, GridDeviceView> = {};
+    for (const dev of Object.values(full.matrix?.gridDevices || {})) {
+      if (!full.maps?.[dev.mapId]) continue;
+      const seen = Object.values(personas).some((p) => !!p.gridSpotted?.[dev.id]
+        || (p.marks || []).some((x) => x.targetId === `grid:${dev.id}` && x.count > 0)
+        || (auto && !!near.get(p.actorId)?.some((i) => i.kind === 'grid' && i.id === dev.id)));
+      if (!seen) continue;
+      grid[dev.id] = {
+        id: dev.id, name: dev.name, rating: dev.rating, offline: dev.offline, formatted: dev.formatted, bricked: dev.bricked, damage: dev.damage,
+        ...(dev.link && linkedObject(full, dev) ? { link: { kind: dev.link.kind, state: linkState(full, dev) as string } } : {}),
+      };
+    }
+    m.gridDevices = grid;
     // Pending Matrix Perception / Search of the player's deckers, without what the GM may reveal.
     m.reveals = Object.fromEntries(Object.values(full.matrix?.reveals || {}).filter((r) => own.includes(r.actorId)).map((r) => [r.id, { ...r, options: [] }]));
     const evaluate = Object.values(personas).some((p) => loadedProgramIds(p).has('evaluate'));

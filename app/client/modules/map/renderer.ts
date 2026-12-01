@@ -123,6 +123,8 @@ export interface MapScene {
   turnTokenId?: string | null;
   /** GM overlay: lights, notes, secret doors, segment walls. */
   gmLayer?: boolean;
+  /** GM: Matrix devices on the grid placed on this map (45-matrix gridDevices). dead = bricked or offline. */
+  matrixDevices?: Array<Point & { name: string; dead?: boolean }>;
   editor?: boolean;
   fog?: FogMasks | null;
   /** GM: cells no PC sees (tinted). */
@@ -1650,6 +1652,27 @@ export class MapRenderer {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('!', p.x, p.y + 0.5);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // GM: Matrix devices on the grid (no host) — a small antenna with the device's name.
+    if (sc.gmLayer) {
+      for (const d of sc.matrixDevices || []) {
+        if (!inView(d.x, d.y)) continue;
+        const p = this.toScreen(d.x + 0.5, d.y + 0.5);
+        const s = Math.max(10, Math.min(18, scale * 0.4));
+        ctx.font = `${s}px Segoe UI Emoji, Segoe UI, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.globalAlpha = d.dead ? 0.45 : 1;
+        ctx.fillText('📡', p.x, p.y);
+        ctx.globalAlpha = 1;
+        if (scale >= 24) {
+          ctx.font = `600 ${Math.max(9, Math.min(12, scale * 0.3))}px Segoe UI, sans-serif`;
+          ctx.fillStyle = d.dead ? 'rgba(160,160,160,0.9)' : 'rgba(110,220,255,0.95)';
+          ctx.fillText(d.name, p.x, p.y + s * 0.95);
+        }
         ctx.textAlign = 'left';
       }
     }

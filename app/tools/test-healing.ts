@@ -104,6 +104,8 @@ console.log('Server');
 const srv = await startServer({ port: PORT, env: { SR_HEAL_TEST: '1', SR_MAGIC_TEST: '1' } });
 try {
   const gm = await client(srv.url, await login(srv.url, { role: 'gm', password: 'lazarus' }));
+  // Connection ladder (Off → On → AR → VR): characters start « On », wireless bonuses need AR.
+  for (const id of ['pc_christopher', 'pc_jane', 'pc_anklay', 'pc_bricks', 'pc_anthony']) await gm.send('matrix/connect', { actorId: id, mode: 'ar' }).catch(() => {});
   const chris = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur C', characterId: 'pc_christopher' }));
   const MEDKIT = 'fvtt_fXtpSoscE7aSbnS8'; // Christopher's Médikit R6
   const dice = (...f: number[]) => gm.send('heal/testDice', { faces: f });

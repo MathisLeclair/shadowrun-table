@@ -2944,7 +2944,8 @@ export interface NotesView extends NotesState {
 // Matrix — owner: 45-matrix.js, rules shared/matrix.js
 // =====================================================================================================================
 
-export type MatrixMode = 'ar' | 'cold' | 'hot';
+/** Connection ladder (Off → On → AR → VR): 'on' = online, legal actions only, no wireless bonuses; AR; cold / hot-sim VR. */
+export type MatrixMode = 'on' | 'ar' | 'cold' | 'hot';
 export type AsdfKey = 'attack' | 'sleaze' | 'dataProcessing' | 'firewall';
 export type IcType =
   | 'patrol' | 'probe' | 'killer' | 'acid' | 'binder' | 'jammer' | 'marker' | 'crash' | 'tarbaby' | 'scramble' | 'track' | 'blaster' | 'black' | 'sparky';
@@ -2957,6 +2958,8 @@ export interface MatrixSettings {
   osTimer: boolean;
   /** New Combat Turn: an alerted host with an intruder in the fight launches its next IC. */
   autoLaunchIc: boolean;
+  /** Icons within 100 m that are not running silent are spotted without a roll (SR5 p. 235); off: PANs need Matrix Perception. */
+  autoSpot?: boolean;
 }
 
 /** Marks the persona holds on a target. */
@@ -3066,6 +3069,26 @@ export interface Persona {
    * actions and other deckers must spot them first (opposed Matrix Perception v. Logic + Sleaze); offline, wireless off.
    */
   pan?: 'online' | 'silent' | 'offline';
+  /** Grid devices (no host) the decker spotted, by id: when. */
+  gridSpotted?: Record<string, Timestamp>;
+  /** Player view: icons within 100 m of the character's token (table setting autoSpot, on the grid). */
+  nearby?: NearbyIconView[];
+  /** Player view: the character has no token on a map (nearby icons cannot be measured). */
+  nearbyOffMap?: boolean;
+}
+
+/** An icon within 100 m as a player sees it (Persona.nearby). */
+export interface NearbyIconView {
+  kind: 'persona' | 'grid';
+  /** Actor id (persona) or grid device id. */
+  id: string;
+  name: string;
+  /** Metres from the character's token. */
+  distance: number;
+  /** Persona: name of its commlink / deck. */
+  masterName?: string;
+  /** Persona: devices of its PAN, with their Matrix state. */
+  devices?: ScannedDevice[];
 }
 
 /** Device of a character's PAN revealed by Matrix Perception (a copy of its names: the decker keeps what was seen). */
@@ -3147,6 +3170,30 @@ export interface HostDevice {
   link: DeviceLink | null;
   /** Lights / cameras switched on. */
   on: boolean;
+}
+
+/** A device on the grid, outside any host (`matrix.gridDevices[id]`), placed on a map cell. */
+export interface GridDevice extends HostDevice {
+  mapId: MapId;
+  /** Map cell. */
+  x: number;
+  y: number;
+  /** Owner (an NPC): it is slaved to their PAN (their attributes, their commlink as master). null: Device Rating only. */
+  ownerId: ActorId | null;
+  /** Running silent: only an opposed Matrix Perception finds it. */
+  silent: boolean;
+}
+
+/** A grid device as players see it: the spotted ones, never their position. */
+export interface GridDeviceView {
+  id: string;
+  name: string;
+  rating: number;
+  offline: boolean;
+  formatted: boolean;
+  bricked: boolean;
+  damage: number;
+  link?: { kind: DeviceLinkKind; state: string };
 }
 
 /** `matrix.hosts[id]` (GM view). */
@@ -3259,6 +3306,8 @@ export interface MatrixState {
   pans?: Record<ActorId, Record<string, HostDevice>>;
   /** Matrix Perception / Search results waiting for the GM. Players get their own, without options. */
   reveals?: Record<string, MatrixReveal>;
+  /** Devices on the grid, outside any host. */
+  gridDevices?: Record<string, GridDevice>;
 }
 
 /** `view.matrix`: players get only their own personas and the hosts they may see. */
@@ -3269,6 +3318,8 @@ export interface MatrixView {
   /** GM only (players see their scanned devices' state in `Persona.scans`). */
   pans?: Record<ActorId, Record<string, HostDevice>>;
   reveals?: Record<string, MatrixReveal>;
+  /** GM: every grid device; players: the ones their characters spotted or see nearby. */
+  gridDevices?: Record<string, GridDevice | GridDeviceView>;
 }
 
 // =====================================================================================================================

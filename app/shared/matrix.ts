@@ -12,7 +12,8 @@
 import { attr, derive, SKILL_BY_ID, skillEn, skillKey } from './sr5.ts';
 import { poolModifiers, rollContext, derivedWithModifiers, conditionState } from './modifiers.ts';
 import type { CollectedModifier, ModifierLine } from './modifiers.ts';
-import { zoneToken } from './gear-actions.ts';
+import { zoneToken, actorMapId } from './gear-actions.ts';
+import { cellDistance } from './combat.ts';
 import type { ActorId, ActorLike, AsdfKey, AttrKey, DamageType, DeviceLinkKind, GameMap, GearZone, I18nMessage, I18nParams, IcType, MatrixMode, Persona, Skill } from './types.ts';
 
 // i18n: labels are English dictionary keys (French in client/i18n/fr/matrix.json). tk() marks them for tools/i18n-check.ts;
@@ -27,7 +28,7 @@ const part = (key: string, value: number, params?: I18nParams): PoolPart => ({ l
 export type MatrixDefense = [AttrKey, AsdfKey] | { fixed: number } | { x2: 'protection' | 'bomb' | 'device' } | null;
 export type MatrixActionCat = 'attack' | 'sleaze' | 'info' | 'control' | 'util';
 export type MatrixActionType = 'complex' | 'simple' | 'free' | 'interrupt' | 'variable' | 'extended' | 'special';
-export type MatrixTargetKind = 'host' | 'ic' | 'device' | 'file' | 'persona' | 'pan' | 'manual' | 'markOnMe' | 'none';
+export type MatrixTargetKind = 'host' | 'ic' | 'device' | 'file' | 'persona' | 'pan' | 'grid' | 'manual' | 'markOnMe' | 'none';
 /** A Matrix action of ACTIONS. */
 export interface MatrixActionDef {
   id: string;
@@ -234,8 +235,42 @@ export const ASDF_EN: Record<AsdfKey, string> = { attack: 'Attack', sleaze: 'Sle
 /** One-letter slot names in English (A/S/D/F). */
 export const ASDF_SHORT_EN: Record<AsdfKey, string> = { attack: 'A', sleaze: 'S', dataProcessing: 'D', firewall: 'F' };
 
-export const MODES: MatrixMode[] = ['ar', 'cold', 'hot'];
-export const MODE_LABELS: Record<MatrixMode, string> = { ar: tk('AR'), cold: tk('Cold-sim VR'), hot: tk('Hot-sim VR') };
+/**
+ * Connection ladder (house rule of the table): Off → On → AR → Cold VR → Hot VR. « On »: the device is online (PAN visible,
+ * legal Matrix actions) but its wireless bonuses are off and illegal actions need AR or VR. Off = the PAN offline.
+ */
+export const MODES: MatrixMode[] = ['on', 'ar', 'cold', 'hot'];
+export const MODE_LABELS: Record<MatrixMode, string> = { on: tk('Online'), ar: tk('AR'), cold: tk('Cold-sim VR'), hot: tk('Hot-sim VR') };
+/** Modes that switch the wireless bonuses on. */
+export const WIRELESS_MODES: MatrixMode[] = ['ar', 'cold', 'hot'];
+/** Step of the connection ladder: 'off' or the persona's mode. */
+export type Connection = 'off' | MatrixMode;
+/**
+ * Where a character stands on the ladder. NPCs: their sheet's PAN (offline → off, else AR). Characters: their persona;
+ * none yet → On when they carry a device, else off.
+ */
+export function connectionOf(actor: ActorLike | null | undefined, persona: { online?: boolean | null; mode?: MatrixMode | null; pan?: unknown } | null | undefined, hasDevice = true): Connection {
+  if (actor?.type === 'npc') {
+    // NPCs: AR unless their PAN is offline; an NPC decker the GM put in VR keeps it.
+    if (panMode(actor) === 'offline') return 'off';
+    return persona?.online && (persona.mode === 'cold' || persona.mode === 'hot') ? persona.mode : 'ar';
+  }
+  if (!persona) return hasDevice ? 'on' : 'off';
+  if (!persona.online || persona.pan === 'offline') return 'off';
+  return MODES.includes(persona.mode as MatrixMode) ? (persona.mode as MatrixMode) : 'on';
+}
+/** Wireless bonuses follow the connection: on in AR and VR, off when Off or On. */
+export const wirelessOn = (c: Connection): boolean => WIRELESS_MODES.includes(c as MatrixMode);
+/**
+ * Are the character's wireless bonuses on (gear actions: autopicker dice, sequencer +1, trauma patch…)? The connection
+ * ladder decides for a character with a device; with no Matrix device at all, the item's own wireless stands.
+ */
+export function wirelessActive(actor: ActorLike | null | undefined, persona: { online?: boolean | null; mode?: MatrixMode | null; pan?: unknown } | null | undefined): boolean {
+  if (!actor) return true;
+  const withDevice = !!(actor.matrix || panMaster(actor) || panDevices(actor).length);
+  if (actor.type !== 'npc' && !persona && !withDevice) return true;
+  return wirelessOn(connectionOf(actor, persona, withDevice));
+}
 
 const MENTAL_LABEL: Record<string, string> = { INT: tk('Intuition'), WIL: tk('Willpower'), LOG: tk('Logic') };
 
@@ -248,9 +283,9 @@ const MENTAL_LABEL: Record<string, string> = { INT: tk('Intuition'), WIL: tk('Wi
  */
 export const ACTIONS: MatrixActionDef[] = [
   // --- Illegal: Attack actions
-  { id: 'bruteForce', fr: tk('Brute Force'), en: 'Brute Force', cat: 'attack', type: 'complex', skill: 'cybercombat', attr: 'LOG', limit: 'attack', defense: ['WIL', 'firewall'], marks: 0, placesMarks: true, targets: ['host', 'ic', 'device', 'pan', 'file', 'persona', 'manual'], page: 238,
+  { id: 'bruteForce', fr: tk('Brute Force'), en: 'Brute Force', cat: 'attack', type: 'complex', skill: 'cybercombat', attr: 'LOG', limit: 'attack', defense: ['WIL', 'firewall'], marks: 0, placesMarks: true, targets: ['host', 'ic', 'device', 'pan', 'grid', 'file', 'persona', 'manual'], page: 238,
     desc: tk('Places marks by force (1 mark, or 2 at −4, 3 at −10). Every 2 net hits also inflict 1 box of Matrix damage. Failure: you take 1 box per net hit of the defender.') },
-  { id: 'dataSpike', fr: tk('Data Spike'), en: 'Data Spike', cat: 'attack', type: 'complex', skill: 'cybercombat', attr: 'LOG', limit: 'attack', defense: ['INT', 'firewall'], marks: 0, targets: ['ic', 'device', 'pan', 'persona', 'manual'], page: 240,
+  { id: 'dataSpike', fr: tk('Data Spike'), en: 'Data Spike', cat: 'attack', type: 'complex', skill: 'cybercombat', attr: 'LOG', limit: 'attack', defense: ['INT', 'firewall'], marks: 0, targets: ['ic', 'device', 'pan', 'grid', 'persona', 'manual'], page: 240,
     desc: tk('Matrix attack: DV = Attack + net hits + 2 per mark on the target, resisted with Device Rating + Firewall.') },
   { id: 'crashProgram', fr: tk('Crash Program'), en: 'Crash Program', cat: 'attack', type: 'complex', skill: 'cybercombat', attr: 'LOG', limit: 'attack', defense: ['INT', 'firewall'], marks: 1, targets: ['persona', 'manual'], page: 239,
     desc: tk('Crashes a program running on the target (hacker’s choice).') },
@@ -261,35 +296,35 @@ export const ACTIONS: MatrixActionDef[] = [
   { id: 'jamSignals', fr: tk('Jam Signals'), en: 'Jam Signals', cat: 'attack', type: 'complex', skill: 'electronic_warfare', attr: 'LOG', limit: 'attack', defense: null, marks: 0, targets: ['none'], page: 241,
     desc: tk('Each hit adds 1 point of noise for everyone within 100 m (you included, except your own devices).') },
   // --- Illegal: Sleaze actions
-  { id: 'hackOnTheFly', fr: tk('Hack on the Fly'), en: 'Hack on the Fly', cat: 'sleaze', type: 'complex', skill: 'hacking', attr: 'LOG', limit: 'sleaze', defense: ['INT', 'firewall'], marks: 0, placesMarks: true, targets: ['host', 'ic', 'device', 'pan', 'file', 'persona', 'manual'], page: 240,
+  { id: 'hackOnTheFly', fr: tk('Hack on the Fly'), en: 'Hack on the Fly', cat: 'sleaze', type: 'complex', skill: 'hacking', attr: 'LOG', limit: 'sleaze', defense: ['INT', 'firewall'], marks: 0, placesMarks: true, targets: ['host', 'ic', 'device', 'pan', 'grid', 'file', 'persona', 'manual'], page: 240,
     desc: tk('Places marks by stealth (1 mark, or 2 at −4, 3 at −10). Failure: the target marks you and the host goes on alert.') },
-  { id: 'spoofCommand', fr: tk('Spoof Command'), en: 'Spoof Command', cat: 'sleaze', type: 'complex', skill: 'hacking', attr: 'INT', limit: 'sleaze', defense: ['LOG', 'firewall'], marks: 1, marksOnOwner: true, targets: ['device', 'pan', 'manual'], page: 243,
+  { id: 'spoofCommand', fr: tk('Spoof Command'), en: 'Spoof Command', cat: 'sleaze', type: 'complex', skill: 'hacking', attr: 'INT', limit: 'sleaze', defense: ['LOG', 'firewall'], marks: 1, marksOnOwner: true, targets: ['device', 'pan', 'grid', 'manual'], page: 243,
     desc: tk('Sends a device a command that seems to come from its owner (requires 1 mark on the spoofed owner).') },
-  { id: 'snoop', fr: tk('Snoop'), en: 'Snoop', cat: 'sleaze', type: 'complex', skill: 'electronic_warfare', attr: 'INT', limit: 'sleaze', defense: ['LOG', 'firewall'], marks: 1, targets: ['device', 'pan', 'persona', 'manual'], page: 243,
+  { id: 'snoop', fr: tk('Snoop'), en: 'Snoop', cat: 'sleaze', type: 'complex', skill: 'electronic_warfare', attr: 'INT', limit: 'sleaze', defense: ['LOG', 'firewall'], marks: 1, targets: ['device', 'pan', 'grid', 'persona', 'manual'], page: 243,
     desc: tk('Intercepts the target’s traffic (communications, data streams).') },
   { id: 'hide', fr: tk('self::Hide'), en: 'Hide', cat: 'sleaze', type: 'complex', skill: 'electronic_warfare', attr: 'INT', limit: 'sleaze', defense: ['INT', 'dataProcessing'], marks: 0, targets: ['host', 'ic', 'persona', 'manual'], page: 241,
     desc: tk('The target loses track of you (a Patrol IC no longer sees you).') },
-  { id: 'formatDevice', fr: tk('Format Device'), en: 'Format Device', cat: 'sleaze', type: 'complex', skill: 'computer', attr: 'LOG', limit: 'sleaze', defense: ['WIL', 'firewall'], marks: 3, targets: ['device', 'pan', 'persona', 'manual'], page: 240,
+  { id: 'formatDevice', fr: tk('Format Device'), en: 'Format Device', cat: 'sleaze', type: 'complex', skill: 'computer', attr: 'LOG', limit: 'sleaze', defense: ['WIL', 'firewall'], marks: 3, targets: ['device', 'pan', 'grid', 'persona', 'manual'], page: 240,
     desc: tk('Wipes the device’s OS: at its next reboot, it no longer works.') },
   { id: 'setDataBomb', fr: tk('Set Data Bomb'), en: 'Set Data Bomb', cat: 'sleaze', type: 'complex', skill: 'software', attr: 'LOG', limit: 'sleaze', defense: { x2: 'device' }, marks: 1, targets: ['file'], page: 243,
     desc: tk('Booby-traps a file: bomb rating = net hits.') },
   { id: 'checkOverwatch', fr: tk('Check Overwatch Score'), en: 'Check Overwatch Score', cat: 'sleaze', type: 'simple', skill: 'electronic_warfare', attr: 'LOG', limit: 'sleaze', defense: { fixed: 6 }, marks: 0, targets: ['none'], page: 238,
     desc: tk('Opposed by 6 dice (GOD). Success: you learn your current OS.') },
   // --- Legal: information
-  { id: 'matrixPerception', fr: tk('Matrix Perception'), en: 'Matrix Perception', cat: 'info', type: 'complex', skill: 'computer', attr: 'INT', limit: 'dataProcessing', defense: null, marks: 0, targets: ['host', 'ic', 'device', 'pan', 'file', 'persona', 'manual', 'none'], page: 241,
+  { id: 'matrixPerception', fr: tk('Matrix Perception'), en: 'Matrix Perception', cat: 'info', type: 'complex', skill: 'computer', attr: 'INT', limit: 'dataProcessing', defense: null, marks: 0, targets: ['host', 'ic', 'device', 'pan', 'grid', 'file', 'persona', 'manual', 'none'], page: 241,
     desc: tk('Looks at icons: each hit reveals one piece of information. On a host: rating, attributes, IC, files, devices and data bombs; on a character: their commlink and PAN devices; with no target during a fight: the PANs around.') },
   { id: 'matrixSearch', fr: tk('Matrix Search'), en: 'Matrix Search', cat: 'info', type: 'special', skill: 'computer', attr: 'INT', limit: 'dataProcessing', defense: null, marks: 0, targets: ['none'], page: 241,
     desc: tk('Searches the Matrix for information on a topic: the threshold and the base time depend on how available it is; hits above the threshold divide the time. Protected or secret data: search inside its host.') },
-  { id: 'traceIcon', fr: tk('Trace Icon'), en: 'Trace Icon', cat: 'info', type: 'complex', skill: 'computer', attr: 'INT', limit: 'dataProcessing', defense: ['WIL', 'sleaze'], marks: 2, targets: ['persona', 'device', 'pan', 'manual'], page: 243,
+  { id: 'traceIcon', fr: tk('Trace Icon'), en: 'Trace Icon', cat: 'info', type: 'complex', skill: 'computer', attr: 'INT', limit: 'dataProcessing', defense: ['WIL', 'sleaze'], marks: 2, targets: ['persona', 'device', 'pan', 'grid', 'manual'], page: 243,
     desc: tk('Finds the physical location of the device behind the icon.') },
   // --- Legal: control & files
-  { id: 'controlDevice', fr: tk('Control Device'), en: 'Control Device', cat: 'control', type: 'variable', skill: 'electronic_warfare', attr: 'LOG', limit: 'dataProcessing', defense: ['INT', 'firewall'], marks: 1, targets: ['device', 'pan', 'manual'], page: 238,
+  { id: 'controlDevice', fr: tk('Control Device'), en: 'Control Device', cat: 'control', type: 'variable', skill: 'electronic_warfare', attr: 'LOG', limit: 'dataProcessing', defense: ['INT', 'firewall'], marks: 1, targets: ['device', 'pan', 'grid', 'manual'], page: 238,
     desc: tk('Makes the device act (open a door, shut a camera off…). Marks needed: 1 to 3 depending on the command.') },
   { id: 'editFile', fr: tk('Edit File'), en: 'Edit File', cat: 'control', type: 'complex', skill: 'computer', attr: 'LOG', limit: 'dataProcessing', defense: ['INT', 'firewall'], marks: 1, targets: ['file'], page: 239,
     desc: tk('Read, copy, change or delete an (unprotected) file. A data bomb goes off unless disarmed.') },
   { id: 'disarmDataBomb', fr: tk('Disarm Data Bomb'), en: 'Disarm Data Bomb', cat: 'control', type: 'complex', skill: 'software', attr: 'LOG', limit: 'firewall', defense: { x2: 'bomb' }, marks: 0, targets: ['file'], page: 239,
     desc: tk('Success: the bomb is removed. Failure: it goes off (rating D6 Matrix damage, file destroyed).') },
-  { id: 'rebootDevice', fr: tk('Reboot Device'), en: 'Reboot Device', cat: 'control', type: 'complex', skill: 'computer', attr: 'LOG', limit: 'dataProcessing', defense: ['WIL', 'firewall'], marks: 3, targets: ['device', 'pan', 'persona', 'manual'], page: 242,
+  { id: 'rebootDevice', fr: tk('Reboot Device'), en: 'Reboot Device', cat: 'control', type: 'complex', skill: 'computer', attr: 'LOG', limit: 'dataProcessing', defense: ['WIL', 'firewall'], marks: 3, targets: ['device', 'pan', 'grid', 'persona', 'manual'], page: 242,
     desc: tk('The device shuts down and restarts at the end of the next turn (marks and connections lost).') },
   // --- Legal: utilities (no test)
   { id: 'enterHost', fr: tk('Enter Host'), en: 'Enter Host', cat: 'util', type: 'complex', noTest: true, marks: 1, targets: ['host'], page: 240,
@@ -307,7 +342,7 @@ export const ACTION_BY_ID: Record<string, MatrixActionDef> = Object.fromEntries(
 export const isIllegal = (action: Partial<MatrixActionDef> | null | undefined) => action && (action.cat === 'attack' || action.cat === 'sleaze');
 export const ACTION_CATS: Record<MatrixActionCat, string> = { attack: tk('Attack'), sleaze: tk('Sleaze'), info: tk('Information'), control: tk('Control & files'), util: tk('Utilities') };
 export const ACTION_TYPES: Record<MatrixActionType, string> = { complex: tk('Complex'), simple: tk('Simple'), free: tk('Unassigned'), interrupt: tk('Interrupt'), variable: tk('Variable'), extended: tk('Extended'), special: tk('Special') };
-export const TARGET_KIND_LABELS: Record<MatrixTargetKind, string> = { host: tk('Host'), ic: tk('IC'), device: tk('Device'), file: tk('File'), persona: tk('Persona'), pan: tk('PAN device'), manual: tk('Other target'), markOnMe: tk('Mark on me'), none: tk('No target') };
+export const TARGET_KIND_LABELS: Record<MatrixTargetKind, string> = { host: tk('Host'), ic: tk('IC'), device: tk('Device'), file: tk('File'), persona: tk('Persona'), pan: tk('PAN device'), grid: tk('Grid device'), manual: tk('Other target'), markOnMe: tk('Mark on me'), none: tk('No target') };
 
 /**
  * Programs (SR5 core p. 245-246 + Data Trails). auto = the cockpit applies the effect by itself;
@@ -565,6 +600,11 @@ export function actionPool(
       : action.limit === 'attack' ? tk('A commlink has no Attack: Attack actions need a cyberdeck') : tk('A commlink has no Sleaze: Sleaze actions need a cyberdeck');
     const reasonParams: I18nParams = deck.isDeck ? { attr: { t: ASDF_LABELS[action.limit] } } : {};
     return { pool: 0, parts, limit: null, limitParts, impossible: true, reason: fill(reasonKey, reasonParams), reasonKey, reasonParams };
+  }
+  // « On » (connection ladder): legal actions only; hacking needs AR or VR.
+  if (persona?.online && persona.mode === 'on' && isIllegal(action)) {
+    const reasonKey = tk('Online without AR: switch to AR or VR to hack');
+    return { pool: 0, parts, limit: null, limitParts, impossible: true, reason: reasonKey, reasonKey, reasonParams: {} };
   }
   if (opts.agent) {
     const r = Number(persona?.agent?.rating) || 0;
@@ -838,7 +878,65 @@ export function simModule(actor: ActorLike | null | undefined): 'hot' | 'cold' |
 export function allowedModes(actor: ActorLike | null | undefined): MatrixMode[] {
   if (isCyberdeck(actor)) return MODES;
   const sim = simModule(actor);
-  return sim === 'hot' ? MODES : sim === 'cold' ? ['ar', 'cold'] : ['ar'];
+  return sim === 'hot' ? MODES : sim === 'cold' ? ['on', 'ar', 'cold'] : ['on', 'ar'];
+}
+
+// ---------------------------------------------------------------------------
+// Spotting (SR5 p. 235): icons within 100 m of your physical location that are not running silent are spotted without a
+// test. The physical location is the character's token (combat map, else the active map, else any map with it — the same
+// as the jammers'); inside a host you only see the host's icons.
+// ---------------------------------------------------------------------------
+/** Icons within this distance of your physical location are spotted without a test (SR5 p. 235). */
+export const SPOT_RANGE_M = 100;
+/** What nearbyIcons() reads: the table state (GM view). */
+export interface NearbySource {
+  maps?: Record<string, GameMap> | null;
+  scene?: { activeMapId?: string | null } | null;
+  combat?: { active?: boolean; mapId?: string | null } | null;
+  actors?: Record<string, (ActorLike & { id?: string; name?: string; type?: string; hidden?: boolean; retired?: boolean }) | null | undefined> | null;
+  personas?: Record<string, ({ online?: boolean | null; mode?: MatrixMode | null; pan?: unknown; hostId?: string | null }) | null | undefined> | null;
+  gridDevices?: Record<string, { id: string; name: string; mapId: string; x: number; y: number; silent?: boolean; offline?: boolean; bricked?: boolean }> | null;
+}
+/** An icon within 100 m of a character. */
+export interface NearbyIcon {
+  kind: 'persona' | 'grid';
+  /** Actor id or grid device id. */
+  id: string;
+  name: string;
+  /** Metres between the tokens (or the token and the device's cell). */
+  distance: number;
+  silent: boolean;
+}
+/**
+ * Icons within 100 m of the actor's token, nearest first, silent ones flagged. Characters whose PAN is offline (Off)
+ * are not on the Matrix; hasPan says whether a character carries a Matrix device at all. onMap = false: no token.
+ */
+export function nearbyIcons(src: NearbySource, actorId: string, hasPan: (a: ActorLike) => boolean = (a) => !!panMaster(a) || panDevices(a).length > 0): { onMap: boolean; icons: NearbyIcon[] } {
+  const mapId = actorMapId(src, actorId as ActorId);
+  const map = mapId ? src.maps?.[mapId] : null;
+  const mine = (map?.tokens || []).filter((t) => t.actorId === actorId && !t.vehicleId);
+  if (!map || !mine.length) return { onMap: false, icons: [] };
+  if (src.personas?.[actorId]?.hostId) return { onMap: true, icons: [] };
+  const dist = (p: { x: number; y: number }) => Math.min(...mine.map((t) => cellDistance(t, p, map.metersPerCell)));
+  const best = new Map<string, NearbyIcon>();
+  for (const t of map.tokens || []) {
+    const id = t.actorId;
+    if (!id || id === actorId) continue;
+    const a = src.actors?.[id];
+    if (!a || a.retired || (a.type === 'npc' && a.hidden) || !hasPan(a)) continue;
+    const p = src.personas?.[id] || null;
+    if (connectionOf(a, p) === 'off') continue;
+    const d = dist(t);
+    if (d > SPOT_RANGE_M) continue;
+    const cur = best.get(`p:${id}`);
+    if (!cur || d < cur.distance) best.set(`p:${id}`, { kind: 'persona', id, name: String(a.name || ''), distance: d, silent: panMode(a, p) === 'silent' });
+  }
+  for (const g of Object.values(src.gridDevices || {})) {
+    if (!g || g.mapId !== mapId || g.offline || g.bricked) continue;
+    const d = dist(g);
+    if (d <= SPOT_RANGE_M) best.set(`g:${g.id}`, { kind: 'grid', id: g.id, name: g.name, distance: d, silent: !!g.silent });
+  }
+  return { onMap: true, icons: [...best.values()].sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name)) };
 }
 
 /** The commlink / deck behind a character's persona: the sheet's Matrix device, else their best commlink or cyberdeck. */

@@ -15,7 +15,10 @@ Data Trails qualities, programs and echoes the cockpit applies: [rules/matrix.md
 Types `MatrixState`, `MatrixSettings`, `Persona`, `Host`, `HostIc`, `HostFile`, `HostDevice`, `PlayerHostView`. Facts
 the types don't say:
 - `settings`: `hideOverwatch` (true: players only see their OS with Baby Monitor loaded), `osTimer` (OS over time,
-  applied lazily at the next Matrix action), `autoLaunchIc` (IC launch on a new Combat Turn).
+  applied lazily at the next Matrix action), `autoLaunchIc` (IC launch on a new Combat Turn), `autoSpot` (icons within
+  100 m seen without a roll, [rules](../rules/matrix.md#spotting-icons-sr5-p-235-spotting-table-p-240)).
+- Connection ladder Off → On → AR → VR ([rules](../rules/matrix.md#connection-ladder-house-rule)): `persona.online`,
+  `persona.mode` (`'on'|'ar'|'cold'|'hot'`), `persona.pan` (`'silent'|'offline'`); a new persona starts On.
 - `personas: { [actorId]: Persona }` — created on first use (`matrix/ensure`), kept in sync with `actor.matrix`
   (device, programs). `asdf` is a permutation of the `actor.matrix` base values; `overwatch` 0..40; `osClock` = start
   of the current 15-minute OS period; `hostConverged` = converged inside that host.
@@ -31,6 +34,9 @@ the types don't say:
 - `pans: { [ownerActorId]: { [itemId]: HostDevice } }` — Matrix state (damage, bricked, formatted, offline,
   controlledBy) of PAN devices, created when first targeted. GM only: players get each spotted device's state on
   their scan (`ScannedDevice.state`).
+- `gridDevices: { [id]: GridDevice }` — devices on the grid, outside any host: a `HostDevice` plus `mapId`, `x`, `y`
+  (cell), `ownerId` (slaved to that character's PAN) and `silent`. Dropped at load when their map is gone.
+- `persona.gridSpotted: { [deviceId]: ts }` — grid devices the decker spotted (reveal or opposed Perception).
 
 ## Behaviour
 
@@ -98,6 +104,18 @@ devices with marks, state and Hack on the Fly / Control Device / Data Spike butt
 as `pan:<actorId>:<itemId>` targets (🔫 smart weapon, 📟 electronics, ⚙ cyberware). Augmentations, weapons and gear
 have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PAN. The GM's Deckers view lists hacked PAN devices with a Repair button (`matrix/panReset`).
 
+### Nearby icons and grid devices
+- `nearbyIcons` (shared) lists the icons within 100 m of a character's token. Players get theirs in `persona.nearby`
+  (+ `nearbyOffMap`) when `autoSpot` is on; the GM's cockpit computes them. The cockpit's « Nearby (100 m) » panel has
+  « Look around » (Matrix Perception, no target) and, with `autoSpot`, the PANs (devices with Hack / Control / Spike) and
+  grid devices around. `pan:` targets of nearby non-silent characters resolve without a scan when `autoSpot` is on.
+- Grid devices: target `grid:<id>`; GM « Grid » tab of the Matrix page (per map: name, rating, cell, owner, silent,
+  offline, repair, map link via `DeviceLinkRow`), and the map's right-click « Add Matrix device here »
+  (`matrix/gridCreate` at that cell; with a link and no cell, the linked object's cell). The GM map draws them (📡).
+  Players get the ones they spotted, marked or see nearby (`GridDeviceView`, never the position).
+- The connection ladder is the cockpit's header (`LadderSwitch`: Off · On · AR · Cold · Hot + 🔇 running silent) and a
+  compact chip in the character sheet's header.
+
 ### Paydata and hints
 - `matrix/shareFile { actorId, fileId }` (owner/GM) — a player creates a party note ([notes](notes.md), folder
   « Matrice »), the GM a handout revealed to all ([campaign](campaign.md)). Text stored in the table language. Copying
@@ -111,10 +129,13 @@ have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PA
   unloadProgram {name}|configureAgent {rating, name}|agentLoad {loaded}|agentAssist {actorId, actionId}|agentAct
   {actorId, actionId, targetId…}|action {actorId, actionId, targetId?, marks?, assistFromAgent?, fileOp?, edge?, …}|
   setFullDefense|forgetScan {actorId, targetId}|setPan {actorId, mode: 'online'|'silent'|'offline'}` (characters;
-  NPCs: their sheet). Commlinks: VR only with a sim module, no Attack / Sleaze actions, no hacking programs
+  NPCs: their sheet). `connect {mode: 'on'|'ar'|'cold'|'hot'}` steps up the ladder (from Off the PAN comes back),
+  `disconnect` / `setPan offline` = Off; `connect`, `disconnect` and `setPan` accept a commlink that is only in the gear
+  (`ownPresence`). Commlinks: VR only with a sim module, no Attack / Sleaze actions, no hacking programs
   ([rules/matrix.md](../rules/matrix.md#commlinks)).
 - GM: `matrix/hostCreate|hostUpdate|hostDelete|icLaunch|icUpdate|icRemove|icAct|setOverwatch|converge|resetPersona|
-  setPersona|setMarks|setMarkOnMe|settings|panReset {actorId, deviceId}|reveal|dropReveal|hostFromMap`, plus `osTick`, `hostTurn`, `icTurn`, `launchNextIc`, `spawnSpider` above;
+  setPersona|setMarks|setMarkOnMe|settings {…, autoSpot}|panReset {actorId, deviceId}|reveal|dropReveal|hostFromMap|
+  gridCreate {mapId, x?, y?, name?, rating?, link?, ownerId?, silent?}|gridUpdate {id, patch}|gridReset {id}|gridDelete {id}`, plus `osTick`, `hostTurn`, `icTurn`, `launchNextIc`, `spawnSpider` above;
   `matrix/testDice {mode}` only exists with `SR_MATRIX_TEST=1` (tests; the loaded-dice flag is process-wide).
 - Agent: `agentAssist` = teamwork: its hits become `pendingAssist`, consumed by the next `matrix/action` of the same
   skill with `assistFromAgent: true`. `agentAct` = the agent performs the action itself.
@@ -126,4 +147,5 @@ have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PA
 
 Only their own personas; hosts only when `visible`, when inside, or with a mark on them; rating, IC ratings, files and
 devices only once revealed to one of their deckers (`known` / `perceivedBy`), IC types when inside, file contents never
-listed, GM notes/spider stripped; their own pending reveals without options; no `pans`.
+listed, GM notes/spider stripped; their own pending reveals without options; no `pans`; with `autoSpot`, `nearby` on
+their personas; `gridDevices`: only the spotted / marked / nearby ones, without position, owner or notes.

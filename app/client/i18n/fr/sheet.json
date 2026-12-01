@@ -1710,5 +1710,6 @@
   "{item} is already offered to someone": "{item} est déjà proposé à quelqu’un",
   "This offer is not for your character": "Cette offre n’est pas pour ton personnage",
   "This offer is not yours": "Cette offre n’est pas la tienne",
-  "Trade": "Échange"
+  "Trade": "Échange",
+  "Matrix connection: Off → On → AR → VR (wireless bonuses in AR and VR)": "Connexion matricielle : Hors ligne → En ligne → RA → RV (bonus sans fil en RA et RV)"
 }

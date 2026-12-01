@@ -5,13 +5,14 @@ import { setUI } from '../../lib/ui-store.ts';
 import { t, tn, tk, tIfKnown, getLang, skillLabel, compare, logText } from '../../lib/i18n.ts';
 import {
   OS_MAX, osLevel, IC_TYPES, matrixMonitor, identityAsdf, isCyberdeck, ACTION_BY_ID, MAX_MARKS, PROGRAM_BY_ID, programId,
-  ASDF_LABELS, ASDF_SHORT, ASDF_SHORT_EN, MODE_LABELS, DEVICE_LINK_KINDS, panMode,
+  ASDF_LABELS, ASDF_SHORT, ASDF_SHORT_EN, MODE_LABELS, DEVICE_LINK_KINDS, panMode, MODES, allowedModes, matrixInitiative, nearbyIcons, panDevices, panMaster,
   type AnyHost, type HostView, type MatrixAction, type OwnedAgent, type PendingAssistLike, type PersonaView, type PoolPart,
 } from './types.ts';
-import type { Actor, GameView, LinkLock, LogEntry, MatrixMarkOnMe, ViewActor } from '../../../shared/types.ts';
+import type { Actor, GameView, GridDevice, GridDeviceView, LinkLock, LogEntry, MatrixMarkOnMe, MatrixMode, NearbyIconView, ViewActor } from '../../../shared/types.ts';
 import { BookRef } from '../books/BookRef.tsx';
 import { DiceFaces, fmtTime } from '../sheet/common.tsx';
 import { itemLabel } from '../sheet/common.tsx';
+import './matrix.css';
 
 export const isGM = (game: GameView | null | undefined) => game?.me?.role === 'gm';
 
@@ -100,10 +101,36 @@ export function personaOf(game: GameView, actor: Actor): PersonaView {
   const p = game.matrix?.personas?.[actor.id];
   if (p) return p;
   return {
-    actorId: actor.id, online: false, mode: 'cold', asdf: identityAsdf(), loadedPrograms: [], marks: [], marksOnMe: [],
+    actorId: actor.id, online: true, mode: 'on', asdf: identityAsdf(), loadedPrograms: [], marks: [], marksOnMe: [],
     overwatch: 0, matrixDamage: 0, noise: 0, hostId: null, penalties: {}, files: [], programSlots: null, agent: null, virtual: true,
   };
 }
+
+/**
+ * Icons within 100 m the persona sees without a roll (table setting autoSpot), not running silent; null when the setting is
+ * off. Players get them from the server (Persona.nearby); the GM computes them from the full state.
+ */
+export function nearbyOf(game: GameView, actor: Actor, persona: PersonaView): { offMap: boolean; icons: NearbyIconView[] } | null {
+  if (!game.matrix?.settings?.autoSpot) return null;
+  if (!isGM(game)) return { offMap: !!persona.nearbyOffMap, icons: persona.nearby || [] };
+  const grid = game.matrix.gridDevices as Record<string, GridDevice> | undefined;
+  const nb = nearbyIcons({ maps: game.maps, scene: game.scene, combat: game.combat, actors: game.actors as Record<string, Actor>, personas: game.matrix.personas, gridDevices: grid }, actor.id);
+  const pans = game.matrix.pans || {};
+  const icons = nb.icons.filter((i) => !i.silent).map((i): NearbyIconView => {
+    if (i.kind === 'grid') return { kind: 'grid', id: i.id, name: i.name, distance: i.distance };
+    const owner = game.actors?.[i.id] as Actor | undefined;
+    const devices = owner ? panDevices(owner).map((d) => {
+      const st = pans[i.id]?.[d.id];
+      return { ...d, ...(st ? { state: { damage: st.damage || 0, monitor: matrixMonitor(d.deviceRating), bricked: !!st.bricked, formatted: !!st.formatted, offline: !!st.offline } } : {}) };
+    }) : [];
+    const master = owner ? panMaster(owner) : null;
+    return { kind: 'persona', id: i.id, name: i.name, distance: i.distance, ...(master ? { masterName: master.name } : {}), devices };
+  });
+  return { offMap: !nb.onMap, icons };
+}
+
+/** Grid devices of the view (GM: all; players: the spotted ones). */
+export const gridDevicesOf = (game: GameView): Array<GridDevice | GridDeviceView> => Object.values(game.matrix?.gridDevices || {});
 
 /** Actors a user may pilot in the Matrix (own PCs with a device; GM: every actor with a device). */
 export function matrixActors(game: GameView): Actor[] {
@@ -320,17 +347,27 @@ export function targetOptions(game: GameView, actor: Actor, persona: PersonaView
     if (items.length) groups.push({ group: t('Personas'), items });
   }
   if (allow.has('pan')) {
-    // Devices of the PANs the decker spotted with Matrix Perception.
-    for (const [ownerId, scan] of Object.entries(persona.scans || {})) {
-      if (!game.actors?.[ownerId]) continue;
-      const items = (scan.devices || []).map((d) => ({
-        id: `pan:${ownerId}:${d.id}`,
-        kind: 'pan',
-        marks: markOn(`pan:${ownerId}:${d.id}`),
-        label: `${itemLabel(d)}${d.state?.bricked ? ` ${t('(bricked)')}` : ''}`,
-      }));
-      if (items.length) groups.push({ group: t('PAN — {name}', { name: scan.name }), items });
-    }
+    // Devices of the PANs the decker spotted with Matrix Perception, and those within 100 m (table setting autoSpot).
+    const seen = new Set<string>();
+    const panGroup = (ownerId: string, name: string, devices: Array<{ id: string; state?: { bricked?: boolean } } & Parameters<typeof itemLabel>[0]>) => {
+      const items = devices.filter((d) => !seen.has(`${ownerId}:${d.id}`)).map((d) => {
+        seen.add(`${ownerId}:${d.id}`);
+        return { id: `pan:${ownerId}:${d.id}`, kind: 'pan', marks: markOn(`pan:${ownerId}:${d.id}`), label: `${itemLabel(d)}${d.state?.bricked ? ` ${t('(bricked)')}` : ''}` };
+      });
+      if (items.length) groups.push({ group: t('PAN — {name}', { name }), items });
+    };
+    for (const [ownerId, scan] of Object.entries(persona.scans || {})) if (game.actors?.[ownerId]) panGroup(ownerId, scan.name, scan.devices || []);
+    for (const i of nearbyOf(game, actor, persona)?.icons || []) if (i.kind === 'persona') panGroup(i.id, i.name, i.devices || []);
+  }
+  if (allow.has('grid')) {
+    const items = gridDevicesOf(game).map((d) => ({
+      id: `grid:${d.id}`,
+      kind: 'grid',
+      marks: markOn(`grid:${d.id}`),
+      linkKind: d.link?.kind || null,
+      label: `${d.link?.kind && DEVICE_LINK_KINDS[d.link.kind] ? `${DEVICE_LINK_KINDS[d.link.kind].icon} ` : '📡 '}${d.name}${d.offline ? ` ${t('(offline)')}` : ''}${d.bricked ? ` ${t('(bricked)')}` : ''}`,
+    }));
+    if (items.length) groups.push({ group: t('Devices — grid'), items });
   }
   if (allow.has('markOnMe')) {
     const items = (persona.marksOnMe || [])
@@ -408,24 +445,66 @@ export function ProgramRef({ name }: { name: string }) {
   ) : null;
 }
 
-const PAN_MODES: Array<{ id: 'online' | 'silent' | 'offline'; label: string; title: string }> = [
-  { id: 'online', label: tk('Online'), title: tk('Your PAN is visible on the Matrix: anyone can spot and target your devices.') },
-  { id: 'silent', label: tk('Running silent'), title: tk('−2 dice on your Matrix actions; a hacker must spot you first (Matrix Perception v. Logic + Sleaze) (SR5 p. 235).') },
-  { id: 'offline', label: tk('pan::Offline'), title: tk('Wireless off: nothing on the Matrix, no wireless bonuses, no connection.') },
-];
+/** Keep the combat tracker's initiative type in sync with the connection (silently; combat module action). On = AR. */
+export function syncCombatMode(game: GameView, actorId: string, mode: string) {
+  const c = game.combat;
+  if (!c?.active) return;
+  const e = (c.entries || []).find((x) => x.actorId === actorId);
+  const m = mode === 'on' ? 'ar' : mode;
+  if (e && e.mode !== m) send('combat/setMode', { entryId: e.id, mode: m }, { silent: true }).catch(() => {});
+}
 
-/** A character's PAN mode: online / running silent / offline (SR5 p. 235). Switching is a Simple Action. NPCs: on their sheet. */
-export function PanModeSwitch({ actor, persona, disabled }: { actor: Actor; persona: PersonaView; disabled?: boolean }) {
-  if (actor.type === 'npc') return null;
-  const cur = panMode(actor, persona);
+/** Tooltips of the connection ladder. */
+const STEP_TITLES: Record<string, string> = {
+  off: tk('Wireless off: nothing on the Matrix, no wireless bonuses.'),
+  on: tk('Online: your PAN is visible, legal Matrix actions only, no wireless bonuses.'),
+  ar: tk('Physical initiative, wireless bonuses, no biofeedback'),
+  cold: tk('Stun biofeedback'),
+  hot: tk('+2 dice on Matrix actions, Physical biofeedback'),
+};
+
+/** Where the persona stands on the ladder (as stored: an NPC decker the GM pilots included). */
+export const ladderStep = (persona: PersonaView): 'off' | MatrixMode => (!persona.online || persona.pan === 'offline' ? 'off' : persona.mode || 'on');
+
+/**
+ * Connection ladder Off → On → AR → Cold VR → Hot VR (house rule; VR needs a deck or a sim module, SR5 p. 438-439), and
+ * running silent (SR5 p. 235: −2 dice on Matrix actions, a hacker must spot you first). compact: the sheet's header chip.
+ */
+export function LadderSwitch({ game, actor, persona, disabled, compact, onJackOut }: { game: GameView; actor: Actor; persona: PersonaView; disabled?: boolean; compact?: boolean; onJackOut?: () => void }) {
+  const cur = ladderStep(persona);
+  const allowed = allowedModes(actor);
+  const steps: Array<'off' | MatrixMode> = ['off', ...MODES.filter((m) => allowed.includes(m) || cur === m)];
+  const silent = panMode(actor, persona) === 'silent';
+  const choose = async (step: 'off' | MatrixMode) => {
+    if (step === cur) return;
+    if (step === 'off') {
+      if (persona.linkLocked && onJackOut) return onJackOut();
+      const r = await act('matrix/disconnect', { actorId: actor.id });
+      if (r) syncCombatMode(game, actor.id, 'physical');
+      return;
+    }
+    const r = await act('matrix/connect', { actorId: actor.id, mode: step });
+    if (r) syncCombatMode(game, actor.id, step);
+  };
   return (
-    <div className="mx-modes mx-pan-modes" role="radiogroup" aria-label={t('PAN (Matrix)')}>
-      {PAN_MODES.map((m) => (
-        <button key={m.id} type="button" role="radio" aria-checked={cur === m.id} className={'mx-mode mx-pan-' + m.id + (cur === m.id ? ' on' : '')} disabled={disabled}
-          title={t(m.title)} onClick={() => cur !== m.id && act('matrix/setPan', { actorId: actor.id, mode: m.id })}>
-          <span>{t(m.label)}</span>
+    <div className={'mx-modes mx-ladder' + (compact ? ' compact' : '')} role="radiogroup" aria-label={t('Connection mode')}>
+      {steps.map((s) => {
+        const ini = compact || s === 'off' || s === 'on' ? null : matrixInitiative(actor, persona, s);
+        return (
+          <button key={s} type="button" role="radio" aria-checked={cur === s} className={'mx-mode mx-mode-' + s + (cur === s ? ' on' : '')}
+            disabled={disabled || (persona.bricked && s !== 'off')} title={t(STEP_TITLES[s])} onClick={() => choose(s)}>
+            <span>{s === 'off' ? t('Offline') : modeLabel(s)}</span>
+            {ini && <small className="mono">{ini.text}</small>}
+          </button>
+        );
+      })}
+      {actor.type !== 'npc' && (
+        <button type="button" aria-pressed={silent} className={'mx-mode mx-silent' + (silent ? ' on' : '')} disabled={disabled || cur === 'off'}
+          title={t('−2 dice on your Matrix actions; a hacker must spot you first (Matrix Perception v. Logic + Sleaze) (SR5 p. 235).')}
+          onClick={() => act('matrix/setPan', { actorId: actor.id, mode: silent ? 'online' : 'silent' })}>
+          <span>🔇 {compact ? '' : t('Running silent')}</span>
         </button>
-      ))}
+      )}
     </div>
   );
 }

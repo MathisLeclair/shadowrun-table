@@ -509,6 +509,8 @@ console.log('Door locks (server)');
 const lockSrv = await startServer({ port: LOCK_PORT, env: { SR_GEAR_TEST: '1' } });
 try {
   const gm = await client(lockSrv.url, await login(lockSrv.url, { role: 'gm', password: 'lazarus' }));
+  // Connection ladder (Off → On → AR → VR): characters start « On », wireless bonuses need AR.
+  for (const id of ['pc_christopher', 'pc_jane', 'pc_anklay', 'pc_bricks', 'pc_anthony']) await gm.send('matrix/connect', { actorId: id, mode: 'ar' }).catch(() => {});
   const chris = await client(lockSrv.url, await login(lockSrv.url, { role: 'player', name: 'Testeur C', characterId: 'pc_christopher' }));
   const C = 'pc_christopher';
   const dice = (rolls: number[][]) => gm.send('gear/testDice', { rolls });

@@ -26,6 +26,8 @@ import type { Actor, NpcStub } from '../../../shared/types.ts';
 import type { ActorPatch, RollPreset, SheetCtx } from './types.ts';
 import './sheet.css';
 import { ShowOnBoardButton } from '../relations/common.tsx';
+import { LadderSwitch, personaOf } from '../matrix/common.tsx';
+import { panMaster, panDevices } from '/shared/matrix.ts';
 
 function Portrait({ actor, canEdit }: { actor: Actor; canEdit: boolean }) {
   const input = useRef<HTMLInputElement>(null);
@@ -113,6 +115,11 @@ function Header({ s, game }: { s: SheetCtx; game: GameView }) {
           : <><Badge color="red">{t('NPC')}</Badge>{actor.hidden ? <Badge>{t('hidden')}</Badge> : null}</>}
         {actor.retired && <Badge color="amber">{t('Retired')}</Badge>}
         <Badge color={statusColor(status)}>{statusLabel(status)}</Badge>
+        {actor.type === 'pc' && (actor.matrix || panMaster(actor) || panDevices(actor).length > 0) && (
+          <span className="sh-matrix" title={t('Matrix connection: Off → On → AR → VR (wireless bonuses in AR and VR)')}>
+            <LadderSwitch game={game} actor={actor} persona={personaOf(game, actor)} disabled={!own} compact />
+          </span>
+        )}
         {own && <label className="sh-color" title={t('Token color')}>
           <ColorInput value={actor.color || '#3fd6d0'} onCommit={(v) => s.update({ color: v })} />
         </label>}

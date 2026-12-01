@@ -1,14 +1,14 @@
 // « Matrice » tab: decker cockpit for players, commlink overview for non-deckers, hosts & deckers manager for the GM.
 import { useEffect, useState } from 'react';
-import { Tabs, Empty, Toggle, Badge, Button, type TabDef } from '../../lib/ui.tsx';
+import { Tabs, Empty, Toggle, Badge, type TabDef } from '../../lib/ui.tsx';
 import { useUI } from '../../lib/ui-store.ts';
 import type { GameProps } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
 import { attr } from '/shared/sr5.ts';
-import { isCyberdeck, deckStats, matrixInitiative, matrixMonitor, programSum, ACTIONS, panMode } from './types.ts';
-import { isGM, act, matrixActors, personaOf, MatrixLog, actionName, asdfShort, isFullActor, PanModeSwitch } from './common.tsx';
+import { isCyberdeck, deckStats, matrixInitiative, matrixMonitor, programSum, ACTIONS } from './types.ts';
+import { isGM, act, matrixActors, personaOf, MatrixLog, actionName, asdfShort, isFullActor, LadderSwitch } from './common.tsx';
 import Cockpit from './Cockpit.tsx';
-import { DeckersView, HostsView } from './GmMatrix.tsx';
+import { DeckersView, HostsView, GridView } from './GmMatrix.tsx';
 import type { Actor, GameView } from '../../../shared/types.ts';
 import './matrix.css';
 
@@ -78,11 +78,7 @@ function CommlinkView({ game, actor }: { game: GameView; actor: Actor }) {
           {t('Your commlink keeps you online in augmented reality: messages, maps, smartlink, overlays. No cyberdeck means no Matrix attacks or sleaze — that is the team decker’s turf.')}
         </p>
         <div className="row wrap gap-s mx-commlink-connect">
-          <Button variant="primary" disabled={panMode(actor, p) === 'offline' || !!p.bricked} onClick={() => act('matrix/connect', { actorId: actor.id, mode: 'ar' })}
-            title={panMode(actor, p) === 'offline' ? t('Your PAN is offline: switch it online or silent first') : t('Open your Matrix cockpit in AR: perception, searches, files and devices you have marks on (an icon can invite you).')}>
-            {t('Go online (AR)')}
-          </Button>
-          <PanModeSwitch actor={actor} persona={p} />
+          <LadderSwitch game={game} actor={actor} persona={p} />
         </div>
         <p className="small muted">
           {t('If an enemy hacker goes after your commlink, the GM rolls your defense with these numbers. Running silent or slaving your device to the decker’s PAN protects you better.')}
@@ -144,12 +140,13 @@ function GmMatrixPage({ game }: GameProps) {
   const [hostId, setHostId] = usePersistent<string | null>('sr.matrix.host', 'host_hollow_pine');
   const actors = matrixActors(game).filter((a) => !a.retired);
   const personas = Object.values(game.matrix?.personas || {});
-  const online = personas.filter((p) => p.online).length;
+  const online = personas.filter((p) => p.online && p.mode !== 'on').length; // connected in AR / VR (« On » = just visible)
   const alerts = Object.values(game.matrix?.hosts || {}).filter((h) => h.alert === 'active').length;
   const cockpitActor = actors.find((a) => a.id === cockpitId) || actors.find((a) => isCyberdeck(a)) || null;
   const tabs: TabDef[] = [
     { id: 'deckers', label: t('Deckers'), badge: online || null },
     { id: 'hosts', label: t('Hosts'), badge: alerts || null },
+    { id: 'grid', label: t('Grid'), badge: Object.keys(game.matrix?.gridDevices || {}).length || null },
     { id: 'cockpit', label: t('Cockpit') },
     { id: 'log', label: t('Log') },
   ];
@@ -177,6 +174,12 @@ function GmMatrixPage({ game }: GameProps) {
             title={t('+2D6 OS every 15 real minutes online (SR5 p. 232), applied at the next Matrix action')}
           />
           <Toggle
+            value={!!game.matrix?.settings?.autoSpot}
+            onChange={(v) => act('matrix/settings', { autoSpot: v })}
+            label={t('Icons within 100 m visible')}
+            title={t('PANs and grid devices within 100 m of a character, not running silent, are seen without a roll (SR5 p. 235). Off: Matrix Perception reveals them.')}
+          />
+          <Toggle
             value={game.matrix?.settings?.autoLaunchIc !== false}
             onChange={(v) => act('matrix/settings', { autoLaunchIc: v })}
             label={t('Automatic IC in fights')}
@@ -188,6 +191,7 @@ function GmMatrixPage({ game }: GameProps) {
       <div className="mx-tabbody">
         {current === 'deckers' && <DeckersView game={game} onCockpit={openCockpit} />}
         {current === 'hosts' && <HostsView game={game} selected={hostId} onSelect={setHostId} />}
+        {current === 'grid' && <GridView game={game} />}
         {current === 'cockpit' &&
           (cockpitActor ? (
             <div>

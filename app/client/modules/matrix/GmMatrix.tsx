@@ -9,7 +9,7 @@ import {
   act, personaOf, OsMeter, MatrixMonitor, marksDots, icName, markName, linkLockName, asdfShort, asdfLabel, modeLabel, msgText, outcomeTexts,
   deviceLinkState, linkStateText, isFullActor, type ActionResult, type MsgLike,
 } from './common.tsx';
-import type { Actor, DeviceLink, GameMap, GameView, Host, HostDevice, HostFile, IcType, Persona } from '../../../shared/types.ts';
+import type { Actor, DeviceLink, GameMap, GameView, GridDevice, Host, HostDevice, HostFile, IcType, Persona } from '../../../shared/types.ts';
 import { RuleRef } from '../books/BookRef.tsx';
 
 /** Re-render every `ms` (countdowns). */
@@ -181,7 +181,7 @@ function DeckerCard({ game, actor, onCockpit }: { game: GameView; actor: Actor; 
 }
 
 export function DeckersView({ game, onCockpit }: { game: GameView; onCockpit: (id: string) => void }) {
-  const actors = Object.values(game.actors || {}).filter((a): a is Actor => isFullActor(a) && !!a.matrix && !a.retired && (isCyberdeck(a) || !!game.matrix?.personas?.[a.id]));
+  const actors = Object.values(game.actors || {}).filter((a): a is Actor => isFullActor(a) && !!a.matrix && !a.retired && (isCyberdeck(a) || (!!game.matrix?.personas?.[a.id]?.online && game.matrix.personas[a.id].mode !== 'on')));
   actors.sort((a, b) => (a.type === b.type ? compare(a.name, b.name) : a.type === 'pc' ? -1 : 1));
   if (!actors.length) return <><Empty>{t('No decker: a character with a cyberdeck (Attack/Sleaze) shows up here, or as soon as a commlink connects.')}</Empty><HackedPans game={game} /></>;
   return (
@@ -631,6 +631,67 @@ function HostEditor({ game, host, onDeleted }: { game: GameView; host: Host; onD
           {t('Delete host')}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Devices on the grid, outside any host: cameras, maglocks, drones placed on a map cell. Deckers spot them within 100 m
+ * (Matrix Perception, or without a roll with the table's autoSpot); an owner slaves the device to their PAN.
+ */
+export function GridView({ game }: { game: GameView }) {
+  const maps = Object.values(game.maps || {}).sort((a, b) => compare(a.folder || '', b.folder || '') || compare(a.name, b.name));
+  const [mapId, setMapId] = useState(game.scene?.activeMapId || maps[0]?.id || '');
+  const devices = (Object.values(game.matrix?.gridDevices || {}) as GridDevice[]).filter((d) => d.mapId === mapId).sort((a, b) => compare(a.name, b.name));
+  const owners = Object.values(game.actors || {}).filter((a) => a && !(a as Actor).retired).sort((a, b) => (a.type === b.type ? compare(a.name, b.name) : a.type === 'npc' ? -1 : 1));
+  const upd = (id: string, patch: Partial<GridDevice>) => act('matrix/gridUpdate', { id, patch });
+  return (
+    <div className="mx-panel">
+      <div className="mx-panel-title">{t('Grid devices')}</div>
+      <div className="small faint">{t('Devices on the grid, outside any host: deckers within 100 m can spot and hack them. Link one to a door, a light or a camera zone so the map follows. Right-click on the map: « Add Matrix device here ».')}</div>
+      <div className="row wrap mx-gm-row">
+        <span className="faint small">{t('Map:')}</span>
+        <Select value={mapId} options={maps.map((m) => ({ value: m.id, label: m.folder ? `${m.folder} · ${m.name}` : m.name }))} onChange={setMapId} />
+        <Button small disabled={!mapId} onClick={() => act('matrix/gridCreate', { mapId })}>
+          {t('Add a device')}
+        </Button>
+      </div>
+      {!devices.length && <div className="muted small">{t('No grid device on this map.')}</div>}
+      {devices.map((d) => (
+        <div className="mx-gm-file" key={d.id}>
+          <div className="row wrap">
+            <TextInput value={d.name} onChange={(v) => upd(d.id, { name: v })} className="grow" />
+            <Field label={t('Rating')}>
+              <NumberInput small value={d.rating} min={1} max={12} onChange={(v) => upd(d.id, { rating: v })} />
+            </Field>
+            <Field label={t('Cell')}>
+              <span className="row">
+                <NumberInput small value={d.x} min={0} max={999} onChange={(v) => upd(d.id, { x: v })} />
+                <NumberInput small value={d.y} min={0} max={999} onChange={(v) => upd(d.id, { y: v })} />
+              </span>
+            </Field>
+            <Select
+              value={d.ownerId || ''}
+              options={[{ value: '', label: t('— no owner —') }, ...owners.map((a) => ({ value: a.id, label: a.type === 'npc' ? `${a.name} ${t('(NPC)')}` : a.name }))]}
+              onChange={(v) => upd(d.id, { ownerId: v || null })}
+              title={t('Owner: the device is slaved to their PAN (their attributes and commlink defend it)')}
+            />
+            <Toggle value={d.silent} onChange={(v) => upd(d.id, { silent: v })} label={t('Running silent')} />
+            <Toggle value={d.offline} onChange={(v) => upd(d.id, { offline: v })} label={t('Offline')} />
+            {d.formatted && <Badge color="red">{t('formatted')}</Badge>}
+            {d.bricked && <Badge color="red">{t('bricked')}</Badge>}
+            {d.damage > 0 && !d.bricked && <span className="faint small mono">{d.damage}/{matrixMonitor(d.rating)}</span>}
+            {d.controlledBy && <Badge color="amber">{t('controlled by {name}', { name: game.actors?.[d.controlledBy]?.name || '?' })}</Badge>}
+            {d.formatted || d.bricked || d.damage || d.controlledBy ? (
+              <Button small variant="ghost" onClick={() => act('matrix/gridReset', { id: d.id })}>
+                {t('Repair')}
+              </Button>
+            ) : null}
+            <IconButton icon="✕" title={t('Delete')} onClick={() => act('matrix/gridDelete', { id: d.id })} />
+          </div>
+          <DeviceLinkRow game={game} device={d} onChange={(link) => upd(d.id, { link, on: true })} />
+        </div>
+      ))}
     </div>
   );
 }
