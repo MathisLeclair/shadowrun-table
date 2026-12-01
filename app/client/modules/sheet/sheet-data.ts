@@ -396,6 +396,7 @@ export function normalizeActor(a: RawData, makeId: MakeId): RawData {
       for (const x of it[sub]) if (!x.id) x.id = makeId('sub');
     }
   }
+  linkSubsystems(a.augmentations);
   if (a.lifestyles.length && !a.lifestyles.some((l: RawData) => l.primary)) a.lifestyles[0].primary = true;
   let primarySeen = false;
   for (const l of a.lifestyles) {
@@ -416,6 +417,43 @@ export function normalizeActor(a: RawData, makeId: MakeId): RawData {
   if (a.type === 'npc' && (!a.npc || typeof a.npc !== 'object')) a.npc = { professionalRating: 0, grunt: false, tactics: '', loot: '' };
   normalizeInventory(a, makeId); // containers, locations, ammo, ready weapons (inventory.js)
   return a;
+}
+
+/** « Subsystem of X » / « Sous-système de X » at the start of an imported implant's note (Chummer import, any language). */
+export const SUBSYSTEM_NOTE = /^(?:Subsystem of|Sous-système de) (.+?)(?: — |$)/;
+
+/**
+ * Implant subsystems (augmentations[].parentId): a link to a missing implant is dropped; an implant without one whose note
+ * says « Subsystem of X » (imports made before parentId) is linked to the closest implant named X listed before it.
+ */
+export function linkSubsystems(augs: RawData[]): void {
+  const ids = new Set(augs.map((x) => x.id));
+  augs.forEach((x, i) => {
+    if (x.parentId && (x.parentId === x.id || !ids.has(x.parentId))) delete x.parentId;
+    if (x.parentId) return;
+    const m = SUBSYSTEM_NOTE.exec(String(x.notes || ''));
+    if (!m) return;
+    const name = m[1].trim();
+    for (let j = i - 1; j >= 0; j--) {
+      const p = augs[j];
+      if ([p.name, p.nameEn, p.nameFr].includes(name)) {
+        x.parentId = p.id;
+        return;
+      }
+    }
+  });
+  // A loop (A in B, B in A: hand edits) is broken at the implant that closes it.
+  const byId = new Map(augs.map((x) => [x.id, x]));
+  for (const x of augs) {
+    const seen = new Set([x.id]);
+    for (let p = byId.get(x.parentId); p; p = byId.get(p.parentId)) {
+      if (seen.has(p.id)) {
+        delete x.parentId;
+        break;
+      }
+      seen.add(p.id);
+    }
+  }
 }
 
 export function slugify(s: unknown): string {

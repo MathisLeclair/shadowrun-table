@@ -678,6 +678,11 @@ export interface Augmentation extends ItemBase {
   /** Wireless switched off (GM): the implant is not on the Matrix nor in its owner's PAN (SR5 p. 233-235). */
   wirelessOff?: boolean;
   paid?: number;
+  /**
+   * Id of the implant this one is a subsystem of (cybereye enhancement in its cybereyes, cyberlimb part…: Chummer
+   * <children>). Set by the Chummer import; older imports are linked from their « Subsystem of X » note (normalizeActor).
+   */
+  parentId?: string;
 }
 
 /**

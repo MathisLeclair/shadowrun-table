@@ -15,7 +15,7 @@ import {
 } from '../client/modules/sheet/inventory.ts';
 import type { RawData, WeaponLike } from '../client/modules/sheet/inventory.ts';
 import { attr } from '../shared/sr5.ts';
-import { normalizeActor } from '../client/modules/sheet/sheet-data.ts';
+import { normalizeActor, linkSubsystems } from '../client/modules/sheet/sheet-data.ts';
 import type { Actor, Container } from '../shared/types.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -209,6 +209,24 @@ await test('normalizeActor runs the migration on the seed PCs (idempotent)', () 
 });
 
 
+await test('implant subsystems: linked from their « Subsystem of X » note (both languages), bad links dropped', () => {
+  const augs: RawData[] = [
+    { id: 'e1', name: 'Cybereyes Basic System' },
+    { id: 's1', name: 'Thermo', notes: 'Sous-système de Cybereyes Basic System — SR5 p.453' },
+    { id: 'e2', name: 'Yeux', nameEn: 'Cybereyes Basic System' },
+    { id: 's2', name: 'Low-light', notes: 'Subsystem of Cybereyes Basic System' }, // closest implant of that name before it
+    { id: 's3', name: 'Flare', notes: 'Sous-système de Cyberears' }, // no such implant
+    { id: 's4', name: 'Kept', parentId: 'e1' },
+    { id: 's5', name: 'Gone', parentId: 'nope' },
+    { id: 'l1', name: 'A', parentId: 'l2' }, { id: 'l2', name: 'B', parentId: 'l1' }, // loop
+  ];
+  linkSubsystems(augs);
+  const p = Object.fromEntries(augs.map((x) => [x.id, x.parentId ?? null]));
+  assert.deepEqual([p.s1, p.s2, p.s3, p.s4, p.s5], ['e1', 'e2', null, 'e1', null]);
+  assert.ok(!p.l1 || !p.l2, 'loop broken');
+});
+
+
 const NORTHSTAR = 'f5ae45ef-f4f6-4d9a-873f-81e4ee973dc1';
 const ADD_CLIP = { name: 'Additional Clip/Magazine', catalogId: 'd2a1cc9b-72e3-49df-957c-8ed6fb47a813', mount: 'Internal', cost: 0, avail: '', included: true };
 const northstar = (extra: RawData = {}): RawData => ({
@@ -280,6 +298,11 @@ try {
   const J = () => gm.state.actors.pc_jane;
   const weapon = (re: RegExp) => J().weapons.find((w) => re.test(w.nameEn || w.name))!;
 
+  await test('seed: Christopher’s cybereye subsystems linked once the catalog names are filled (boot)', async () => {
+    const augs = gm.state.actors.pc_christopher.augmentations;
+    const eyes = augs.find((x) => x.nameEn === 'Cybereyes Basic System')!;
+    assert.deepEqual(augs.filter((x) => x.parentId === eyes.id).map((x) => x.name), ['Interface visuelle', 'Vision thermographique', 'Nyctalopie', 'Compensation anti-flash']);
+  });
   await test('catalog names in both languages, category backfill, catalogId by exact name', async () => {
     const enfield = weapon(/Enfield/);
     assert.equal(enfield.nameEn, 'Enfield AS-7');
