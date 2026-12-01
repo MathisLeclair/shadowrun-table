@@ -4,7 +4,7 @@
 import { setUI } from '../../lib/ui-store.ts';
 import RelationsBoard from './RelationsBoard.tsx';
 import { InvestigationBoard } from './PlayerBoard.tsx';
-import type { CampaignOpen } from './common.tsx';
+import type { CampaignOpen, CampaignRefKind } from './common.tsx';
 import type { GameView } from '../../../shared/types.ts';
 
 export function PlayerBoardPane({ game }: { game: GameView }) {
@@ -13,8 +13,8 @@ export function PlayerBoardPane({ game }: { game: GameView }) {
   </div>;
 }
 
-/** Quests and threads open in the table window's Campaign page (the main-tab request goes there whole). */
-const openCampaign = (kind: 'quest' | 'thread', id: string) => setUI({ mainTab: 'campaign', campaignOpen: { kind, id, nonce: Date.now() } satisfies CampaignOpen });
+/** Quests, threads, handouts and news open in the table window's Campaign page (the main-tab request goes there whole). */
+const openCampaign = (kind: CampaignRefKind, id: string) => setUI({ mainTab: 'campaign', campaignOpen: { kind, id, nonce: Date.now() } satisfies CampaignOpen });
 
 export function GmBoardPane({ game }: { game: GameView }) {
   return <div className="page rel-pane">

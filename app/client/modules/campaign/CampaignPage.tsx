@@ -31,7 +31,7 @@ export default function CampaignPage({ game }: GameProps) {
     if (!campaignOpen) return;
     setUI({ campaignOpen: null });
     setFocus({ kind: campaignOpen.kind, id: campaignOpen.id, nonce: campaignOpen.nonce });
-    setTab(campaignOpen.kind === 'quest' ? 'quests' : 'threads');
+    setTab({ quest: 'quests', thread: 'threads', handout: 'handouts', news: 'news' }[campaignOpen.kind]);
   }, [campaignOpen?.nonce]);
 
   if (!game.campaign) {

@@ -19,7 +19,7 @@ Types `RelationsState`, `RelNode`, `RelLink`, `RelRef` (`shared/types.ts`).
 ```js
 relations: {
   nodes: { [id]: { id, kind: 'person'|'org'|'place'|'thing'|'event'|'quest'|'thread',
-    ref?: { type: 'actor'|'template'|'map'|'district'|'quest'|'thread', id }, refName?,   // last known name of the ref
+    ref?: { type: 'actor'|'template'|'map'|'district'|'quest'|'thread'|'handout'|'news', id }, refName?,   // last known name of the ref
     label (≤80, '' = the ref's name), subtitle (≤80), body (GM markdown ≤20 000), image ('' = the ref's portrait),
     status: 'active'|'unknown'|'gone'|'dead', tags (≤12 × 30), actIds, x, y, ts,
     revealedTo: 'all'|[userId], revealedAt?, playerLabel (≤80), playerBody (markdown ≤5000), revealImage } },
@@ -27,9 +27,11 @@ relations: {
     label (≤80, '' = the kind's label), directed, notes (GM markdown ≤5000), ts, revealedTo, revealedAt?, playerLabel (≤80) } },
   party: {                                  // the players' own layer (#117)
     nodes: { [id]: { id, label (≤80), note (markdown ≤2000), color: 'amber'|'cyan'|'magenta'|'green'|'violet',
-      kind?: card kind (unset = a plain lead), status?: (unset = active), x, y, createdBy, ts } },
-    links: { [id]: { id, from, to (party pins or GM cards), label (≤80), kind?: link kind (unset = a plain line), directed?, createdBy, ts } },
-    positions: { [cardId]: { x, y } },     // where the party moved revealed cards
+      kind?: card kind (unset = a plain lead), status?: (unset = active),
+      file?: { type: 'handout'|'news', id },  // a handout / news item the party pinned (one pin per file)
+      x, y, createdBy, ts } },
+    links: { [id]: { id, from, to (party pins, GM cards or runners `team:<actorId>`), label (≤80), kind?: link kind (unset = a plain line), directed?, createdBy, ts } },
+    positions: { [cardId | 'team:<actorId>']: { x, y } },     // where the party moved revealed cards and runners
     teamNotes: { [cardId]: { text (markdown ≤2000), by, ts } },   // the party's notes on revealed cards
   },
   settings: { autoLinks: true, partyBoard: true },
@@ -39,7 +41,8 @@ Limits (`REL_LIMITS`, `REL_PLAYER_LIMITS`): 600 cards, 2000 links, 200 moves per
 clamped to ±100 000; party: 300 pins, 1000 links.
 
 A **ref card** stands for existing data: the board shows the live name and portrait of the actor, bestiary template,
-map, Seattle district, quest or thread (`refInfo`). A label on the card overrides the name. When the target is deleted
+map, Seattle district, quest, thread, handout (title, image) or news item (headline) (`refInfo`; a handout card is a
+« thing », a news card an « event », `kindForRef`). A label on the card overrides the name. When the target is deleted
 the card stays with its last known name (`refName`, refreshed at boot and on every `relations/*` action) and a
 « missing » flag. One card per ref.
 
@@ -64,16 +67,18 @@ Party actions (`role: 'any'`, refused to players with « The GM has locked the i
 
 | action | payload | notes |
 |---|---|---|
-| `relations/partyAddNode` | `{ label, note?, color?, kind?, status?, x?, y? }` → id | a lead pinned by the party (non-empty label) |
+| `relations/partyAddNode` | `{ label, note?, color?, kind?, status?, x?, y?, file? }` → id | a lead pinned by the party (non-empty label). `file: { type: 'handout' \| 'news', id }`: a file revealed to this player (« Card not found » otherwise), label = its title unless given, kind thing / event unless given; a file already pinned returns that pin's id |
 | `relations/partyUpdateNode` | `{ nodeId, patch: { label?, note?, color?, kind?, status? } }` | its author or the GM; `kind: ''` = a plain lead again |
 | `relations/partyDeleteNode` | `{ nodeId }` | its author or the GM; its party links go with it |
-| `relations/partyMove` | `{ moves: [{ id, x, y }] }` | any player: pins, and revealed cards they see (into `party.positions`; the GM board does not move) |
-| `relations/partyAddLink` | `{ from, to, label?, kind?, directed? }` → id | ends: pins or cards the player sees; `directed` defaults to the kind's |
+| `relations/partyMove` | `{ moves: [{ id, x, y }] }` | any player: pins, runners and revealed cards they see (into `party.positions`; the GM board does not move) |
+| `relations/partyAddLink` | `{ from, to, label?, kind?, directed? }` → id | ends: pins, runners or cards the player sees; `directed` defaults to the kind's |
 | `relations/partyUpdateLink` | `{ linkId, label?, kind?, directed?, reverse? }` | its author or the GM; a new kind takes its direction unless `directed` is given; `kind: ''` = a plain line |
 | `relations/partyDeleteLink` | `{ linkId }` | its author or the GM |
 | `relations/partyNote` | `{ cardId, text }` | the team's notes on a revealed card: any player who sees it (`''` removes them) |
 
-Deleting a GM card drops the party links to it, its party position and the team's notes on it.
+Deleting a GM card drops the party links to it, its party position and the team's notes on it. The **runners** are the
+PCs not retired (`teamActorIds`, ids `team:<actorId>`): not stored, always on the investigation board; a runner who is
+deleted or retired leaves it with its party links and position (`ensureRelations`).
 
 Every text is trimmed and cut to its limit, unknown enums are ignored, images must be `/uploads/…`, `/assets/…` or
 `http(s)://` URLs (as handout images). Edits are silent (no log line).
@@ -86,7 +91,10 @@ GM: the whole slice. Players: `view.relations` is their investigation board, `Pl
 position — and only the links revealed to them **whose two cards they see** (`label` = `playerLabel`, else the GM label).
 Never sent: GM notes, subtitle, tags, acts, refs, link notes, automatic links. Revealed cards sit at the party's
 position when the party moved them. `party`: every pin, and the party links whose two ends this player sees;
-`teamNotes`: the team's notes on the cards this player sees; `partyBoard`: whether they may edit it. Table displays get
+`teamNotes`: the team's notes on the cards this player sees; `team`: the runners (`PlayerTeamNode`: name, portrait,
+colour, the party's position or a row above the cards, `teamNodes`); `partyBoard`: whether they may edit it. A pinned
+file shows from the player's own copy (`view.campaign.handouts` / `news`): hidden from them later, its pin stays with
+its title and « This file is no longer in your Files ». Table displays get
 no slice.
 
 ## Reveals (GM)
@@ -110,7 +118,13 @@ a kind (its colour, still dashed; « Plain line » = amber), an arrow and « Rev
 « Team notes » (markdown, any player, « last edited by »; the card shows « ✎ Team notes »). The toolbar also has a
 search (names, pin notes, team notes: the others fade, Enter opens the first), « Tidy up » (`forceLayout` of the whole
 board, saved as the party's layout with `relations/partyMove`, after a confirmation) and the legend (team links instead
-of automatic links). The section shows as soon as a card is revealed or the party may pin. Cards revealed since the player's
+of automatic links). **Runners** are round portraits in their colour (« The team »): the party moves them and links
+cards to them; a runner's panel lists its links and, for the player's own runner, « Open my sheet ». **Files**:
+« + Pin a file » (a list of the handouts and news this player received, searchable, « on the board » marks) and
+« 📌 Pin to the board » under each open handout / news item in Files (`PinFileButton`, `pinFile()`: near the middle
+of the board; « Already on the investigation board » when it is) put a handout or news item on the board as a pin
+with its icon (✉ / 📰) or the handout's image; its panel shows the document (image, text; outlet and date for news).
+The section shows as soon as a card is revealed or the party may pin. Cards revealed since the player's
 last visit are highlighted and counted in the
 « Dossiers » tab badge (`unreadBoard`, added by `unreadHandouts` in `campaign/common.tsx`; last visit in
 `localStorage` `sr.relations.seen.<userId>`).
@@ -125,10 +139,10 @@ last visit are highlighted and counted in the
   a link is drawn); the new link opens in the side panel. Click a card or a link to edit it in the side panel; the
   Delete key does nothing (deletes go through the panel, with a confirmation).
 - « Add a card »: a free card (kind + name), or one from the campaign (characters, bestiary, maps, districts, quests,
-  threads; those already on the board are greyed). New cards land at the first free spot near the centre of the view
+  threads, player handouts, news; those already on the board are greyed). New cards land at the first free spot near the centre of the view
   (`freeSpot`). Card positions are local while dragging and saved on drag stop.
 - Ref cards have an « Open » button: sheet (`openSheet`), bestiary tab, map (`viewMapId` + map tab), Seattle tab,
-  quest / thread (Campaign focus).
+  quest / thread / handout / news item (Campaign focus).
 
 ## Automatic links
 
@@ -141,6 +155,8 @@ on the board, never stored; `settings.autoLinks` (toolbar toggle « Automatic li
 | `quest-map` | a quest card → the cards of its maps (`quest.maps`) | `located-at` |
 | `quest-thread` | a quest card and a thread card when the quest's title / summary / GM notes name the thread, or the thread's notes name the quest (≥ 4 letters, accent / case-insensitive) | `other` |
 | `contact` | an actor or bestiary card → the cards named like one of its contacts (label « Contact (C{c} / L{l}) ») | `knows` |
+| `news-about` | a news card and the actor cards of the runners it is about (`news.actorIds`, « In the news ») | `other` |
+| `news-quest` | a news card → the card of its quest (`news.questId`, « Reports on ») | `other` |
 
 A pair already joined by a stored link gets no automatic link, and each pair is drawn once. Clicking one opens its
 panel: where it comes from and « Make it a real link » (stores it with that kind, label and direction, so it can be
