@@ -712,6 +712,8 @@ export interface Gear extends ItemBase {
   uses?: number;
   /** Chem patch / disposable syringe: the dose loaded into it (35-gear « Load », SR5 pp. 450-451). Written only by 35-gear. */
   loaded?: GearLoad;
+  /** Certified credstick: nuyen loaded on it (part of `actor.nuyen`, shared/credsticks.ts). Written only by server/lib/wallet.ts and 42-trade. */
+  credit?: number;
 }
 
 /** One dose of a Toxins or Drugs item loaded into a chem patch or a syringe. */
@@ -1184,6 +1186,8 @@ export interface HistoryEntry {
   chummer?: boolean;
   /** Account the nuyen went through: a SIN id of that actor or `'cash'` (certified credsticks). App-only (`shared/bank.ts`). */
   account?: string;
+  /** One side of a move between the runner's own accounts (a credstick loaded / unloaded, 42-trade): the pair nets 0, never exported to Chummer. */
+  internal?: boolean;
 }
 
 /** How a run ended (ink colour of the stamp). */
@@ -2304,6 +2308,41 @@ export interface LootPool {
 
 export interface LootState {
   pools: LootPool[];
+}
+
+// Trade between characters — owner: 42-trade.ts, credstick rules in shared/credsticks.ts
+
+/** Lists whose items can be handed over. */
+export type TradeList = 'weapons' | 'armor' | 'gear';
+
+/** One item of an offer. Name / balance / contents are as they were when it was offered (display only). */
+export interface TradeItem {
+  list: TradeList;
+  itemId: string;
+  /** Units handed over (part of a stack). */
+  qty: number;
+  name: string | BiName;
+  /** Credstick: its balance when offered (the balance at acceptance is what moves). */
+  credit?: number;
+  /** Bag: how many items it holds (they go with it). */
+  contents?: number;
+}
+
+/** Items offered by one character to another (`state.trade.offers`): nothing moves until the receiver accepts. */
+export interface TradeOffer {
+  id: string;
+  ts: Timestamp;
+  fromActorId: ActorId;
+  toActorId: ActorId;
+  /** Who made the offer. */
+  userId: UserId;
+  items: TradeItem[];
+  /** ≤ 200 characters. */
+  note?: string;
+}
+
+export interface TradeState {
+  offers: TradeOffer[];
 }
 
 /** Stored availability test (max 300; players see their own actors' only). */
@@ -3948,6 +3987,8 @@ export interface TableState {
   gear?: GearState;
   /** Loot pools (41-loot). */
   loot?: LootState;
+  /** Items offered between characters, waiting for the receiver (42-trade). */
+  trade?: TradeState;
 }
 
 /**
@@ -4014,6 +4055,8 @@ export interface GameView {
   gear?: GearState;
   /** Loot pools (41-loot); players: the pools shared with the party, without the GM note. */
   loot?: LootState;
+  /** Trade offers (42-trade); players: the offers made by or to their characters. */
+  trade?: TradeState;
 }
 
 // =====================================================================================================================

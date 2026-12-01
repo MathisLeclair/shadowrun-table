@@ -1,7 +1,7 @@
 // Bank accounts (flavor, shared/bank.ts): the « Pay with » picker used by every payment, the in-world bank statement of
 // a SIN (a view of actor.history filtered by account) and the certified credstick receipt. A burned SIN (SR5 p. 364)
 // gets a « SIN BURNED » stamp and can no longer pay.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button, Modal, Select } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
@@ -152,16 +152,18 @@ export function StatementModal({ actor, account, onClose }: { actor: BankActor &
 }
 
 /** The credstick pseudo-card of the Contacts & SIN tab. */
-export function CredstickCard({ actor, canEdit, onStatement }: { actor: BankActor & { id: string }; canEdit: boolean; onStatement: () => void }) {
+export function CredstickCard({ actor, canEdit, onStatement, summary, actions }: { actor: BankActor & { id: string }; canEdit: boolean; onStatement: () => void; summary?: ReactNode; actions?: ReactNode }) {
   return <div className="bank-credstick">
     <div className="bank-credstick-chip" aria-hidden="true" />
     <div className="bank-credstick-body">
       <b>{t(ACCOUNT_LABELS.cash)}</b>
       <span className="faint small">{t('Certified credstick, no trail')}</span>
+      {summary}
     </div>
     <div className="bank-credstick-actions row gap-s wrap">
       <PrimaryMarker actor={actor} account={CASH} canEdit={canEdit} />
       <Button small onClick={onStatement}>{t('Statement')}</Button>
+      {actions}
     </div>
   </div>;
 }

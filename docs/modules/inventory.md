@@ -83,7 +83,8 @@ activating it moves it 'on' from a bag (`settleItem`); from a vehicle / safehous
 kind of a vehicle / safehouse / other container, nor remove one that still holds items; moving an item out of one
 (`inventory/move`, `location` patch) is allowed and logged (« {name} récupère {item} ({place}) ») so the GM sees it.
 
-Sheet « Inventaire » tab: one card per place (« Sur soi » first), at most 2 per line (1 below ~2 × 420 px,
+Giving an item to another character (offer → accept, bags with their contents, credstick balances):
+[trade.md](trade.md). Sheet « Inventaire » tab: one card per place (« Sur soi » first), at most 2 per line (1 below ~2 × 420 px,
 `.sh-inv-groups`); drag a row onto another card to move it. A row stays on one line: the name truncates (full name in
 the tooltip), category and 📖 chip sit on the line under it.
 

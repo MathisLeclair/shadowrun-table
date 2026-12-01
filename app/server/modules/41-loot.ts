@@ -4,6 +4,9 @@
 // the NPC, and each item keeps where it came from (`item.loot`). Fencing the loot lives in 40-shop.ts (SR5 p. 418-419).
 import { deepClone, nuyen } from '../../shared/util.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
+import { settleCash } from '../lib/wallet.ts';
+import { CASH } from '../../shared/bank.ts';
+import { cashOnSticks, isCredstick, stickCredit } from '../../shared/credsticks.ts';
 import { formatSource } from '../lib/i18n.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { catalogLootItems } from './40-shop.ts';
@@ -93,7 +96,7 @@ function linesFrom(ctx: ActionContext, actor: Actor, taken: Set<string>): LootLi
       out.push({ id: ctx.uid('ll'), kind: 'item', list, item: snapshot(list, it) as LootLine['item'], qty: itemQty(list, it), from: actor.name, sourceActorId: actor.id, sourceItemId: it.id });
     }
   }
-  const cash = Math.max(0, int(actor.nuyen, 0));
+  const cash = Math.max(0, int(actor.nuyen, 0) - cashOnSticks(actor)); // what the credsticks hold goes with them
   if (cash > 0 && !taken.has(`${actor.id}:nuyen`)) out.push({ id: ctx.uid('ll'), kind: 'nuyen', qty: cash, from: actor.name, sourceActorId: actor.id, sourceItemId: 'nuyen' });
   return out;
 }
@@ -111,6 +114,7 @@ function takeFromSource(state: TableState, line: LootLine, n: number, now: numbe
   const arr: Loose[] = Array.isArray(src[list]) ? src[list] : [];
   const it = arr.find((x) => x && x.id === line.sourceItemId);
   if (!it) return;
+  if (list === 'gear' && isCredstick(it) && stickCredit(it)) src.nuyen = Math.max(0, (Number(src.nuyen) || 0) - stickCredit(it)); // its balance leaves with it
   if (stackable(list, it) && itemQty(list, it) > n) {
     it.qty = itemQty(list, it) - n;
     return;
@@ -145,6 +149,7 @@ function handOut(ctx: ActionContext, pool: LootPool, actor: Actor, lines: LootLi
   }
   const texts: Array<string | I18nMessage> = [];
   let cash = 0;
+  let onSticks = 0; // balances of the credsticks taken: part of the runner's total from now on
   for (const line of lines) {
     const n = line.kind === 'nuyen' ? line.qty : clampInt(opts.qtys?.[line.id] ?? line.qty, 1, line.qty, line.qty);
     if (line.kind === 'nuyen') {
@@ -156,6 +161,7 @@ function handOut(ctx: ActionContext, pool: LootPool, actor: Actor, lines: LootLi
       if (stackable(list, item)) item.qty = n;
       item.loot = { from: line.from, ts: ctx.now, poolId: pool.id, ...(line.hot ? { hot: true } : {}) };
       if (location && list !== 'vehicles') item.location = location;
+      if (list === 'gear' && isCredstick(item)) onSticks += stickCredit(item);
       if (!Array.isArray(a[list])) a[list] = [];
       a[list].push(item);
     }
@@ -165,10 +171,13 @@ function handOut(ctx: ActionContext, pool: LootPool, actor: Actor, lines: LootLi
   }
   pool.lines = pool.lines.filter((l) => l.qty > 0);
   if (cash) a.nuyen = (Number(a.nuyen) || 0) + cash;
+  if (onSticks) a.nuyen = (Number(a.nuyen) || 0) + onSticks;
+  if (cash) settleCash(a, cash, account, ctx.uid); // nuyen « in credsticks »: loaded onto sticks (new ones if needed)
   fillActorRefs(a); // 📖 source / page of catalog items
   thrownGearToWeapons(a, (p?: string) => ctx.uid(p)); // grenades found as gear: throwable weapons
   const params = { from: pool.name, items: texts };
   addHistory(a as Actor, { text: formatSource(tk('Loot from {from}: {items}'), params), i18n: { key: tk('Loot from {from}: {items}'), params }, ...(cash ? { nuyen: cash } : {}) }, ctx.now, { account });
+  if (onSticks) addHistory(a as Actor, { text: formatSource(tk('Loaded credsticks from {from}'), { from: pool.name }), i18n: { key: tk('Loaded credsticks from {from}'), params: { from: pool.name } }, nuyen: onSticks }, ctx.now, { account: CASH });
   lootLog(ctx, [actor.id], tk('{actor} takes from {from}: {items}'), { actor: actor.name, ...params });
   ctx.emitTo([...new Set([...ownersOf(ctx.state, actor.id), 'gm'])], 'sfx', { id: 'cash' });
   return lines.length;

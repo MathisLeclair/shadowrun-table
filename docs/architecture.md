@@ -84,6 +84,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `37-social.ts` | `social/` | [modules/social.md](modules/social.md), [rules/social.md](rules/social.md) |
 | `40-shop.ts` | `shop/` | [shop](modules/shop.md), [shop upgrades](modules/shop-upgrades.md) |
 | `41-loot.ts` | `shop/` (Loot.tsx, loot-open.ts) | [loot](modules/loot.md) |
+| `42-trade.ts` | `sheet/` (trade.tsx) | [trade](modules/trade.md) |
 | `45-matrix.ts` | `matrix/` | [modules/matrix.md](modules/matrix.md) |
 | `47-magic.ts` | `magic/` | [modules/magic.md](modules/magic.md) |
 | `50-training.ts` | `training/` | [modules/training.md](modules/training.md) |

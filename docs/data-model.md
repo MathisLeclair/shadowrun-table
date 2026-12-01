@@ -30,6 +30,7 @@ Only the owning module writes a slice (other modules go through its exported hel
 | `gear` | `35-gear.ts` | `GearState`, `GearZone` (switched-on jammers, white noise generators) | [gear-actions](modules/gear-actions.md) |
 | `shop` | `40-shop.ts` | `ShopState`, `ShopOrder`, `AvailTest`, `FenceDeal` | [shop](modules/shop.md) |
 | `loot` | `41-loot.ts` | `LootState`, `LootPool`, `LootLine` (items keep `LootOrigin` as `item.loot`) | [loot](modules/loot.md) |
+| `trade` | `42-trade.ts` | `TradeState`, `TradeOffer`, `TradeItem` (credstick balance: `Gear.credit`) | [trade](modules/trade.md) |
 | `matrix` | `45-matrix.ts` | `MatrixState`, `Persona`, `Host` | [matrix](modules/matrix.md) |
 | `magic` | `47-magic.ts` | `MagicState`, `SustainedSpell`, `AstralPresence` (+ `Actor.magic.tradition`) | [magic](modules/magic.md) |
 | `demolitions` | `36-demolitions.ts` | `DemolitionsState`, `Charge`, `ChargeTarget` | [demolitions](modules/demolitions.md) |
@@ -89,6 +90,7 @@ filters its own slice:
 | `gear` | zones whose carrier token they see, plus their own | [gear-actions](modules/gear-actions.md) |
 | `shop` | their actors' availability tests and fence deals, `contactSearch` | [shop](modules/shop.md) |
 | `loot` | the pools shared with the party, without the GM note | [loot](modules/loot.md) |
+| `trade` | the offers made by or to their characters | [trade](modules/trade.md) |
 | `matrix` | their own personas, hosts they can see | [matrix](modules/matrix.md) |
 | `magic` | spells their characters sustain or are under, their own astral state (all when the GM shows them) | [magic](modules/magic.md) |
 | `demolitions` | the charges of their own characters, without the GM's secret `shift` | [demolitions](modules/demolitions.md) |

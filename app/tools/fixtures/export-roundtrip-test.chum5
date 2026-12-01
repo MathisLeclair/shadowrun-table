@@ -1040,7 +1040,7 @@
         <buywithkarma>False</buywithkarma>
         <specs>
           <spec>
-            <guid>04229d78-66a8-48a0-a200-0ab986801506</guid>
+            <guid>49a65e6c-c404-460b-8ade-098e3fc10853</guid>
             <name>Revolvers</name>
             <free>False</free>
             <expertise>False</expertise>
@@ -1170,7 +1170,7 @@
     </skills>
     <knoskills>
       <skill>
-        <guid>04258905-bb37-4017-98bb-0629d7ba9dea</guid>
+        <guid>ff1f658a-87e8-4c58-8534-03296833d186</guid>
         <suid>00000000-0000-0000-0000-000000000000</suid>
         <isknowledge>True</isknowledge>
         <skillcategory>Street</skillcategory>
@@ -1187,7 +1187,7 @@
         <isnativelanguage>False</isnativelanguage>
       </skill>
       <skill>
-        <guid>32ae7065-0e13-4747-965e-a398fb59617e</guid>
+        <guid>490fd6e0-8012-41ac-81b3-c1b8c838e40a</guid>
         <suid>907a3a8f-2c40-4543-a5a9-891bcde41f6b</suid>
         <isknowledge>True</isknowledge>
         <skillcategory>Language</skillcategory>
@@ -1311,7 +1311,7 @@
       <blackmail>False</blackmail>
       <free>False</free>
       <readonly>False</readonly>
-      <guid>b8098546-8b1c-4628-b079-f2756c3f238d</guid>
+      <guid>97f800b6-95d9-43b6-b5c1-a5c30753ad1c</guid>
       <mainmugshotindex>-1</mainmugshotindex>
       <mugshots />
     </contact>
@@ -1321,31 +1321,21 @@
   <stackedfoci />
   <powers>
     <power>
-      <sourceid>fea9e769-5f2c-4bae-9610-56c0825e145a</sourceid>
-      <guid>3e243ecb-1996-41ad-adc8-38be9e047c2a</guid>
-      <name>Improved Reflexes</name>
-      <points>1</points>
+      <sourceid>00000000-0000-0000-0000-000000000000</sourceid>
+      <guid>5082bb15-8f20-4089-8b79-34811547562d</guid>
+      <name>Réflexes améliorés</name>
+      <points>2.5</points>
       <levels>True</levels>
-      <limit>1</limit>
       <source>SR5</source>
-      <page>310</page>
-      <bonus>
-        <disablequality>3564b678-7721-4a8d-ac79-1600cf92dc14</disablequality>
-        <initiativepass precedence="0">Rating</initiativepass>
-        <specificattribute>
-          <name>REA</name>
-          <val>Rating</val>
-        </specificattribute>
-      </bonus>
-      <doublecost>False</doublecost>
-      <extrapointcost>0.5</extrapointcost>
-      <maxlevels>3</maxlevels>
+      <page>0</page>
       <extra />
-      <pointsperlevel>1</pointsperlevel>
+      <pointsperlevel>1.25</pointsperlevel>
       <adeptway>0</adeptway>
       <rating>2</rating>
+      <maxlevels>0</maxlevels>
       <discounted>False</discounted>
       <discountedgeas>False</discountedgeas>
+      <extrapointcost>0</extrapointcost>
       <action />
       <notes />
       <enhancements />
@@ -1359,7 +1349,7 @@
   <armors>
     <armor>
       <sourceid>36a4cd30-c32c-44d0-847a-0c15fb51072a</sourceid>
-      <guid>c3f35b97-95c2-4677-9ddb-29c26c69286a</guid>
+      <guid>8d24f2b0-e2e4-4a23-989f-141dcc30659f</guid>
       <name>Armor Jacket</name>
       <category>Armor</category>
       <armor>12</armor>
@@ -1465,11 +1455,11 @@
     </weapon>
     <weapon>
       <sourceid>971c711b-db32-4339-9203-865ef38f350e</sourceid>
-      <guid>2c8e6be7-42f0-4cfd-a86d-22ddca439cc2</guid>
+      <guid>8270054a-e4b5-4552-9c4a-7c8fb27dc6a2</guid>
       <name>Ares Predator V</name>
       <category>Heavy Pistols</category>
       <type>Ranged</type>
-      <spec>Semi-Automatics</spec>
+      <spec />
       <spec2 />
       <reach>0</reach>
       <damage>8P</damage>
@@ -1520,7 +1510,7 @@
       <extramount />
       <accessories />
       <location />
-      <notes>Accessoires d’origine à rajouter dans Chummer : Smartgun System, Internal</notes>
+      <notes>Built-in accessories to add back in Chummer: Smartgun System, Internal</notes>
       <notesColor>Chocolate</notesColor>
       <discountedcost>False</discountedcost>
       <weaponslots>Barrel/Top/Stock/Side</weaponslots>
@@ -1552,9 +1542,8 @@
   <cyberwares>
     <cyberware>
       <sourceid>47c48542-48c3-417e-91f0-b5a456183f05</sourceid>
-      <guid>7ce0a3cf-c6da-44fc-83a6-c7d0003839ef</guid>
+      <guid>f12217e6-f616-4f3b-9920-9d899c08ed79</guid>
       <name>Datajack</name>
-      <limit>False</limit>
       <category>Headware</category>
       <ess>0.1</ess>
       <capacity>0</capacity>
@@ -1616,9 +1605,9 @@
       <notesColor>Chocolate</notesColor>
     </quality>
     <quality>
-      <sourceid>68cfe94a-fa7e-4129-a9b9-b5d73e3ced99</sourceid>
-      <guid>d8eb93cc-1121-4441-bfe6-0d2a577b962b</guid>
-      <name>Ambidextrous</name>
+      <sourceid>00000000-0000-0000-0000-000000000000</sourceid>
+      <guid>d3fb77de-ac39-4676-961f-b6af82ff5c35</guid>
+      <name>Ambidextre</name>
       <extra />
       <bp>4</bp>
       <implemented>True</implemented>
@@ -1633,11 +1622,9 @@
       <qualitysource>Selected</qualitysource>
       <mutant>False</mutant>
       <source>SR5</source>
-      <page>71</page>
+      <page>0</page>
       <sourcename />
-      <bonus>
-        <ambidextrous />
-      </bonus>
+      <bonus />
       <firstlevelbonus />
       <naturalweapons />
       <notes />
@@ -1648,22 +1635,14 @@
   <gears>
     <gear>
       <sourceid>ae9c37df-6d82-44c1-aa21-6c87e45e2dc1</sourceid>
-      <guid>09bb6068-1b27-4f2e-97ed-f5ebf57cd7d6</guid>
+      <guid>856b1d27-f0ce-4b55-9461-10e6ba6ae9df</guid>
       <name>Medkit</name>
       <category>Biotech</category>
       <maxrating>6</maxrating>
+      <avail>Rating</avail>
+      <cost>Rating * 250</cost>
       <source>SR5</source>
       <page>450</page>
-      <avail>Rating</avail>
-      <armorcapacity>[5]</armorcapacity>
-      <bonus>
-        <limitmodifier>
-          <limit>Mental</limit>
-          <value>Rating</value>
-          <condition>LimitCondition_SkillsActiveFirstAidMedicine</condition>
-        </limitmodifier>
-      </bonus>
-      <cost>Rating * 250</cost>
       <rating>3</rating>
       <qty>2</qty>
       <equipped>True</equipped>
@@ -1679,7 +1658,7 @@
     </gear>
     <gear>
       <sourceid>0025f1c7-45a4-4ec5-a692-e18aab2f97a9</sourceid>
-      <guid>be1c24d7-a552-402f-9b8f-f87b37833a8f</guid>
+      <guid>44ffefe4-7c83-4152-8e4d-0826904109f4</guid>
       <name>Custom Item</name>
       <category>Custom</category>
       <maxrating>0</maxrating>

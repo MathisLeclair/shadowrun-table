@@ -414,7 +414,7 @@ export function ContactsTab({ s }: { s: SheetCtx }) {
     <h4 className="section-title">{t('Contacts')}{' '}<RuleRef rule="contacts" /></h4>
     <ContactCards game={s.game} actor={actor} gm={gm} own={own} />
     <h4 className="section-title">{t('SINs & licenses')}{' '}<RuleRef rule="fakeSin" /></h4>
-    <SinCards actor={actor} gm={gm} own={own} />
+    <SinCards game={s.game} actor={actor} gm={gm} own={own} />
     {(actor.lifestyles || []).length > 0 && <>
       <h4 className="section-title">{t('Lifestyles')}{' '}<RuleRef rule="lifestyles" /></h4>
       <LifestylesView game={s.game} actor={actor} showPaid={gm || own} />

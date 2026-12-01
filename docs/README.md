@@ -48,6 +48,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/vehicles.md](modules/vehicles.md) | vehicles & drones: control modes, Vehicle Tests, mounted weapons, vehicle tokens, ramming, chase combat |
 | [modules/shop.md](modules/shop.md) | shop settings, availability tests, contact search, orders, fencing, catalog files |
 | [modules/loot.md](modules/loot.md) | GM loot pools from NPCs: edit, hand out, party claims, item origin |
+| [modules/trade.md](modules/trade.md) | certified credsticks (load, pay, get paid), wire transfers, giving items between characters |
 | [modules/shop-upgrades.md](modules/shop-upgrades.md) | upgrade catalogs, fitting rules (mounts, capacity, slots), upgrade / martial-art actions |
 | [modules/training.md](modules/training.md) | karma advancement requests, downtime |
 | [modules/matrix.md](modules/matrix.md) | personas, hosts, IC, agents, devices linked to the map, Matrix actions |

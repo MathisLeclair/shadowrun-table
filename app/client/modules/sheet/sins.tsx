@@ -12,11 +12,12 @@ import {
   verificationPool, checkOdds,
 } from '/shared/sins.ts';
 
-import type { Actor, Sin, SinCheckInfo } from '../../../shared/types.ts';
+import type { Actor, GameView, Sin, SinCheckInfo } from '../../../shared/types.ts';
 import type { ShownRoll } from './types.ts';
 import './sins.css';
 import { RuleRef } from '../books/BookRef.tsx';
 import { BurnedStamp, CredstickCard, PrimaryMarker, StatementModal } from './bank.tsx';
+import { StickSummary, WireButton } from './trade.tsx';
 
 const FAKE_DETAILS = FAKE_SIN_DETAILS as Record<number, string>;
 const DEVICE_DETAILS = VERIFICATION_DETAILS as Record<number, string>;
@@ -173,13 +174,14 @@ function SinModal({ actor, sin, gm, canCheck, onClose }: { actor: Actor; sin: Si
 }
 
 /** The SIN list of the Contacts & SIN tab (view mode). */
-export function SinCards({ actor, gm, own }: { actor: Actor; gm: boolean; own: boolean }) {
+export function SinCards({ game, actor, gm, own }: { game: GameView; actor: Actor; gm: boolean; own: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [statement, setStatement] = useState<string | null>(null);
   const sins = actor.sins || [];
   const canCheck = gm || own;
   const banking = gm || own; // statements: owner and GM only (teammates get no ledger)
-  const credstick = banking && <CredstickCard actor={actor} canEdit={banking} onStatement={() => setStatement('cash')} />;
+  const credstick = banking && <CredstickCard actor={actor} canEdit={banking} onStatement={() => setStatement('cash')}
+    summary={<StickSummary actor={actor} />} actions={<WireButton game={game} actor={actor} />} />;
   const statementModal = statement && <StatementModal actor={actor} account={statement} onClose={() => setStatement(null)} />;
   if (!sins.length) return <div className="sin-cards">
     <div className="muted small">{t('No SINs.')}</div>

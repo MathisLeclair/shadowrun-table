@@ -24,6 +24,8 @@ import { monthlyCost, settleLifestyles, primaryLifestyle, lifestyleFromCatalog, 
 import { removeBonus, weaponFromStats, bakeItemBonus } from '../lib/augment.ts';
 import { formatSource } from '../lib/i18n.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
+import { checkPayment, settleCash } from '../lib/wallet.ts';
+import { isCredstick, stickCredit } from '../../shared/credsticks.ts';
 import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
 import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
@@ -522,10 +524,12 @@ function checkEssence(ctx: ActionContext, actor: ShopActor, lines: OrderLine[]):
   if (ess - cost <= 0) ctx.fail('Insufficient Essence: {ess} − {cost} would kill {name}', { ess, cost, name: actor.name });
 }
 
-function checkFunds(ctx: ActionContext, actor: ShopActor, total: number): void {
-  const have = Number(actor.nuyen) || 0;
-  if (have < total) ctx.fail('Insufficient funds: {cost} needed, {have} available', { cost: nuyen(total), have: nuyen(have) });
+/** The paying account covers `total` (credsticks: what they hold; a SIN: the bank funds, shared/credsticks.ts). */
+function checkFunds(ctx: ActionContext, actor: ShopActor, total: number, account: string): void {
+  checkPayment(actor, total, account, (m, p) => ctx.fail(m, p as I18nParams));
 }
+/** The account an order pays with: its own, else (burned since) the default one. */
+const orderAccount = (actor: ShopActor, order: ShopOrder): string => (order.account && canPayWith(actor, order.account) ? order.account : defaultAccount(actor));
 
 // ---------------------------------------------------------------------------
 // Applying purchases to the actor
@@ -748,6 +752,7 @@ function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { fr
       order.flags = [...new Set([...(order.flags || []), 'sinBurned'])];
     }
     if (order.total) order.account = order.account || defaultAccount(actor);
+    settleCash(actor, -order.total!, order.account, ctx.uid); // paid in credsticks: taken off the sticks
   }
   const items = summary(order.items);
   const np = notesParam(notes);
@@ -799,6 +804,8 @@ function findOwned(ctx: ActionContext, actor: ShopActor, list: unknown, itemId: 
   const arr: Loose[] = Array.isArray(actor[list as string]) ? actor[list as string] : [];
   const it = arr.find((x) => x.id === itemId);
   if (!it) return ctx.fail('Item not found in the inventory');
+  // A loaded credstick is money: it is emptied (42-trade) before it is sold.
+  if (list === 'gear' && isCredstick(it) && stickCredit(it) > 0) ctx.fail('{item} still holds {amount}: unload it first', { item: it.name, amount: nuyen(stickCredit(it)) });
   return it;
 }
 
@@ -848,6 +855,7 @@ function applySell(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void
   actor.nuyen = (Number(actor.nuyen) || 0) + order.total!;
   const item = line.subId ? lineText({ name: line.name, target: { name: it.name } }) : lineText({ name: line.name, qty: line.qty });
   if (order.account && !canPayWith(actor, order.account)) order.account = defaultAccount(actor);
+  settleCash(actor, order.total!, order.account || defaultAccount(actor), ctx.uid); // paid in credsticks: loaded onto them
   history(actor, tk('Resale: {item}'), { item }, order.total!, 0, order.account);
   shopLog(ctx, actor.id, tk('{actor} sells {item} — {cost}'), { actor: actor.name, item, cost: nuyen(order.total) });
   notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
@@ -991,6 +999,7 @@ function applyFence(ctx: ActionContext, actor: ShopActor, order: ShopOrder): voi
   const total = Number(order.total) || 0;
   actor.nuyen = (Number(actor.nuyen) || 0) + total;
   if (order.account && !canPayWith(actor, order.account)) order.account = defaultAccount(actor);
+  settleCash(actor, total, order.account || defaultAccount(actor), ctx.uid);
   const items = summary(order.items);
   history(actor, order.barter ? tk('Bartered: {items}') : tk('Fenced: {items}'), { items }, total, 0, order.account);
   shopLog(ctx, actor.id, order.barter ? tk('{actor} barters {items} — {cost}') : tk('{actor} fences {items} — {cost}'), { actor: actor.name, items, cost: nuyen(total) });
@@ -1330,10 +1339,11 @@ function moveHome(ctx: ActionContext, { actorId, lifestyleId, layout, x, y, acco
   const isMove = (layoutChange && !!current) || (placeChange && !!curPlace);
   const fee = isMove && !ctx.isGM ? homeMoveCost(lf) : 0;
   if (fee > 0) {
-    askedAccount(ctx, actor, account); // a burned SIN fails before anything changes
-    checkFunds(ctx, actor, fee);
+    const acc = askedAccount(ctx, actor, account); // a burned SIN fails before anything changes
+    checkFunds(ctx, actor, fee, acc);
     actor.nuyen = (Number(actor.nuyen) || 0) - fee;
-    history(actor, tk('Moving: {name}'), { name: lf.name }, -fee, 0, askedAccount(ctx, actor, account));
+    settleCash(actor, -fee, acc, ctx.uid);
+    history(actor, tk('Moving: {name}'), { name: lf.name }, -fee, 0, acc);
     notifyOwners(ctx, actorId as ActorId, 'sfx', { id: 'cash' });
   }
   const moves = (Number(lf.home?.moves) || 0) + (isMove ? 1 : 0);
@@ -1445,7 +1455,7 @@ const mod: ServerModule = {
         checkEssence(ctx, actor, lines);
         const testIds = ctx.isGM ? [] : claimAvailTests(ctx, actor, lines);
         const total = lines.reduce((s, l) => s + ((l.unitCost ?? 0) + (l.surcharge || 0)) * l.qty, 0);
-        checkFunds(ctx, actor, total);
+        checkFunds(ctx, actor, total, acc);
         const flags = [...new Set(lines.flatMap((l) => lineFlags(shop, l)))];
         // Lifestyle options that lower the rent (negative qualities: Thrifty, Dangerous Area…) always wait for the GM.
         const needsApproval =
@@ -1704,7 +1714,7 @@ const mod: ServerModule = {
         } else {
           checkStock(ctx, order.items);
           checkEssence(ctx, actor, order.items);
-          checkFunds(ctx, actor, order.total!);
+          checkFunds(ctx, actor, order.total!, orderAccount(actor, order));
           applyOrder(ctx, actor, order);
         }
         order.status = 'approved';
@@ -2067,8 +2077,9 @@ const mod: ServerModule = {
         const m = int(months, 1);
         if (m < 1 || m > 24) ctx.fail('Invalid number of months (1 to 24)');
         const total = Math.round(Number(lf.monthlyCost) * m);
-        checkFunds(ctx, actor, total);
+        checkFunds(ctx, actor, total, acc);
         actor.nuyen = (Number(actor.nuyen) || 0) - total;
+        settleCash(actor, -total, acc, ctx.uid);
         lf.monthsPaid = (Number(lf.monthsPaid) || 0) + m;
         history(actor, tk('Rent: {name} — {n} month(s)'), { name: lf.name, n: m }, -total, 0, acc);
         shopLog(ctx, actorId as ActorId, tk('{actor} pays {n} month(s) of lifestyle ({name}) — {cost}'), { actor: actor.name, n: m, name: lf.name, cost: nuyen(total) });

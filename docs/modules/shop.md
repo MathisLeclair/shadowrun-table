@@ -64,7 +64,9 @@ No fee or Availability cap: the GM adds a price by hand if wanted. Contact dossi
 - Accounts ([contacts-sins.md](contacts-sins.md#bank-accounts)): `shop/buy`, `shop/sell`, `shop/payLifestyle` and
   `shop/move` take an optional `account` (a SIN id or `'cash'`, default account when absent). A buy / sell order stores
   it (`ShopOrder.account`); if that SIN burned before the GM approves, `applyOrder` pays from the default account, adds
-  a note to the purchase line and the flag `sinBurned`.
+  a note to the purchase line and the flag `sinBurned`. Funds are per account (`server/lib/wallet.ts checkPayment`):
+  `'cash'` spends what the certified credsticks hold, a SIN the rest; `'cash'` payments and proceeds move the sticks'
+  balances, and a loaded stick cannot be sold or fenced ([trade.md](trade.md)).
 - `'shop/cancel'` (owner or GM) cancels a pending order. Transient event `'shop:resolved'` `{ orderId, status, note }`
   is sent to the actor's owners when the GM approves/denies.
 - Selling: gear can only be sold up to its current `qty` (≥ 1); implant weapons (`augId`) are not sellable (sell the
