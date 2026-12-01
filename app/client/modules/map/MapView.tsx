@@ -478,6 +478,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       selected,
       turnTokenId,
       gmLayer: isGM && !view.preview,
+      matrixDevices: isGM && !view.preview && view.map
+        ? Object.values(game.matrix?.gridDevices || {})
+          .filter((d) => 'mapId' in d && d.mapId === view.map!.id)
+          .map((d) => ({ x: (d as { x: number }).x, y: (d as { y: number }).y, name: d.name, dead: d.bricked || d.offline }))
+        : [],
       editor: false,
       fog: view.fog,
       unseen: view.unseen,
@@ -488,7 +493,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       showGrid,
       barsFor: (tok, actor) => isGM || ownsToken(tok) || ((tok.disposition === 'pc' || tok.disposition === 'ally') && !!actor),
     }),
-    [view, actors, selected, turnTokenId, isGM, showWalls, showGrid, combatMarks]
+    [view, actors, selected, turnTokenId, isGM, showWalls, showGrid, combatMarks, game.matrix?.gridDevices]
   );
 
   // ---------------- server events ----------------
@@ -1773,6 +1778,9 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
             )}
             <button className="map-menu-item" onClick={act(() => send('maps/addLight', { mapId, light: { x, y, radius: 6, color: '#ffcc88', on: true } }).catch(quiet))}>
               {t('Add a light here')}
+            </button>
+            <button className="map-menu-item" title={t('A device on the grid, outside any host (Matrix tab › Grid)')} onClick={act(() => send('matrix/gridCreate', { mapId, x, y }).catch(quiet))}>
+              {t('Add Matrix device here')}
             </button>
             <button
               className="map-menu-item"

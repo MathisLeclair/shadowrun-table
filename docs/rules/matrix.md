@@ -29,9 +29,51 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
   refuses a hacking program (`isHackingProgram`) and `ensurePersona` unloads any left from an older save or a former
   deck. No ASDF swap.
 - Connection (`allowedModes`): VR needs a sim module (SR5 p. 438-439). Cyberdecks have a hot-sim one built in; a commlink
-  connects in AR, in cold-sim VR with a « Sim Module » in the gear, in hot-sim VR with a « Sim Module, Hot ». The GM may
-  still connect anyone in VR.
+  connects On / in AR, in cold-sim VR with a « Sim Module » in the gear, in hot-sim VR with a « Sim Module, Hot ». The GM
+  may still connect anyone in VR.
 - PAN mode (`matrix/setPan`): any character with a commlink, on the sheet's Matrix device or only in the gear.
+
+## Connection ladder (house rule)
+
+The table plays one ladder for everyone with a device (`connectionOf`, shared/matrix.ts):
+
+| Step | Stored | Wireless bonuses | PAN on the Matrix | Matrix actions | Initiative |
+|---|---|---|---|---|---|
+| Off | `online: false`, `pan: 'offline'` | no | no | none | — |
+| **On** (default) | `online: true`, `mode: 'on'` | no | yes | legal only (« switch to AR or VR to hack ») | physical |
+| AR | `mode: 'ar'` | yes | yes | all | physical |
+| Cold / Hot VR | `mode: 'cold' / 'hot'` | yes | yes | all, VR bonuses | Matrix (VR) |
+
+- Running silent (`pan: 'silent'`, a toggle on every online step): −2 dice on Matrix actions (SR5 p. 235), and other
+  deckers must find the icon first.
+- A character with a device and no persona yet is **On**; jacking out, dumpshock, a forced reboot or convergence drop
+  to **Off**; stepping up again (`matrix/connect`) brings the PAN back. Older saves: an offline persona whose PAN was
+  on is read as On.
+- **Wireless bonuses follow the ladder**: `performRoll` (and the roll dialog) force the `wireless` condition on in AR
+  and VR, off in Off and On; items switched to « wireless off » never get them. NPCs: AR unless their sheet's PAN is
+  offline (an NPC decker the GM put in VR keeps VR). Only the GM rolling a character with no device keeps the switch.
+
+## Spotting icons (SR5 p. 235, spotting table p. 240)
+
+- Icons that are not running silent within **100 m of your physical location** are spotted without a test. The physical
+  location is the character's token (`actorMapId`: the fight's map, else the active map, else any map with it), the
+  distance `cellDistance` × `metersPerCell` (`nearbyIcons`). Inside a host you only see the host's icons.
+- The table's **`autoSpot`** setting (Matrix GM bar « Icons within 100 m visible », off by default) decides how that is
+  played: on → the PANs and grid devices within 100 m, not silent, are listed in the cockpit's « Nearby » panel and can
+  be targeted without a roll (only the commlink's ratings are left to Perception); off → they are revealed by Matrix
+  Perception, as before.
+- « Look around » (Matrix Perception with no target) offers, for the GM to pick per hit, what is within 100 m: each PAN
+  (commlink, devices), each grid device, and « an icon is running silent nearby » for silent ones. Without a token the
+  NPCs of the running fight stand in for « around ». A silent icon is then found by Perception on it, opposed by
+  Logic + Sleaze (an unowned grid device: Device Rating × 2); the first net hit finds it.
+
+## Grid devices (outside any host)
+
+Cameras, maglocks, drones… placed on a map cell (`matrix.gridDevices`), not slaved to a host. With an owner they are
+slaved to the owner's PAN (SR5 p. 233: the owner's attributes and commlink defend them, a mark on them also marks the
+owner); without one they use their Device Rating for both the attribute and the Matrix attribute. They can be hacked,
+controlled (linked door / light / camera zone follow, as host devices do), spiked, rebooted, formatted; the GM repairs
+them. A silent grid device is found like a silent persona.
 
 ## Overwatch Score and convergence
 

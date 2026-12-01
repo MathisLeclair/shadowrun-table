@@ -592,6 +592,18 @@ try {
     const r5 = await jane.send<Roll>('dice/roll', { actorId: 'pc_jane', skillId: 'con', conditions: ['visible'], ignore: [on11(r)] });
     assert.equal(r5.limit, 9);
   });
+  await test('connection ladder: wireless bonuses only in AR / VR (Ank’Lay’s Executive Suite: +2 social wireless)', async () => {
+    const social = async () => (await gm.send<Roll>('dice/roll', { actorId: 'pc_anklay', skillId: 'con', modifier: 4, conditions: ['visible', 'wireless'] })).limit as number;
+    const base = await social(); // no persona yet, a commlink: « On », no wireless bonus whatever the switch says
+    await gm.send('matrix/connect', { actorId: 'pc_anklay', mode: 'ar' });
+    assert.equal(await social(), base + 2, 'AR: the wireless bonus applies by itself');
+    const noSwitch = await gm.send<Roll>('dice/roll', { actorId: 'pc_anklay', skillId: 'con', modifier: 4, conditions: ['visible'] });
+    assert.equal(noSwitch.limit, base + 2, 'no need for the switch');
+    await gm.send('matrix/connect', { actorId: 'pc_anklay', mode: 'on' });
+    assert.equal(await social(), base, 'On: no wireless bonus');
+    await gm.send('matrix/disconnect', { actorId: 'pc_anklay' });
+    assert.equal(await social(), base, 'Off: no wireless bonus');
+  });
   await test('weapon attack: server limit = Accuracy + accessories, accessory dice added (weaponId)', async () => {
     const w = gm.state.actors.pc_jane.weapons.find((x) => x.name === 'Enfield AS-7')!;
     const r = await jane.send<Roll>('dice/roll', { actorId: 'pc_jane', weaponId: w.id, skillId: w.skill });
@@ -726,7 +738,8 @@ try {
     assert.equal(r.conditions, undefined);
     assert.ok(!r.mods.some((m) => m.name === 'Sloppy Code' && m.state === 'applied'));
     const g = await gm.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'sneaking', conditions: ['in-host'] });
-    assert.ok(g.mods.some((m) => m.name === 'Sloppy Code' && m.state === 'applied'), 'GM, no persona: the switch is kept');
+    // Bricks carries a deck: with no persona yet he is « On » (connection ladder), not in a host, whoever rolls.
+    assert.ok(!g.mods.some((m) => m.name === 'Sloppy Code' && m.state === 'applied'), 'GM, no persona but a device: the ladder decides (On, not in a host)');
   });
   await test('i18n: the stored limit labels of the server (sociale, mentale…) map to English keys that have a French entry', () => {
     // Rolls store the French limit label (limitLabel); the client renders it through the legacy key map.

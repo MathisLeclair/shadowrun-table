@@ -5,7 +5,7 @@ import {
   ACTIONS, PROGRAMS, IC_TYPES, hostAttributes, osLevel, dumpshock, programSlots, isPermutation, agentInitiative,
   ACTION_CATS, ACTION_TYPES, TARGET_KIND_LABELS, HOST_PRESETS, MODE_LABELS, ASDF_LABELS, nextStepHints, DEVICE_CMD_LABELS,
   markPenalty, convergenceAt, hasMatrixQuality, personaDefensePool, biofeedbackDice, OS_MAX, panDevices, panMaster, panDefensePool, searchMinutes, isMatrixDevice, panMode, isSmartWeapon, isDigitalGear, isDigitalWare,
-  RUN_SILENT_PENALTY, isHackingProgram, allowedModes, MODES,
+  RUN_SILENT_PENALTY, isHackingProgram, allowedModes, MODES, connectionOf, wirelessOn, nearbyIcons,
 } from '../shared/matrix.ts';
 import type { HintHost, PersonaLike, PoolPart, PanCatalog, PanCatalogEntry } from '../shared/matrix.ts';
 import type { Host, HostDevice, HostFile, MatrixAgent, MatrixMark, MatrixState, PlayerHostView } from '../shared/types.ts';
@@ -99,8 +99,28 @@ ok(actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.controlDevice).impossible, 'unt
   ok(zero.impossible && zero.reasonKey === '{attr} is at 0: no hit can count', `deck at Sleaze 0: Sleaze actions impossible (${zero.reason})`);
   // Sim modules (SR5 p. 438-439): VR on a commlink.
   const withGear = (names: string[]) => ({ ...jane, gear: [...(jane.gear || []), ...names.map((name, i) => ({ id: `sim${i}`, name, qty: 1 }))] });
-  ok(allowedModes(jane).join() === 'ar' && allowedModes(bricks).join() === MODES.join(), 'modes: commlink AR only, deck all');
-  ok(allowedModes(withGear(['Sim Module'])).join() === 'ar,cold' && allowedModes(withGear(['Module sim (Hot-sim)'])).join() === MODES.join(), 'modes: sim module → cold VR, hot-sim module → hot VR');
+  ok(allowedModes(jane).join() === 'on,ar' && allowedModes(bricks).join() === MODES.join(), 'modes: commlink On / AR, deck all');
+  ok(allowedModes(withGear(['Sim Module'])).join() === 'on,ar,cold' && allowedModes(withGear(['Module sim (Hot-sim)'])).join() === MODES.join(), 'modes: sim module → cold VR, hot-sim module → hot VR');
+  // Connection ladder Off → On → AR → VR (house rule): wireless bonuses in AR / VR; On = legal actions only.
+  ok(connectionOf(bricks, null) === 'on' && connectionOf(bricks, null, false) === 'off' && connectionOf(bricks, { online: false }) === 'off' && connectionOf(bricks, { online: true, mode: 'cold' }) === 'cold', 'ladder: On by default with a device, Off offline, else the mode');
+  ok(connectionOf({ type: 'npc', npc: { pan: 'offline' } }, null) === 'off' && connectionOf({ type: 'npc' }, { online: true, mode: 'on' }) === 'ar' && connectionOf({ type: 'npc' }, { online: true, mode: 'hot' }) === 'hot', 'ladder: NPCs in AR unless their PAN is offline (a VR decker keeps VR)');
+  ok(wirelessOn('ar') && wirelessOn('cold') && wirelessOn('hot') && !wirelessOn('on') && !wirelessOn('off'), 'wireless bonuses in AR and VR only');
+  const onPool = actionPool(bricks, { online: true, mode: 'on' }, ACTION_BY_ID.hackOnTheFly);
+  ok(onPool.impossible && /switch to AR/.test(onPool.reason || ''), 'On: illegal actions need AR or VR');
+  ok(!actionPool(bricks, { online: true, mode: 'on' }, ACTION_BY_ID.matrixPerception).impossible, 'On: legal actions allowed');
+  // Spotting (SR5 p. 235): tokens within 100 m of the decker's token, silent ones flagged, offline PANs absent.
+  {
+    const tok = (actorId: string, x: number) => ({ id: `t_${actorId}`, actorId, x, y: 0 });
+    const src = {
+      maps: { m1: { id: 'm1', metersPerCell: 2, tokens: [tok('d', 0), tok('a', 20), tok('b', 60), tok('c', 30), tok('e', 10)] } } as any,
+      scene: { activeMapId: 'm1' },
+      actors: { d: { id: 'd', name: 'D', type: 'pc' }, a: { id: 'a', name: 'A', type: 'npc' }, b: { id: 'b', name: 'B', type: 'npc' }, c: { id: 'c', name: 'C', type: 'npc', npc: { pan: 'silent' } }, e: { id: 'e', name: 'E', type: 'npc', npc: { pan: 'offline' } } } as any,
+      gridDevices: { g1: { id: 'g1', name: 'Cam', mapId: 'm1', x: 5, y: 0 }, g2: { id: 'g2', name: 'Dead', mapId: 'm1', x: 6, y: 0, bricked: true } },
+    };
+    const nb = nearbyIcons(src, 'd', () => true);
+    ok(nb.onMap && nb.icons.map((i) => `${i.id}:${i.distance}${i.silent ? 's' : ''}`).join() === 'g1:10,a:40,c:60s', `nearby: within 100 m (2 m per cell), silent flagged, offline and bricked out (${nb.icons.map((i) => `${i.id}:${i.distance}`).join()})`);
+    ok(!nearbyIcons(src, 'zz', () => true).onMap && nearbyIcons({ ...src, personas: { d: { hostId: 'h' } } }, 'd', () => true).icons.length === 0, 'nearby: no token → off map; inside a host → nothing');
+  }
 }
 ok(JSON.stringify(hostAttributes(5, 'shell')) === JSON.stringify({ attack: 6, sleaze: 8, dataProcessing: 5, firewall: 7 }), 'shell preset = Hollow Pine array');
 ok(osLevel(36).id === 'critical' && osLevel(5).id === 'calm', 'OS levels');
@@ -279,7 +299,10 @@ try {
   res = await pj.send('matrix/setPan', { actorId: 'pc_jane', mode: 'offline' });
   await settle();
   ok(res.pan === 'offline' && !gm.state.matrix.personas.pc_jane.online, 'offline PAN: the commlink jacks out');
-  await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' }), /offline/, 'offline PAN: no connection');
+  res = await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'on' });
+  await settle();
+  ok(gm.state.matrix.personas.pc_jane.online && gm.state.matrix.personas.pc_jane.mode === 'on' && gm.state.matrix.personas.pc_jane.pan === undefined, 'ladder: stepping up from Off brings the PAN back (On)');
+  await pj.send('matrix/setPan', { actorId: 'pc_jane', mode: 'offline' });
   await pj.send('matrix/setPan', { actorId: 'pc_jane', mode: 'online' });
   await settle();
   ok(gm.state.matrix.personas.pc_jane.pan === undefined, 'back online (default, not stored)');
@@ -456,7 +479,7 @@ try {
   await expectFail(pl.send('matrix/hostCreate', { name: 'x', rating: 3 }), /GM-only/, 'players cannot create hosts');
   await gm.send('matrix/resetPersona', { actorId: 'pc_bricks' });
   await settle();
-  ok(P() && !P().online && P().overwatch === 0, 'reset persona');
+  ok(P() && P().online && P().mode === 'on' && P().overwatch === 0, 'reset persona (back to « On », the ladder default)');
 
   // ---------------------------------------------------------------- GM helpers: host turn, OS over time, combat tracker
   await gm.send('matrix/testDice', { mode: 'actor' });
@@ -772,6 +795,93 @@ try {
     await gm.send('combat/end', {});
     await gm.send('matrix/testDice', { mode: null });
     await dropAll();
+
+    // Connection ladder on the server, spotting within 100 m, the table's autoSpot, grid devices (no host)
+    {
+      if (P().hostId) await gm.send('matrix/setPersona', { actorId: 'pc_bricks', patch: { hostId: null } });
+      await pl.send('matrix/disconnect', { actorId: 'pc_bricks' });
+      await settle();
+      ok(!P().online && P().pan === 'offline', 'ladder Off: offline, PAN offline (wireless off)');
+      await pl.send('matrix/connect', { actorId: 'pc_bricks', mode: 'on' });
+      await settle();
+      ok(P().online && P().mode === 'on' && P().pan === undefined, 'ladder On: online, PAN back');
+      await expectFail(pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: 'manual', targetName: 'Guard' }), /switch to AR/, 'On: no hacking');
+      await pl.send('matrix/connect', { actorId: 'pc_bricks', mode: 'cold' });
+
+      const spotMap = await gm.send('maps/create', { name: 'Spot test', width: 200, height: 8 });
+      await gm.send('maps/setActive', { mapId: spotMap });
+      await gm.send('maps/addToken', { mapId: spotMap, token: { actorId: 'pc_bricks', x: 0, y: 0 } });
+      await gm.send('maps/addToken', { mapId: spotMap, token: { actorId: npcId, x: 50, y: 0 } });
+      const farId: string = await gm.send('actor/create', { type: 'npc', name: 'Guetteur', attributes: { WIL: 3, INT: 3, LOG: 2 } });
+      await gm.send('actor/addItem', { actorId: farId, list: 'gear', item: { name: 'Meta Link', category: 'Commlinks', rating: 1, qty: 1 } });
+      await gm.send('maps/addToken', { mapId: spotMap, token: { actorId: farId, x: 150, y: 0 } });
+      await pl.send('matrix/forgetScan', { actorId: 'pc_bricks', targetId: npcId });
+      await gm.send('matrix/setMarks', { actorId: 'pc_bricks', targetId: `persona:${npcId}`, count: 0 });
+      await settle();
+      ok(pl.state.matrix.personas.pc_bricks.nearby === undefined, 'autoSpot off: no nearby list for players');
+      await expectFail(pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: `pan:${npcId}:${eyes.id}` }), /Spot this device first/, 'autoSpot off: a PAN device needs Matrix Perception');
+      await gm.send('matrix/testDice', { mode: 'actor' });
+      await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'matrixPerception', targetId: 'none' });
+      await settle();
+      const opts = pending().flatMap((r) => r.options.map((o) => o.id));
+      ok(opts.includes(`pan-master:${npcId}`) && opts.includes(`pan:${npcId}:${eyes.id}`) && !opts.some((id) => id.includes(farId)), `look around: the PAN within 100 m, not the one at 150 m (${opts.join(', ')})`);
+      await dropAll();
+
+      await gm.send('matrix/settings', { autoSpot: true });
+      await settle();
+      const nb = pl.state.matrix.personas.pc_bricks.nearby || [];
+      ok(nb.length === 1 && nb[0].id === npcId && nb[0].distance === 50 && (nb[0].devices || []).some((d) => d.id === eyes.id), `autoSpot: the NPC at 50 m and its devices (${JSON.stringify(nb.map((i) => [i.id, i.distance]))})`);
+      res = await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: `pan:${npcId}:${eyes.id}`, marks: 1 });
+      ok(res.success, 'autoSpot: a nearby PAN device is hackable without a scan');
+      await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'matrixPerception', targetId: 'none' });
+      await settle();
+      const opts2 = pending().flatMap((r) => r.options.map((o) => o.id));
+      ok(opts2.includes(`pan-master:${npcId}`) && !opts2.some((id) => id.startsWith(`pan:${npcId}`)), `look around with autoSpot: only the commlink's ratings left to learn (${opts2.join(', ')})`);
+      await dropAll();
+      await gm.send('actor/update', { actorId: npcId, patch: { npc: { pan: 'silent' } } });
+      await settle();
+      ok(!(pl.state.matrix.personas.pc_bricks.nearby || []).length, 'a silent icon is not auto-spotted');
+      await gm.send('actor/update', { actorId: npcId, patch: { npc: { pan: 'online' } } });
+
+      // A maglock on the grid, linked to a door 10 m away
+      const gDoor = await gm.send('maps/addDoor', { mapId: spotMap, door: { x: 10, y: 0, state: 'locked' } });
+      const gid: string = (await gm.send('matrix/gridCreate', { mapId: spotMap, name: 'Maglock', rating: 3, link: { mapId: spotMap, kind: 'door', targetId: gDoor } })).id;
+      await settle();
+      ok(M().gridDevices?.[gid]?.x === 10 && M().gridDevices![gid].y === 0, 'a grid device is placed on its linked door');
+      ok((pl.state.matrix.personas.pc_bricks.nearby || []).some((i) => i.kind === 'grid' && i.id === gid && i.distance === 10), 'autoSpot: the grid device at 10 m');
+      ok(!!pl.state.matrix.gridDevices?.[gid] && (pl.state.matrix.gridDevices[gid] as any).x === undefined, 'players get the grid device, never its position');
+      res = await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: `grid:${gid}`, marks: 1 });
+      ok(res.success, 'Hack on the Fly on a grid device (Device Rating × 2)');
+      res = await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'controlDevice', targetId: `grid:${gid}`, deviceCmd: 'open' });
+      await settle();
+      ok(res.success && gm.state.maps[spotMap].doors.find((d: any) => d.id === gDoor)?.state === 'open', 'Control Device on a grid maglock opens the door on the map');
+      // A camera running silent, 20 m away: found by an opposed Matrix Perception
+      const sid: string = (await gm.send('matrix/gridCreate', { mapId: spotMap, name: 'Caméra cachée', x: 20, y: 0, silent: true })).id;
+      await gm.send('matrix/settings', { autoSpot: false });
+      await settle();
+      await expectFail(pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: `grid:${sid}` }), /Spot this device first/, 'a silent grid device must be found first');
+      await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'matrixPerception', targetId: 'none' });
+      await settle();
+      const opts3 = pending().flatMap((r) => r.options.map((o) => o.id));
+      ok(opts3.includes(`silent-grid:${sid}`) && !opts3.includes(`grid:${gid}`), `look around: « an icon is running silent » for the hidden camera; the marked maglock is known (${opts3.join(', ')})`);
+      await dropAll();
+      res = await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'matrixPerception', targetId: `grid:${sid}` });
+      await settle();
+      ok(res.success && !!P().gridSpotted?.[sid] && !!pl.state.matrix.gridDevices?.[sid], 'an opposed Matrix Perception finds the silent grid device');
+      await dropAll();
+      res = await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'dataSpike', targetId: `grid:${sid}` });
+      await settle();
+      ok(res.success && M().gridDevices![sid].damage > 0, `Data Spike damages a grid device (${M().gridDevices![sid].damage})`);
+      await expectFail(pl.send('matrix/gridReset', { id: sid }), /GM/, 'only the GM repairs a grid device');
+      await gm.send('matrix/gridReset', { id: sid });
+      await gm.send('matrix/gridDelete', { id: gid });
+      await settle();
+      ok(M().gridDevices![sid].damage === 0 && !M().gridDevices![gid] && !P().marks.some((m) => m.targetId === `grid:${gid}`), 'GM repair; deleting a grid device clears the marks on it');
+      await gm.send('matrix/gridDelete', { id: sid });
+      await gm.send('maps/delete', { mapId: spotMap });
+      await gm.send('matrix/testDice', { mode: null });
+      await settle();
+    }
 
     // Matrix Search (SR5 p. 241): threshold from the table, extra hits divide the base time, failure = full base time
     ok(searchMinutes('limited', 3) === 30 && searchMinutes('limited', 5) === 15 && searchMinutes('hidden', 2) === 720 && searchMinutes('public', 4) === 1 / 3, 'search time: base ÷ hits above the threshold');

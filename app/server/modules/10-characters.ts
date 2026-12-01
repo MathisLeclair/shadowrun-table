@@ -43,6 +43,7 @@ import type {
   TableState, GameView, InitOptions, Weapon, AmmoKind, Template, GameMap, User, BiName, Gear, ActorMatrix, SinCheckInfo, ContactRollInfo,
   GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry,
 } from '../../shared/types.ts';
+import { panMaster, panDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
 
 /**
  * Sheet items handled generically by list name (`a[list][idx]`, nested sub-items) and untrusted payload objects
@@ -1015,14 +1016,17 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   const mods = actor && !base ? actorModifiers(actor, { weaponId: weapon?.id, state: ctx.state }) : [];
   let conditions = cleanConditions(mods, payload.conditions);
   const rctx: Loose = actor ? rollContext(actor, { skillId, attr: A1, attr2: A2, test, weaponId: weapon?.id }) : {};
-  // Matrix situation (« en RV chaude », « dans un hôte ») comes from the actor's persona, not from a switch — except for the
-  // GM rolling an actor that has no persona.
+  // Matrix situation (« en RV chaude », « dans un hôte ») and the wireless bonuses come from the connection ladder (Off → On
+  // → AR → VR; shared/matrix.ts connectionOf), not from a switch: wireless bonuses on in AR and VR only. NPCs: AR unless
+  // their PAN is offline. The GM rolling a character with no persona and no device keeps the switches.
   const persona = actor ? ctx.state.matrix?.personas?.[actor.id] : null;
-  if (actor && (persona || !ctx.isGM)) {
-    const online = !!persona?.online;
-    rctx.mode = online ? persona!.mode || 'ar' : 'offline';
-    conditions = conditions.filter((k) => k !== 'in-host' && k !== 'hot-sim');
-    if (online && persona!.hostId) conditions.push(...cleanConditions(mods, ['in-host']));
+  const withDevice = !!actor && !!(actor.matrix || panMaster(actor) || panDevices(actor).length);
+  if (actor && (actor.type === 'npc' || persona || withDevice || !ctx.isGM)) {
+    const conn = matrixConnection(actor, persona, withDevice);
+    rctx.mode = conn === 'off' ? 'offline' : conn;
+    conditions = conditions.filter((k) => k !== 'in-host' && k !== 'hot-sim' && k !== 'wireless');
+    if (conn !== 'off' && persona?.hostId) conditions.push(...cleanConditions(mods, ['in-host']));
+    if (wirelessOn(conn)) conditions.push(...cleanConditions(mods, ['wireless']));
   }
   const modOpts = { conditions, ignore: Array.isArray(payload.ignore) ? payload.ignore.slice(0, 60).map((x: unknown) => String(x).slice(0, 200)) : [], isGM: ctx.isGM };
   const modLines: RollModLine[] = [];

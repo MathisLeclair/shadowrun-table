@@ -6,9 +6,9 @@ import { goTab, toast } from '../../lib/ui-store.ts';
 import { t, tn, getLang } from '../../lib/i18n.ts';
 import { attr } from '/shared/sr5.ts';
 import {
-  ASDF, MODES, ACTIONS, ACTION_CATS, ACTION_TYPES, IC_TYPES, PROGRAM_BY_ID,
+  ASDF, ACTIONS, ACTION_CATS, ACTION_TYPES, IC_TYPES, PROGRAM_BY_ID,
   deckStats, actionPool, matrixInitiative, agentInitiative, programSlots, availablePrograms, detectAgents, isIllegal,
-  isCyberdeck, isHackingProgram, allowedModes, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
+  isCyberdeck, isHackingProgram, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
   type PersonaView, type StepHint,
 } from './types.ts';
 import type { AsdfKey, ScannedDevice } from '../../../shared/types.ts';
@@ -17,8 +17,8 @@ import {
   asdfShort, asdfLabel, modeLabel, marksText, assistText, agentLabel, deviceLinkState, linkStateText, isFullActor, hostOf, hostsOf, hostMap,
 } from './common.tsx';
 import ActionModal, { type ActionPreset } from './ActionModal.tsx';
-import { ProgramRef, PanModeSwitch } from './common.tsx';
-import type { Actor, GameView, MatrixMarkOnMe, MatrixMode } from '../../../shared/types.ts';
+import { ProgramRef, LadderSwitch, nearbyOf, gridDevicesOf } from './common.tsx';
+import type { Actor, GameView, MatrixMarkOnMe } from '../../../shared/types.ts';
 import { BookRef, RuleRef } from '../books/BookRef.tsx';
 import { itemLabel, itemTitle } from '../sheet/common.tsx';
 import { labelText } from './RevealPrompt.tsx';
@@ -28,59 +28,9 @@ const CAT_ORDER = ['attack', 'sleaze', 'info', 'control', 'util'];
 /** Opens the « Lancer » dialog of an action. */
 type OpenAction = (actionId: string, preset?: ActionPreset) => void;
 
-/** Keep the combat tracker's initiative type in sync with the connection mode (silently; combat module action). */
-function syncCombatMode(game: GameView, actorId: string, mode: string) {
-  const c = game.combat;
-  if (!c?.active) return;
-  const e = (c.entries || []).find((x) => x.actorId === actorId);
-  if (e && e.mode !== mode) send('combat/setMode', { entryId: e.id, mode }, { silent: true }).catch(() => {});
-}
-
 interface PanelProps {
   actor: Actor;
   persona: PersonaView;
-}
-
-function ModeSwitch({ game, actor, persona, onJackOut }: PanelProps & { game: GameView; onJackOut: () => void }) {
-  const cur = persona.online ? persona.mode : 'off';
-  const choose = async (mode: MatrixMode | 'off') => {
-    if (mode === 'off') {
-      if (!persona.online) return;
-      if (persona.linkLocked) return onJackOut();
-      await act('matrix/disconnect', { actorId: actor.id });
-      syncCombatMode(game, actor.id, 'physical');
-      return;
-    }
-    const r = await act('matrix/connect', { actorId: actor.id, mode });
-    if (r) syncCombatMode(game, actor.id, mode);
-  };
-  // VR needs a sim module (built into decks; on a commlink, a sim module / hot-sim module in the gear). The GM may still
-  // switch anyone to VR (server): a mode the persona is already in stays shown.
-  const allowed = allowedModes(actor);
-  const modes = MODES.filter((m) => allowed.includes(m) || (persona.online && persona.mode === m));
-  const opts: Array<{ id: MatrixMode | 'off'; label: string }> = [{ id: 'off', label: t('Offline') }, ...modes.map((m) => ({ id: m, label: modeLabel(m) }))];
-  return (
-    <div className="mx-modes" role="radiogroup" aria-label={t('Connection mode')}>
-      {opts.map((o) => {
-        const ini = o.id === 'off' ? null : matrixInitiative(actor, persona, o.id);
-        return (
-          <button
-            type="button"
-            key={o.id}
-            role="radio"
-            aria-checked={cur === o.id}
-            className={'mx-mode mx-mode-' + o.id + (cur === o.id ? ' on' : '')}
-            disabled={persona.bricked && o.id !== 'off'}
-            onClick={() => choose(o.id)}
-            title={o.id === 'hot' ? t('+2 dice on Matrix actions, Physical biofeedback') : o.id === 'cold' ? t('Stun biofeedback') : o.id === 'ar' ? t('Physical initiative, no biofeedback') : ''}
-          >
-            <span>{o.label}</span>
-            {ini && <small className="mono">{ini.text}</small>}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 function AsdfPanel({ actor, persona, canEdit }: PanelProps & { canEdit: boolean }) {
@@ -693,6 +643,121 @@ function PanPanel({ game, actor, persona, canEdit, open }: PanelProps & { game: 
   );
 }
 
+/**
+ * Icons within 100 m of the character's token (SR5 p. 235). « Look around » (Matrix Perception, no target) always; with
+ * the table's autoSpot, the PANs and grid devices that are not running silent are listed without a roll.
+ */
+function NearbyPanel({ game, actor, persona, canEdit, open }: PanelProps & { game: GameView; canEdit: boolean; open: OpenAction }) {
+  const near = nearbyOf(game, actor, persona);
+  const off = !persona.online;
+  const marksOn = (key: string) => (persona.marks || []).find((m) => m.targetId === key)?.count || 0;
+  const btn = (actionId: string, targetId: string, variant?: 'danger') => (
+    <Button small variant={variant} disabled={off} onClick={() => open(actionId, { targetId })}>
+      {actionName(ACTION_BY_ID[actionId])}
+    </Button>
+  );
+  return (
+    <div className="mx-panel mx-nearby">
+      <div className="mx-panel-title spread">
+        <span>{t('Nearby (100 m)')}</span>
+        {canEdit && (
+          <Button small variant="ghost" disabled={off} onClick={() => open('matrixPerception', { targetId: 'none' })} title={t('Matrix Perception with no target: the icons around you (SR5 p. 235)')}>
+            {t('Look around')}
+          </Button>
+        )}
+      </div>
+      {!near ? (
+        <div className="small muted">{t('PANs around you show up with Matrix Perception.')}</div>
+      ) : persona.hostId ? (
+        <div className="small muted">{t('Inside a host you only see its icons.')}</div>
+      ) : near.offMap ? (
+        <div className="small muted">{t('Put {name}’s token on a map to see the icons around.', { name: actor.name })}</div>
+      ) : !near.icons.length ? (
+        <div className="small muted">{t('No icon within 100 m.')}</div>
+      ) : (
+        near.icons.map((i) =>
+          i.kind === 'grid' ? (
+            <div className="mx-pan-dev" key={`g:${i.id}`}>
+              <span className="grow">📡 {i.name} <span className="faint small">{t('{n} m', { n: i.distance })}</span></span>
+              {marksDots(marksOn(`grid:${i.id}`))}
+              {canEdit && (
+                <span className="mx-pan-btns">
+                  {btn('hackOnTheFly', `grid:${i.id}`)}
+                  {btn('controlDevice', `grid:${i.id}`)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="mx-pan" key={`p:${i.id}`}>
+              <div className="mx-pan-dev master">
+                <span className="grow">
+                  <b>{i.name}</b> <span className="faint small">{t('{n} m', { n: i.distance })}{i.masterName ? ` · ${i.masterName}` : ''}</span>
+                </span>
+                {marksDots(marksOn(`persona:${i.id}`))}
+                {canEdit && btn('hackOnTheFly', `persona:${i.id}`)}
+              </div>
+              {(i.devices || []).map((d) => (
+                <div className={'mx-pan-dev' + (d.state?.bricked ? ' dead' : '')} key={d.id}>
+                  <span className="grow" title={itemTitle(d)}>
+                    {d.kind === 'weapon' ? '🔫 ' : '⚙ '}
+                    {itemLabel(d)} <span className="faint small">{t('DR {n}', { n: d.deviceRating })}</span> <PanState d={d} />
+                  </span>
+                  {marksDots(marksOn(`pan:${i.id}:${d.id}`))}
+                  {canEdit && !d.state?.bricked && (
+                    <span className="mx-pan-btns">
+                      {btn('hackOnTheFly', `pan:${i.id}:${d.id}`)}
+                      {btn('controlDevice', `pan:${i.id}:${d.id}`)}
+                      {btn('dataSpike', `pan:${i.id}:${d.id}`, 'danger')}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          ),
+        )
+      )}
+    </div>
+  );
+}
+
+/** Grid devices (no host) the decker spotted: cameras, maglocks, drones on the map. */
+function GridPanel({ game, persona, canEdit, open }: { game: GameView; persona: PersonaView; canEdit: boolean; open: OpenAction }) {
+  const gm = isGM(game);
+  const list = gridDevicesOf(game).filter((d) => !gm || !!persona.gridSpotted?.[d.id] || (persona.marks || []).some((m) => m.targetId === `grid:${d.id}` && m.count > 0));
+  if (!list.length) return null;
+  const off = !persona.online;
+  const marksOn = (key: string) => (persona.marks || []).find((m) => m.targetId === key)?.count || 0;
+  const btn = (actionId: string, targetId: string, variant?: 'danger') => (
+    <Button small variant={variant} disabled={off} onClick={() => open(actionId, { targetId })}>
+      {actionName(ACTION_BY_ID[actionId])}
+    </Button>
+  );
+  return (
+    <div className="mx-panel">
+      <div className="mx-panel-title">{t('Grid devices spotted')}</div>
+      {list.map((d) => (
+        <div className={'mx-pan-dev' + (d.bricked ? ' dead' : '')} key={d.id}>
+          <span className="grow">
+            {d.link?.kind && DEVICE_LINK_KINDS[d.link.kind] ? `${DEVICE_LINK_KINDS[d.link.kind].icon} ` : '📡 '}
+            {d.name} <span className="faint small">{t('DR {n}', { n: d.rating })}</span>
+            {d.bricked && <Badge color="red">{t('bricked')}</Badge>}
+            {!d.bricked && d.formatted && <Badge color="amber">{t('formatted')}</Badge>}
+            {!d.bricked && d.offline && <Badge color="amber">{t('offline')}</Badge>}
+          </span>
+          {marksDots(marksOn(`grid:${d.id}`))}
+          {canEdit && !d.bricked && (
+            <span className="mx-pan-btns">
+              {btn('hackOnTheFly', `grid:${d.id}`)}
+              {btn('controlDevice', `grid:${d.id}`)}
+              {btn('dataSpike', `grid:${d.id}`, 'danger')}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PaydataPanel({ game, actor, persona, canEdit }: PanelProps & { game: GameView; canEdit: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const files = persona.files || [];
@@ -843,7 +908,7 @@ function ActionsPanel({ actor, persona, open }: PanelProps & { open: OpenAction 
                       '—'
                     ) : pc.impossible ? (
                       <span className="red small" title={pc.reasonKey ? t(pc.reasonKey, pc.reasonParams) : pc.reason}>
-                        {illegal && !isCyberdeck(actor) ? t('cyberdeck needed') : t('untrained')}
+                        {pc.reasonKey === 'Online without AR: switch to AR or VR to hack' ? t('AR needed') : illegal && !isCyberdeck(actor) ? t('cyberdeck needed') : illegal ? t('blocked') : t('untrained')}
                       </span>
                     ) : (
                       <>
@@ -902,8 +967,7 @@ export default function Cockpit({ game, actorId }: { game: GameView; actorId: st
             {host ? ` · ${t('in {host}', { host: host.name })}` : ''}
           </div>
         </div>
-        <ModeSwitch game={game} actor={actor} persona={persona} onJackOut={() => open('jackOut')} />
-        <PanModeSwitch actor={actor} persona={persona} disabled={!canEdit} />
+        <LadderSwitch game={game} actor={actor} persona={persona} disabled={!canEdit} onJackOut={() => open('jackOut')} />
         <div className="mx-deck-btns">
           {!gm && (
             <Button small variant={hintsOn ? 'accent' : 'ghost'} onClick={() => setHintsOn(!hintsOn)} title={t('Show or hide the hints (what to do next)')}>
@@ -926,7 +990,9 @@ export default function Cockpit({ game, actorId }: { game: GameView; actorId: st
           <StatusPanel game={game} actor={actor} persona={persona} />
           <PendingReveals game={game} actor={actor} />
           <MarksPanel persona={persona} onErase={persona.online ? (m) => open('eraseMark', { targetId: `mark:${m.sourceId}` }) : null} />
+          <NearbyPanel game={game} actor={actor} persona={persona} canEdit={canEdit} open={open} />
           <PanPanel game={game} actor={actor} persona={persona} canEdit={canEdit} open={open} />
+          <GridPanel game={game} persona={persona} canEdit={canEdit} open={open} />
           <PaydataPanel game={game} actor={actor} persona={persona} canEdit={canEdit} />
         </div>
         <div className="mx-col">

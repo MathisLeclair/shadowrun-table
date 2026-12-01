@@ -33,6 +33,7 @@ import { isLauncherProfile, launcherRounds } from './inventory.ts';
 import type { Actor, FireInfo, GameView, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
+import { panMaster, panDevices, connectionOf, wirelessOn } from '/shared/matrix.ts';
 
 type TargetCandidate = ReturnType<typeof targetCandidates>[number];
 
@@ -284,8 +285,11 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const claimed = preset.test && (ROLL_TESTS as string[]).includes(preset.test) ? preset.test : !preset.skillId && preset.attr ? (TEST_BY_LABEL as Record<string, string>)[preset.label ?? ''] || null : null;
   const test = checkedTest(claimed, { skillId: preset.skillId, weaponId: preset.weaponId, attr: preset.attr, attr2: preset.attr2 });
   const statRoll = !!(preset.skillId || preset.attr || preset.weaponId);
+  // Connection ladder (same rules as the server): mode and wireless bonuses from the persona, NPCs from their PAN.
   const persona = sheet ? game.matrix?.personas?.[sheet.id] : null;
-  const personaRules = !!sheet && (!!persona || !gm);
+  const withDevice = !!sheet && !!(sheet.matrix || panMaster(sheet) || panDevices(sheet).length);
+  const personaRules = !!sheet && (sheet.type === 'npc' || !!persona || withDevice || !gm);
+  const conn = sheet ? connectionOf(sheet, persona, withDevice) : 'off';
   // 📖 rule of an attribute-only test (defense, soak, composure…); a skill test shows its skill's page.
   const testRef = test ? ruleRef(TEST_RULES[test]) : null;
   const [useSpec, setUseSpec] = useState(!!preset.useSpec);
@@ -298,9 +302,10 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const rctx: Record<string, any> = sheet ? rollContext(sheet, { skillId: preset.skillId, attr: preset.attr, attr2: preset.attr2, test, weaponId: preset.weaponId }) : {}; // matching context (shared/modifiers.js), extended below
   let conds = [...toggles];
   if (personaRules) {
-    rctx.mode = persona?.online ? persona.mode || 'ar' : 'offline';
+    rctx.mode = conn === 'off' ? 'offline' : conn;
     conds = conds.filter((k) => !PERSONA_SWITCHES.includes(k));
-    if (persona?.online && persona.hostId) conds.push('in-host');
+    if (conn !== 'off' && persona?.hostId) conds.push('in-host');
+    if (wirelessOn(conn)) conds.push('wireless');
   }
   const opts = { conditions: conds, ignore: [...ignored], isGM: gm };
   const pm = sheet ? poolModsOf(mods, rctx, opts) : { lines: [] as ModLine[], total: 0 };
@@ -629,6 +634,6 @@ const TEST_RULES: Record<string, string> = {
   drainResist: 'drain', biofeedback: 'biofeedback', toxinResist: 'attributeTests',
 };
 /** Switches the persona decides (Matrix mode, inside a host): not offered when the actor's persona is known (server rule). */
-const PERSONA_SWITCHES: string[] = ['in-host', 'hot-sim'];
+const PERSONA_SWITCHES: string[] = ['in-host', 'hot-sim', 'wireless'];
 
 export default RollDialog;
