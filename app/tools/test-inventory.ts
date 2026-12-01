@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer, login, client, settle } from './test-client.ts';
 import {
   parseAmmo, fireOptions, roundsFor, weaponModes, ammoInfo, ammoFits, clipFits, reloadPlan, guessContainerKind, normalizeInventory, readyCount, isGrenade,
-  weaponAmmoClass, restrictionFits, usesAmmo, isLauncherProfile, ammoSlotCount, magazines, switchMagazine, isAdditionalClip, normalizeMagazines,
+  weaponAmmoClass, restrictionFits, usesAmmo, isLauncherProfile, ammoSlotCount, magazines, switchMagazine, isAdditionalClip, normalizeMagazines, hasRemovableClip, pickSpareClip,
 } from '../client/modules/sheet/inventory.ts';
 import type { RawData, WeaponLike } from '../client/modules/sheet/inventory.ts';
 import { attr } from '../shared/sr5.ts';
@@ -243,6 +243,27 @@ await test('Additional Clip/Magazine: two magazines (Beretta Northstar 6(m) × 2
   w.accessories = w.accessories.filter((x: RawData) => !isAdditionalClip(x));
   normalizeMagazines(w);
   assert.deepEqual([w.ammoSlots, w.activeSlot, w.ammoLoaded], [undefined, undefined, 5]);
+});
+
+
+await test('unload / load: removable clips, spare clip choice, noClip kept only where it means something', () => {
+  assert.ok(hasRemovableClip({ kind: 'ranged', ammo: '15(c)', ammoMax: 15, ammoType: 'c' }) && hasRemovableClip({ kind: 'ranged', ammo: '50(belt)', ammoMax: 50, ammoType: 'belt' }));
+  assert.ok(!hasRemovableClip({ kind: 'ranged', ammo: '6(m)', ammoMax: 6, ammoType: 'm' }) && !hasRemovableClip({ kind: 'ranged', ammo: '6(cy)', ammoMax: 6, ammoType: 'cy' }));
+  const w = { name: 'Colt Government 2066', kind: 'ranged' as const, ammo: '14(c)', ammoMax: 14, ammoType: 'c' };
+  const items: RawData[] = [
+    { id: 'g', name: 'Chargeur supplémentaire', qty: 2 },
+    { id: 's', name: 'Chargeur supplémentaire (Colt Government 2066)', choice: 'Colt Government 2066', qty: 1 },
+    { id: 'o', name: 'Spare Clip (Ares Predator V)', choice: 'Ares Predator V', qty: 4 },
+  ];
+  assert.equal(pickSpareClip(items, w)?.id, 's', 'one made for the weapon first');
+  items[1].qty = 0;
+  assert.equal(pickSpareClip(items, w)?.id, 'g', 'then a generic one (another weapon’s clip never)');
+  assert.equal(pickSpareClip(items, w, () => 0, { withRounds: false })?.id, 's', 'giving one back: even an empty stack of its own');
+  assert.equal(pickSpareClip(items, w, (g) => (g.id === 'g' ? 2 : 0))?.id, undefined, 'out of reach: none');
+  const a: RawData = { weapons: [{ id: 'c', ...w, noClip: true, ammoLoaded: 9 }, { id: 'm', name: 'Northstar', kind: 'ranged', ammo: '6(m)', noClip: true, ammoLoaded: 4 }] };
+  normalizeInventory(a, mkId);
+  assert.deepEqual([a.weapons[0].noClip, a.weapons[0].ammoLoaded], [true, 0], 'no clip: nothing loaded');
+  assert.deepEqual([a.weapons[1].noClip, a.weapons[1].ammoLoaded], [undefined, 4], 'internal magazine: noClip dropped');
 });
 
 // ---------------------------------------------------------------------------
@@ -574,6 +595,66 @@ try {
     await settle();
     const w = gm.state.actors.pc_bricks.weapons.find((x) => x.id === id)!;
     assert.deepEqual([w.ammo, w.ammoMax, w.ammoLoaded, w.ammoSlots!.map((m) => m.loaded), w.activeSlot], ['6(m)', 6, 6, [6, 3], 0]);
+  });
+
+  await test('unload / load (Bricks’ Fichetti Security 600, 30(c)): clip out as a spare clip, rounds back, load picks the ammunition', async () => {
+    const B = () => gm.state.actors.pc_bricks;
+    const fich = () => B().weapons.find((w) => w.name === 'Fichetti Security 600')!;
+    // Bricks' own rounds are for shotguns and his spare clip is the Northstar's: pistol rounds and a Fichetti clip for the test.
+    const add = (item: RawData) => gm.send('actor/addItem', { actorId: 'pc_bricks', list: 'gear', item: { category: 'Munitions', location: 'on', ...item } });
+    const ids = {
+      clip: await add({ name: 'Spare Clip (Fichetti Security 600)', choice: 'Fichetti Security 600', catalogId: '75ccb148-e774-429c-b854-a27816439626', qty: 1 }),
+      regular: await add({ name: 'Ammo: Regular Ammo', catalogId: 'b2a0b340-c793-4322-8422-8b03d18a6fae', qty: 20 }),
+      apds: await add({ name: 'Ammo: APDS', catalogId: 'ef9c8aae-26df-4fe6-88b3-79fbb5eb77c5', qty: 6 }),
+    };
+    const item = (id: string) => () => B().gear.find((g) => g.id === id)!;
+    const clips = item(ids.clip);
+    const regular = item(ids.regular);
+    const apds = item(ids.apds);
+    const northstarClip = () => B().gear.find((g) => /Beretta Northstar/.test(g.notes || ''))!;
+    const nsClips = northstarClip().qty;
+    await gm.send('actor/updateItem', { actorId: 'pc_bricks', list: 'weapons', itemId: fich().id, patch: { ammoLoaded: 12 } });
+    await settle();
+    const [c0, r0, a0] = [clips().qty!, regular().qty!, apds().qty!];
+    await rejects(jane.send('weapon/unload', { actorId: 'pc_bricks', weaponId: fich().id }), /not yours/);
+    let r = await bricks.send('weapon/unload', { actorId: 'pc_bricks', weaponId: fich().id });
+    await settle();
+    assert.deepEqual([r.noClip, r.returned, r.action], [true, 12, 'simple']);
+    assert.deepEqual([fich().noClip, fich().ammoLoaded, clips().qty, regular().qty], [true, 0, c0 + 1, r0 + 12], 'clip +1, 12 rounds back to the regular box');
+    assert.equal(northstarClip().qty, nsClips, 'another weapon’s spare clip is left alone');
+    assert.ok(gm.state.log.some((e) => e.i18n?.key?.includes('unloads {weapon}: clip out')), 'logged');
+    await rejects(bricks.send('weapon/unload', { actorId: 'pc_bricks', weaponId: fich().id }), /no clip in it/);
+    await rejects(bricks.send('weapon/fire', { actorId: 'pc_bricks', weaponId: fich().id }), /No clip in/);
+    // Load with the ammunition picked: one spare clip used up, filled from that box (6 ADPS rounds left: 6/30).
+    r = await bricks.send('weapon/load', { actorId: 'pc_bricks', weaponId: fich().id, sourceItemId: apds().id });
+    await settle();
+    assert.deepEqual([r.ammoLoaded, r.action, fich().noClip, fich().ammoKind?.name, clips().qty, apds().qty], [Math.min(30, a0), 'simple', undefined, 'Ammo: APDS', c0, 0]);
+    // Unload again, then Reload on the empty weapon acts as Load (same ammunition first).
+    await bricks.send('weapon/unload', { actorId: 'pc_bricks', weaponId: fich().id });
+    await settle();
+    assert.deepEqual([apds().qty, clips().qty], [a0, c0 + 1], 'ADPS rounds back to their box');
+    r = await bricks.send('weapon/reload', { actorId: 'pc_bricks', weaponId: fich().id });
+    await settle();
+    assert.deepEqual([r.ammoLoaded, fich().ammoKind?.name, fich().noClip, clips().qty], [a0, 'Ammo: APDS', undefined, c0], 'reload on no clip = load');
+    // No spare clip within reach: loading is refused (the GM may load for free).
+    await bricks.send('weapon/unload', { actorId: 'pc_bricks', weaponId: fich().id });
+    await gm.send('actor/updateItem', { actorId: 'pc_bricks', list: 'gear', itemId: clips().id, patch: { qty: 0 } });
+    await settle();
+    await rejects(bricks.send('weapon/load', { actorId: 'pc_bricks', weaponId: fich().id }), /No spare clip/);
+    r = await gm.send('weapon/load', { actorId: 'pc_bricks', weaponId: fich().id, free: true });
+    await settle();
+    assert.deepEqual([r.ammoLoaded, clips().qty, fich().noClip], [30, 0, undefined], 'GM free load: full, nothing used');
+    await gm.send('actor/updateItem', { actorId: 'pc_bricks', list: 'gear', itemId: clips().id, patch: { qty: c0 } });
+    // Internal magazine (Northstar 6(m)): the rounds come out, no clip.
+    const ns = () => B().weapons.find((w) => w.name === 'Beretta Northstar')!;
+    const loaded = ns().ammoLoaded!;
+    r = await bricks.send('weapon/unload', { actorId: 'pc_bricks', weaponId: ns().id });
+    await settle();
+    assert.deepEqual([r.noClip, r.returned, ns().ammoLoaded, ns().noClip], [false, loaded, 0, undefined], 'internal magazine: rounds out, no spare clip');
+    await rejects(bricks.send('weapon/unload', { actorId: 'pc_bricks', weaponId: ns().id }), /already empty/);
+    r = await bricks.send('weapon/load', { actorId: 'pc_bricks', weaponId: ns().id });
+    assert.equal(r.ammoLoaded > 0, true, 'load on a weapon with no removable clip = reload');
+    await settle();
   });
 
   await test('launcher profiles (« Minigrenade: … ») are not consumed by an attack', async () => {

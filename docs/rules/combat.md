@@ -45,6 +45,10 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
   (simplification: SR5 counts remove + insert clip as a Simple Action each; drum / belt: Complex); without one (« Fill
   Clip / Belt / Drum ») = AGI rounds per Complex Action; internal magazine / cylinder AGI rounds, break action 2,
   muzzle loader 1 per Complex Action; cylinder + speed loader: Complex, full.
+- Unload / load (SR5 p. 163 « remove clip » / « insert clip », a Simple Action each): unloading a clip, drum or belt
+  weapon takes the clip out (a spare clip for it, its rounds back in their box) and leaves it with no clip; loading uses
+  up one spare clip filled with the ammunition picked (a clip is assumed filled out of combat). Reloading a weapon with
+  no clip loads one. Internal magazines, cylinders…: unloading only takes the rounds out.
 - Several magazines (Additional Clip/Magazine, SL p. 45; Beretta Northstar « 6(m) × 2 », SL p. 39): one magazine per
   accessory on top of the weapon's own (as Chummer's ammo slots), each with its own rounds and ammunition. Switching the
   magazine fed to the weapon is a Free Action (table ruling); firing and reloading use the magazine in use.

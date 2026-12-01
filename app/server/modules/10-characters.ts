@@ -31,7 +31,7 @@ import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
 import { adoptSeedContainers } from '../lib/foundry/containers.ts';
 import {
   ON_BODY, CONTAINER_KINDS, LOCATED_LISTS, isCarried, containerOf, guessContainerKind, usesAmmo, isGrenade, fireOptions,
-  ammoFits, clipFits, reloadPlan, ammoKindOf, sameAmmoKind, parseAmmo, magazines, nextSlot, switchMagazine, ammoSlotCount,
+  ammoFits, clipFits, reloadPlan, ammoKindOf, sameAmmoKind, parseAmmo, magazines, nextSlot, switchMagazine, ammoSlotCount, hasRemovableClip, pickSpareClip, SPARE_CLIP_ID, defaultAmmoKind,
 } from '../../client/modules/sheet/inventory.ts';
 import {
   poolModifiers, limitFor, rollContext, cleanConditions, derivedWithModifiers, weaponAccuracy, checkedTest, woundsApply, importedItem, RESIST_TESTS,
@@ -374,7 +374,8 @@ function sanitizeItem(list: string, item: unknown, ctx?: ActionContext): Loose {
   if (out.karma !== undefined) out.karma = Number(out.karma) || 0;
   if (list === 'qualities' && out.positive === undefined) out.positive = (out.karma || 0) >= 0;
   if (list === 'armor' && out.equipped !== undefined) out.equipped = !!out.equipped;
-  if ((list === 'augmentations' || list === 'weapons' || list === 'gear') && out.wirelessOff !== undefined) out.wirelessOff = !!out.wirelessOff; // out of the PAN (45-matrix)
+  if ((list === 'augmentations' || list === 'weapons' || list === 'gear') && out.wirelessOff !== undefined) out.wirelessOff = !!out.wirelessOff;
+  if (list === 'weapons' && out.noClip !== undefined) out.noClip = !!out.noClip; // unloaded (weapon/unload); normalizeInventory checks it // out of the PAN (45-matrix)
   if (list === 'gear' && out.active !== undefined) out.active = !!out.active; // gear with catalog effects: worn / switched on (shared/modifiers.js)
   if (list === 'gear' && out.uses !== undefined) out.uses = out.uses === null || out.uses === '' ? null : clampInt(out.uses, 0, 99); // uses left before a restock (35-gear; GM only: not a player field)
   // Inventory (client/modules/sheet/inventory.js): location ('on' or a container id, checked by the handlers), ready weapons, ammo.
@@ -652,6 +653,7 @@ function planShot(ctx: ActionContext, a: Actor, w: Loose, { fireMode, ammoOverri
     if (asked && !opts.some((o) => o.id === asked)) ctx.fail('This weapon cannot fire in that mode: {mode}', { mode: asked });
     const opt = opts.find((o) => o.id === asked) || opts[0];
     const loaded = loadedOf(w);
+    if (w.noClip && !override) ctx.fail('No clip in {weapon}: load one first', { weapon: biName(w) });
     if (loaded < 1 && !override) ctx.fail('Not enough ammo — reload');
     const wanted: number = fewer && fewer > 0 ? Math.min(opt.rounds, Math.round(fewer)) : opt.rounds; // R&G Double Tap / Aimed Burst / Brain Blaster
     const rounds = Math.min(loaded, wanted);
@@ -706,8 +708,125 @@ const qtyOf = (g: Loose | null | undefined): number => Math.max(0, Math.round(Nu
  * weapon = clip change (Simple Action, clips are kept); loose rounds = Complex Action. Other ammunition than the loaded one: the
  * rounds still in the weapon go back to a matching box (or are dropped, noted). GM `free`: fill up without using the inventory.
  */
-function reloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, free }: { sourceItemId?: unknown; free?: unknown } = {}) {
+/**
+ * Rounds taken out of a weapon go back to a box of their kind within reach (one on the person first), a new box « Sur soi »
+ * when there is none. `skip`: the box being loaded from. Rounds of an unknown or unfitting kind are lost (dropped).
+ */
+function returnRounds(ctx: ActionContext, a: Actor, w: Loose, gear: Loose[], kind: AmmoKind | null | undefined, n: number, skip: Loose | null = null): { returned: number; dropped: number } {
+  if (n <= 0) return { returned: 0, dropped: 0 };
+  if (!kind?.name) return { returned: 0, dropped: n };
+  const back = gear
+    .filter((g) => g !== skip && ammoFits(g, w) && sameAmmoKind(ammoKindOf(g), kind) && reachOf(a, g.location) < 2)
+    .sort((x, y) => reachOf(a, x.location) - reachOf(a, y.location))[0];
+  if (back) {
+    back.qty = qtyOf(back) + n;
+    return { returned: n, dropped: 0 };
+  }
+  const box: Loose = { id: ctx.uid('itm'), name: kind.nameFr || kind.name, ...(kind.nameFr ? { nameFr: kind.nameFr } : {}), nameEn: kind.name, category: 'Munitions', qty: n, location: ON_BODY };
+  if (kind.catalogId) box.catalogId = kind.catalogId;
+  if (!ammoFits(box, w)) return { returned: 0, dropped: n };
+  a.gear.push(box as Gear);
+  gear.push(box);
+  return { returned: n, dropped: 0 };
+}
+
+/** Reply of weapon/reload and weapon/load. */
+interface ReloadResult {
+  loaded: number;
+  ammoLoaded: number;
+  max: number;
+  action: string;
+  swap: boolean;
+  sourceId: string | null;
+  clipId: string | null;
+  returned: number;
+  dropped: number;
+}
+
+/** Reach-aware spare clip for a weapon (0 carried, 1 in a bag), one made for it first. */
+const spareClipFor = (a: Actor, gear: Loose[], w: Loose, withRounds = true) => pickSpareClip(gear, w, (g) => reachOf(a, g.location), { withRounds });
+
+/**
+ * Unload (SR5 p. 163 « remove clip », a Simple Action): the rounds go back to a box of their kind; a removable clip (clip,
+ * drum, belt) comes out as a spare clip for this weapon (one more on an existing one, else a new « Spare Clip (weapon) »
+ * carried) and the weapon has no clip (noClip) until it is loaded. Internal magazines, cylinders…: only the rounds come out.
+ */
+function unloadWeapon(ctx: ActionContext, a: Actor, w: Loose) {
+  if (!usesAmmo(w)) ctx.fail('This weapon cannot be unloaded');
+  requireReach(ctx, a, w);
+  if (w.noClip) ctx.fail('{weapon} has no clip in it', { weapon: biName(w) });
+  const removable = hasRemovableClip(w);
+  const loaded = loadedOf(w);
+  if (!removable && loaded < 1) ctx.fail('{weapon} is already empty', { weapon: biName(w) });
+  const gear: Loose[] = (Array.isArray(a.gear) ? a.gear : []).filter(isObj);
+  const kind: AmmoKind | null = w.ammoKind || defaultAmmoKind(w);
+  const { returned, dropped } = returnRounds(ctx, a, w, gear, kind, loaded);
+  let clipId: string | null = null;
+  if (removable) {
+    let clip = spareClipFor(a, gear, w, false);
+    if (clip) clip.qty = qtyOf(clip) + 1;
+    else {
+      const wn = String(w.nameEn || w.name || '').slice(0, 80);
+      clip = { id: ctx.uid('itm'), name: `Chargeur supplémentaire (${w.name})`.slice(0, 120), nameEn: `Spare Clip (${wn})`, nameFr: `Chargeur supplémentaire (${w.name})`.slice(0, 120), catalogId: SPARE_CLIP_ID, category: 'Munitions', choice: wn, qty: 1, location: ON_BODY };
+      a.gear.push(clip as Gear);
+    }
+    clipId = clip.id;
+    w.noClip = true;
+  }
+  w.ammoLoaded = 0;
+  const params = { name: a.name, weapon: biName(w), n: returned, ammo: biAmmo(kind), action: { t: tk('Simple Action') } };
+  const key = removable
+    ? (returned ? tk('{name} unloads {weapon}: clip out, {n} round(s) back to {ammo} — {action}') : tk('{name} unloads {weapon}: empty clip out — {action}'))
+    : tk('{name} unloads {weapon}: {n} round(s) back to {ammo} — {action}');
+  ctx.log({ kind: 'combat', userId: ctx.user.id, author: a.name, i18n: { key, params }, gmOnly: a.type === 'npc' ? true : undefined });
+  recordAction(ctx, { actorId: a.id }, { type: 'simple', label: { t: tk('Unload — {weapon}'), params: { weapon: biName(w) } }, auto: true });
+  return { ammoLoaded: 0, max: Number(w.ammoMax) || 0, noClip: !!w.noClip, returned, dropped, clipId, action: 'simple' };
+}
+
+/**
+ * Load an unloaded weapon (SR5 p. 163 « insert clip », a Simple Action): one spare clip for it is used up, filled with the
+ * chosen ammunition (sourceItemId, else the loaded kind first, then the closest box) — up to the capacity or what the box
+ * holds. A weapon that still has its clip is reloaded instead (weapon/reload). GM « free »: no clip or rounds taken.
+ */
+function loadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, free }: { sourceItemId?: unknown; free?: unknown } = {}): ReloadResult {
   if (!usesAmmo(w)) ctx.fail('This weapon cannot be reloaded');
+  if (!w.noClip) return reloadWeapon(ctx, a, w, { sourceItemId, free });
+  requireReach(ctx, a, w);
+  const max = Number(w.ammoMax) || 0;
+  const gear: Loose[] = (Array.isArray(a.gear) ? a.gear : []).filter(isObj);
+  const gmFree = ctx.isGM && !!free;
+  const clip = spareClipFor(a, gear, w);
+  if (!clip && !gmFree) ctx.fail('No spare clip for {weapon} within reach', { weapon: biName(w) });
+  let source: Loose | null = null;
+  if (sourceItemId) {
+    source = gear.find((g) => g.id === String(sourceItemId)) || null;
+    if (!source) ctx.fail('Item not found');
+    if (!ammoFits(source, w)) ctx.fail('Ammunition not compatible with {weapon}', { weapon: biName(w) });
+    if (!qtyOf(source)) ctx.fail('{item} is empty', { item: biName(source) });
+    if (reachOf(a, source.location) >= 2 && !ctx.isGM) ctx.fail('{item} is out of reach ({place})', { item: biName(source), place: placeName(a, source.location) });
+  } else if (!gmFree) {
+    const same = (g: Loose) => (w.ammoKind && sameAmmoKind(ammoKindOf(g), w.ammoKind) ? 0 : 1);
+    source = gear.filter((g) => reachOf(a, g.location) < 2 && qtyOf(g) > 0 && ammoFits(g, w))
+      .sort((x, y) => same(x) - same(y) || reachOf(a, x.location) - reachOf(a, y.location) || qtyOf(y) - qtyOf(x))[0] || null;
+    if (!source) ctx.fail('No compatible ammunition in {name}’s inventory', { name: a.name });
+  }
+  const n = source ? Math.min(max, qtyOf(source)) : max;
+  if (source) source.qty = qtyOf(source) - n;
+  if (clip && !gmFree) clip.qty = qtyOf(clip) - 1;
+  const kind = source ? ammoKindOf(source) : w.ammoKind || defaultAmmoKind(w);
+  w.ammoLoaded = n;
+  w.ammoKind = kind;
+  delete w.noClip;
+  const params = { name: a.name, weapon: biName(w), loaded: n, max, ammo: biAmmo(kind), action: { t: tk('Simple Action') } };
+  ctx.log({ kind: 'combat', userId: ctx.user.id, author: a.name, i18n: { key: tk('{name} loads a clip into {weapon}: {loaded}/{max} ({ammo}) — {action}'), params }, gmOnly: a.type === 'npc' ? true : undefined });
+  recordAction(ctx, { actorId: a.id }, { type: 'simple', label: { t: tk('Load — {weapon}'), params: { weapon: biName(w) } }, auto: true });
+  return { loaded: n, ammoLoaded: n, max, action: 'simple', swap: true, sourceId: source?.id || null, clipId: clip?.id || null, returned: 0, dropped: 0 };
+}
+
+function reloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, free }: { sourceItemId?: unknown; free?: unknown } = {}): ReloadResult {
+  if (!usesAmmo(w)) ctx.fail('This weapon cannot be reloaded');
+  // No clip in the weapon (unloaded): reloading loads one (weapon/load).
+  if (w.noClip) return loadWeapon(ctx, a, w, { sourceItemId, free });
   requireReach(ctx, a, w);
   const max = Number(w.ammoMax) || 0;
   const loaded = loadedOf(w);
@@ -734,21 +853,8 @@ function reloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, fr
   let returned = 0;
   let dropped = 0;
   if (source && loaded > 0 && w.ammoKind && !sameAmmoKind(w.ammoKind, newKind)) {
-    // Other ammunition: the rounds (or the clip) taken out go back to a box of their kind, a new one « Sur soi » when there is none.
-    const old = w.ammoKind;
-    const back = gear
-      .filter((g) => g !== source && ammoFits(g, w) && sameAmmoKind(ammoKindOf(g), old))
-      .sort((x, y) => reachOf(a, x.location) - reachOf(a, y.location))[0]; // a box within reach first
-    if (back) back.qty = qtyOf(back) + loaded;
-    else if (old.name) {
-      const box: Loose = { id: ctx.uid('itm'), name: old.nameFr || old.name, ...(old.nameFr ? { nameFr: old.nameFr } : {}), nameEn: old.name, category: 'Munitions', qty: loaded, location: ON_BODY };
-      if (old.catalogId) box.catalogId = old.catalogId;
-      if (ammoFits(box, w)) {
-        a.gear.push(box as Gear);
-        gear.push(box);
-      } else dropped = loaded;
-    } else dropped = loaded;
-    if (!dropped) returned = loaded;
+    // Other ammunition: the rounds (or the clip) taken out go back to a box of their kind.
+    ({ returned, dropped } = returnRounds(ctx, a, w, gear, w.ammoKind, loaded, source));
     base = 0;
   }
   if (base >= max) ctx.fail('{weapon} is already loaded', { weapon: biName(w) });
@@ -1735,6 +1841,32 @@ const mod: ServerModule<ExpressApp> = {
       },
     },
 
+    // { actorId, weaponId } → { ammoLoaded: 0, max, noClip, returned, dropped, clipId, action: 'simple' }
+    // Unload (SR5 p. 163): rounds back to their box; a removable clip becomes a spare clip and the weapon has none (noClip).
+    'weapon/unload': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, weaponId }: ReloadPayload) {
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, actorId);
+        const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
+        if (!w) ctx.fail('Weapon not found');
+        return unloadWeapon(ctx, a, w as Loose);
+      },
+    },
+
+    // { actorId, weaponId, sourceItemId?, free? (GM) } → as weapon/reload. An unloaded weapon: one spare clip used up, filled
+    // with the chosen ammunition (Simple Action); a weapon with its clip in is reloaded.
+    'weapon/load': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, weaponId, sourceItemId, free }: ReloadPayload) {
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, actorId);
+        const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
+        if (!w) ctx.fail('Weapon not found');
+        return loadWeapon(ctx, a, w as Loose, { sourceItemId, free });
+      },
+    },
+
     // { actorId, weaponId, slot? (0-based; default: the next one) } → { activeSlot, slots, ammoLoaded, max, ammoKind, action: 'free' }
     // Weapons with an Additional Clip/Magazine (Beretta Northstar: two 6-round magazines, SL p. 39 / 45): toggle the magazine fed to
     // the weapon, a Free Action (table ruling). Fire and reload use the active magazine.
@@ -1748,6 +1880,7 @@ const mod: ServerModule<ExpressApp> = {
         if (!w) ctx.fail('Weapon not found');
         requireReach(ctx, a, w);
         if (!magazines(w)) ctx.fail('{weapon} has only one magazine', { weapon: biName(w) });
+        if (w.noClip) ctx.fail('No clip in {weapon}: load one first', { weapon: biName(w) });
         const want = slot === undefined || slot === null || slot === '' ? null : Number(slot);
         if (want !== null && nextSlot(w, want) !== want) ctx.fail('Unknown magazine: {slot}', { slot: String(slot) });
         const to = switchMagazine(w, want);

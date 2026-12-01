@@ -618,6 +618,11 @@ export interface Weapon extends ItemBase {
    * and reload use); its entry here is only a copy refreshed by normalizeInventory and switchMagazine. Absent for one magazine.
    */
   ammoSlots?: AmmoSlot[];
+  /**
+   * Unloaded (weapon/unload): the clip is out (a spare clip in the gear), nothing loaded. Removable clips only (inventory.ts
+   * hasRemovableClip); weapon/load or weapon/reload puts one back. Absent when a clip is in.
+   */
+  noClip?: boolean;
   /** Index (0-based) of the active magazine in ammoSlots. */
   activeSlot?: number;
   /** Grenades / throwing weapons: how many. */
