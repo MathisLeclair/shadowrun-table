@@ -131,7 +131,10 @@ last visit are highlighted and counted in the
 
 ## Board UI
 
-- Card: portrait (own image, else the ref's) or the kind icon, name, subtitle, status flag (dead = struck through,
+- Card: portrait (own image, else the ref's) or the kind icon (`icons.tsx` `<BoardIcon name />`: game-icons.net SVG
+  paths, CC BY 3.0, credited in the README; viewBox cropped to the drawing so it fills the box, `currentColor` = the
+  kind's colour; also leads, pinned handouts / news, the kind chips and the legend; a `<select>` can't draw SVG, so the
+  kind pickers keep the text glyphs of `REL_NODE_KINDS`), name, subtitle, status flag (dead = struck through,
   gone / dead faded, unknown = dashed border), coloured left edge by kind.
 - Links: straight between the card borders (custom edge `LinkEdge`), bent and fanned out when several links join the
   same two cards; colour and dash by kind, arrow when directed, label on the line.

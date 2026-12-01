@@ -5,6 +5,7 @@ import { usePersistent } from '../campaign/common.tsx';
 import { REL_LINK_KINDS, REL_NODE_KINDS } from '/shared/relations.ts';
 import { relationsOf } from './common.tsx';
 import type { GameView, RelNode, RelNodeKind } from '../../../shared/types.ts';
+import { BoardIcon } from './icons.tsx';
 
 export interface BoardFilter {
   q: string;
@@ -83,7 +84,7 @@ export function FilterBar({ game, filter: f, setFilter, matches, hasSelection, o
               title={off ? t('Show: {kind}', { kind: t(k.label) }) : t('Hide: {kind}', { kind: t(k.label) })}
               onClick={() => setFilter({ hiddenKinds: off ? f.hiddenKinds.filter((x) => x !== k.id) : [...f.hiddenKinds, k.id] })}
             >
-              {k.icon} {t(k.label)}
+              <BoardIcon name={k.id} /> {t(k.label)}
             </button>
           );
         })}
@@ -133,7 +134,7 @@ export function Legend({ auto = true }: { auto?: boolean }) {
         {REL_NODE_KINDS.map((k) => (
           <div key={k.id} className={cx('rel-legend-row', `rk-${k.id}`)}>
             <span className="rel-legend-card" />
-            {k.icon} {t(k.label)}
+            <BoardIcon name={k.id} /> {t(k.label)}
           </div>
         ))}
       </div>
