@@ -1,12 +1,12 @@
 // « Matrice » tab: decker cockpit for players, commlink overview for non-deckers, hosts & deckers manager for the GM.
 import { useEffect, useState } from 'react';
-import { Tabs, Empty, Toggle, Badge, type TabDef } from '../../lib/ui.tsx';
+import { Tabs, Empty, Toggle, Badge, Button, type TabDef } from '../../lib/ui.tsx';
 import { useUI } from '../../lib/ui-store.ts';
 import type { GameProps } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
 import { attr } from '/shared/sr5.ts';
-import { isCyberdeck, deckStats, matrixInitiative, matrixMonitor, programSum, ACTIONS } from './types.ts';
-import { isGM, act, matrixActors, personaOf, MatrixLog, actionName, asdfShort, isFullActor } from './common.tsx';
+import { isCyberdeck, deckStats, matrixInitiative, matrixMonitor, programSum, ACTIONS, panMode } from './types.ts';
+import { isGM, act, matrixActors, personaOf, MatrixLog, actionName, asdfShort, isFullActor, PanModeSwitch } from './common.tsx';
 import Cockpit from './Cockpit.tsx';
 import { DeckersView, HostsView } from './GmMatrix.tsx';
 import type { Actor, GameView } from '../../../shared/types.ts';
@@ -77,6 +77,13 @@ function CommlinkView({ game, actor }: { game: GameView; actor: Actor }) {
         <p>
           {t('Your commlink keeps you online in augmented reality: messages, maps, smartlink, overlays. No cyberdeck means no Matrix attacks or sleaze — that is the team decker’s turf.')}
         </p>
+        <div className="row wrap gap-s mx-commlink-connect">
+          <Button variant="primary" disabled={panMode(actor, p) === 'offline' || !!p.bricked} onClick={() => act('matrix/connect', { actorId: actor.id, mode: 'ar' })}
+            title={panMode(actor, p) === 'offline' ? t('Your PAN is offline: switch it online or silent first') : t('Open your Matrix cockpit in AR: perception, searches, files and devices you have marks on (an icon can invite you).')}>
+            {t('Go online (AR)')}
+          </Button>
+          <PanModeSwitch actor={actor} persona={p} />
+        </div>
         <p className="small muted">
           {t('If an enemy hacker goes after your commlink, the GM rolls your defense with these numbers. Running silent or slaving your device to the decker’s PAN protects you better.')}
         </p>

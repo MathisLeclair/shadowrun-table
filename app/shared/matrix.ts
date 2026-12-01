@@ -555,6 +555,12 @@ export function actionPool(
   const limitParts: PoolPart[] = [];
   if (!action || action.noTest) return { pool: 0, parts, limit: null, limitParts, impossible: false, noTest: true };
   const deck = deckStats(actor, persona, { jam: opts.jam });
+  // A commlink has no Attack / Sleaze (SR5 p. 228): those attributes are the limit of Attack and Sleaze actions, so it
+  // cannot take them at all. Marks it was invited to (Invite Mark) still allow the legal actions that need them.
+  if (!deck.isDeck && (action.cat === 'attack' || action.cat === 'sleaze')) {
+    const reasonKey = action.cat === 'attack' ? tk('A commlink has no Attack: Attack actions need a cyberdeck') : tk('A commlink has no Sleaze: Sleaze actions need a cyberdeck');
+    return { pool: 0, parts, limit: null, limitParts, impossible: true, reason: fill(reasonKey, {}), reasonKey, reasonParams: {} };
+  }
   if (opts.agent) {
     const r = Number(persona?.agent?.rating) || 0;
     parts.push(part(tk('Agent (rating {r}): skill'), r, { r }), part(tk('Agent: attribute'), r));
@@ -586,6 +592,7 @@ export function actionPool(
   }
   // Noise applies to actions only, never to defense or resistance (SR5 p. 231). The jammers' share shows as « jammed +n ».
   if (deck.noise) parts.push(deck.jam ? part(tk('Noise (jammed +{n})'), -deck.noise, { n: deck.jam }) : part(tk('Noise'), -deck.noise));
+  if (panMode(actor, persona) === 'silent') parts.push(part(tk('Running silent'), RUN_SILENT_PENALTY));
   if (action.placesMarks) {
     const pen = opts.agent ? MARK_PENALTY[clampN(opts.marks || 1, 1, 3)] || 0 : markPenalty(actor, opts.marks || 1);
     if (pen) parts.push(part(tk('{n} marks'), pen, { n: clampN(opts.marks, 1, 3) }));
@@ -792,10 +799,17 @@ export function isMatrixDevice(g: { name?: string; category?: string }): boolean
 
 export type PanMode = 'online' | 'silent' | 'offline';
 /** An NPC's PAN on the Matrix (SR5 p. 235): online by default, running silent, or offline (wireless off: not on the Matrix). */
-export function panMode(actor: ActorLike | null | undefined): PanMode {
-  const p = (actor?.npc as { pan?: unknown } | null | undefined)?.pan;
-  return actor?.type === 'npc' && (p === 'silent' || p === 'offline') ? p : 'online';
+export function panMode(actor: ActorLike | null | undefined, persona?: { pan?: unknown } | null): PanMode {
+  // NPCs: the GM's setting on the sheet; characters: their own choice, kept on their persona (Matrix tab).
+  const p = actor?.type === 'npc' ? (actor?.npc as { pan?: unknown } | null | undefined)?.pan : persona?.pan;
+  return p === 'silent' || p === 'offline' ? p : 'online';
 }
+
+/** Dice penalty on every Matrix action of an icon running silent (SR5 p. 235). */
+export const RUN_SILENT_PENALTY = -2;
+
+/** A hacking program (SR5 p. 245): cyberdecks only; a commlink runs common programs (SR5 p. 236). */
+export const isHackingProgram = (name: unknown): boolean => PROGRAM_BY_ID[programId(name) || '']?.kind === 'hacking';
 
 /** The commlink / deck behind a character's persona: the sheet's Matrix device, else their best commlink or cyberdeck. */
 export function panMaster(actor: ActorLike | null | undefined, stats?: GearMatrixStats): PanMaster | null {

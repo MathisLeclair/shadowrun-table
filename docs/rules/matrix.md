@@ -15,6 +15,19 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
 - `actionPool(…, { mods, conditions })` adds skill / linked-attribute / Codeslinger dice; the decker's modifiers count,
   never the agent's.
 
+## Commlinks
+
+- A commlink has only Data Processing and Firewall (`isCyberdeck` false: no Attack / Sleaze, SR5 p. 228). The action's
+  attribute is its limit, so `actionPool` makes every **Attack and Sleaze action impossible** on a commlink (« A
+  commlink has no Attack / Sleaze… »; the server refuses them, agents included). Legal actions stay open, including
+  those that need marks (Enter Host, Control Device, Edit File, Reboot Device…): a commlink cannot place marks itself,
+  but an icon can invite it (Invite Mark, SR5 p. 240: a club's host after the cover charge). The GM grants such marks
+  with the persona's mark editor (`matrix/setMarks`); the usual « You need N marks » check applies.
+- Programs: a commlink runs **common programs only** (SR5 p. 236): `matrix/loadProgram` refuses a hacking program
+  (`isHackingProgram`) and `ensurePersona` unloads any left from an older save or a former deck. No ASDF swap.
+- Connection: players connect a commlink in **AR only** (the commlink card's « Go online (AR) », then the cockpit); VR
+  needs a cyberdeck (a sim module is not modelled: the GM may still connect one in VR).
+
 ## Overwatch Score and convergence
 
 - OS over time: +2D6 OS per 15 real minutes online (SR5 p. 232), when the table's `osTimer` setting is on.
@@ -64,7 +77,10 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
     Smartlink enhancement (« smartlink » in the name) is kept. Commlinks / decks are the master, not slaves.
   Device Rating (SR5 p. 234): weapons 2; electronics their Rating (max 6), else 2; cyberware by grade, standard / used 2,
   alpha 3, beta 4, delta 5, gamma / omega 6 (Chummer grades).
-- PAN mode of an NPC (`npc.pan`, sheet « PNJ » tab, GM only; `panMode`): online by default (the PAN is visible, the
+- PAN mode (`panMode(actor, persona)`): NPCs from `npc.pan` (sheet « PNJ » tab, GM only); characters choose theirs
+  on the Matrix tab (commlink card and cockpit, `matrix/setPan {actorId, mode}`, a Simple Action, stored as
+  `persona.pan`; offline also jacks the persona out cleanly and blocks `matrix/connect`). Running silent costs
+  **−2 dice on every Matrix action** of that icon (`RUN_SILENT_PENALTY`, SR5 p. 235, deckers included). Online by default (the PAN is visible, the
   common case); **offline** = wireless off, nothing on the Matrix — players cannot target the persona or its devices
   and nothing is offered around (only a direct connection would reach it); **running silent** (SR5 p. 235) = a
   perception with no target can only reveal « an icon is running silent nearby » (`silent-icon:`), and finding it is a
@@ -73,7 +89,6 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
   it or its devices are refused.
 - Matrix Perception on a character (SR5 p. 235, one piece of information per hit): the GM picks, for each hit, one
   device not seen yet or the commlink's ratings (or answers freely). Only spotted devices can be targeted by players.
-  Running silent (opposed test) is not modelled: the GM can apply it with the roll's modifier.
 - Defense / resistance of a slaved device: for each rating, its own or the master's, whichever is higher — owner's
   attribute or Device Rating, device's or master's Matrix attribute (devices have no Attack / Sleaze) (SR5 p. 233).
 - A mark placed on a slave is also placed on the master; a failed Sleaze action against a slave gets you a mark from
