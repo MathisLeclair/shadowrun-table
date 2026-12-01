@@ -12,7 +12,7 @@ import {
   matrixInitiative, dumpshock, hostAttributes, defaultIcFor, icAttackPool, skillRating, loadedProgramIds,
   OS_TICK_MS, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, deviceWorks, jamNoise, type MatrixActionDef, type MatrixTargetKind,
   panMaster, panDevices, panDefensePool, panDeviceRating, type PanDevice, type PanMaster, type PanCatalog, type PanCatalogEntry,
-  SEARCH_LEVELS, searchLevel, searchMinutes, panMode, isHackingProgram,
+  SEARCH_LEVELS, searchLevel, searchMinutes, panMode, isHackingProgram, allowedModes,
 } from '../../shared/matrix.ts';
 import { uid, deepClone, slug } from '../../shared/util.ts';
 import { cleanConditions } from '../../shared/modifiers.ts';
@@ -215,12 +215,21 @@ function ensurePersona(state: TableState, actor: Actor): Persona {
     p.loadedPrograms = p.loadedPrograms.filter((n) => avail.has(String(n).toLowerCase()) && programId(n) !== 'agent');
     if (!isCyberdeck(actor)) {
       p.asdf = (identityAsdf() as Persona['asdf']);
-      // A commlink runs common programs only (SR5 p. 236): hacking programs loaded on an older save or a former deck drop.
+      // A commlink runs common programs only (table reading of SR5 p. 245): hacking programs loaded on an older save or a
+      // former deck drop.
       p.loadedPrograms = p.loadedPrograms.filter((n) => !isHackingProgram(n));
     }
   }
   if (p.agent === null && actor.matrix) p.agent = defaultAgent(actor);
   return p;
+}
+
+/** Owner (or GM) + actor with any Matrix presence: a sheet device, or a commlink / deck in the gear (their PAN). */
+function ownPresence(ctx: ActionContext, actorId: unknown) {
+  const actor = getActor(ctx, actorId);
+  if (!ctx.owns(actorId as ActorId)) ctx.fail('This character is not yours');
+  if (!actor.matrix && !masterOf(actor)) ctx.fail('{name} has no Matrix device (commlink or cyberdeck)', { name: actor.name });
+  return { actor, persona: ensurePersona(ctx.state, actor) };
 }
 
 /** Owner (or GM) + actor with a device. */
@@ -1783,8 +1792,11 @@ const actions: Record<string, ActionDef> = {
     if (!MODES.includes(mode as MatrixMode)) ctx.fail('Unknown connection mode');
     if (persona.bricked) ctx.fail('{name}’s deck is bricked: it must be repaired', { name: actor.name });
     if (persona.pan === 'offline') ctx.fail('{name}’s PAN is offline: switch it online or silent first', { name: actor.name });
-    // A commlink alone has no sim module to run VR (SR5 p. 228-229): players connect it in AR; the GM may still put it in VR.
-    if (!isCyberdeck(actor) && mode !== 'ar' && !ctx.isGM) ctx.fail('A commlink connects in AR only: VR needs a cyberdeck');
+    // VR needs a sim module (SR5 p. 438-439): built into cyberdecks; a commlink needs one, a hot-sim one for hot-sim VR.
+    // The GM may still connect anyone in VR.
+    if (!allowedModes(actor).includes(mode as MatrixMode) && !ctx.isGM) {
+      ctx.fail(mode === 'hot' ? 'Hot-sim VR needs a cyberdeck or a hot-sim module on the commlink' : 'VR needs a cyberdeck or a sim module on the commlink');
+    }
     const was = persona.online ? persona.mode : null;
     persona.mode = mode as MatrixMode;
     persona.online = true;
@@ -1812,7 +1824,7 @@ const actions: Record<string, ActionDef> = {
   // { actorId, mode: 'online' | 'silent' | 'offline' } — a character's PAN (SR5 p. 235). Switching is a Simple Action.
   // Offline: wireless off, the persona jacks out (cleanly, no dumpshock). NPCs keep the GM's sheet setting (npc.pan).
   'matrix/setPan': any((ctx: ActionContext, { actorId, mode }: ActorPayload & { mode?: string } = {}) => {
-    const { actor, persona } = ownPersona(ctx, actorId);
+    const { actor, persona } = ownPresence(ctx, actorId);
     if (actor.type === 'npc') ctx.fail('An NPC’s PAN is set on their sheet');
     if (mode !== 'online' && mode !== 'silent' && mode !== 'offline') ctx.fail('Unknown PAN mode');
     const was = panMode(actor, persona);

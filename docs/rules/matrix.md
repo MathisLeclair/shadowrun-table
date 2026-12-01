@@ -18,15 +18,20 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
 ## Commlinks
 
 - A commlink has only Data Processing and Firewall (`isCyberdeck` false: no Attack / Sleaze, SR5 p. 228). The action's
-  attribute is its limit, so `actionPool` makes every **Attack and Sleaze action impossible** on a commlink (« A
-  commlink has no Attack / Sleaze… »; the server refuses them, agents included). Legal actions stay open, including
-  those that need marks (Enter Host, Control Device, Edit File, Reboot Device…): a commlink cannot place marks itself,
-  but an icon can invite it (Invite Mark, SR5 p. 240: a club's host after the cover charge). The GM grants such marks
-  with the persona's mark editor (`matrix/setMarks`); the usual « You need N marks » check applies.
-- Programs: a commlink runs **common programs only** (SR5 p. 236): `matrix/loadProgram` refuses a hacking program
-  (`isHackingProgram`) and `ensurePersona` unloads any left from an older save or a former deck. No ASDF swap.
-- Connection: players connect a commlink in **AR only** (the commlink card's « Go online (AR) », then the cockpit); VR
-  needs a cyberdeck (a sim module is not modelled: the GM may still connect one in VR).
+  attribute is its limit, and `rollDice` reads a limit of 0 as « no limit », so `actionPool` makes an Attack or Sleaze
+  action **impossible whenever that attribute is 0**: on a commlink (« A commlink has no Attack / Sleaze… »), and on a
+  deck brought down to 0 by IC penalties (« {attr} is at 0 »). The server refuses them, agents included. An Attack or
+  Stealth Dongle (Data Trails p. 61-62) gives a commlink the attribute when the sheet's device has it. Legal actions stay
+  open, including those that need marks (Enter Host, Control Device, Edit File, Reboot Device…): a commlink cannot place
+  marks itself, but an icon can invite it (Invite Mark, SR5 p. 240: a club's host after the cover charge). The GM grants
+  such marks with the persona's mark editor (`matrix/setMarks`); the usual « You need N marks » check applies.
+- Programs run on a deck (SR5 p. 245). Table reading: a commlink runs **common programs only** — `matrix/loadProgram`
+  refuses a hacking program (`isHackingProgram`) and `ensurePersona` unloads any left from an older save or a former
+  deck. No ASDF swap.
+- Connection (`allowedModes`): VR needs a sim module (SR5 p. 438-439). Cyberdecks have a hot-sim one built in; a commlink
+  connects in AR, in cold-sim VR with a « Sim Module » in the gear, in hot-sim VR with a « Sim Module, Hot ». The GM may
+  still connect anyone in VR.
+- PAN mode (`matrix/setPan`): any character with a commlink, on the sheet's Matrix device or only in the gear.
 
 ## Overwatch Score and convergence
 

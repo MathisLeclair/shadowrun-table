@@ -8,7 +8,7 @@ import { attr } from '/shared/sr5.ts';
 import {
   ASDF, MODES, ACTIONS, ACTION_CATS, ACTION_TYPES, IC_TYPES, PROGRAM_BY_ID,
   deckStats, actionPool, matrixInitiative, agentInitiative, programSlots, availablePrograms, detectAgents, isIllegal,
-  isCyberdeck, isHackingProgram, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
+  isCyberdeck, isHackingProgram, allowedModes, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
   type PersonaView, type StepHint,
 } from './types.ts';
 import type { AsdfKey, ScannedDevice } from '../../../shared/types.ts';
@@ -54,8 +54,10 @@ function ModeSwitch({ game, actor, persona, onJackOut }: PanelProps & { game: Ga
     const r = await act('matrix/connect', { actorId: actor.id, mode });
     if (r) syncCombatMode(game, actor.id, mode);
   };
-  // A commlink connects in AR only (no sim module for VR); the GM may still switch it to VR (server).
-  const modes = isCyberdeck(actor) || (persona.online && persona.mode !== 'ar') ? MODES : MODES.filter((m) => m === 'ar');
+  // VR needs a sim module (built into decks; on a commlink, a sim module / hot-sim module in the gear). The GM may still
+  // switch anyone to VR (server): a mode the persona is already in stays shown.
+  const allowed = allowedModes(actor);
+  const modes = MODES.filter((m) => allowed.includes(m) || (persona.online && persona.mode === m));
   const opts: Array<{ id: MatrixMode | 'off'; label: string }> = [{ id: 'off', label: t('Offline') }, ...modes.map((m) => ({ id: m, label: modeLabel(m) }))];
   return (
     <div className="mx-modes" role="radiogroup" aria-label={t('Connection mode')}>

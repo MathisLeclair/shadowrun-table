@@ -555,11 +555,16 @@ export function actionPool(
   const limitParts: PoolPart[] = [];
   if (!action || action.noTest) return { pool: 0, parts, limit: null, limitParts, impossible: false, noTest: true };
   const deck = deckStats(actor, persona, { jam: opts.jam });
-  // A commlink has no Attack / Sleaze (SR5 p. 228): those attributes are the limit of Attack and Sleaze actions, so it
-  // cannot take them at all. Marks it was invited to (Invite Mark) still allow the legal actions that need them.
-  if (!deck.isDeck && (action.cat === 'attack' || action.cat === 'sleaze')) {
-    const reasonKey = action.cat === 'attack' ? tk('A commlink has no Attack: Attack actions need a cyberdeck') : tk('A commlink has no Sleaze: Sleaze actions need a cyberdeck');
-    return { pool: 0, parts, limit: null, limitParts, impossible: true, reason: fill(reasonKey, {}), reasonKey, reasonParams: {} };
+  // The action's Matrix attribute is its limit (SR5 p. 228). At 0 no hit can count: a commlink has no Attack / Sleaze
+  // (an Attack or Stealth Dongle gives it one, Data Trails p. 61-62), and a deck can drop to 0 under IC penalties.
+  // rollDice reads a limit of 0 as « no limit », so the action is refused here. Marks a commlink was invited to (Invite
+  // Mark) still allow the legal actions that need them.
+  if ((action.limit === 'attack' || action.limit === 'sleaze') && !(deck.eff[action.limit] > 0)) {
+    const reasonKey = deck.isDeck
+      ? tk('{attr} is at 0: no hit can count')
+      : action.limit === 'attack' ? tk('A commlink has no Attack: Attack actions need a cyberdeck') : tk('A commlink has no Sleaze: Sleaze actions need a cyberdeck');
+    const reasonParams: I18nParams = deck.isDeck ? { attr: { t: ASDF_LABELS[action.limit] } } : {};
+    return { pool: 0, parts, limit: null, limitParts, impossible: true, reason: fill(reasonKey, reasonParams), reasonKey, reasonParams };
   }
   if (opts.agent) {
     const r = Number(persona?.agent?.rating) || 0;
@@ -808,8 +813,33 @@ export function panMode(actor: ActorLike | null | undefined, persona?: { pan?: u
 /** Dice penalty on every Matrix action of an icon running silent (SR5 p. 235). */
 export const RUN_SILENT_PENALTY = -2;
 
-/** A hacking program (SR5 p. 245): cyberdecks only; a commlink runs common programs (SR5 p. 236). */
+/**
+ * A hacking program (SR5 p. 245). Programs run on a deck (p. 245); the table's reading: a commlink runs common programs
+ * only, hacking programs need a cyberdeck.
+ */
 export const isHackingProgram = (name: unknown): boolean => PROGRAM_BY_ID[programId(name) || '']?.kind === 'hacking';
+
+/** Sim module of the character's gear (SR5 p. 438-439): 'hot' (« Sim Module, Hot »), 'cold', or null. */
+export function simModule(actor: ActorLike | null | undefined): 'hot' | 'cold' | null {
+  let found: 'hot' | 'cold' | null = null;
+  for (const g of (actor?.gear || []) as Array<{ name?: string; nameEn?: string; nameFr?: string }>) {
+    const n = `${g?.name || ''} ${g?.nameEn || ''} ${g?.nameFr || ''}`;
+    if (!/sim\s*-?\s*modul|modules?\s+sim/i.test(n)) continue;
+    if (/hot/i.test(n)) return 'hot';
+    found = 'cold';
+  }
+  return found;
+}
+
+/**
+ * Connection modes the character's device allows: a cyberdeck has a built-in hot-sim module (SR5 p. 228, p. 439); a
+ * commlink needs a sim module for VR and a hot-sim one for hot-sim VR (p. 438-439).
+ */
+export function allowedModes(actor: ActorLike | null | undefined): MatrixMode[] {
+  if (isCyberdeck(actor)) return MODES;
+  const sim = simModule(actor);
+  return sim === 'hot' ? MODES : sim === 'cold' ? ['ar', 'cold'] : ['ar'];
+}
 
 /** The commlink / deck behind a character's persona: the sheet's Matrix device, else their best commlink or cyberdeck. */
 export function panMaster(actor: ActorLike | null | undefined, stats?: GearMatrixStats): PanMaster | null {

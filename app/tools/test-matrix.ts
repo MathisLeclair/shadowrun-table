@@ -5,7 +5,7 @@ import {
   ACTIONS, PROGRAMS, IC_TYPES, hostAttributes, osLevel, dumpshock, programSlots, isPermutation, agentInitiative,
   ACTION_CATS, ACTION_TYPES, TARGET_KIND_LABELS, HOST_PRESETS, MODE_LABELS, ASDF_LABELS, nextStepHints, DEVICE_CMD_LABELS,
   markPenalty, convergenceAt, hasMatrixQuality, personaDefensePool, biofeedbackDice, OS_MAX, panDevices, panMaster, panDefensePool, searchMinutes, isMatrixDevice, panMode, isSmartWeapon, isDigitalGear, isDigitalWare,
-  RUN_SILENT_PENALTY, isHackingProgram,
+  RUN_SILENT_PENALTY, isHackingProgram, allowedModes, MODES,
 } from '../shared/matrix.ts';
 import type { HintHost, PersonaLike, PoolPart, PanCatalog, PanCatalogEntry } from '../shared/matrix.ts';
 import type { Host, HostDevice, HostFile, MatrixAgent, MatrixMark, MatrixState, PlayerHostView } from '../shared/types.ts';
@@ -94,6 +94,13 @@ ok(actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.controlDevice).impossible, 'unt
   ok(quiet.pool === loud.pool + RUN_SILENT_PENALTY && quiet.parts.some((p) => p.label === 'Running silent' && p.value === -2), `running silent: −2 dice (${loud.pool} → ${quiet.pool})`);
   ok(panMode(bricks, { pan: 'silent' }) === 'silent' && panMode(bricks, {}) === 'online' && panMode({ type: 'npc', npc: { pan: 'offline' } }, { pan: 'silent' }) === 'offline', 'PAN mode: persona for characters, sheet for NPCs');
   ok(isHackingProgram('Exploit') && isHackingProgram('Armor') && !isHackingProgram('Browse') && !isHackingProgram('Agent (3)'), 'hacking vs common programs');
+  // A deck whose Sleaze drops to 0 (IC penalties): limit 0, no hit can count (rollDice would read 0 as no limit).
+  const zero = actionPool(bricks, { mode: 'cold', penalties: { sleaze: 12 } }, ACTION_BY_ID.hackOnTheFly);
+  ok(zero.impossible && zero.reasonKey === '{attr} is at 0: no hit can count', `deck at Sleaze 0: Sleaze actions impossible (${zero.reason})`);
+  // Sim modules (SR5 p. 438-439): VR on a commlink.
+  const withGear = (names: string[]) => ({ ...jane, gear: [...(jane.gear || []), ...names.map((name, i) => ({ id: `sim${i}`, name, qty: 1 }))] });
+  ok(allowedModes(jane).join() === 'ar' && allowedModes(bricks).join() === MODES.join(), 'modes: commlink AR only, deck all');
+  ok(allowedModes(withGear(['Sim Module'])).join() === 'ar,cold' && allowedModes(withGear(['Module sim (Hot-sim)'])).join() === MODES.join(), 'modes: sim module → cold VR, hot-sim module → hot VR');
 }
 ok(JSON.stringify(hostAttributes(5, 'shell')) === JSON.stringify({ attack: 6, sleaze: 8, dataProcessing: 5, firewall: 7 }), 'shell preset = Hollow Pine array');
 ok(osLevel(36).id === 'critical' && osLevel(5).id === 'calm', 'OS levels');
@@ -243,8 +250,17 @@ try {
   await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' });
   await expectFail(pj.send('matrix/setASDF', { actorId: 'pc_jane', swap: ['attack', 'sleaze'] }), /cyberdeck/, 'commlinks cannot swap');
 
-  // Commlinks: AR only, no Attack / Sleaze, no hacking programs; players choose their PAN mode (SR5 p. 228-236).
-  await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'cold' }), /AR only/, 'a player’s commlink connects in AR only');
+  // Commlinks: VR only with a sim module, no Attack / Sleaze, no hacking programs; players choose their PAN mode.
+  await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'cold' }), /sim module/, 'a player’s commlink without a sim module: no VR');
+  {
+    const simId = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name: 'Sim Module', category: 'Commlink Accessories', qty: 1 } });
+    await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'cold' });
+    await settle();
+    ok(gm.state.matrix.personas.pc_jane.mode === 'cold', 'commlink with a sim module: cold-sim VR');
+    await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'hot' }), /hot-sim module/, 'cold sim module: no hot-sim VR');
+    await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' });
+    await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'gear', itemId: simId });
+  }
   await expectFail(pj.send('matrix/action', { actorId: 'pc_jane', actionId: 'hackOnTheFly', targetId: 'manual', targetName: 'Guard' }), /no Sleaze/, 'commlink: Hack on the Fly refused');
   await expectFail(pj.send('matrix/action', { actorId: 'pc_jane', actionId: 'bruteForce', targetId: 'manual', targetName: 'Guard' }), /no Attack/, 'commlink: Brute Force refused');
   const progIds: string[] = [];
