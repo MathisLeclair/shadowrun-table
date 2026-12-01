@@ -34,6 +34,7 @@ import type { Actor, FireInfo, GameView, ViewActor, Weapon } from '../../../shar
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
 import { panMaster, panDevices, connectionOf, wirelessOn } from '/shared/matrix.ts';
+import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
 
 type TargetCandidate = ReturnType<typeof targetCandidates>[number];
 
@@ -125,7 +126,7 @@ export function presetLabel(actor: Actor | null | undefined, preset: RollPreset)
 
 /** The same label in the UI language (a weapon attack names the weapon in the UI language too). */
 export function presetDisplayLabel(actor: Actor | null | undefined, preset: RollPreset): string {
-  const w = preset.weaponId && /^(Attack|Attaque) — /.test(preset.label || '') ? (actor?.weapons || []).find((x) => x && x.id === preset.weaponId) : null;
+  const w = preset.weaponId && /^(Attack|Attaque) — /.test(preset.label || '') ? findWeapon(actor, preset.weaponId) : null;
   if (w) return t('Attack — {weapon}', { weapon: itemLabel(w) });
   if (preset.label) return rollLabel(preset.label);
   if (preset.skillId) {
@@ -143,7 +144,7 @@ function computeLimit(actor: Actor | null, preset: RollPreset, prev: PoolPreview
   if (preset.limit !== undefined) return { total: preset.limit, lines: [], parts: [], fixed: true };
   if (!actor) return null;
   if (preset.weaponId) {
-    const w = (actor.weapons || []).find((x) => x && x.id === preset.weaponId);
+    const w = findWeapon(actor, preset.weaponId);
     if (!w) return null;
     const acc = accuracyOf(actor, w, mods, rctx, opts);
     return acc.total === null ? null : { total: acc.total, lines: acc.lines, parts: acc.parts.map(([l, v], i): [string, number] => [i === 0 || l === 'accessories' ? t(l) : l, v]) };
@@ -174,7 +175,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // Weapon attack: the weapon can be switched in the dialog (ready weapons, « afficher tout » for the stowed ones); its skill and label follow.
   const [weaponId, setWeaponId] = useState<string | null>(initialPreset.weaponId || null);
   const [allWeapons, setAllWeapons] = useState(false);
-  const weapon = weaponId && sheet ? (sheet.weapons || []).find((w) => w && w.id === weaponId) || null : null;
+  const weapon = weaponId && sheet ? findWeapon(sheet, weaponId) : null; // a strike (rifle butt…) too, shared/strikes.ts
   const basePreset: RollPreset = weapon && weaponId !== initialPreset.weaponId
     ? { ...initialPreset, weaponId: weapon.id, skillId: weapon.skill || 'exotic_weapon', label: `Attack — ${weapon.nameFr || weapon.name}` } // i18n-ignore: stored label (rollLabel, labelI18n from the server)
     : initialPreset;
@@ -447,7 +448,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
       {prev.impossible && !(result && !weapon) && <div className="error small">{t('Untrained skill: it can\'t be used by defaulting.')}</div>}
       {initialPreset.weaponId && sheet && <div className="col gap-s sh-rd-weapon">
         <div className="row wrap gap-s">
-          <Select value={weaponId || ''} onChange={(v) => { setWeaponId(v); setFireMode(null); setAmmoOverride(false); }} options={(sheet.weapons || []).filter((w) => w.id === weaponId || (!isLauncherProfile(w) && (allWeapons || w.equipped !== false || isUnarmed(w)))).map((w) => ({ value: w.id, label: itemLabel(w) + (w.equipped === false && !isUnarmed(w) ? ` (${t('stowed')})` : '') }))} />
+          <Select value={weaponId || ''} onChange={(v) => { setWeaponId(v); setFireMode(null); setAmmoOverride(false); }} options={(sheet.weapons || []).filter((w) => w.id === weaponId || weaponId === w.id + STRIKE_SUFFIX || (!isLauncherProfile(w) && (allWeapons || w.equipped !== false || isUnarmed(w))))
+            .flatMap((w) => [w, ...(strikeOf(w) ? [strikeWeapon(w)!] : [])])
+            .map((w) => ({ value: w.id, label: itemLabel(w) + (w.equipped === false && !isUnarmed(w) ? ` (${t('stowed')})` : '') }))} />
           <Toggle value={allWeapons} onChange={setAllWeapons} label={t('show all')} title={t('Also show stowed weapons')} />
         </div>
         {!weapon && !result && <div className="error small">{t('Weapon not found')}</div>}

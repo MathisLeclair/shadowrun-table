@@ -12,7 +12,7 @@ import { t, tn } from '../../lib/i18n.ts';
 import { Avatar, ConditionTrack, EdgePips, DiceFaces, RollBadges, itemLabel, isRestricted, signed, rollLabel, cssVars, damageLabel, modeLabel } from './common.tsx';
 import { useDerivedModifiers } from './modifiers-ui.tsx';
 import { RollDialog } from './RollDialog.tsx';
-import { ReloadDialog } from './weapon-ui.tsx';
+import { ReloadDialog, StrikeButton } from './weapon-ui.tsx';
 import { Afflictions, isReady } from './tab-combat.tsx';
 import { EffectIcons } from './effects.tsx';
 import { usesAmmo, isUnarmed } from './inventory.ts';
@@ -237,6 +237,7 @@ function Turn({ game, actor }: { game: GameView; actor: Actor }) {
                     ↻
                   </Button>
                 )}
+                <StrikeButton w={w} onAttack={attack} />
                 <Button variant="primary" onClick={() => attack(w)}>
                   {t('Attack')}
                 </Button>

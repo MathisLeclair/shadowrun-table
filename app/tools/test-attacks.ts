@@ -14,6 +14,7 @@ import {
 } from '../shared/combat.ts';
 import type { EnvironmentInput, WeaponLike } from '../shared/combat.ts';
 import type { ActorLike, EffectUntil } from '../shared/types.ts';
+import { strikeOf } from '../shared/strikes.ts';
 
 const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3291, env: { SR_ATTACK_TEST: '1' } });
 let failures = 0;
@@ -42,6 +43,18 @@ const FRAG = 'fvtt_ejEwGCVoJcX2A23P';
 
 try {
   console.log('Pure rules (shared/combat.ts)');
+  await test('strikes by weapon category (English / French), none for heavy guns, implants, vehicles, natural weapons', () => {
+    const k = (category: string, more: Record<string, unknown> = {}) => strikeOf({ id: 'w', kind: 'ranged', skill: 'x', category, ...more } as never)?.id ?? null;
+    assert.deepEqual(['Assault Rifles', 'Fusils à pompe', 'Submachine Guns', 'Light Machine Guns'].map((c) => k(c)), ['butt', 'butt', 'butt', 'butt']);
+    assert.deepEqual(['Heavy Pistols', 'Pistolets légers', 'Tasers', 'Holdouts', 'Pistolets-mitrailleurs'].map((c) => k(c)), ['whip', 'whip', 'whip', 'whip', 'whip']);
+    assert.deepEqual(['Heavy Machine Guns', 'Assault Cannons', 'Grenade Launchers', 'Bows'].map((c) => k(c)), [null, null, null, null]);
+    assert.equal(k('Heavy Pistols', { augId: 'a' }), null, 'cyber-gun');
+    assert.equal(k('Assault Rifles', { vehicleId: 'v' }), null, 'vehicle mount');
+    assert.equal(k('x', { categoryEn: 'Carbines' }), 'butt', 'categoryEn');
+    assert.equal(strikeOf({ id: 'b', kind: 'melee', skill: 'blades', category: 'Blades' } as never)?.house, true, 'pommel: house rule');
+    assert.equal(strikeOf({ id: 'c', kind: 'melee', skill: 'clubs', category: 'Clubs' } as never), null);
+  });
+
   await test('range bands: heavy pistol 10 m = medium −1, 70 m beyond', () => {
     const w: WeaponLike = { kind: 'ranged', skill: 'pistols', category: 'Pistolets lourds', name: 'Colt' };
     assert.equal(rangeFor(w, null, 10)!.mod, -1);
@@ -578,6 +591,27 @@ try {
   };
   const statusOf = (tokenId: string) => gm.state.maps[mapId].tokens.find((t) => t.id === tokenId)?.status || [];
   const reloadColt = () => gm.send('weapon/reload', { actorId: 'pc_anthony', weaponId: COLT, free: true }).catch(() => {});
+
+  await test('strikes (Run & Gun p. 22): pistol whip with the Colt (Clubs, (STR+1)P, no round), pommel strike, none for bare hands', async () => {
+    const d = await dummy(8, 8);
+    await reloadColt();
+    await settle();
+    const ammo = () => { const w = gm.state.actors.pc_anthony.weapons.find((x) => x.id === COLT)!; return JSON.stringify([w.ammoLoaded, w.ammoLeft, w.ammoSlots]); };
+    const before = ammo();
+    await dice(ALL6);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT + '~strike', targetTokenId: d.token.id });
+    await settle();
+    const a = gm.state.attacks.list.find((x) => x.id === r.attackId)!;
+    assert.deepEqual([a.kind, a.type, a.dv], ['melee', 'P', 7], 'STR 6 + 1, Physical');
+    assert.match(String(a.weaponName?.en || a.weaponName), /Pistol whip/);
+    assert.equal(ammo(), before, 'no round fired');
+    await dice(ALL6);
+    const p = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: NODACHI + '~strike', targetTokenId: d.token.id });
+    await settle();
+    const pa = gm.state.attacks.list.find((x) => x.id === p.attackId)!;
+    assert.deepEqual([pa.kind, pa.type, pa.dv], ['melee', 'S', 7], 'pommel: (STR+1)S');
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS + '~strike', targetTokenId: d.token.id }), /Weapon not found/);
+  });
 
   await test('Vitals: −4 dice, +2 DV; Harder Knock needs a Stun weapon, Knock Down a melee weapon', async () => {
     const d = await dummy(8, 8);

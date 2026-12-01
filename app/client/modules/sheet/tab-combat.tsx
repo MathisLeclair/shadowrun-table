@@ -11,7 +11,7 @@ import { rollContext } from '/shared/modifiers.ts';
 import { LimitStat } from './tab-summary.tsx';
 import { sourcesTitle, sourceName, effectText, poolModsOf, accuracyOf } from './modifiers-ui.tsx';
 import { ruleRef } from '/shared/bookrefs.ts';
-import { AmmoCell, ReadyToggle } from './weapon-ui.tsx';
+import { AmmoCell, ReadyToggle, StrikeButton } from './weapon-ui.tsx';
 import { AccessoriesButton } from './accessories-ui.tsx';
 import { readyCount, isUnarmed, isGrenade, usesAmmo, fireOptions } from './inventory.ts';
 import { COMBAT_ACTIONS, unlockedActions, isUnlocked, AFFLICTIONS, stillActive, afflictionDice, type AfflictionDef } from '/shared/combat.ts';
@@ -178,9 +178,12 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                   <td className={'num-cell' + (wm.mods.rc ? ' cyan' : '')} title={rcTitle}>{wm.rc}</td>
                   <td><AmmoCell s={s} w={w} /></td>
                   <td>
-                    <Button small variant="primary" disabled={pool.impossible || empty} onClick={() => attack(w)} title={pool.impossible ? t('Untrained skill') : t('Attack roll')}>
-                      {t('Attack')}
-                    </Button>
+                    <div className="sh-attack-cell">
+                      <Button small variant="primary" disabled={pool.impossible || empty} onClick={() => attack(w)} title={pool.impossible ? t('Untrained skill') : t('Attack roll')}>
+                        {t('Attack')}
+                      </Button>
+                      <StrikeButton w={w} onAttack={attack} />
+                    </div>
                   </td>
                 </tr>;
               })}

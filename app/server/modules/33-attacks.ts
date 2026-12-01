@@ -31,6 +31,7 @@ import type {
   ActionContext, Actor, ActorId, Affliction, AfflictionKind, AttrKey, Attack, AttacksState, AttackTurnRecord, Blast, BlastHit, BiName, DamageType, GameMap, GameView, Hold, Opening,
   I18nEntry, I18nMessage, I18nParams, Point, ServerModule, SessionUser, TableState, Token, Vehicle,
 } from '../../shared/types.ts';
+import { findWeapon } from '../../shared/strikes.ts';
 
 /** Weapons / launcher profiles / catalog entries / player payloads of several shapes: read field by field. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1439,7 +1440,7 @@ type SettingsPayload = { calledShots?: unknown };
 function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: number; of: number } | null) {
   const actor = actorOf(ctx, str(p.actorId, 60));
   if (!ctx.owns(actor.id)) ctx.fail('You can only roll for your own character');
-  const weapon = p.weaponId ? (actor.weapons || []).find((w) => w && w.id === str(p.weaponId, 60)) : null;
+  const weapon = p.weaponId ? findWeapon(actor, str(p.weaponId, 80)) : null;
   if (p.weaponId && !weapon) ctx.fail('Weapon not found');
   // A spirit's natural attacks hit the physical plane only when it is materialized (SR5 p. 398); astral: magic/astralAttack.
   if (weapon?.natural && actor.spirit && !actor.spirit.materialized) ctx.fail('{name} is in astral form: materialize it, or make an astral attack', { name: actor.name });
@@ -1856,7 +1857,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
 function rollMultiple(ctx: ActionContext, p: AttackRollPayload) {
   const actor = actorOf(ctx, str(p.actorId, 60));
   if (!ctx.owns(actor.id)) ctx.fail('You can only roll for your own character');
-  const weapon = p.weaponId ? (actor.weapons || []).find((w) => w && w.id === str(p.weaponId, 60)) : null;
+  const weapon = p.weaponId ? findWeapon(actor, str(p.weaponId, 80)) : null;
   if (!weapon) ctx.fail('Multiple attacks need a weapon');
   if (isAreaWeapon(weapon) || weapon.vehicleId) ctx.fail('Multiple attacks: not with an area or a vehicle weapon');
   if (p.calledShot) ctx.fail('Multiple attacks: no called shot (one Free Action per Action Phase)');
