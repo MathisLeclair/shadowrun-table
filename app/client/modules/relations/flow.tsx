@@ -3,6 +3,7 @@
 import { Handle, Position, BaseEdge, EdgeLabelRenderer, useConnection, useInternalNode, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './relations.css';
+import type { CSSProperties } from 'react';
 import { cx } from '../../lib/ui.tsx';
 import { t } from '../../lib/i18n.ts';
 import { REL_STATUSES, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
@@ -26,7 +27,14 @@ export type CardData = {
   pin?: PartyPinColor;
   /** The party gave the pin a card type (its icon instead of the pen). */
   pinKind?: boolean;
+  /** A pinned handout / news item (its icon when it has no image). */
+  file?: 'handout' | 'news';
+  /** A runner of the team (round portrait in the runner's colour). */
+  team?: string;
 };
+
+/** Icons of pinned files. */
+export const FILE_ICONS = { handout: '✉', news: '📰' } as const;
 export type CardFlowNode = Node<CardData, 'card'>;
 /** A stored link, or an automatic one (`derived`, drawn dotted, never stored). */
 export type LinkData = { derived?: DerivedLink; label: string; offset: number };
@@ -36,12 +44,16 @@ const statusLabel = (s: string) => REL_STATUSES.find((x) => x.id === s)?.label |
 
 export function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
   const connection = useConnection();
-  const { kind, status, name, subtitle, image, missing, reveal, editable, fresh, pin, pinKind } = data;
+  const { kind, status, name, subtitle, image, missing, reveal, editable, fresh, pin, pinKind, file, team } = data;
   return (
-    <div className={cx('rel-card', `rk-${kind}`, `rs-${status}`, selected && 'sel', fresh && 'fresh', pin && `rel-pin pc-${pin}`)} title={subtitle ? `${name} — ${subtitle}` : name}>
+    <div
+      className={cx('rel-card', `rk-${kind}`, `rs-${status}`, selected && 'sel', fresh && 'fresh', pin && `rel-pin pc-${pin}`, team !== undefined && 'rel-team')}
+      style={team ? ({ '--team': team } as CSSProperties) : undefined}
+      title={subtitle ? `${name} — ${subtitle}` : name}
+    >
       {/* Drop zone covering the whole card while a link is being drawn; the knob on the right starts one. */}
       {editable && <Handle type="target" position={Position.Left} className={cx('rel-drop', connection.inProgress && 'on')} isConnectableStart={false} />}
-      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{pin && !pinKind ? '✎' : nodeKindDef(kind).icon}</span>}
+      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{file ? FILE_ICONS[file] : team !== undefined ? name.slice(0, 1).toUpperCase() : pin && !pinKind ? '✎' : nodeKindDef(kind).icon}</span>}
       <div className="rel-card-text">
         <div className="rel-card-name">{name}</div>
         {subtitle && <div className="rel-card-sub">{subtitle}</div>}

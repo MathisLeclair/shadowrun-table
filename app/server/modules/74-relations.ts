@@ -3,11 +3,11 @@
 // district, quest, thread: `ref`), whose live name and portrait the board shows. The GM reveals cards and links to
 // players, who receive only those (`playerRelations`: their investigation board in Dossiers).
 // See docs/modules/relations.md and docs/design/relations.md.
-import type { ActionContext, PartyLink, PartyNode, RelLink, RelNode, RelRef, RelRefType, RelationsState, ServerModule, TableState, UserId } from '../../shared/types.ts';
+import type { ActionContext, PartyFileRef, PartyLink, PartyNode, RelLink, RelNode, RelRef, RelRefType, RelationsState, ServerModule, TableState, UserId } from '../../shared/types.ts';
 import { deepClone } from '../../shared/util.ts';
 import { errorBody } from '../lib/i18n.ts';
 import {
-  PARTY_COLORS, REL_LIMITS as L, REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_PLAYER_LIMITS as PL, REL_REF_TYPES, REL_STATUS_IDS, forceLayout, freeSpot, kindForRef, linkKindDef, playerRelations, refInfo,
+  PARTY_COLORS, teamActorIds, REL_LIMITS as L, REL_LINK_KIND_IDS, REL_NODE_KIND_IDS, REL_PLAYER_LIMITS as PL, REL_REF_TYPES, REL_STATUS_IDS, forceLayout, freeSpot, kindForRef, linkKindDef, playerRelations, refInfo,
 } from '../../shared/relations.ts';
 
 type Raw = Record<string, unknown>;
@@ -57,9 +57,11 @@ export function ensureRelations(state: TableState): RelationsState {
   party.links = isObj(party.links) ? party.links : {};
   party.positions = isObj(party.positions) ? party.positions : {};
   party.teamNotes = isObj(party.teamNotes) ? party.teamNotes : {};
-  const exists = (id: string) => !!party.nodes[id] || !!r.nodes[id];
+  // The runners of the team (`team:<actorId>`) are on the board too: party links and positions may point at them.
+  const team = teamActorIds(state);
+  const exists = (id: string) => !!party.nodes[id] || !!r.nodes[id] || team.has(id);
   for (const [id, l] of Object.entries(party.links)) if (!l || !exists(l.from) || !exists(l.to)) delete party.links[id];
-  for (const id of Object.keys(party.positions)) if (!r.nodes[id]) delete party.positions[id];
+  for (const id of Object.keys(party.positions)) if (!r.nodes[id] && !team.has(id)) delete party.positions[id];
   for (const id of Object.keys(party.teamNotes)) if (!r.nodes[id]) delete party.teamNotes[id];
   // Links whose ends are gone (hand-edited state) are dropped; reveal fields get their defaults (boards made before #116).
   for (const [id, l] of Object.entries(r.links)) {
@@ -101,6 +103,16 @@ function partySlice(ctx: ActionContext): RelationsState {
 function canSee(ctx: ActionContext, n: RelNode | undefined): boolean {
   if (!n) return false;
   return ctx.isGM || n.revealedTo === 'all' || n.revealedTo.includes(ctx.user.id);
+}
+/** A handout / news item `{ type, id }` revealed to the acting player (any for the GM), with its title; else fails. */
+function visibleFile(ctx: ActionContext, v: unknown): { ref: PartyFileRef; title: string } {
+  if (!isObj(v) || (v.type !== 'handout' && v.type !== 'news')) return ctx.fail('Invalid reference');
+  const id = str(v.id, 80);
+  const c = ctx.state.campaign;
+  const item = v.type === 'handout' ? (c?.handouts || []).find((h) => h.id === id) : (c?.news || []).find((nw) => nw.id === id);
+  const to = item?.revealedTo;
+  if (!item || !(ctx.isGM || to === 'all' || (Array.isArray(to) && to.includes(ctx.user.id)))) return ctx.fail('Card not found');
+  return { ref: { type: v.type, id }, title: 'title' in item ? item.title : item.headline };
 }
 function ownPin(ctx: ActionContext, nodeId: unknown): PartyNode {
   const r = partySlice(ctx);
@@ -238,7 +250,7 @@ const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/[
 export function resolveRefByName(state: TableState, ref: { type?: string; name?: string }): RelRef | null {
   const key = fold(ref.name);
   if (!key) return null;
-  const types: RelRefType[] = oneOf(REL_REF_TYPES, ref.type) ? [ref.type] : ['actor', 'template', 'map', 'district', 'quest', 'thread'];
+  const types: RelRefType[] = oneOf(REL_REF_TYPES, ref.type) ? [ref.type] : ['actor', 'template', 'map', 'district', 'quest', 'thread', 'handout', 'news'];
   for (const type of types) {
     let hit: string | undefined;
     if (type === 'actor') {
@@ -249,6 +261,8 @@ export function resolveRefByName(state: TableState, ref: { type?: string; name?:
     else if (type === 'district') hit = (state.city?.districts || []).find((d) => fold(d.name) === key || d.id === ref.name)?.id;
     else if (type === 'quest') hit = (state.campaign?.quests || []).find((q) => fold(q.title) === key)?.id;
     else if (type === 'thread') hit = (state.campaign?.threads || []).find((t) => fold(t.label) === key)?.id;
+    else if (type === 'handout') hit = (state.campaign?.handouts || []).find((h) => fold(h.title) === key)?.id;
+    else if (type === 'news') hit = (state.campaign?.news || []).find((nw) => fold(nw.headline) === key)?.id;
     if (hit) return { type, id: hit };
   }
   return null;
@@ -641,17 +655,25 @@ const mod: ServerModule = {
     // { label, note?, color?, kind?, status?, x?, y? } → id
     'relations/partyAddNode': {
       role: 'any',
-      handler(ctx: ActionContext, p: { label?: unknown; note?: unknown; color?: unknown; kind?: unknown; status?: unknown; x?: unknown; y?: unknown }) {
+      handler(ctx: ActionContext, p: { label?: unknown; note?: unknown; color?: unknown; kind?: unknown; status?: unknown; x?: unknown; y?: unknown; file?: unknown }) {
         const r = partySlice(ctx);
+        // A handout / news item this player received: one pin per file (pinning it again finds the existing one).
+        const file = p?.file !== undefined ? visibleFile(ctx, p.file) : null;
+        if (file) {
+          const pinned = Object.values(r.party.nodes).find((x) => x.file?.type === file.ref.type && x.file.id === file.ref.id);
+          if (pinned) return pinned.id;
+        }
         if (Object.keys(r.party.nodes).length >= PL.partyNodes) ctx.fail('The board is full ({n} cards at most)', { n: PL.partyNodes });
-        const label = line(p?.label, PL.label);
+        const label = line(p?.label, PL.label) || (file ? line(file.title, PL.label) : '');
         if (!label) return ctx.fail('Give the card a name');
         const n: PartyNode = {
           id: ctx.uid('pn'), label, note: str(p.note, PL.note), color: oneOf(PARTY_COLORS, p.color) ? p.color : 'amber',
           x: coord(p.x), y: coord(p.y), createdBy: ctx.user.id, ts: ctx.now,
         };
         if (oneOf(REL_NODE_KIND_IDS, p.kind)) n.kind = p.kind;
+        else if (file) n.kind = file.ref.type === 'news' ? 'event' : 'thing';
         if (oneOf(REL_STATUS_IDS, p.status) && p.status !== 'active') n.status = p.status;
+        if (file) n.file = file.ref;
         r.party.nodes[n.id] = n;
         return n.id;
       },
@@ -692,6 +714,7 @@ const mod: ServerModule = {
       handler(ctx: ActionContext, { moves }: { moves?: unknown }) {
         const r = partySlice(ctx);
         if (!Array.isArray(moves) || moves.length > L.moves) return ctx.fail('Invalid list');
+        const team = teamActorIds(ctx.state);
         let moved = 0;
         for (const m of moves) {
           if (!isObj(m)) continue;
@@ -701,7 +724,7 @@ const mod: ServerModule = {
             pin.x = coord(m.x);
             pin.y = coord(m.y);
             moved++;
-          } else if (canSee(ctx, r.nodes[id])) {
+          } else if (canSee(ctx, r.nodes[id]) || team.has(id)) {
             r.party.positions[id] = { x: coord(m.x), y: coord(m.y) };
             moved++;
           }
@@ -718,7 +741,8 @@ const mod: ServerModule = {
         if (Object.keys(r.party.links).length >= PL.partyLinks) ctx.fail('Too many links ({n} at most)', { n: PL.partyLinks });
         const from = String(p?.from ?? '');
         const to = String(p?.to ?? '');
-        const ok = (id: string) => !!r.party.nodes[id] || canSee(ctx, r.nodes[id]);
+        const team = teamActorIds(ctx.state);
+        const ok = (id: string) => !!r.party.nodes[id] || canSee(ctx, r.nodes[id]) || team.has(id);
         if (!ok(from) || !ok(to)) return ctx.fail('Card not found');
         if (from === to) ctx.fail('A card cannot be linked to itself');
         const l: PartyLink = { id: ctx.uid('pl'), from, to, label: line(p.label, PL.label), createdBy: ctx.user.id, ts: ctx.now };

@@ -37,7 +37,12 @@ export const REF_TYPE_LABELS: Record<RelRefType, string> = {
   district: tk('District'),
   quest: tk('Quest'),
   thread: tk('Plot thread'),
+  handout: tk('Handout'),
+  news: tk('News item'),
 };
+
+/** What opens through the Campaign page (its `nav.open`). */
+export type CampaignRefKind = 'quest' | 'thread' | 'handout' | 'news';
 
 /** Label of the button that opens what a ref points to. */
 export function openLabel(ref: RelRef): string {
@@ -52,13 +57,17 @@ export function openLabel(ref: RelRef): string {
       return t('Open Seattle');
     case 'quest':
       return t('Open quest');
+    case 'handout':
+      return t('Open handout');
+    case 'news':
+      return t('Open news item');
     default:
       return t('Open thread');
   }
 }
 
 /** Opens what a ref points to. Quests and threads go through the Campaign page (`openCampaign`). */
-export function openRef(ref: RelRef, openCampaign: (kind: 'quest' | 'thread', id: string) => void): void {
+export function openRef(ref: RelRef, openCampaign: (kind: CampaignRefKind, id: string) => void): void {
   switch (ref.type) {
     case 'actor':
       openSheet(ref.id);
@@ -74,6 +83,8 @@ export function openRef(ref: RelRef, openCampaign: (kind: 'quest' | 'thread', id
       break;
     case 'quest':
     case 'thread':
+    case 'handout':
+    case 'news':
       openCampaign(ref.type, ref.id);
       break;
   }
@@ -99,6 +110,9 @@ export function refOptions(game: GameView): RefOption[] {
   const c = game.campaign as { quests?: Array<{ id: string; title: string }>; threads?: Array<{ id: string; label: string }> };
   for (const q of c?.quests || []) out.push({ ref: { type: 'quest', id: q.id }, name: q.title || q.id, group: t('Quests') });
   for (const th of c?.threads || []) out.push({ ref: { type: 'thread', id: th.id }, name: th.label || th.id, group: t('Plot threads') });
+  const files = game.campaign as { handouts?: Array<{ id: string; title: string }>; news?: Array<{ id: string; headline: string }> };
+  for (const h of files?.handouts || []) out.push({ ref: { type: 'handout', id: h.id }, name: h.title || h.id, group: t('Player handouts') });
+  for (const nw of files?.news || []) out.push({ ref: { type: 'news', id: nw.id }, name: nw.headline || nw.id, group: t('News') });
   return out.sort((a, b) => compare(a.group, b.group) || compare(a.name, b.name));
 }
 
@@ -167,7 +181,7 @@ export function BoardOutPlaceholder({ pane }: { pane: string }) {
 
 /** Quest / thread request of the GM board (`campaignOpen` in the UI store, read by the Campaign page). */
 export interface CampaignOpen {
-  kind: 'quest' | 'thread';
+  kind: CampaignRefKind;
   id: string;
   nonce: number;
 }

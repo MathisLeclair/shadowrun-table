@@ -236,7 +236,10 @@ try {
     assert.ok(rel());
     assert.equal(typeof rel().nodes, 'object');
     assert.equal(rel().settings.autoLinks, true);
-    assert.deepEqual(p1.state.relations, { player: true, nodes: {}, links: {}, party: { nodes: {}, links: {}, teamNotes: {} }, partyBoard: true });
+    const { team, ...rest } = p1.state.relations as PlayerRelationsView;
+    assert.deepEqual(rest, { player: true, nodes: {}, links: {}, party: { nodes: {}, links: {}, teamNotes: {} }, partyBoard: true });
+    const pcs = Object.values(gm.state.actors).filter((a) => a.type === 'pc' && !a.retired).map((a) => 'team:' + a.id).sort();
+    assert.deepEqual(Object.keys(team).sort(), pcs, 'the runners of the team are on the board');
   });
 
   let corp = '';
@@ -595,6 +598,51 @@ try {
     const denied = await fetch(`${srv.url}/api/relations/export`);
     assert.notEqual(denied.status, 200);
     for (const id of Object.values(rep.ids) as string[]) await gm.send('relations/deleteNode', { nodeId: id });
+  });
+
+  await test('party board: handouts and news received pinned once, runners of the team linked and moved', async () => {
+    const u1 = p1.state.me.id;
+    const pc = Object.values(gm.state.actors).find((a) => a.type === 'pc' && !a.retired)!;
+    const hid = await gm.send<string>('campaign/addHandout', { title: 'Floor plan', body: 'secret', image: '' });
+    const secret = await gm.send<string>('campaign/addHandout', { title: 'Not yours', body: '', image: '' });
+    const nid = await gm.send<string>('campaign/addNews', { headline: 'Runners hit Renraku', actorIds: [pc.id] });
+    await gm.send('campaign/revealHandout', { handoutId: hid, to: [u1] });
+    await gm.send('campaign/revealNews', { newsId: nid, to: 'all' });
+    const pin = await p1.send<string>('relations/partyAddNode', { file: { type: 'handout', id: hid }, x: 1, y: 2 });
+    assert.equal(await p1.send<string>('relations/partyAddNode', { file: { type: 'handout', id: hid } }), pin, 'pinned once');
+    await assert.rejects(p1.send('relations/partyAddNode', { file: { type: 'handout', id: secret } }), /not found/, 'not received');
+    await assert.rejects(p1.send('relations/partyAddNode', { file: { type: 'map', id: hid } }), /Invalid reference/);
+    const npin = await p1.send<string>('relations/partyAddNode', { file: { type: 'news', id: nid } });
+    await settle();
+    const v = p1.state.relations as PlayerRelationsView;
+    assert.deepEqual([v.party.nodes[pin].label, v.party.nodes[pin].kind, v.party.nodes[pin].file], ['Floor plan', 'thing', { type: 'handout', id: hid }]);
+    assert.deepEqual([v.party.nodes[npin].label, v.party.nodes[npin].kind], ['Runners hit Renraku', 'event']);
+    // A runner: linked to a pin, moved by the party; a retired runner leaves the board with its links.
+    const tid = 'team:' + pc.id;
+    assert.equal(v.team[tid].name, pc.name);
+    const link = await p1.send<string>('relations/partyAddLink', { from: npin, to: tid });
+    await p1.send('relations/partyMove', { moves: [{ id: tid, x: 300, y: 40 }] });
+    await assert.rejects(p1.send('relations/partyAddLink', { from: npin, to: 'team:nobody' }), /not found/);
+    await settle();
+    const v2 = p1.state.relations as PlayerRelationsView;
+    assert.deepEqual([v2.team[tid].x, v2.team[tid].y], [300, 40]);
+    assert.ok(v2.party.links[link]);
+    await gm.send('actor/update', { actorId: pc.id, patch: { retired: true } });
+    await gm.send('relations/settings', { autoLinks: true }); // any action: ensureRelations cleans up
+    await settle();
+    const v3 = p1.state.relations as PlayerRelationsView;
+    assert.ok(!v3.team[tid] && !v3.party.links[link], 'retired: off the board, links dropped');
+    await gm.send('actor/update', { actorId: pc.id, patch: { retired: false } });
+    // GM: handout / news cards; a news card is linked to its runners automatically.
+    const nc = await gm.send<string>('relations/addNode', { node: { ref: { type: 'news', id: nid } } });
+    const ac = await gm.send<string>('relations/addNode', { node: { ref: { type: 'actor', id: pc.id } } });
+    const hc = await gm.send<string>('relations/addNode', { node: { ref: { type: 'handout', id: hid } } });
+    await settle();
+    assert.deepEqual([rel().nodes[nc].kind, rel().nodes[hc].kind], ['event', 'thing']);
+    assert.equal(nodeName(gm.state as unknown as RefSource, rel().nodes[hc]), 'Floor plan');
+    const auto = deriveLinks(gm.state as unknown as RefSource, Object.values(rel().nodes), Object.values(rel().links));
+    assert.ok(auto.some((l) => l.reason === 'news-about' && l.from === nc && l.to === ac));
+    for (const id of [nc, ac, hc, pin, npin]) await (rel().nodes[id] ? gm.send('relations/deleteNode', { nodeId: id }) : gm.send('relations/partyDeleteNode', { nodeId: id }));
   });
 
   await test('settings: auto links toggle', async () => {

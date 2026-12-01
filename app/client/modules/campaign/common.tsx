@@ -481,8 +481,10 @@ interface HandoutCardProps {
   open?: boolean;
   onToggle?: () => void;
   stamp?: ReactNode;
+  /** Buttons under the open document (« 📌 Pin to the board »). */
+  actions?: ReactNode;
 }
-export function HandoutCard({ handout, unread, open = true, onToggle, stamp }: HandoutCardProps) {
+export function HandoutCard({ handout, unread, open = true, onToggle, stamp, actions }: HandoutCardProps) {
   const [zoom, setZoom] = useState(false);
   const h = handout;
   return (
@@ -507,6 +509,7 @@ export function HandoutCard({ handout, unread, open = true, onToggle, stamp }: H
             </button>
           )}
           {h.body ? <Markdown className="dos-md" text={h.body} /> : !h.image && <div className="faint small">{t('Empty document.')}</div>}
+          {actions && <div className="dos-card-actions">{actions}</div>}
         </div>
       )}
       {zoom && (
@@ -531,6 +534,8 @@ interface NewsCardProps {
   district?: string;
   /** Names of the runners the story is about. */
   actors?: string[];
+  /** Buttons under the open story (« 📌 Pin to the board »). */
+  actions?: ReactNode;
 }
 const outletInitials = (s: string) =>
   s
@@ -539,7 +544,7 @@ const outletInitials = (s: string) =>
     .slice(0, 3)
     .map((w) => w[0].toUpperCase())
     .join('');
-export function NewsCard({ item, unread, open = true, onToggle, district, actors }: NewsCardProps) {
+export function NewsCard({ item, unread, open = true, onToggle, district, actors, actions }: NewsCardProps) {
   const style = newsStyleDef(item.style).id;
   const outlet = outletOf(item);
   // In-world date only (the real reveal date would break the fiction).
@@ -577,6 +582,7 @@ export function NewsCard({ item, unread, open = true, onToggle, district, actors
               ))}
             </div>
           )}
+          {actions && <div className="dos-card-actions">{actions}</div>}
         </div>
       )}
       {style !== 'bbs' && style !== 'tabloid' && (
