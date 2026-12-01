@@ -52,6 +52,8 @@ The table plays one ladder for everyone with a device (`connectionOf`, shared/ma
 - **Wireless bonuses follow the ladder**: `performRoll` (and the roll dialog) force the `wireless` condition on in AR
   and VR, off in Off and On; items switched to « wireless off » never get them. NPCs: AR unless their sheet's PAN is
   offline (an NPC decker the GM put in VR keeps VR). Only the GM rolling a character with no device keeps the switch.
+  Gear actions follow the same rule (`wirelessActive`): autopicker dice, sequencer / passkey +1, the trauma patch's
+  automatic stabilization need the user in AR or VR.
 
 ## Spotting icons (SR5 p. 235, spotting table p. 240)
 

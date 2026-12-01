@@ -261,6 +261,16 @@ export function connectionOf(actor: ActorLike | null | undefined, persona: { onl
 }
 /** Wireless bonuses follow the connection: on in AR and VR, off when Off or On. */
 export const wirelessOn = (c: Connection): boolean => WIRELESS_MODES.includes(c as MatrixMode);
+/**
+ * Are the character's wireless bonuses on (gear actions: autopicker dice, sequencer +1, trauma patch…)? The connection
+ * ladder decides for a character with a device; with no Matrix device at all, the item's own wireless stands.
+ */
+export function wirelessActive(actor: ActorLike | null | undefined, persona: { online?: boolean | null; mode?: MatrixMode | null; pan?: unknown } | null | undefined): boolean {
+  if (!actor) return true;
+  const withDevice = !!(actor.matrix || panMaster(actor) || panDevices(actor).length);
+  if (actor.type !== 'npc' && !persona && !withDevice) return true;
+  return wirelessOn(connectionOf(actor, persona, withDevice));
+}
 
 const MENTAL_LABEL: Record<string, string> = { INT: tk('Intuition'), WIL: tk('Willpower'), LOG: tk('Logic') };
 
