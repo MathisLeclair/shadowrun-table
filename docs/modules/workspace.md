@@ -102,8 +102,11 @@ initiative, handout, public rolls.
 
 Same login (the token is per browser), its own Socket.IO connection, so it is live on its own. It mounts the tab, the
 sheet modal and `popoutGlobalComponents` (the global components minus `AudioEngine`: the main window plays the
-ambience). Each window has its **own UI store**: selection, target, `viewMapId`… are not shared between windows, and
-`goTab()` inside a pop-out does nothing visible. Window name `sr-pane-<slug>-<tab>`: popping the same tab again
+ambience). Each window has its **own UI store**: selection, target, `viewMapId`… are not shared between windows. A
+main tab asked for inside a pop-out (`goTab()`, `setUI({ mainTab })`: open a map, a quest…) goes to the table window
+with the whole patch (`sendUI(null, patch)`, installed by `PopoutShell` as the main-tab guard), which comes to the front
+when the browser allows it. Ask for the tab and its keys in one patch (`setUI({ viewMapId, mainTab: 'map' })`): keys set
+in an earlier call stay in the pop-out's store. Window name `sr-pane-<slug>-<tab>`: popping the same tab again
 brings its window back. A blocked pop-up shows a toast.
 
 A popped-out tab leaves the table window while its window is open, and comes back when that window closes:
@@ -113,11 +116,18 @@ A popped-out tab leaves the table window while its window is open, and comes bac
   opened by hand, which a script can't close, turns into a table window instead). Phones ignore it and keep their dock.
 - **Single dock tabs** (`?pane=log`…, no button any more, only by URL) leave the dock; with every dock tab out, the
   dock folds away.
+- **Views that only open in their own window** (registry `paneTabs`: `board`, the players' investigation board;
+  `connections`, the GM's relationship board): opened by a « ⧉ Own window » button inside their page, not listed in the
+  top bar. Their page shows a placeholder meanwhile (« Show its window » / « Bring it back here »), and the window has
+  « ⇲ Put back ». See [relations.md](relations.md#board-in-its-own-window).
 - **Main** tabs leave the main pane, the split pane and the floats (`popTab()` in `layout.ts`: popping the main tab
   hands the main pane to the split tab, else to the next tab). The top bar still lists them, dimmed and marked ⧉:
   click brings the window to the front, right-click → « Bring back to this window » closes it (when the browser lets
   a script close it) and shows the tab in the main pane. `goTab()` to a popped tab leaves the main pane alone. If
   every main tab is out, they all show here anyway.
+
+Other windows of the table get UI-store patches on the same channel: `sendUI(to, patch)` (`to` = the pop-out showing
+that tab, `null` = the table window).
 
 How the table window knows: each pop-out says « open » / « closed » on the `sr-popouts-<slug>` BroadcastChannel. While tabs are out, the table window pings every 3 s and each
 pop-out answers « open » (so a reload of the table window still knows). A tab silent for 10 s comes back, because
@@ -136,5 +146,6 @@ pop-out answers « open » (so a reload of the table window still knows). A tab 
   state in the component (`useState`), not in module-level variables.
 - `setUI({ mainTab: id })` / `goTab(id)` for a tab already shown in the split pane or a floating panel leaves the main
   pane alone (the floating panel comes to the front); the other keys of the patch still apply (`focusTokenId`…).
-  This is `setMainTabGuard()` in `ui-store.ts`, installed by the workspace.
+  This is `setMainTabGuard((id, patch) => …)` in `ui-store.ts`, installed by the workspace (and by pop-out windows,
+  which send the patch to the table window).
 - Drags set the DOM directly and save once on release, so panes don't re-render on every pointer move.

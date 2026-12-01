@@ -2,7 +2,7 @@
 // Pure moves are in layout.ts; the UI is client/modules/core/Workspace.tsx. See docs/modules/workspace.md.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TABLE } from './net.ts';
-import { toast } from './ui-store.ts';
+import { toast, setUI, type UIState } from './ui-store.ts';
 import { t } from './i18n.ts';
 import { DEFAULT_LAYOUT, sanitizeLayout, type Layout } from './layout.ts';
 
@@ -72,7 +72,9 @@ export const POPOUT_TAB: string | null = (() => {
 // handles at once (its timers would be throttled). Windows opened from here are also checked with w.closed.
 // ---------------------------------------------------------------------------
 // open / closed: a pop-out came / went · back: a pop-out gives its tab back now · close: the table window takes it back.
-type PopMsg = { type: 'open' | 'closed' | 'back' | 'close'; tab: string } | { type: 'ping' };
+// ui: a UI-store patch for another window — `to` = the pop-out of that tab, null = the table window (a pop-out asking for
+// a main tab it doesn't show: open a map, a quest…).
+type PopMsg = { type: 'open' | 'closed' | 'back' | 'close'; tab: string } | { type: 'ping' } | { type: 'ui'; to: string | null; patch: Partial<UIState> };
 const PING_MS = 3000;
 const STALE_MS = 10000;
 
@@ -144,6 +146,7 @@ if (POPOUT_TAB) {
     channel.onmessage = (e: MessageEvent<PopMsg>) => {
       const m = e.data;
       if (m?.type === 'ping' && !released) post({ type: 'open', tab });
+      else if (m?.type === 'ui' && m.to === tab) setUI(m.patch);
       else if (m?.type === 'close' && m.tab === tab) {
         // « Bring back here » from the table window. A tab the user opened by hand can't be closed by script: it stays,
         // but stops claiming the tab (until it is reloaded).
@@ -158,6 +161,10 @@ if (POPOUT_TAB) {
   if (channel)
     channel.onmessage = (e: MessageEvent<PopMsg>) => {
       const m = e.data;
+      if (m?.type === 'ui') {
+        if (m.to === null) setUI(m.patch);
+        return;
+      }
       if (!m || m.type === 'ping' || m.type === 'close' || typeof m.tab !== 'string') return;
       if (m.type === 'open') setPopped(m.tab, true);
       else if (m.type === 'back') setPopped(m.tab, false);
@@ -183,6 +190,20 @@ export function putBack() {
   setTimeout(() => {
     if (!window.closed) location.href = location.pathname;
   }, 300);
+}
+
+/**
+ * Hand a UI-store patch to another window of this table: the pop-out showing `to`, or the table window (null). The
+ * table window is brought to the front when it can be (the browser may refuse).
+ */
+export function sendUI(to: string | null, patch: Partial<UIState>) {
+  post({ type: 'ui', to, patch });
+  if (to === null)
+    try {
+      window.opener?.focus();
+    } catch {
+      /* ignore */
+    }
 }
 
 /** The tabs currently open in their own window (left out of this window). */

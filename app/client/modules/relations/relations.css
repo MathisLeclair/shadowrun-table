@@ -179,3 +179,12 @@
 .rel-color { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; background: var(--k); cursor: pointer; }
 .rel-color.on { border-color: var(--text); }
 .rel-swatch-party { background: transparent; border: 2px dashed var(--amber); }
+
+/* A board alone in its own window (BoardPanes.tsx): it fills the window. */
+.rel-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.rel-pane > .rel-page { flex: 1; min-height: 0; }
+.rel-pane .rel-main { flex: 1; height: auto; min-height: 0; }
+.rel-pane > .rel-dossier-pane { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; }
+.rel-dossier-pane .rel-dossier-canvas { flex: 1; height: auto; min-height: 0; }
+/* Where a board was while it is in its own window. */
+.rel-out { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 12px; border: 1px dashed var(--line2); border-radius: var(--radius); margin: 6px 0; }

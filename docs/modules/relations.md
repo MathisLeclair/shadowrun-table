@@ -146,6 +146,16 @@ A pair already joined by a stored link gets no automatic link, and each pair is 
 panel: where it comes from and « Make it a real link » (stores it with that kind, label and direction, so it can be
 edited, coloured and later revealed).
 
+## Board in its own window
+
+« ⧉ Own window » on the GM board's toolbar and on the investigation board's header (not on phones) opens the board
+alone in a window (`?pane=connections` / `?pane=board`, registry `paneTabs`, `BoardPanes.tsx`; components in
+`common.tsx`: `BoardWindowButton`, `BoardOutPlaceholder`, `BOARD_PANES`). The board fills the window; the page it came
+from (Campaign › Connections, Files) shows a placeholder. In that window, opening a map, the bestiary or Seattle goes to
+the table window; a quest or thread too (`campaignOpen { kind, id, nonce }` in the UI store, read by the Campaign page);
+sheets open in the window itself. `showOnBoard()` sends its `relFocus` to the board's window when it is out
+(`sendUI('connections', …)`) and brings it to the front.
+
 ## Show on board
 
 `showOnBoard(ref)` / `<ShowOnBoardButton refTo={ref} />` (`client/modules/relations/common.tsx`), on the GM sheet

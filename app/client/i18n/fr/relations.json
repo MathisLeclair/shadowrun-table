@@ -152,5 +152,12 @@
   "What the team thinks: theories, things to check… (shared with the team)": "Ce qu'en pense l'équipe : théories, choses à vérifier… (partagé avec l'équipe)",
   "Plain line": "Trait simple",
   "Lead": "Piste",
-  "noun::Place": "Lieu"
+  "noun::Place": "Lieu",
+  "Put the board back in the table window": "Remettre le tableau dans la fenêtre de la table",
+  "Put back": "Remettre",
+  "Open the board alone in its own window (another screen…)": "Ouvrir le tableau seul dans sa propre fenêtre (autre écran…)",
+  "Own window": "Fenêtre à part",
+  "The board is open in its own window.": "Le tableau est ouvert dans sa propre fenêtre.",
+  "Show its window": "Afficher sa fenêtre",
+  "Bring it back here": "Le ramener ici"
 }

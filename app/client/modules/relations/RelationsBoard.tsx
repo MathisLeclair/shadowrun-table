@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, ConnectionMode, MarkerType, applyNodeChanges, useReactFlow, type Connection, type NodeChange } from '@xyflow/react';
 import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
 import { Button, Empty, Select, Toggle, confirmAction, cx } from '../../lib/ui.tsx';
-import { setUI, toast, useUI } from '../../lib/ui-store.ts';
+import { setUI, toast, useUI, isNarrow } from '../../lib/ui-store.ts';
+import { usePoppedOut } from '../../lib/layout-store.ts';
 import { api, send } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
 import { cardMatches, deriveLinks, forceLayout, freeSpot, linkKindDef, neighbourhood, playerRelations, revealState, type DerivedLink } from '/shared/relations.ts';
-import { cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
+import { BOARD_PANES, BoardOutPlaceholder, BoardWindowButton, cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
 import { refInfo } from '/shared/relations.ts';
 import { AutoLinkPanel, LinkPanel, NodePanel } from './RelPanels.tsx';
 import AddNodeModal from './AddNodeModal.tsx';
@@ -24,6 +25,8 @@ export type Selection = { type: 'node' | 'link' | 'auto'; id: string } | null;
 interface BoardProps {
   game: GameView;
   openCampaign: (kind: 'quest' | 'thread', id: string) => void;
+  /** Alone in its own window (BoardPanes.tsx): fills it. */
+  pane?: boolean;
 }
 
 function toFlowNode(game: GameView, n: RelNode, selected: boolean): CardFlowNode {
@@ -254,6 +257,7 @@ function Board({ game, openCampaign }: BoardProps) {
   return (
     <div className="rel-page">
       <div className="rel-toolbar">
+        {!isNarrow() && <BoardWindowButton pane={BOARD_PANES.gm} />}
         <Button variant="primary" small onClick={() => setAdding(true)}>
           {t('+ Add a card')}
         </Button>
@@ -386,9 +390,11 @@ function Board({ game, openCampaign }: BoardProps) {
 }
 
 export default function RelationsBoard(props: BoardProps) {
+  const out = usePoppedOut().has(BOARD_PANES.gm) && !props.pane;
   if (!relationsOf(props.game)) {
     return <Empty>{t('The relationship board is not loaded on the server.')}</Empty>;
   }
+  if (out) return <BoardOutPlaceholder pane={BOARD_PANES.gm} />;
   return (
     <ReactFlowProvider>
       <Board {...props} />
