@@ -201,3 +201,17 @@
 .rel-file-item:hover { border-color: var(--cyan); }
 .rel-file-item .grow { display: flex; flex-direction: column; min-width: 0; }
 .rel-file-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Card kind icons (icons.tsx, game-icons.net): the drawing fills the icon box, in the kind's colour. */
+.rel-svg { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
+.rel-icon .rel-svg { width: 100%; height: 100%; }
+.rel-icon { padding: 3px; }
+.rel-icon.big { padding: 4px; }
+.rel-chip .rel-svg, .rel-legend-row .rel-svg { color: var(--k); }
+.rel-icon.rk-person { --k: var(--rel-person); }
+.rel-icon.rk-org { --k: var(--rel-org); }
+.rel-icon.rk-place { --k: var(--rel-place); }
+.rel-icon.rk-thing { --k: var(--rel-thing); }
+.rel-icon.rk-event { --k: var(--rel-event); }
+.rel-icon.rk-quest { --k: var(--rel-quest); }
+.rel-icon.rk-thread { --k: var(--rel-thread); }

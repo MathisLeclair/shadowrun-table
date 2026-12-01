@@ -8,6 +8,7 @@ import { REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, linkKindDef, nodeKindDef,
 import { MdEditor } from '../campaign/common.tsx';
 import { REF_TYPE_LABELS, cardImage, cardMissing, cardName, openLabel, openRef, refSource, relationsOf, type CampaignRefKind } from './common.tsx';
 import type { Selection } from './RelationsBoard.tsx';
+import { BoardIcon } from './icons.tsx';
 import type { GameView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
 interface NodePanelProps {
@@ -41,7 +42,7 @@ export function NodePanel({ game, node, onSelect, openCampaign }: NodePanelProps
   return (
     <div className="rel-panel">
       <div className="rel-panel-head">
-        {image ? <img className="rel-panel-portrait" src={image} alt="" /> : <span className="rel-icon big">{nodeKindDef(node.kind).icon}</span>}
+        {image ? <img className="rel-panel-portrait" src={image} alt="" /> : <span className={`rel-icon big rk-${node.kind}`}><BoardIcon name={node.kind} /></span>}
         <div className="grow">
           <div className="rel-panel-title">{name}</div>
           {node.ref && (

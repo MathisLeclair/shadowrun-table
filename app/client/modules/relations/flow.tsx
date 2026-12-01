@@ -5,6 +5,7 @@ import '@xyflow/react/dist/style.css';
 import './relations.css';
 import type { CSSProperties } from 'react';
 import { cx } from '../../lib/ui.tsx';
+import { BoardIcon } from './icons.tsx';
 import { t } from '../../lib/i18n.ts';
 import { REL_STATUSES, nodeKindDef, type DerivedLink } from '/shared/relations.ts';
 import type { PartyPinColor, RelNodeKind, RelStatus } from '../../../shared/types.ts';
@@ -33,8 +34,7 @@ export type CardData = {
   team?: string;
 };
 
-/** Icons of pinned files. */
-export const FILE_ICONS = { handout: '✉', news: '📰' } as const;
+
 export type CardFlowNode = Node<CardData, 'card'>;
 /** A stored link, or an automatic one (`derived`, drawn dotted, never stored). */
 export type LinkData = { derived?: DerivedLink; label: string; offset: number };
@@ -53,7 +53,7 @@ export function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
     >
       {/* Drop zone covering the whole card while a link is being drawn; the knob on the right starts one. */}
       {editable && <Handle type="target" position={Position.Left} className={cx('rel-drop', connection.inProgress && 'on')} isConnectableStart={false} />}
-      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{file ? FILE_ICONS[file] : team !== undefined ? name.slice(0, 1).toUpperCase() : pin && !pinKind ? '✎' : nodeKindDef(kind).icon}</span>}
+      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{team !== undefined ? name.slice(0, 1).toUpperCase() : <BoardIcon name={file || (pin && !pinKind ? 'lead' : kind)} />}</span>}
       <div className="rel-card-text">
         <div className="rel-card-name">{name}</div>
         {subtitle && <div className="rel-card-sub">{subtitle}</div>}

@@ -185,6 +185,7 @@ node tools/test-matrix.ts
 ## Credits
 
 - Rules data derived from **[Chummer5a](https://github.com/chummer5a/chummer5a)**.
+- Relationship board icons from **[game-icons.net](https://game-icons.net)** (CC BY 3.0): *spy*, *organigram*, *martyr memorial*, *slalom*, *stairs goal*, *yarn*, *pin* and *newspaper* by **Delapouite**; *cubeforce* and *envelope* by **Lorc**.
 - Music packs (not in the repo): **Karl Casey @ White Bat Audio** and **Dan Cramp — *Void*** (CC BY 4.0).
 
 ## Legal

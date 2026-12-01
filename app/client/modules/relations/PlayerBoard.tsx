@@ -14,8 +14,9 @@ import { setUI, toast, openSheet, isNarrow } from '../../lib/ui-store.ts';
 import { usePoppedOut } from '../../lib/layout-store.ts';
 import { PARTY_COLORS, REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, cardMatches, forceLayout, freeSpot, linkKindDef, nodeKindDef } from '/shared/relations.ts';
 import { MdEditor } from '../campaign/common.tsx';
-import { FILE_ICONS, edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
+import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
 import { Legend } from './BoardTools.tsx';
+import { BoardIcon } from './icons.tsx';
 import { BOARD_PANES, BoardOutPlaceholder, BoardWindowButton, boardSeenAt, boardSeenKey, playerBoardOf } from './common.tsx';
 import type { GameView, PartyFileRef, PartyLink, PartyNode, PlayerHandout, PlayerNewsItem, PlayerRelationsView, RelLinkKind, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
@@ -345,7 +346,7 @@ function Board({ view, seenAt, me, names, files, mine }: BoardProps) {
       {card && (
         <div className="rel-player-card">
           <div className="rel-panel-head">
-            {card.image ? <img className="rel-panel-portrait" src={card.image} alt="" /> : <span className={`rel-icon big rk-${card.kind}`}>{nodeKindDef(card.kind).icon}</span>}
+            {card.image ? <img className="rel-panel-portrait" src={card.image} alt="" /> : <span className={`rel-icon big rk-${card.kind}`}><BoardIcon name={card.kind} /></span>}
             <div className="grow">
               <div className="rel-panel-title">{card.label}</div>
               <div className="small muted">
@@ -503,7 +504,7 @@ function FilePicker({ files, pinned, onPick, onClose }: { files: BoardFiles; pin
         {items.length ? (
           items.map((x) => (
             <button key={`${x.ref.type}:${x.ref.id}`} type="button" className="rel-file-item" onClick={() => onPick(x.ref)}>
-              {x.image ? <img className="rel-portrait" src={x.image} alt="" /> : <span className="rel-icon">{FILE_ICONS[x.ref.type]}</span>}
+              {x.image ? <img className="rel-portrait" src={x.image} alt="" /> : <span className="rel-icon"><BoardIcon name={x.ref.type} /></span>}
               <span className="grow">
                 <span className="rel-file-title">{x.title}</span>
                 <span className="small muted">{t(x.ref.type === 'news' ? 'News item' : 'Handout')}</span>
@@ -545,7 +546,7 @@ function PinPanel({ pin, file, mine, editable, author, onClose, children }: { pi
   return (
     <div className="rel-player-card">
       <div className="rel-panel-head">
-        <span className={cx('rel-icon big rel-pin-icon', `pc-${pin.color}`)}>{pin.file ? FILE_ICONS[pin.file.type] : pin.kind ? nodeKindDef(pin.kind).icon : '✎'}</span>
+        <span className={cx('rel-icon big rel-pin-icon', `pc-${pin.color}`)}><BoardIcon name={pin.file?.type || pin.kind || 'lead'} /></span>
         <div className="grow">
           {canEdit ? <TextInput value={pin.label} maxLength={80} onChange={(label) => label.trim() && patch({ label })} /> : <div className="rel-panel-title">{pin.label}</div>}
           <div className="small muted">
