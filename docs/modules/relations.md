@@ -26,9 +26,11 @@ relations: {
   links: { [id]: { id, from, to, kind: 'knows'|'ally'|'hostile'|'works-for'|'member-of'|'business'|'personal'|'owns'|'located-at'|'secret'|'other',
     label (≤80, '' = the kind's label), directed, notes (GM markdown ≤5000), ts, revealedTo, revealedAt?, playerLabel (≤80) } },
   party: {                                  // the players' own layer (#117)
-    nodes: { [id]: { id, label (≤80), note (markdown ≤2000), color: 'amber'|'cyan'|'magenta'|'green'|'violet', x, y, createdBy, ts } },
-    links: { [id]: { id, from, to (party pins or GM cards), label (≤80), createdBy, ts } },
+    nodes: { [id]: { id, label (≤80), note (markdown ≤2000), color: 'amber'|'cyan'|'magenta'|'green'|'violet',
+      kind?: card kind (unset = a plain lead), status?: (unset = active), x, y, createdBy, ts } },
+    links: { [id]: { id, from, to (party pins or GM cards), label (≤80), kind?: link kind (unset = a plain line), directed?, createdBy, ts } },
     positions: { [cardId]: { x, y } },     // where the party moved revealed cards
+    teamNotes: { [cardId]: { text (markdown ≤2000), by, ts } },   // the party's notes on revealed cards
   },
   settings: { autoLinks: true, partyBoard: true },
 }
@@ -62,14 +64,16 @@ Party actions (`role: 'any'`, refused to players with « The GM has locked the i
 
 | action | payload | notes |
 |---|---|---|
-| `relations/partyAddNode` | `{ label, note?, color?, x?, y? }` → id | a lead pinned by the party (non-empty label) |
-| `relations/partyUpdateNode` | `{ nodeId, patch: { label?, note?, color? } }` | its author or the GM |
+| `relations/partyAddNode` | `{ label, note?, color?, kind?, status?, x?, y? }` → id | a lead pinned by the party (non-empty label) |
+| `relations/partyUpdateNode` | `{ nodeId, patch: { label?, note?, color?, kind?, status? } }` | its author or the GM; `kind: ''` = a plain lead again |
 | `relations/partyDeleteNode` | `{ nodeId }` | its author or the GM; its party links go with it |
 | `relations/partyMove` | `{ moves: [{ id, x, y }] }` | any player: pins, and revealed cards they see (into `party.positions`; the GM board does not move) |
-| `relations/partyAddLink` | `{ from, to, label? }` → id | ends: pins or cards the player sees |
-| `relations/partyUpdateLink` / `relations/partyDeleteLink` | `{ linkId, label }` / `{ linkId }` | its author or the GM |
+| `relations/partyAddLink` | `{ from, to, label?, kind?, directed? }` → id | ends: pins or cards the player sees; `directed` defaults to the kind's |
+| `relations/partyUpdateLink` | `{ linkId, label?, kind?, directed?, reverse? }` | its author or the GM; a new kind takes its direction unless `directed` is given; `kind: ''` = a plain line |
+| `relations/partyDeleteLink` | `{ linkId }` | its author or the GM |
+| `relations/partyNote` | `{ cardId, text }` | the team's notes on a revealed card: any player who sees it (`''` removes them) |
 
-Deleting a GM card drops the party links to it and its party position.
+Deleting a GM card drops the party links to it, its party position and the team's notes on it.
 
 Every text is trimmed and cut to its limit, unknown enums are ignored, images must be `/uploads/…`, `/assets/…` or
 `http(s)://` URLs (as handout images). Edits are silent (no log line).
@@ -82,7 +86,8 @@ GM: the whole slice. Players: `view.relations` is their investigation board, `Pl
 position — and only the links revealed to them **whose two cards they see** (`label` = `playerLabel`, else the GM label).
 Never sent: GM notes, subtitle, tags, acts, refs, link notes, automatic links. Revealed cards sit at the party's
 position when the party moved them. `party`: every pin, and the party links whose two ends this player sees;
-`partyBoard`: whether they may edit it. Table displays get no slice.
+`teamNotes`: the team's notes on the cards this player sees; `partyBoard`: whether they may edit it. Table displays get
+no slice.
 
 ## Reveals (GM)
 
@@ -99,8 +104,13 @@ Dossiers, between the team and the handouts, once at least one card is revealed 
 `PlayerBoard.tsx`): read-only React Flow board at the GM's positions, pan / pinch-zoom on phones, tap a card to read
 what the runners know and its links. When the GM leaves the board open (`partyBoard`), players also « + Pin a lead »
 (sticky-note cards in a colour, with a markdown note and the author's name), drag a card's knob onto another to draw a
-dashed amber link, and move cards — all shared with the party; a pin or link opens a panel to edit or delete it (its
-author only). The section shows as soon as a card is revealed or the party may pin. Cards revealed since the player's
+dashed link, and move cards — all shared with the party; a pin or link opens a panel to edit or delete it (its
+author only). A pin can get a card type (its icon and name replace the pen; « Lead » = none) and a status; a party link
+a kind (its colour, still dashed; « Plain line » = amber), an arrow and « Reverse ». A revealed card's panel has
+« Team notes » (markdown, any player, « last edited by »; the card shows « ✎ Team notes »). The toolbar also has a
+search (names, pin notes, team notes: the others fade, Enter opens the first), « Tidy up » (`forceLayout` of the whole
+board, saved as the party's layout with `relations/partyMove`, after a confirmation) and the legend (team links instead
+of automatic links). The section shows as soon as a card is revealed or the party may pin. Cards revealed since the player's
 last visit are highlighted and counted in the
 « Dossiers » tab badge (`unreadBoard`, added by `unreadHandouts` in `campaign/common.tsx`; last visit in
 `localStorage` `sr.relations.seen.<userId>`).

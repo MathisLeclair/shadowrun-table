@@ -159,7 +159,15 @@
 }
 
 /* Party layer (#117) */
-.rel-player-tools { position: absolute; top: 8px; left: 8px; z-index: 5; }
+.rel-player-tools { position: absolute; top: 8px; left: 8px; right: 60px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
+.rel-player-tools > * { pointer-events: auto; }
+.rel-player-search { width: 170px; max-width: 45vw; padding: 3px 8px; }
+.rel-player-legend { top: 44px; }
+.rel-player .react-flow__node.rel-faded { opacity: .18; }
+.rel-player .react-flow__edge.rel-faded { opacity: .1; }
+.rel-pin-fields { display: flex; gap: 6px; }
+.rel-pin-fields > * { flex: 1; min-width: 0; }
+.rel-team-notes { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 .rel-card.rel-pin { --k: var(--amber); border-style: dashed; border-left-style: solid; background: color-mix(in srgb, var(--k) 10%, var(--panel)); transform: rotate(-1deg); }
 .rel-card.rel-pin .rel-icon { color: var(--k); }
 .pc-amber { --k: var(--amber); }

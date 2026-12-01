@@ -2812,6 +2812,10 @@ export interface PartyNode {
   /** Markdown ≤ 2000. */
   note: string;
   color: PartyPinColor;
+  /** Card type the party gave it (unset = a plain lead). */
+  kind?: RelNodeKind;
+  /** What the party believes ('active' when unset). */
+  status?: RelStatus;
   x: number;
   y: number;
   createdBy: UserId;
@@ -2823,9 +2827,22 @@ export interface PartyLink {
   id: string;
   from: string;
   to: string;
-  /** ≤ 80 ('' = a plain line). */
+  /** ≤ 80 ('' = the kind's label, else a plain line). */
   label: string;
+  /** Kind the party gave it (unset = a plain amber line). */
+  kind?: RelLinkKind;
+  /** Arrow from → to. */
+  directed?: boolean;
   createdBy: UserId;
+  ts: Timestamp;
+}
+
+/** The party's shared notes on a revealed card. */
+export interface PartyNote {
+  /** Markdown ≤ 2000. */
+  text: string;
+  /** Last player who edited it. */
+  by: UserId;
   ts: Timestamp;
 }
 
@@ -2835,6 +2852,8 @@ export interface PartyBoard {
   links: Record<string, PartyLink>;
   /** Where the party moved revealed cards (default: the GM's position). */
   positions: Record<string, { x: number; y: number }>;
+  /** The party's notes on revealed cards, by card id. */
+  teamNotes: Record<string, PartyNote>;
 }
 
 /** `state.relations`. */
@@ -2881,7 +2900,7 @@ export interface PlayerRelationsView {
   nodes: Record<string, PlayerRelNode>;
   links: Record<string, PlayerRelLink>;
   /** The party's own pins and links (links only when this player sees both ends). */
-  party: { nodes: Record<string, PartyNode>; links: Record<string, PartyLink> };
+  party: { nodes: Record<string, PartyNode>; links: Record<string, PartyLink>; teamNotes: Record<string, PartyNote> };
   /** Players may edit the party layer. */
   partyBoard: boolean;
 }

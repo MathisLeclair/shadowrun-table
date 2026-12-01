@@ -30,7 +30,7 @@ export interface RelNodeKindDef {
 export const REL_NODE_KINDS: RelNodeKindDef[] = [
   { id: 'person', label: tk('Person'), icon: '☻' },
   { id: 'org', label: tk('Organisation'), icon: '▣' },
-  { id: 'place', label: tk('Place'), icon: '⌂' },
+  { id: 'place', label: tk('noun::Place'), icon: '⌂' },
   { id: 'thing', label: tk('Thing'), icon: '◆' },
   { id: 'event', label: tk('Event'), icon: '✶' },
   { id: 'quest', label: tk('Quest'), icon: '✦' },
@@ -501,7 +501,10 @@ export function playerRelations(
   const seen = (id: string) => !!pins[id] || !!nodes[id];
   const partyLinks: PlayerRelationsView['party']['links'] = {};
   for (const l of Object.values(rel.party?.links || {})) if (seen(l.from) && seen(l.to)) partyLinks[l.id] = { ...l };
-  return { player: true, nodes, links, party: { nodes: pins, links: partyLinks }, partyBoard: rel.settings?.partyBoard !== false };
+  // The party's notes, on the revealed cards this player sees.
+  const teamNotes: PlayerRelationsView['party']['teamNotes'] = {};
+  for (const [id, note] of Object.entries(rel.party?.teamNotes || {})) if (nodes[id] && note?.text) teamNotes[id] = { ...note };
+  return { player: true, nodes, links, party: { nodes: pins, links: partyLinks, teamNotes }, partyBoard: rel.settings?.partyBoard !== false };
 }
 
 type RelNodeLike = Pick<RelNode, 'id' | 'kind' | 'label' | 'ref' | 'refName' | 'image' | 'status' | 'x' | 'y' | 'ts' | 'revealedTo' | 'revealedAt' | 'playerLabel' | 'playerBody' | 'revealImage'>;

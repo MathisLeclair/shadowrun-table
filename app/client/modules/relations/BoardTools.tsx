@@ -125,8 +125,8 @@ export function FilterBar({ game, filter: f, setFilter, matches, hasSelection, o
   );
 }
 
-/** Colours of card kinds and link kinds. */
-export function Legend() {
+/** Colours of card kinds and link kinds; `auto`: the automatic links (GM board), else the team's links (players). */
+export function Legend({ auto = true }: { auto?: boolean }) {
   return (
     <div className="rel-legend">
       <div className="rel-legend-col">
@@ -146,12 +146,21 @@ export function Legend() {
             {t(k.label)}
           </div>
         ))}
-        <div className="rel-legend-row">
-          <svg width="26" height="8" aria-hidden="true">
-            <line x1="1" y1="4" x2="25" y2="4" stroke="var(--dim)" strokeWidth="1.5" strokeDasharray="2 4" />
-          </svg>
-          {t('Automatic link')}
-        </div>
+        {auto ? (
+          <div className="rel-legend-row">
+            <svg width="26" height="8" aria-hidden="true">
+              <line x1="1" y1="4" x2="25" y2="4" stroke="var(--dim)" strokeWidth="1.5" strokeDasharray="2 4" />
+            </svg>
+            {t('Automatic link')}
+          </div>
+        ) : (
+          <div className="rel-legend-row">
+            <svg width="26" height="8" aria-hidden="true">
+              <line x1="1" y1="4" x2="25" y2="4" stroke="var(--amber)" strokeWidth="2" strokeDasharray="4 4" />
+            </svg>
+            {t('Drawn by the team (dashed)')}
+          </div>
+        )}
       </div>
     </div>
   );
