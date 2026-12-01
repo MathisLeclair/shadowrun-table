@@ -188,3 +188,16 @@
 .rel-dossier-pane .rel-dossier-canvas { flex: 1; height: auto; min-height: 0; }
 /* Where a board was while it is in its own window. */
 .rel-out { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 12px; border: 1px dashed var(--line2); border-radius: var(--radius); margin: 6px 0; }
+/* Runners of the team on the investigation board: a round portrait in the runner's colour. */
+.rel-card.rel-team { --k: var(--team, var(--cyan)); width: auto; max-width: 170px; min-height: 0; padding: 4px 14px 4px 4px; border: 2px solid var(--k); border-radius: 30px; }
+.rel-card.rel-team .rel-portrait, .rel-card.rel-team .rel-icon { width: 44px; height: 44px; border-radius: 50%; }
+.rel-card.rel-team .rel-icon { font: 700 18px var(--sans); color: var(--k); }
+.rel-card.rel-team .rel-card-sub { color: var(--k); }
+.rel-team-portrait { border-radius: 50%; }
+/* Pinned handouts / news items, and « + Pin a file ». */
+.rel-file { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; }
+.rel-file-image { max-width: 100%; max-height: 220px; object-fit: contain; border-radius: 6px; align-self: flex-start; }
+.rel-file-item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
+.rel-file-item:hover { border-color: var(--cyan); }
+.rel-file-item .grow { display: flex; flex-direction: column; min-width: 0; }
+.rel-file-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

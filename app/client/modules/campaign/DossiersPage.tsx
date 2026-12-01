@@ -7,7 +7,7 @@ import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tn, metatypeLabel } from '../../lib/i18n.ts';
 import { HandoutCard, NewsCard, cx, usePersistent, handoutReadKey, newsReadKey } from './common.tsx';
 import type { Actor, GameView, PlayerHandout, PlayerNewsItem } from '../../../shared/types.ts';
-import { InvestigationBoard } from '../relations/PlayerBoard.tsx';
+import { InvestigationBoard, PinFileButton } from '../relations/PlayerBoard.tsx';
 
 function useReadSet(key: string) {
   const [ids, setIdsRaw] = usePersistent<string[]>(key, []);
@@ -120,6 +120,7 @@ function Newsfeed({ game }: { game: GameView }) {
               open={openId === n.id}
               district={dName(n.district)}
               actors={names(n.actorIds)}
+              actions={<PinFileButton game={game} file={{ type: 'news', id: n.id }} />}
               onToggle={() => {
                 read.mark(n.id);
                 setOpenId(openId === n.id ? null : n.id);
@@ -189,7 +190,7 @@ export default function DossiersPage({ game }: GameProps) {
           {handouts.length ? (
             <div className="dos-list">
               {handouts.map((h) => (
-                <HandoutCard key={h.id} handout={h} unread={isNew(h)} open={openId === h.id} stamp={h.toAll ? t('Team') : t('Personal')} onToggle={() => toggle(h)} />
+                <HandoutCard key={h.id} handout={h} unread={isNew(h)} open={openId === h.id} stamp={h.toAll ? t('Team') : t('Personal')} onToggle={() => toggle(h)} actions={<PinFileButton game={game} file={{ type: 'handout', id: h.id }} />} />
               ))}
             </div>
           ) : (

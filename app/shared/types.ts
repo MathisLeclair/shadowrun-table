@@ -2738,7 +2738,7 @@ export type RelNodeKind = 'person' | 'org' | 'place' | 'thing' | 'event' | 'ques
 export type RelStatus = 'active' | 'unknown' | 'gone' | 'dead';
 export type RelLinkKind =
   | 'knows' | 'ally' | 'hostile' | 'works-for' | 'member-of' | 'business' | 'personal' | 'owns' | 'located-at' | 'secret' | 'other';
-export type RelRefType = 'actor' | 'template' | 'map' | 'district' | 'quest' | 'thread';
+export type RelRefType = 'actor' | 'template' | 'map' | 'district' | 'quest' | 'thread' | 'handout' | 'news';
 
 /** Existing data a node stands for. */
 export interface RelRef {
@@ -2816,10 +2816,35 @@ export interface PartyNode {
   kind?: RelNodeKind;
   /** What the party believes ('active' when unset). */
   status?: RelStatus;
+  /**
+   * A handout or news item the party pinned (revealed to its author when pinned). The card shows it from the player's
+   * own view of the campaign (title, image, text); `label` is its title at pin time.
+   */
+  file?: PartyFileRef;
   x: number;
   y: number;
   createdBy: UserId;
   ts: Timestamp;
+}
+
+/** What a party pin stands for: a handout or a news item (`campaign.handouts` / `campaign.news`). */
+export interface PartyFileRef {
+  type: 'handout' | 'news';
+  id: string;
+}
+
+/**
+ * A runner of the team on the investigation board (every PC not retired; not stored: built by `playerRelations`). Id
+ * `team:<actorId>`; the party moves it (`party.positions`) and links things to it (party links).
+ */
+export interface PlayerTeamNode {
+  id: string;
+  actorId: ActorId;
+  name: string;
+  image: string;
+  color: string;
+  x: number;
+  y: number;
 }
 
 /** A link the players drew (between their pins and / or revealed cards). */
@@ -2850,7 +2875,7 @@ export interface PartyNote {
 export interface PartyBoard {
   nodes: Record<string, PartyNode>;
   links: Record<string, PartyLink>;
-  /** Where the party moved revealed cards (default: the GM's position). */
+  /** Where the party moved revealed cards and runners (`team:<actorId>`) (default: the GM's position / a row above). */
   positions: Record<string, { x: number; y: number }>;
   /** The party's notes on revealed cards, by card id. */
   teamNotes: Record<string, PartyNote>;
@@ -2901,6 +2926,8 @@ export interface PlayerRelationsView {
   links: Record<string, PlayerRelLink>;
   /** The party's own pins and links (links only when this player sees both ends). */
   party: { nodes: Record<string, PartyNode>; links: Record<string, PartyLink>; teamNotes: Record<string, PartyNote> };
+  /** The runners of the team, by `team:<actorId>`. */
+  team: Record<string, PlayerTeamNode>;
   /** Players may edit the party layer. */
   partyBoard: boolean;
 }

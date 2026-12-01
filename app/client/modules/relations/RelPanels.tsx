@@ -6,7 +6,7 @@ import { t, tk } from '../../lib/i18n.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, linkKindDef, nodeKindDef, refInfo, type DerivedLink, type DerivedReason } from '/shared/relations.ts';
 import { MdEditor } from '../campaign/common.tsx';
-import { REF_TYPE_LABELS, cardImage, cardMissing, cardName, openLabel, openRef, refSource, relationsOf } from './common.tsx';
+import { REF_TYPE_LABELS, cardImage, cardMissing, cardName, openLabel, openRef, refSource, relationsOf, type CampaignRefKind } from './common.tsx';
 import type { Selection } from './RelationsBoard.tsx';
 import type { GameView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
@@ -14,7 +14,7 @@ interface NodePanelProps {
   game: GameView;
   node: RelNode;
   onSelect: (s: Selection) => void;
-  openCampaign: (kind: 'quest' | 'thread', id: string) => void;
+  openCampaign: (kind: CampaignRefKind, id: string) => void;
 }
 
 export function NodePanel({ game, node, onSelect, openCampaign }: NodePanelProps) {
@@ -248,6 +248,8 @@ const DERIVED_WHY: Record<DerivedReason, string> = {
   'quest-map': tk('This map is linked to the quest (Campaign → Quests).'),
   'quest-thread': tk('The quest and the plot thread name each other.'),
   contact: tk('This character has a contact with that name on their sheet.'),
+  'news-about': tk('The news item is about this runner (Campaign → News).'),
+  'news-quest': tk('The news item is attached to this quest (Campaign → News).'),
 };
 
 interface AutoLinkPanelProps {
