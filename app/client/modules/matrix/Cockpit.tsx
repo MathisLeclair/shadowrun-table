@@ -8,7 +8,7 @@ import { attr } from '/shared/sr5.ts';
 import {
   ASDF, MODES, ACTIONS, ACTION_CATS, ACTION_TYPES, IC_TYPES, PROGRAM_BY_ID,
   deckStats, actionPool, matrixInitiative, agentInitiative, programSlots, availablePrograms, detectAgents, isIllegal,
-  isCyberdeck, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
+  isCyberdeck, isHackingProgram, allowedModes, matrixMonitor, programId, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, nextStepHints, deviceWorks, ACTION_BY_ID, convergenceAt, viewJam,
   type PersonaView, type StepHint,
 } from './types.ts';
 import type { AsdfKey, ScannedDevice } from '../../../shared/types.ts';
@@ -17,7 +17,7 @@ import {
   asdfShort, asdfLabel, modeLabel, marksText, assistText, agentLabel, deviceLinkState, linkStateText, isFullActor, hostOf, hostsOf, hostMap,
 } from './common.tsx';
 import ActionModal, { type ActionPreset } from './ActionModal.tsx';
-import { ProgramRef } from './common.tsx';
+import { ProgramRef, PanModeSwitch } from './common.tsx';
 import type { Actor, GameView, MatrixMarkOnMe, MatrixMode } from '../../../shared/types.ts';
 import { BookRef, RuleRef } from '../books/BookRef.tsx';
 import { itemLabel, itemTitle } from '../sheet/common.tsx';
@@ -54,7 +54,11 @@ function ModeSwitch({ game, actor, persona, onJackOut }: PanelProps & { game: Ga
     const r = await act('matrix/connect', { actorId: actor.id, mode });
     if (r) syncCombatMode(game, actor.id, mode);
   };
-  const opts: Array<{ id: MatrixMode | 'off'; label: string }> = [{ id: 'off', label: t('Offline') }, ...MODES.map((m) => ({ id: m, label: modeLabel(m) }))];
+  // VR needs a sim module (built into decks; on a commlink, a sim module / hot-sim module in the gear). The GM may still
+  // switch anyone to VR (server): a mode the persona is already in stays shown.
+  const allowed = allowedModes(actor);
+  const modes = MODES.filter((m) => allowed.includes(m) || (persona.online && persona.mode === m));
+  const opts: Array<{ id: MatrixMode | 'off'; label: string }> = [{ id: 'off', label: t('Offline') }, ...modes.map((m) => ({ id: m, label: modeLabel(m) }))];
   return (
     <div className="mx-modes" role="radiogroup" aria-label={t('Connection mode')}>
       {opts.map((o) => {
@@ -145,6 +149,7 @@ function ProgramsPanel({ actor, persona, canEdit }: PanelProps & { canEdit: bool
   const slots = programSlots({ ...persona, programSlots: persona.programSlots || 4 });
   const loaded = persona.loadedPrograms || [];
   const avail = availablePrograms(actor).filter((p) => p.id !== 'agent' && !loaded.some((n) => n.toLowerCase() === p.name.toLowerCase()));
+  const noHack = !isCyberdeck(actor);
   const chip = (name: string, loadedChip: boolean) => {
     const def = PROGRAM_BY_ID[programId(name) || ''];
     return (
@@ -162,7 +167,8 @@ function ProgramsPanel({ actor, persona, canEdit }: PanelProps & { canEdit: bool
               ✕
             </button>
           ) : (
-            <button type="button" title={t('Load')} disabled={slots.free <= 0 && programId(name) !== 'virtualMachine'} onClick={() => act('matrix/loadProgram', { actorId: actor.id, name })}>
+            <button type="button" title={noHack && isHackingProgram(name) ? t('Hacking program: it needs a cyberdeck (a commlink runs common programs only)') : t('Load')}
+              disabled={(slots.free <= 0 && programId(name) !== 'virtualMachine') || (noHack && isHackingProgram(name))} onClick={() => act('matrix/loadProgram', { actorId: actor.id, name })}>
               +
             </button>
           ))}
@@ -836,7 +842,9 @@ function ActionsPanel({ actor, persona, open }: PanelProps & { open: OpenAction 
                     {a.noTest ? (
                       '—'
                     ) : pc.impossible ? (
-                      <span className="red small">{t('untrained')}</span>
+                      <span className="red small" title={pc.reasonKey ? t(pc.reasonKey, pc.reasonParams) : pc.reason}>
+                        {illegal && !isCyberdeck(actor) ? t('cyberdeck needed') : t('untrained')}
+                      </span>
                     ) : (
                       <>
                         {pc.pool}
@@ -895,6 +903,7 @@ export default function Cockpit({ game, actorId }: { game: GameView; actorId: st
           </div>
         </div>
         <ModeSwitch game={game} actor={actor} persona={persona} onJackOut={() => open('jackOut')} />
+        <PanModeSwitch actor={actor} persona={persona} disabled={!canEdit} />
         <div className="mx-deck-btns">
           {!gm && (
             <Button small variant={hintsOn ? 'accent' : 'ghost'} onClick={() => setHintsOn(!hintsOn)} title={t('Show or hide the hints (what to do next)')}>

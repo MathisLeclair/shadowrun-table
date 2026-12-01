@@ -5,6 +5,7 @@ import {
   ACTIONS, PROGRAMS, IC_TYPES, hostAttributes, osLevel, dumpshock, programSlots, isPermutation, agentInitiative,
   ACTION_CATS, ACTION_TYPES, TARGET_KIND_LABELS, HOST_PRESETS, MODE_LABELS, ASDF_LABELS, nextStepHints, DEVICE_CMD_LABELS,
   markPenalty, convergenceAt, hasMatrixQuality, personaDefensePool, biofeedbackDice, OS_MAX, panDevices, panMaster, panDefensePool, searchMinutes, isMatrixDevice, panMode, isSmartWeapon, isDigitalGear, isDigitalWare,
+  RUN_SILENT_PENALTY, isHackingProgram, allowedModes, MODES,
 } from '../shared/matrix.ts';
 import type { HintHost, PersonaLike, PoolPart, PanCatalog, PanCatalogEntry } from '../shared/matrix.ts';
 import type { Host, HostDevice, HostFile, MatrixAgent, MatrixMark, MatrixState, PlayerHostView } from '../shared/types.ts';
@@ -79,7 +80,28 @@ ok(isPermutation(persona.asdf) && !isPermutation({ attack: 'attack', sleaze: 'at
 ok(matrixInitiative(bricks, { mode: 'cold' }).text === '7 + 3D6' && matrixInitiative(bricks, { mode: 'hot' }).text === '7 + 4D6', 'VR initiative = DP + INT + 3D6/4D6');
 ok(matrixInitiative(bricks, { mode: 'ar' }).text === '9 + 1D6', 'AR initiative = physical');
 ok(agentInitiative(bricks, { agent: { rating: 5 } as MatrixAgent }).text === '8 + 4D6', 'agent initiative = DP + Rating + 4D6');
-ok(actionPool(jane, { mode: 'cold' }, ACTION_BY_ID.snoop).impossible, 'untrained Electronic Warfare cannot default');
+ok(actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.controlDevice).impossible, 'untrained Electronic Warfare cannot default');
+{
+  // Commlinks (SR5 p. 228): no Attack / Sleaze, so no Attack or Sleaze actions; legal actions stay open.
+  const hof = actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.hackOnTheFly);
+  ok(hof.impossible && /no Sleaze/.test(hof.reason || ''), `commlink: Sleaze actions impossible (${hof.reason})`);
+  ok(actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.bruteForce).impossible && actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.dataSpike).impossible, 'commlink: Attack actions impossible');
+  ok(!actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.matrixPerception).impossible && !actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.editFile).impossible && !actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.rebootDevice).impossible, 'commlink: legal actions (even those needing marks) stay possible');
+  ok(!actionPool(bricks, { mode: 'cold' }, ACTION_BY_ID.hackOnTheFly).impossible, 'cyberdeck: Sleaze actions possible');
+  // Running silent (SR5 p. 235): −2 dice on every Matrix action.
+  const loud = actionPool(bricks, { mode: 'cold' }, ACTION_BY_ID.matrixPerception);
+  const quiet = actionPool(bricks, { mode: 'cold', pan: 'silent' }, ACTION_BY_ID.matrixPerception);
+  ok(quiet.pool === loud.pool + RUN_SILENT_PENALTY && quiet.parts.some((p) => p.label === 'Running silent' && p.value === -2), `running silent: −2 dice (${loud.pool} → ${quiet.pool})`);
+  ok(panMode(bricks, { pan: 'silent' }) === 'silent' && panMode(bricks, {}) === 'online' && panMode({ type: 'npc', npc: { pan: 'offline' } }, { pan: 'silent' }) === 'offline', 'PAN mode: persona for characters, sheet for NPCs');
+  ok(isHackingProgram('Exploit') && isHackingProgram('Armor') && !isHackingProgram('Browse') && !isHackingProgram('Agent (3)'), 'hacking vs common programs');
+  // A deck whose Sleaze drops to 0 (IC penalties): limit 0, no hit can count (rollDice would read 0 as no limit).
+  const zero = actionPool(bricks, { mode: 'cold', penalties: { sleaze: 12 } }, ACTION_BY_ID.hackOnTheFly);
+  ok(zero.impossible && zero.reasonKey === '{attr} is at 0: no hit can count', `deck at Sleaze 0: Sleaze actions impossible (${zero.reason})`);
+  // Sim modules (SR5 p. 438-439): VR on a commlink.
+  const withGear = (names: string[]) => ({ ...jane, gear: [...(jane.gear || []), ...names.map((name, i) => ({ id: `sim${i}`, name, qty: 1 }))] });
+  ok(allowedModes(jane).join() === 'ar' && allowedModes(bricks).join() === MODES.join(), 'modes: commlink AR only, deck all');
+  ok(allowedModes(withGear(['Sim Module'])).join() === 'ar,cold' && allowedModes(withGear(['Module sim (Hot-sim)'])).join() === MODES.join(), 'modes: sim module → cold VR, hot-sim module → hot VR');
+}
 ok(JSON.stringify(hostAttributes(5, 'shell')) === JSON.stringify({ attack: 6, sleaze: 8, dataProcessing: 5, firewall: 7 }), 'shell preset = Hollow Pine array');
 ok(osLevel(36).id === 'critical' && osLevel(5).id === 'calm', 'OS levels');
 ok(dumpshock('hot')!.type === 'P' && dumpshock('cold')!.type === 'S' && dumpshock('ar') === null, 'dumpshock P hot / S cold / none AR');
@@ -140,7 +162,7 @@ const missingFr = (keys: string[]) => keys.filter((k) => !FR[cur(k)]);
   hs = nextStepHints({ actor: bricks, persona: { ...base, hostId: 'h1', overwatch: 32 }, hosts: { h1: { ...hosts.h1, perceived: true, files, devices: [{ id: 'd', name: 'Porte', link: { kind: 'door' } }] } } });
   ok(hs[0].tone === 'danger' && ['crackFile', 'disarmDataBomb', 'editFile', 'controlDevice'].every((id) => hs.some((h) => h.actionId === id)), 'hint: OS 32 warning first, then crack / disarm / copy / control');
   ok(missingFr(hs.map((h) => h.key)).length === 0 && Object.values(DEVICE_CMD_LABELS).every((m) => missingFr(Object.values(m)).length === 0), 'hints and device commands translated');
-  const imp = actionPool(jane, { mode: 'cold' }, ACTION_BY_ID.snoop);
+  const imp = actionPool(jane, { mode: 'ar' }, ACTION_BY_ID.controlDevice);
   ok(imp.reasonKey && enT(imp.reasonKey, imp.reasonParams) === 'Electronic Warfare cannot be used untrained', `impossible reason in English (${imp.reasonKey && enT(imp.reasonKey, imp.reasonParams)})`);
   ok(imp.reasonKey && frT(imp.reasonKey, imp.reasonParams) === 'Guerre électronique ne peut pas être utilisée sans formation', `impossible reason translated (${imp.reasonKey && frT(imp.reasonKey, imp.reasonParams)})`);
 }
@@ -227,6 +249,41 @@ try {
   ok(res.eff.sleaze === 7 && res.eff.attack === 5, `swap Attack/Sleaze (S 6 + Stealth = 7) got ${JSON.stringify(res.eff)}`);
   await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' });
   await expectFail(pj.send('matrix/setASDF', { actorId: 'pc_jane', swap: ['attack', 'sleaze'] }), /cyberdeck/, 'commlinks cannot swap');
+
+  // Commlinks: VR only with a sim module, no Attack / Sleaze, no hacking programs; players choose their PAN mode.
+  await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'cold' }), /sim module/, 'a player’s commlink without a sim module: no VR');
+  {
+    const simId = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name: 'Sim Module', category: 'Commlink Accessories', qty: 1 } });
+    await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'cold' });
+    await settle();
+    ok(gm.state.matrix.personas.pc_jane.mode === 'cold', 'commlink with a sim module: cold-sim VR');
+    await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'hot' }), /hot-sim module/, 'cold sim module: no hot-sim VR');
+    await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' });
+    await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'gear', itemId: simId });
+  }
+  await expectFail(pj.send('matrix/action', { actorId: 'pc_jane', actionId: 'hackOnTheFly', targetId: 'manual', targetName: 'Guard' }), /no Sleaze/, 'commlink: Hack on the Fly refused');
+  await expectFail(pj.send('matrix/action', { actorId: 'pc_jane', actionId: 'bruteForce', targetId: 'manual', targetName: 'Guard' }), /no Attack/, 'commlink: Brute Force refused');
+  const progIds: string[] = [];
+  for (const name of ['Exploit', 'Browse']) progIds.push(await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name, category: 'Software', qty: 1 } }));
+  await expectFail(pj.send('matrix/loadProgram', { actorId: 'pc_jane', name: 'Exploit' }), /hacking program/, 'commlink: hacking program refused');
+  res = await pj.send('matrix/loadProgram', { actorId: 'pc_jane', name: 'Browse' });
+  ok(res.loadedPrograms.includes('Browse'), 'commlink: common program loads');
+  await pj.send('matrix/unloadProgram', { actorId: 'pc_jane', name: 'Browse' });
+  for (const itemId of progIds) await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'gear', itemId });
+  await expectFail(pj.send('matrix/setPan', { actorId: 'pc_bricks', mode: 'silent' }), /not yours/, 'PAN mode: own character only');
+  res = await pj.send('matrix/setPan', { actorId: 'pc_jane', mode: 'silent' });
+  await settle();
+  ok(res.pan === 'silent' && gm.state.matrix.personas.pc_jane.pan === 'silent', 'player runs silent');
+  ok(gm.state.log.some((e) => /Jane.*PAN is now running silent/.test(e.text || '')), 'log: PAN running silent');
+  await expectFail(pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: 'persona:pc_jane' }), /running silent/, 'a silent player must be spotted first');
+  res = await pj.send('matrix/setPan', { actorId: 'pc_jane', mode: 'offline' });
+  await settle();
+  ok(res.pan === 'offline' && !gm.state.matrix.personas.pc_jane.online, 'offline PAN: the commlink jacks out');
+  await expectFail(pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' }), /offline/, 'offline PAN: no connection');
+  await pj.send('matrix/setPan', { actorId: 'pc_jane', mode: 'online' });
+  await settle();
+  ok(gm.state.matrix.personas.pc_jane.pan === undefined, 'back online (default, not stored)');
+  await pj.send('matrix/connect', { actorId: 'pc_jane', mode: 'ar' });
 
   // Agent configuration
   await expectFail(pj.send('matrix/configureAgent', { actorId: 'pc_jane', rating: 3 }), /shop/, 'no agent owned → shop hint');

@@ -555,6 +555,17 @@ export function actionPool(
   const limitParts: PoolPart[] = [];
   if (!action || action.noTest) return { pool: 0, parts, limit: null, limitParts, impossible: false, noTest: true };
   const deck = deckStats(actor, persona, { jam: opts.jam });
+  // The action's Matrix attribute is its limit (SR5 p. 228). At 0 no hit can count: a commlink has no Attack / Sleaze
+  // (an Attack or Stealth Dongle gives it one, Data Trails p. 61-62), and a deck can drop to 0 under IC penalties.
+  // rollDice reads a limit of 0 as « no limit », so the action is refused here. Marks a commlink was invited to (Invite
+  // Mark) still allow the legal actions that need them.
+  if ((action.limit === 'attack' || action.limit === 'sleaze') && !(deck.eff[action.limit] > 0)) {
+    const reasonKey = deck.isDeck
+      ? tk('{attr} is at 0: no hit can count')
+      : action.limit === 'attack' ? tk('A commlink has no Attack: Attack actions need a cyberdeck') : tk('A commlink has no Sleaze: Sleaze actions need a cyberdeck');
+    const reasonParams: I18nParams = deck.isDeck ? { attr: { t: ASDF_LABELS[action.limit] } } : {};
+    return { pool: 0, parts, limit: null, limitParts, impossible: true, reason: fill(reasonKey, reasonParams), reasonKey, reasonParams };
+  }
   if (opts.agent) {
     const r = Number(persona?.agent?.rating) || 0;
     parts.push(part(tk('Agent (rating {r}): skill'), r, { r }), part(tk('Agent: attribute'), r));
@@ -586,6 +597,7 @@ export function actionPool(
   }
   // Noise applies to actions only, never to defense or resistance (SR5 p. 231). The jammers' share shows as « jammed +n ».
   if (deck.noise) parts.push(deck.jam ? part(tk('Noise (jammed +{n})'), -deck.noise, { n: deck.jam }) : part(tk('Noise'), -deck.noise));
+  if (panMode(actor, persona) === 'silent') parts.push(part(tk('Running silent'), RUN_SILENT_PENALTY));
   if (action.placesMarks) {
     const pen = opts.agent ? MARK_PENALTY[clampN(opts.marks || 1, 1, 3)] || 0 : markPenalty(actor, opts.marks || 1);
     if (pen) parts.push(part(tk('{n} marks'), pen, { n: clampN(opts.marks, 1, 3) }));
@@ -792,9 +804,41 @@ export function isMatrixDevice(g: { name?: string; category?: string }): boolean
 
 export type PanMode = 'online' | 'silent' | 'offline';
 /** An NPC's PAN on the Matrix (SR5 p. 235): online by default, running silent, or offline (wireless off: not on the Matrix). */
-export function panMode(actor: ActorLike | null | undefined): PanMode {
-  const p = (actor?.npc as { pan?: unknown } | null | undefined)?.pan;
-  return actor?.type === 'npc' && (p === 'silent' || p === 'offline') ? p : 'online';
+export function panMode(actor: ActorLike | null | undefined, persona?: { pan?: unknown } | null): PanMode {
+  // NPCs: the GM's setting on the sheet; characters: their own choice, kept on their persona (Matrix tab).
+  const p = actor?.type === 'npc' ? (actor?.npc as { pan?: unknown } | null | undefined)?.pan : persona?.pan;
+  return p === 'silent' || p === 'offline' ? p : 'online';
+}
+
+/** Dice penalty on every Matrix action of an icon running silent (SR5 p. 235). */
+export const RUN_SILENT_PENALTY = -2;
+
+/**
+ * A hacking program (SR5 p. 245). Programs run on a deck (p. 245); the table's reading: a commlink runs common programs
+ * only, hacking programs need a cyberdeck.
+ */
+export const isHackingProgram = (name: unknown): boolean => PROGRAM_BY_ID[programId(name) || '']?.kind === 'hacking';
+
+/** Sim module of the character's gear (SR5 p. 438-439): 'hot' (« Sim Module, Hot »), 'cold', or null. */
+export function simModule(actor: ActorLike | null | undefined): 'hot' | 'cold' | null {
+  let found: 'hot' | 'cold' | null = null;
+  for (const g of (actor?.gear || []) as Array<{ name?: string; nameEn?: string; nameFr?: string }>) {
+    const n = `${g?.name || ''} ${g?.nameEn || ''} ${g?.nameFr || ''}`;
+    if (!/sim\s*-?\s*modul|modules?\s+sim/i.test(n)) continue;
+    if (/hot/i.test(n)) return 'hot';
+    found = 'cold';
+  }
+  return found;
+}
+
+/**
+ * Connection modes the character's device allows: a cyberdeck has a built-in hot-sim module (SR5 p. 228, p. 439); a
+ * commlink needs a sim module for VR and a hot-sim one for hot-sim VR (p. 438-439).
+ */
+export function allowedModes(actor: ActorLike | null | undefined): MatrixMode[] {
+  if (isCyberdeck(actor)) return MODES;
+  const sim = simModule(actor);
+  return sim === 'hot' ? MODES : sim === 'cold' ? ['ar', 'cold'] : ['ar'];
 }
 
 /** The commlink / deck behind a character's persona: the sheet's Matrix device, else their best commlink or cyberdeck. */

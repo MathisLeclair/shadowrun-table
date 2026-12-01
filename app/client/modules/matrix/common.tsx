@@ -5,7 +5,7 @@ import { setUI } from '../../lib/ui-store.ts';
 import { t, tn, tk, tIfKnown, getLang, skillLabel, compare, logText } from '../../lib/i18n.ts';
 import {
   OS_MAX, osLevel, IC_TYPES, matrixMonitor, identityAsdf, isCyberdeck, ACTION_BY_ID, MAX_MARKS, PROGRAM_BY_ID, programId,
-  ASDF_LABELS, ASDF_SHORT, ASDF_SHORT_EN, MODE_LABELS, DEVICE_LINK_KINDS,
+  ASDF_LABELS, ASDF_SHORT, ASDF_SHORT_EN, MODE_LABELS, DEVICE_LINK_KINDS, panMode,
   type AnyHost, type HostView, type MatrixAction, type OwnedAgent, type PendingAssistLike, type PersonaView, type PoolPart,
 } from './types.ts';
 import type { Actor, GameView, LinkLock, LogEntry, MatrixMarkOnMe, ViewActor } from '../../../shared/types.ts';
@@ -406,4 +406,26 @@ export function ProgramRef({ name }: { name: string }) {
       <BookRef source={e.source} page={e.page} />
     </>
   ) : null;
+}
+
+const PAN_MODES: Array<{ id: 'online' | 'silent' | 'offline'; label: string; title: string }> = [
+  { id: 'online', label: tk('Online'), title: tk('Your PAN is visible on the Matrix: anyone can spot and target your devices.') },
+  { id: 'silent', label: tk('Running silent'), title: tk('−2 dice on your Matrix actions; a hacker must spot you first (Matrix Perception v. Logic + Sleaze) (SR5 p. 235).') },
+  { id: 'offline', label: tk('pan::Offline'), title: tk('Wireless off: nothing on the Matrix, no wireless bonuses, no connection.') },
+];
+
+/** A character's PAN mode: online / running silent / offline (SR5 p. 235). Switching is a Simple Action. NPCs: on their sheet. */
+export function PanModeSwitch({ actor, persona, disabled }: { actor: Actor; persona: PersonaView; disabled?: boolean }) {
+  if (actor.type === 'npc') return null;
+  const cur = panMode(actor, persona);
+  return (
+    <div className="mx-modes mx-pan-modes" role="radiogroup" aria-label={t('PAN (Matrix)')}>
+      {PAN_MODES.map((m) => (
+        <button key={m.id} type="button" role="radio" aria-checked={cur === m.id} className={'mx-mode mx-pan-' + m.id + (cur === m.id ? ' on' : '')} disabled={disabled}
+          title={t(m.title)} onClick={() => cur !== m.id && act('matrix/setPan', { actorId: actor.id, mode: m.id })}>
+          <span>{t(m.label)}</span>
+        </button>
+      ))}
+    </div>
+  );
 }

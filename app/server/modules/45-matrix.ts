@@ -12,7 +12,7 @@ import {
   matrixInitiative, dumpshock, hostAttributes, defaultIcFor, icAttackPool, skillRating, loadedProgramIds,
   OS_TICK_MS, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, deviceWorks, jamNoise, type MatrixActionDef, type MatrixTargetKind,
   panMaster, panDevices, panDefensePool, panDeviceRating, type PanDevice, type PanMaster, type PanCatalog, type PanCatalogEntry,
-  SEARCH_LEVELS, searchLevel, searchMinutes, panMode,
+  SEARCH_LEVELS, searchLevel, searchMinutes, panMode, isHackingProgram, allowedModes,
 } from '../../shared/matrix.ts';
 import { uid, deepClone, slug } from '../../shared/util.ts';
 import { cleanConditions } from '../../shared/modifiers.ts';
@@ -189,6 +189,7 @@ function normalizePersona(p: Persona, actor: Actor | null | undefined): Persona 
   p.noise = clampInt(p.noise, 0, 30, 0);
   p.programSlots = clampInt(p.programSlots, 1, 20, 4);
   if (p.scans !== undefined && !isObj(p.scans)) delete p.scans;
+  if (p.pan !== undefined && p.pan !== 'silent' && p.pan !== 'offline') delete p.pan;
   return p;
 }
 
@@ -212,10 +213,23 @@ function ensurePersona(state: TableState, actor: Actor): Persona {
     // Programs removed from the sheet are unloaded.
     const avail = new Set(availablePrograms(actor).map((x: Loose) => x.name.toLowerCase()));
     p.loadedPrograms = p.loadedPrograms.filter((n) => avail.has(String(n).toLowerCase()) && programId(n) !== 'agent');
-    if (!isCyberdeck(actor)) p.asdf = (identityAsdf() as Persona['asdf']);
+    if (!isCyberdeck(actor)) {
+      p.asdf = (identityAsdf() as Persona['asdf']);
+      // A commlink runs common programs only (table reading of SR5 p. 245): hacking programs loaded on an older save or a
+      // former deck drop.
+      p.loadedPrograms = p.loadedPrograms.filter((n) => !isHackingProgram(n));
+    }
   }
   if (p.agent === null && actor.matrix) p.agent = defaultAgent(actor);
   return p;
+}
+
+/** Owner (or GM) + actor with any Matrix presence: a sheet device, or a commlink / deck in the gear (their PAN). */
+function ownPresence(ctx: ActionContext, actorId: unknown) {
+  const actor = getActor(ctx, actorId);
+  if (!ctx.owns(actorId as ActorId)) ctx.fail('This character is not yours');
+  if (!actor.matrix && !masterOf(actor)) ctx.fail('{name} has no Matrix device (commlink or cyberdeck)', { name: actor.name });
+  return { actor, persona: ensurePersona(ctx.state, actor) };
 }
 
 /** Owner (or GM) + actor with a device. */
@@ -887,7 +901,7 @@ function knows(host: Host, actorIds: string[], what: 'stats' | 'ic' | 'files' | 
  * Silent, not spotted yet: only Matrix Perception on their persona (opposed) can find them → returns true.
  */
 function panGate(ctx: ActionContext, persona: Persona, owner: Actor, action: MatrixActionDef, { device = false }: { device?: boolean } = {}): boolean {
-  const mode = panMode(owner);
+  const mode = panMode(owner, slice(ctx.state).personas[owner.id]);
   if (mode === 'online') return false;
   if (mode === 'offline') {
     if (!ctx.isGM) ctx.fail('No icon of {name} on the Matrix: their PAN is offline.', { name: owner.name });
@@ -1777,6 +1791,12 @@ const actions: Record<string, ActionDef> = {
     const { actor, persona } = ownPersona(ctx, actorId);
     if (!MODES.includes(mode as MatrixMode)) ctx.fail('Unknown connection mode');
     if (persona.bricked) ctx.fail('{name}’s deck is bricked: it must be repaired', { name: actor.name });
+    if (persona.pan === 'offline') ctx.fail('{name}’s PAN is offline: switch it online or silent first', { name: actor.name });
+    // VR needs a sim module (SR5 p. 438-439): built into cyberdecks; a commlink needs one, a hot-sim one for hot-sim VR.
+    // The GM may still connect anyone in VR.
+    if (!allowedModes(actor).includes(mode as MatrixMode) && !ctx.isGM) {
+      ctx.fail(mode === 'hot' ? 'Hot-sim VR needs a cyberdeck or a hot-sim module on the commlink' : 'VR needs a cyberdeck or a sim module on the commlink');
+    }
     const was = persona.online ? persona.mode : null;
     persona.mode = mode as MatrixMode;
     persona.online = true;
@@ -1799,6 +1819,27 @@ const actions: Record<string, ActionDef> = {
     mlog(ctx, { author: actor.name, msgs: [head, ...out], matrix: { event: 'disconnect', actorId } });
     if (forced) sfx(ctx, 'matrix-glitch', [...ownersOf(ctx.state, actorId as ActorId), 'gm']);
     return { online: false, outcomes: out.map(fr), msgs: out };
+  }),
+
+  // { actorId, mode: 'online' | 'silent' | 'offline' } — a character's PAN (SR5 p. 235). Switching is a Simple Action.
+  // Offline: wireless off, the persona jacks out (cleanly, no dumpshock). NPCs keep the GM's sheet setting (npc.pan).
+  'matrix/setPan': any((ctx: ActionContext, { actorId, mode }: ActorPayload & { mode?: string } = {}) => {
+    const { actor, persona } = ownPresence(ctx, actorId);
+    if (actor.type === 'npc') ctx.fail('An NPC’s PAN is set on their sheet');
+    if (mode !== 'online' && mode !== 'silent' && mode !== 'offline') ctx.fail('Unknown PAN mode');
+    const was = panMode(actor, persona);
+    if (was === mode) return { pan: was };
+    const msgs: I18nMessage[] = [];
+    if (mode === 'offline' && persona.online) {
+      if (persona.linkLocked) ctx.fail('Link-lock: use the “Jack Out” action to try to break it');
+      msgs.push(...goOffline(ctx, actor, persona, { dumped: false }));
+    }
+    if (mode === 'online') delete persona.pan;
+    else persona.pan = mode;
+    const label = { online: tk('online'), silent: tk('running silent'), offline: tk('offline (wireless off)') }[mode];
+    mlog(ctx, { author: actor.name, msgs: [{ t: '{name}’s PAN is now {mode}.', params: { name: actor.name, mode: { t: label } } }, ...msgs], matrix: { event: 'pan', actorId, mode } });
+    recordAction(ctx, { actorId: actor.id }, { type: 'simple', label: { t: tk('Switch PAN mode: {mode}'), params: { mode: { t: label } } }, auto: true });
+    return { pan: mode };
   }),
 
   // { actorId, swap: [a, b] } or { actorId, asdf: { attack: 'sleaze', … } } — cyberdecks only (Free Action).
@@ -1825,6 +1866,7 @@ const actions: Record<string, ActionDef> = {
     const prog = availablePrograms(actor).find((x) => x.name.toLowerCase() === n.toLowerCase());
     if (!prog) ctx.fail('Program not on your deck');
     if (prog.id === 'agent') ctx.fail('Load the agent from its own panel');
+    if (!isCyberdeck(actor) && isHackingProgram(prog.name)) ctx.fail('{name} is a hacking program: it needs a cyberdeck (a commlink runs common programs only)', { name: prog.name });
     if (persona.loadedPrograms.some((x) => x.toLowerCase() === n.toLowerCase())) ctx.fail('Program already loaded');
     const s = programSlots(persona);
     const gain: number = prog.id === 'virtualMachine' ? (PROGRAM_BY_ID as Loose).virtualMachine.slots : 0;

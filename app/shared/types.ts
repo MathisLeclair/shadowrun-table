@@ -354,7 +354,7 @@ export interface VehicleRollInfo {
 
 /** `entry.matrix` of a Matrix log entry. `gm` is stripped from players' views. */
 export interface MatrixLogInfo {
-  event?: 'alert' | 'connect' | 'convergence' | 'disconnect' | 'icIdle' | 'icLaunch' | 'osTick' | 'reveal';
+  event?: 'alert' | 'connect' | 'convergence' | 'disconnect' | 'icIdle' | 'icLaunch' | 'osTick' | 'pan' | 'reveal';
   actorId?: ActorId;
   hostId?: string;
   icType?: IcType;
@@ -3061,6 +3061,11 @@ export interface Persona {
   scans?: Record<ActorId, MatrixScan>;
   /** Characters running silent this decker spotted (lost when jacking out). */
   silentSpotted?: ActorId[];
+  /**
+   * A character's PAN on the Matrix (SR5 p. 235; NPCs use npc.pan): online (default); silent, −2 dice on their Matrix
+   * actions and other deckers must spot them first (opposed Matrix Perception v. Logic + Sleaze); offline, wireless off.
+   */
+  pan?: 'online' | 'silent' | 'offline';
 }
 
 /** Device of a character's PAN revealed by Matrix Perception (a copy of its names: the decker keeps what was seen). */

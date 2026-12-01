@@ -110,7 +110,9 @@ have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PA
 - Owner or GM (`ownPersona`): `matrix/ensure|connect {actorId, mode}|disconnect|setASDF {swap|asdf}|loadProgram|
   unloadProgram {name}|configureAgent {rating, name}|agentLoad {loaded}|agentAssist {actorId, actionId}|agentAct
   {actorId, actionId, targetId…}|action {actorId, actionId, targetId?, marks?, assistFromAgent?, fileOp?, edge?, …}|
-  setFullDefense|forgetScan {actorId, targetId}`.
+  setFullDefense|forgetScan {actorId, targetId}|setPan {actorId, mode: 'online'|'silent'|'offline'}` (characters;
+  NPCs: their sheet). Commlinks: VR only with a sim module, no Attack / Sleaze actions, no hacking programs
+  ([rules/matrix.md](../rules/matrix.md#commlinks)).
 - GM: `matrix/hostCreate|hostUpdate|hostDelete|icLaunch|icUpdate|icRemove|icAct|setOverwatch|converge|resetPersona|
   setPersona|setMarks|setMarkOnMe|settings|panReset {actorId, deviceId}|reveal|dropReveal|hostFromMap`, plus `osTick`, `hostTurn`, `icTurn`, `launchNextIc`, `spawnSpider` above;
   `matrix/testDice {mode}` only exists with `SR_MATRIX_TEST=1` (tests; the loaded-dice flag is process-wide).
