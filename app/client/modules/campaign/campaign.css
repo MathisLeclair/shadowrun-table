@@ -241,7 +241,7 @@ mark.camp-hit.current { background: var(--amber); color: #000; box-shadow: 0 0 0
 }
 
 /* ---------- dossier look (player page + GM preview) ---------- */
-.dos-page { max-width: 1300px; }
+.dos-page { max-width: none; }
 .dos-section { margin-bottom: 22px; min-width: 0; }
 .dos-h { font: 700 12px var(--sans); color: var(--amber); text-transform: uppercase; letter-spacing: 1.6px; border-left: 3px solid var(--amber); padding-left: 8px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
 .dos-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
