@@ -182,6 +182,7 @@
 
 /* A board alone in its own window (BoardPanes.tsx): it fills the window. */
 .rel-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.page.rel-pane { max-width: none; } /* the whole window, not the page width (styles.css .page) */
 .rel-pane > .rel-page { flex: 1; min-height: 0; }
 .rel-pane .rel-main { flex: 1; height: auto; min-height: 0; }
 .rel-pane > .rel-dossier-pane { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; }
