@@ -1738,5 +1738,13 @@
   "{weapon} has no clip in it": "{weapon} n’a pas de chargeur engagé",
   "{weapon} is already empty": "{weapon} est déjà vide",
   "No spare clip for {weapon} within reach": "Aucun chargeur supplémentaire pour {weapon} à portée de main",
-  "No clip in the weapon: uses up one « {clip} », filled with the ammunition you pick — {action}.": "Pas de chargeur dans l’arme : utilise un « {clip} », rempli avec les munitions choisies — {action}."
+  "No clip in the weapon: uses up one « {clip} », filled with the ammunition you pick — {action}.": "Pas de chargeur dans l’arme : utilise un « {clip} », rempli avec les munitions choisies — {action}.",
+  "Show upgrades": "Afficher les améliorations",
+  "Show the upgrades and subsystems under their item": "Afficher les améliorations et sous-systèmes sous leur objet",
+  "Hide its upgrades": "Masquer ses améliorations",
+  "Show its upgrades": "Afficher ses améliorations",
+  "Switch the accessory on / off": "Activer / désactiver l’accessoire",
+  "{n} upgrade": "{n} amélioration",
+  "{n} upgrades": "{n} améliorations",
+  "Subsystems of {name}": "Sous-systèmes de {name}"
 }

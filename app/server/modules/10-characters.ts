@@ -7,7 +7,7 @@ import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, ski
 import { uid, deepClone, nuyen as fmtNuyen } from '../../shared/util.ts';
 import {
   ITEM_LISTS, PLAYER_ITEM_FIELDS, PLAYER_ACTOR_KEYS, MERGE_KEYS, normalizeActor, blankActor, healthStatus, categoryToSkill,
-  evalFormula, slugify, METATYPE_FR, MELEE_SKILLS, SUB_LISTS,
+  evalFormula, slugify, METATYPE_FR, MELEE_SKILLS, SUB_LISTS, linkSubsystems,
 } from '../../client/modules/sheet/sheet-data.ts';
 import { normalizeLifestyle } from '../../shared/lifestyle.ts';
 import { sanitizeHome } from '../../shared/home.ts';
@@ -627,6 +627,8 @@ function fillItemNames(a: Actor): boolean {
       }
     }
   }
+  // Implant subsystems: the parent's English / French name is known now (« Subsystem of Cybereyes Basic System » on a French table).
+  linkSubsystems(loose(a).augmentations || []);
   return ammoChanged;
 }
 

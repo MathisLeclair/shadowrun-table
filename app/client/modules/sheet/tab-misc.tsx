@@ -1,5 +1,5 @@
 // Sheet tabs: Magie, Matrice, Équipement, Contacts & SIN, Qualités, Notes, Historique, PNJ.
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, NumberInput, TextInput, Toggle, Markdown, Select } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
@@ -13,7 +13,7 @@ import { AutomationMark, ItemEffects, sourcesTitle } from './modifiers-ui.tsx';
 import { collectModifiers, gearHasEffects } from '/shared/modifiers.ts';
 import { ListEditor, CatalogPicker } from './editors.tsx';
 import { SubChips, armorCapacityText, lifestyleBaseLabel, lifestyleBreakdown } from './sublists.tsx';
-import { armorMods } from './sheet-data.ts';
+import { armorMods, SUBSYSTEM_NOTE } from './sheet-data.ts';
 import { openMatrix, ProgramRef } from '../matrix/common.tsx';
 import { openMagic, drainRollLabel, TraditionPicker } from '../magic/common.tsx';
 import CastModal from '../magic/CastModal.tsx';
@@ -25,8 +25,9 @@ import { VehicleCard } from './vehicles.tsx';
 import { ChargesSection, showCharges } from './charges.tsx';
 import { ContactCards } from './contacts.tsx';
 import { HomeButton, CityPlaceButton } from './home.tsx';
+import { useSubsView, SubsToggle, SubsCaret, SubsBlock, SubRow, AccessoryRows, subsLabel, type SubsView } from './subrows.tsx';
 import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
-import type { Actor, ActorMatrix, ComplexForm, GameView, Quality } from '../../../shared/types.ts';
+import type { Actor, ActorMatrix, Augmentation, ComplexForm, GameView, Quality } from '../../../shared/types.ts';
 import type { AnyItem, SheetCtx, SheetModifier } from './types.ts';
 import { ItemRef, RuleRef } from '../books/BookRef.tsx';
 
@@ -252,14 +253,15 @@ function PlaceBadge({ actor, it }: { actor: Actor; it: AnyItem }) {
  * Weapons in the Gear tab: ready / stowed, where it is, loaded rounds with reload, unload (the clip out as a spare clip,
  * rounds back in their box) and load (a spare clip filled with the ammunition picked). Edited in the Combat tab.
  */
-function WeaponsSection({ s }: { s: SheetCtx }) {
+function WeaponsSection({ s, sv }: { s: SheetCtx; sv: SubsView }) {
   const { actor } = s;
   const weapons = actor.weapons || [];
   const fed = weapons.filter((w) => usesAmmo(w) || isGrenade(w));
   const other = weapons.filter((w) => !fed.includes(w));
-  const row = (w: (typeof weapons)[number]) => <div className={'sh-list-row' + (w.equipped !== false ? ' on' : '')} key={w.id}>
+  const row = (w: (typeof weapons)[number]) => <Fragment key={w.id}><div className={'sh-list-row' + (w.equipped !== false ? ' on' : '')}>
     <ReadyToggle s={s} w={w} />
     <div className="grow">
+      <SubsCaret sv={sv} id={w.id} count={(w.accessories || []).length} />
       <b title={itemTitle(w)}>{itemLabel(w)}</b>
       {' '}
       <ItemRef item={w} />
@@ -267,7 +269,11 @@ function WeaponsSection({ s }: { s: SheetCtx }) {
       {categoryLabel(w) ? <div className="faint small">{categoryLabel(w)}</div> : null}
     </div>
     <AmmoCell s={s} w={w} />
-  </div>;
+  </div>
+  {(w.accessories || []).length > 0 && <SubsBlock sv={sv} id={w.id} label={subsLabel((w.accessories || []).length)}>
+    <AccessoryRows actorId={actor.id} weaponId={w.id} items={w.accessories || []} canEdit={s.own} />
+  </SubsBlock>}
+  </Fragment>;
   return <>
     <h4 className="section-title">{t('pl::Weapons')}</h4>
     {weapons.length
@@ -284,6 +290,35 @@ export function GearTab({ s }: { s: SheetCtx }) {
   const gear = actor.gear || [];
   const vehicles = actor.vehicles || [];
   const essUsed = augs.reduce((sum, a) => sum + (Number(a.essence) || 0), 0);
+  const parents = [
+    ...(actor.weapons || []).filter((w) => (w.accessories || []).length).map((w) => w.id), ...armor.filter((a) => (a.mods || []).length).map((a) => a.id),
+    ...gear.filter((g) => (g.options || []).length).map((g) => g.id), ...augs.filter((a) => augs.some((x) => x.parentId === a.id)).map((a) => a.id),
+  ];
+  const sv = useSubsView(parents);
+  const hasSubs = parents.length > 0;
+  // Implants under the implant they are a subsystem of (parentId, linked by normalizeActor), in list order.
+  const subsOf = (id: string | null): Augmentation[] => augs.filter((a) => (a.parentId || null) === id);
+  const augRow = (a: Augmentation): ReactNode => {
+    const kids = subsOf(a.id);
+    // Nested under its implant: « Subsystem of X » would only repeat it.
+    const note = a.parentId ? String(a.notes || '').replace(SUBSYSTEM_NOTE, '') : a.notes;
+    return <Fragment key={a.id}>
+      <div className="sh-list-row">
+        <span className={'badge ' + (a.kind === 'bioware' ? 'badge-green' : 'badge-cyan')}>{a.kind === 'bioware' ? 'Bio' : 'Cyber'}</span>
+        <div className="grow">
+          <SubsCaret sv={sv} id={a.id} count={kids.length} />
+          <b title={itemTitle(a)}>{itemLabel(a)}</b>
+          {a.rating ? ` (${t('rating {n}', { n: a.rating })})` : ''}{' '}
+          <ItemRef item={a} />
+          {a.grade && a.grade !== 'standard' ? <>{' '}<span className="badge">{gradeLabel(a.grade)}</span></> : null}{a.kind === 'cyberware' && a.wirelessOff ? <>{' '}<span className="badge" title={t('Not on the Matrix: Matrix Perception cannot reveal it')}>{t('wireless off')}</span></> : null}{a.choice ? <>{' '}<span className="faint small">{t('Choice: {choice}', { choice: a.choice })}</span></> : null}
+          <ItemEffects mods={s.mods} list="augmentations" itemId={a.id} />
+          {note ? <div className="faint small">{localizeNote(note)}</div> : null}
+        </div>
+        <span className="mono">{t('{v} ESS', { v: fmtNum(Math.round((Number(a.essence) || 0) * 1000) / 1000) })}</span>
+      </div>
+      {kids.length > 0 && <SubsBlock sv={sv} id={a.id} label={t('Subsystems of {name}', { name: itemLabel(a) })}>{kids.map(augRow)}</SubsBlock>}
+    </Fragment>;
+  };
   if (edit) {
     return <div className="sh-gear">
       <h4 className="section-title">{t('pl::Armor')}</h4>
@@ -297,6 +332,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
     </div>;
   }
   return <div className="sh-gear">
+    {hasSubs && <div className="row"><SubsToggle sv={sv} /></div>}
     <div className="sh-sec-head">
       <h4 className="section-title">{t('pl::Armor')}</h4>
       <span className="badge badge-cyan" title={sourcesTitle(dm.sources.armor, t('Worn armor: {n}', { n: d.armor }))}>
@@ -308,25 +344,28 @@ export function GearTab({ s }: { s: SheetCtx }) {
         {armor.map((a) => {
           const am = armorMods(a);
           const cap = armorCapacityText(a);
-          return <div className={'sh-list-row' + (a.equipped ? ' on' : '')} key={a.id}>
+          return <Fragment key={a.id}><div className={'sh-list-row' + (a.equipped ? ' on' : '')}>
             {own
               ? <Toggle value={a.equipped} onChange={(v) => upItem('armor', a.id, { equipped: v })} title={t('Equip / unequip')} />
               : <span className={'badge ' + (a.equipped ? 'badge-cyan' : '')}>{a.equipped ? t('worn') : t('stowed')}</span>}
             <div className="grow">
+              <SubsCaret sv={sv} id={a.id} count={(a.mods || []).length} />
               <b title={itemTitle(a)}>{itemLabel(a)}</b>
               {' '}
               <ItemRef item={a} />
               <PlaceBadge actor={actor} it={a} />
-              {cap ? <>{' '}<span className={'badge' + (am.used > am.total ? ' badge-red' : '')}>{cap}</span></> : null}{(a.mods || []).length > 0 && <div><SubChips sub="mods" items={a.mods} /></div>}{a.equipped ? <ItemEffects mods={s.mods} list="armor" itemId={a.id} /> : <ItemEffects mods={collectModifiers({ armor: [{ ...a, equipped: true }] }, s.lookup)} list="armor" itemId={a.id} />}{a.notes ? <div className="faint small">{localizeNote(a.notes)}</div> : null}
+              {cap ? <>{' '}<span className={'badge' + (am.used > am.total ? ' badge-red' : '')}>{cap}</span></> : null}{a.equipped ? <ItemEffects mods={s.mods} list="armor" itemId={a.id} /> : <ItemEffects mods={collectModifiers({ armor: [{ ...a, equipped: true }] }, s.lookup)} list="armor" itemId={a.id} />}{a.notes ? <div className="faint small">{localizeNote(a.notes)}</div> : null}
             </div>
             <span className="mono sh-big" title={am.bonus ? t('{base} + {bonus} (modifications) = {total}, counted in the total armor', { base: a.rating, bonus: am.bonus, total: (Number(a.rating) || 0) + am.bonus }) : ''}>
               {a.stack ? '+' : ''}{a.rating}{am.bonus ? <small className="cyan"> +{am.bonus}</small> : null}
             </span>
-          </div>;
+          </div>
+          {(a.mods || []).length > 0 && <SubsBlock sv={sv} id={a.id} label={subsLabel((a.mods || []).length)}>{(a.mods || []).map((x) => <SubRow key={x.id} sub="mods" x={x} />)}</SubsBlock>}
+          </Fragment>;
         })}
       </div>
       : <div className="muted small">{t('No armor.')}</div>}
-    <WeaponsSection s={s} />
+    <WeaponsSection s={s} sv={sv} />
     <div className="sh-sec-head">
       <h4 className="section-title">{t('Augmentations')}</h4>
       <span className="badge">
@@ -335,36 +374,23 @@ export function GearTab({ s }: { s: SheetCtx }) {
     </div>
     {augs.length
       ? <div className="sh-list">
-        {augs.map(
-          (a) => <div className="sh-list-row" key={a.id}>
-            <span className={'badge ' + (a.kind === 'bioware' ? 'badge-green' : 'badge-cyan')}>{a.kind === 'bioware' ? 'Bio' : 'Cyber'}</span>
-            <div className="grow">
-              <b title={itemTitle(a)}>{itemLabel(a)}</b>
-              {a.rating ? ` (${t('rating {n}', { n: a.rating })})` : ''}{' '}
-              <ItemRef item={a} />
-              {a.grade && a.grade !== 'standard' ? <>{' '}<span className="badge">{gradeLabel(a.grade)}</span></> : null}{a.kind === 'cyberware' && a.wirelessOff ? <>{' '}<span className="badge" title={t('Not on the Matrix: Matrix Perception cannot reveal it')}>{t('wireless off')}</span></> : null}{a.choice ? <>{' '}<span className="faint small">{t('Choice: {choice}', { choice: a.choice })}</span></> : null}
-              <ItemEffects mods={s.mods} list="augmentations" itemId={a.id} />
-              {a.notes ? <div className="faint small">{localizeNote(a.notes)}</div> : null}
-            </div>
-            <span className="mono">{t('{v} ESS', { v: fmtNum(Math.round((Number(a.essence) || 0) * 1000) / 1000) })}</span>
-          </div>
-        )}
+        {subsOf(null).map(augRow)}
       </div>
       : <div className="muted small">{t('No augmentations.')}</div>}
     <h4 className="section-title">{t('Gear')}</h4>
     {gear.length
       ? <div className="sh-list">
         {gear.map(
-          (g) => <div className={'sh-list-row' + (g.active ? ' on' : '')} key={g.id}>
+          (g) => <Fragment key={g.id}><div className={'sh-list-row' + (g.active ? ' on' : '')}>
             {gearHasEffects(g, s.lookup) ? (own ? <Toggle value={!!g.active} onChange={(v) => upItem('gear', g.id, { active: v })} title={t('Worn / switched on: its effects count in rolls')} /> : <span className={'badge ' + (g.active ? 'badge-cyan' : '')}>{g.active ? t('active') : t('inactive')}</span>) : null}
             <div className="grow">
+              <SubsCaret sv={sv} id={g.id} count={(g.options || []).length} />
               <b title={itemTitle(g)}>{itemLabel(g)}</b>
               {g.rating ? ` (${t('rating {n}', { n: g.rating })})` : ''}{' '}
               <ItemRef item={g} />
               {' '}
               <span className="faint small">{categoryLabel(g)}</span>
               <PlaceBadge actor={actor} it={g} />
-              {(g.options || []).length > 0 && <div><SubChips sub="options" items={g.options} /></div>}
               {gearHasEffects(g, s.lookup) ? <ItemEffects mods={g.active ? s.mods : collectModifiers({ gear: [{ ...g, active: true }] }, s.lookup)} list="gear" itemId={g.id} /> : null}
               {own
                 ? <TextInput className="sh-inline-note" value={g.notes || ''} placeholder={t('Notes…')} onChange={(v) => upItem('gear', g.id, { notes: v })} />
@@ -374,6 +400,8 @@ export function GearTab({ s }: { s: SheetCtx }) {
             </div>
             {own ? <NumberInput small value={g.qty ?? 1} min={0} max={s.gm ? 9999 : Math.max(0, Number(g.qty ?? 1) || 0)} onChange={(v) => upItem('gear', g.id, { qty: v })} /> : <span className="mono">×{g.qty ?? 1}</span>}
           </div>
+          {(g.options || []).length > 0 && <SubsBlock sv={sv} id={g.id} label={subsLabel((g.options || []).length)}>{(g.options || []).map((x) => <SubRow key={x.id} sub="options" x={x} />)}</SubsBlock>}
+          </Fragment>
         )}
       </div>
       : <div className="muted small">{t('No gear.')}</div>}

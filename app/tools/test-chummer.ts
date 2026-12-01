@@ -60,6 +60,16 @@ await test('malformed XML is rejected with a readable message', () => {
 
 console.log('Import (.chum5 → actor)');
 const imported = parseChum5(src, { fileName: 'chummer-test.chum5' });
+
+await test('cyberware subsystems are linked to their implant (parentId), the note stays', () => {
+  const ware = (name: string, kids = '') => `<cyberware><name>${name}</name><category>Eyeware</category><grade>Standard</grade><ess>0.1</ess><rating>0</rating><improvementsource>Cyberware</improvementsource><location></location><source>SR5</source><page>453</page>${kids ? `<children>${kids}</children>` : ''}</cyberware>`;
+  const xml = src.replace('<cyberwares />', `<cyberwares>${ware('Cybereyes Basic System', ware('Thermographic Vision') + ware('Low-Light Vision'))}${ware('Datajack')}</cyberwares>`);
+  const augs = parseChum5(xml, { fileName: 'eyes.chum5' }).actor.augmentations;
+  const eyes = augs.find((x) => x.name === 'Cybereyes Basic System')!;
+  assert.deepEqual(augs.filter((x) => x.parentId === eyes.id).map((x) => x.name), ['Thermographic Vision', 'Low-Light Vision']);
+  assert.ok(!eyes.parentId && !augs.find((x) => x.name === 'Datajack')!.parentId);
+  assert.match(String(augs.find((x) => x.name === 'Low-Light Vision')!.notes), /^Subsystem of Cybereyes Basic System/);
+});
 const fx = imported.actor;
 await test('fixture: identity, attributes, skills, weapon', () => {
   assert.equal(fx.name, 'Test Chummer');
