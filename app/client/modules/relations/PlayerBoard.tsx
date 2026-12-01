@@ -7,17 +7,17 @@ import {
   ReactFlow, ReactFlowProvider, Background, Controls, ConnectionMode, MarkerType, applyNodeChanges, useNodesInitialized, useReactFlow,
   type Connection, type NodeChange,
 } from '@xyflow/react';
-import { Badge, Button, Empty, Markdown, Select, TextInput, Toggle, confirmAction, cx, promptText } from '../../lib/ui.tsx';
+import { Badge, Button, Empty, Markdown, Modal, Select, TextInput, Toggle, confirmAction, cx, promptText } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { t, tn } from '../../lib/i18n.ts';
-import { setUI, isNarrow } from '../../lib/ui-store.ts';
+import { setUI, toast, openSheet, isNarrow } from '../../lib/ui-store.ts';
 import { usePoppedOut } from '../../lib/layout-store.ts';
 import { PARTY_COLORS, REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, cardMatches, forceLayout, freeSpot, linkKindDef, nodeKindDef } from '/shared/relations.ts';
 import { MdEditor } from '../campaign/common.tsx';
-import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
+import { FILE_ICONS, edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
 import { Legend } from './BoardTools.tsx';
 import { BOARD_PANES, BoardOutPlaceholder, BoardWindowButton, boardSeenAt, boardSeenKey, playerBoardOf } from './common.tsx';
-import type { GameView, PartyLink, PartyNode, PlayerRelationsView, RelLinkKind, RelNodeKind, RelStatus } from '../../../shared/types.ts';
+import type { GameView, PartyFileRef, PartyLink, PartyNode, PlayerHandout, PlayerNewsItem, PlayerRelationsView, RelLinkKind, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
 interface BoardProps {
   view: PlayerRelationsView;
@@ -27,15 +27,67 @@ interface BoardProps {
   me: { id: string } | null;
   /** Player names by user id (authors of pins and links). */
   names: Record<string, string>;
+  /** The handouts and news this player received (pinned files show them); none in the GM preview. */
+  files?: BoardFiles;
+  /** This player's characters (their runner card opens the sheet). */
+  mine?: string[];
 }
 
-type Open = { type: 'card' | 'pin' | 'plink'; id: string } | null;
+/** What a player received: `campaign.handouts` / `campaign.news` of their view. */
+export interface BoardFiles {
+  handouts: PlayerHandout[];
+  news: PlayerNewsItem[];
+}
+export const boardFilesOf = (game: GameView): BoardFiles => {
+  const c = game.campaign as { handouts?: PlayerHandout[]; news?: PlayerNewsItem[] } | undefined;
+  return { handouts: c?.handouts || [], news: c?.news || [] };
+};
+const findFile = (files: BoardFiles | undefined, f: PartyFileRef | undefined): PlayerHandout | PlayerNewsItem | undefined =>
+  !f || !files ? undefined : f.type === 'handout' ? files.handouts.find((h) => h.id === f.id) : files.news.find((n) => n.id === f.id);
+
+/** Free spot near the middle of the board's cards (pins added from outside the board). */
+function spotFor(view: PlayerRelationsView): { x: number; y: number } {
+  const all = [...Object.values(view.nodes), ...Object.values(view.party.nodes), ...Object.values(view.team || {})];
+  if (!all.length) return { x: 0, y: 0 };
+  const cx0 = all.reduce((s, c) => s + c.x, 0) / all.length;
+  const cy0 = all.reduce((s, c) => s + c.y, 0) / all.length;
+  return freeSpot(all, { x: Math.round(cx0), y: Math.round(cy0) });
+}
+
+/**
+ * Pin a handout / news item the player received on the investigation board (« 📌 » in Files, « + Pin a file » on the
+ * board). The server keeps one pin per file: pinning it again returns the existing one. Resolves to the pin's id.
+ */
+export async function pinFile(game: GameView, file: PartyFileRef, at?: { x: number; y: number }): Promise<string | null> {
+  const view = playerBoardOf(game);
+  if (!view) return null;
+  const before = Object.values(view.party.nodes).some((p) => p.file?.type === file.type && p.file.id === file.id);
+  const id = await send<string>('relations/partyAddNode', { file, ...(at || spotFor(view)) }).catch(() => null);
+  if (id) toast(before ? t('Already on the investigation board') : t('Pinned to the investigation board'), before ? 'info' : 'success');
+  return id;
+}
+
+/** « 📌 Pin to the board » under a handout / news item in Files, while the party may pin (nothing otherwise). */
+export function PinFileButton({ game, file }: { game: GameView; file: PartyFileRef }) {
+  const view = playerBoardOf(game);
+  if (!view?.partyBoard) return null;
+  const on = Object.values(view.party.nodes).some((p) => p.file?.type === file.type && p.file.id === file.id);
+  return (
+    <Button small variant="ghost" onClick={() => pinFile(game, file)} title={t('Put it on the investigation board, to link it to cards and runners')}>
+      {on ? `📌 ${t('On the board')}` : `📌 ${t('Pin to the board')}`}
+    </Button>
+  );
+}
+
+type Open = { type: 'card' | 'pin' | 'plink' | 'team'; id: string } | null;
 
 /** Label of a party link: its own, else its kind's ('' = a plain line). */
 const partyLinkLabel = (l: Pick<PartyLink, 'label' | 'kind'>): string => l.label || (l.kind ? t(linkKindDef(l.kind).label) : '');
 const statusLabel = (s: RelStatus | undefined): string => t(REL_STATUSES.find((x) => x.id === s)?.label || '');
 
-function Board({ view, seenAt, me, names }: BoardProps) {
+function Board({ view, seenAt, me, names, files, mine }: BoardProps) {
+  const [picking, setPicking] = useState(false);
+  const team = view.team || {};
   const flow = useReactFlow<CardFlowNode, LinkFlowEdge>();
   const wrap = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -71,22 +123,34 @@ function Board({ view, seenAt, me, names }: BoardProps) {
           },
         }),
       );
-      const pins = Object.values(view.party.nodes).map((p) =>
-        keep({
+      const pins = Object.values(view.party.nodes).map((p) => {
+        const f = findFile(files, p.file);
+        return keep({
           id: p.id,
           type: 'card',
           position: { x: p.x, y: p.y },
           selected: open?.id === p.id,
           draggable: editable,
           data: {
-            kind: p.kind || 'thing', status: p.status || 'active', name: p.label, image: '', missing: false, reveal: null, editable, pin: p.color, pinKind: !!p.kind,
-            subtitle: [p.kind ? t(nodeKindDef(p.kind).label) : '', names[p.createdBy] || ''].filter(Boolean).join(' · '),
+            kind: p.kind || 'thing', status: p.status || 'active', name: p.label, image: f && 'image' in f ? f.image : '', missing: false, reveal: null, editable, pin: p.color,
+            pinKind: !!p.kind, file: p.file?.type,
+            subtitle: [p.file ? t(p.file.type === 'news' ? 'News item' : 'Handout') : p.kind ? t(nodeKindDef(p.kind).label) : '', names[p.createdBy] || ''].filter(Boolean).join(' · '),
           },
+        });
+      });
+      const runners = Object.values(team).map((r) =>
+        keep({
+          id: r.id,
+          type: 'card',
+          position: { x: r.x, y: r.y },
+          selected: open?.id === r.id,
+          draggable: editable,
+          data: { kind: 'person', status: 'active', name: r.name, subtitle: t('The team'), image: r.image, missing: false, reveal: null, editable, team: r.color },
         }),
       );
-      return [...cards, ...pins];
+      return [...cards, ...pins, ...runners];
     });
-  }, [view, open, seenAt, editable, names]);
+  }, [view, open, seenAt, editable, names, files]);
 
   const edges = useMemo<LinkFlowEdge[]>(() => {
     const offsets = linkOffsets([...Object.values(view.links), ...Object.values(view.party.links)]);
@@ -126,12 +190,13 @@ function Board({ view, seenAt, me, names }: BoardProps) {
     const ids = new Set<string>();
     for (const n of Object.values(view.nodes)) if (cardMatches(n.label, { subtitle: notes[n.id]?.text }, q)) ids.add(n.id);
     for (const p of Object.values(view.party.nodes)) if (cardMatches(p.label, { subtitle: p.note }, q)) ids.add(p.id);
+    for (const r of Object.values(team)) if (cardMatches(r.name, {}, q)) ids.add(r.id);
     return ids;
-  }, [q, view.nodes, view.party.nodes, notes]);
+  }, [q, view.nodes, view.party.nodes, team, notes]);
   const shownNodes = useMemo(() => (hits ? nodes.map((n) => (hits.has(n.id) ? n : { ...n, className: 'rel-faded' })) : nodes), [nodes, hits]);
   const shownEdges = useMemo(() => (hits ? edges.map((e) => (hits.has(e.source) && hits.has(e.target) ? e : { ...e, className: 'rel-faded' })) : edges), [edges, hits]);
 
-  const openCard = (id: string) => setOpen({ type: view.party.nodes[id] ? 'pin' : 'card', id });
+  const openCard = (id: string) => setOpen({ type: view.party.nodes[id] ? 'pin' : team[id] ? 'team' : 'card', id });
   const findFirst = () => {
     const first = hits && nodes.find((n) => hits.has(n.id));
     if (!first) return;
@@ -143,7 +208,7 @@ function Board({ view, seenAt, me, names }: BoardProps) {
   const tidy = async () => {
     if (!(await confirmAction(t('Rearrange the whole board for the team? Linked cards are pulled together.')))) return;
     const v = latest.current;
-    const cards = [...Object.values(v.nodes), ...Object.values(v.party.nodes)].map((c) => ({ id: c.id, x: c.x, y: c.y }));
+    const cards = [...Object.values(v.nodes), ...Object.values(v.party.nodes), ...Object.values(v.team || {})].map((c) => ({ id: c.id, x: c.x, y: c.y }));
     const pos = forceLayout(cards, [...Object.values(v.links), ...Object.values(v.party.links)]);
     const moves = Object.entries(pos).map(([id, p]) => ({ id, x: p.x, y: p.y }));
     for (let i = 0; i < moves.length; i += 200) await send('relations/partyMove', { moves: moves.slice(i, i + 200) }).catch(() => {});
@@ -176,11 +241,26 @@ function Board({ view, seenAt, me, names }: BoardProps) {
     if (id) setOpen({ type: 'pin', id });
   };
 
+  // « + Pin a file »: at the middle of the view, then opened.
+  const addFile = async (file: PartyFileRef) => {
+    setPicking(false);
+    const r = wrap.current?.getBoundingClientRect();
+    const c = r ? flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 }) : { x: 0, y: 0 };
+    const all = [...Object.values(latest.current.nodes), ...Object.values(latest.current.party.nodes), ...Object.values(latest.current.team || {})];
+    const id = await send<string>('relations/partyAddNode', { file, ...freeSpot(all, { x: c.x - 95, y: c.y - 30 }) }).catch(() => null);
+    if (id) {
+      setOpen({ type: 'pin', id });
+      setTimeout(() => flow.fitView({ nodes: [{ id }], maxZoom: 1.1, duration: 300 }), 80);
+    }
+  };
+  const fileCount = files ? files.handouts.length + files.news.length : 0;
+
   const card = open?.type === 'card' ? view.nodes[open.id] : undefined;
   const pin = open?.type === 'pin' ? view.party.nodes[open.id] : undefined;
   const plink = open?.type === 'plink' ? view.party.links[open.id] : undefined;
-  const nameOf = (id: string) => view.nodes[id]?.label || view.party.nodes[id]?.label || '?';
-  const cardLinks = card || pin ? [...Object.values(view.links), ...Object.values(view.party.links)].filter((l) => l.from === open!.id || l.to === open!.id) : [];
+  const runner = open?.type === 'team' ? team[open.id] : undefined;
+  const nameOf = (id: string) => view.nodes[id]?.label || view.party.nodes[id]?.label || team[id]?.name || '?';
+  const cardLinks = card || pin || runner ? [...Object.values(view.links), ...Object.values(view.party.links)].filter((l) => l.from === open!.id || l.to === open!.id) : [];
   const note = card ? notes[card.id] : undefined;
   const updateLink = (p: Record<string, unknown>) => plink && send('relations/partyUpdateLink', { linkId: plink.id, ...p }).catch(() => {});
 
@@ -190,6 +270,11 @@ function Board({ view, seenAt, me, names }: BoardProps) {
         {editable && (
           <Button small variant="primary" onClick={addPin}>
             {t('+ Pin a lead')}
+          </Button>
+        )}
+        {editable && fileCount > 0 && (
+          <Button small onClick={() => setPicking(true)} title={t('Put a handout or a news item you received on the board')}>
+            {t('+ Pin a file')}
           </Button>
         )}
         {count > 0 && (
@@ -297,10 +382,34 @@ function Board({ view, seenAt, me, names }: BoardProps) {
         </div>
       )}
       {pin && (
-        <PinPanel key={pin.id} pin={pin} mine={!!me && pin.createdBy === me.id} editable={editable} author={names[pin.createdBy] || ''} onClose={() => setOpen(null)}>
+        <PinPanel key={pin.id} pin={pin} file={findFile(files, pin.file)} mine={!!me && pin.createdBy === me.id} editable={editable} author={names[pin.createdBy] || ''} onClose={() => setOpen(null)}>
           <LinkList links={cardLinks} at={pin.id} nameOf={nameOf} onOpen={openCard} />
         </PinPanel>
       )}
+      {runner && (
+        <div className="rel-player-card">
+          <div className="rel-panel-head">
+            {runner.image ? <img className="rel-panel-portrait rel-team-portrait" src={runner.image} alt="" /> : <span className="rel-icon big">{runner.name.slice(0, 1).toUpperCase()}</span>}
+            <div className="grow">
+              <div className="rel-panel-title">{runner.name}</div>
+              <div className="small muted">{t('The team')}</div>
+            </div>
+            <Button small variant="ghost" onClick={() => setOpen(null)} aria-label={t('Close')}>
+              ✕
+            </Button>
+          </div>
+          {(mine || []).includes(runner.actorId) && (
+            <div className="rel-acts">
+              <Button small onClick={() => openSheet(runner.actorId)}>
+                {t('Open my sheet')}
+              </Button>
+            </div>
+          )}
+          {editable && !cardLinks.length && <div className="faint small">{t('Drag the knob of a card onto this runner to link them.')}</div>}
+          <LinkList links={cardLinks} at={runner.id} nameOf={nameOf} onOpen={openCard} />
+        </div>
+      )}
+      {picking && files && <FilePicker files={files} pinned={view.party.nodes} onPick={addFile} onClose={() => setPicking(false)} />}
       {plink && (
         <div className="rel-player-card">
           <div className="rel-panel-head">
@@ -377,25 +486,79 @@ function LinkList({ links, at, nameOf, onOpen }: { links: Array<{ id: string; fr
   );
 }
 
-function PinPanel({ pin, mine, editable, author, onClose, children }: { pin: PartyNode; mine: boolean; editable: boolean; author: string; onClose: () => void; children?: ReactNode }) {
+/** « + Pin a file »: the handouts and news this player received, newest first; those already pinned are marked. */
+function FilePicker({ files, pinned, onPick, onClose }: { files: BoardFiles; pinned: Record<string, PartyNode>; onPick: (f: PartyFileRef) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const on = new Set(Object.values(pinned).map((p) => p.file && `${p.file.type}:${p.file.id}`).filter(Boolean));
+  const items = [
+    ...files.handouts.map((h) => ({ ref: { type: 'handout' as const, id: h.id }, title: h.title, image: h.image, at: h.revealedAt || h.ts })),
+    ...files.news.map((n) => ({ ref: { type: 'news' as const, id: n.id }, title: n.headline, image: '', at: n.revealedAt || n.ts })),
+  ]
+    .filter((x) => cardMatches(x.title, {}, q))
+    .sort((a, b) => b.at - a.at);
+  return (
+    <Modal title={t('Pin a file')} onClose={onClose} width={520}>
+      <input className="input" type="search" value={q} placeholder={t('Find a file…')} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <div className="rel-add-list">
+        {items.length ? (
+          items.map((x) => (
+            <button key={`${x.ref.type}:${x.ref.id}`} type="button" className="rel-file-item" onClick={() => onPick(x.ref)}>
+              {x.image ? <img className="rel-portrait" src={x.image} alt="" /> : <span className="rel-icon">{FILE_ICONS[x.ref.type]}</span>}
+              <span className="grow">
+                <span className="rel-file-title">{x.title}</span>
+                <span className="small muted">{t(x.ref.type === 'news' ? 'News item' : 'Handout')}</span>
+              </span>
+              {on.has(`${x.ref.type}:${x.ref.id}`) && <Badge>{t('on the board')}</Badge>}
+            </button>
+          ))
+        ) : (
+          <Empty>{t('Nothing found.')}</Empty>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** What a pinned handout / news item says (the player's own copy; gone when the GM hid it from them). */
+function FileBlock({ pin, file }: { pin: PartyNode; file: PlayerHandout | PlayerNewsItem | undefined }) {
+  if (!pin.file) return null;
+  if (!file) return <div className="faint small">{t('This file is no longer in your Files.')}</div>;
+  if ('headline' in file) {
+    return (
+      <div className="rel-file">
+        <div className="small muted">{[file.outlet, file.dateLabel].filter(Boolean).join(' · ')}</div>
+        {file.body ? <Markdown text={file.body} /> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="rel-file">
+      {file.image ? <img className="rel-file-image" src={file.image} alt="" /> : null}
+      {file.body ? <Markdown text={file.body} /> : null}
+    </div>
+  );
+}
+
+function PinPanel({ pin, file, mine, editable, author, onClose, children }: { pin: PartyNode; file?: PlayerHandout | PlayerNewsItem; mine: boolean; editable: boolean; author: string; onClose: () => void; children?: ReactNode }) {
   const patch = (p: Record<string, unknown>) => send('relations/partyUpdateNode', { nodeId: pin.id, patch: p }).catch(() => {});
   const canEdit = editable && mine;
   return (
     <div className="rel-player-card">
       <div className="rel-panel-head">
-        <span className={cx('rel-icon big rel-pin-icon', `pc-${pin.color}`)}>{pin.kind ? nodeKindDef(pin.kind).icon : '✎'}</span>
+        <span className={cx('rel-icon big rel-pin-icon', `pc-${pin.color}`)}>{pin.file ? FILE_ICONS[pin.file.type] : pin.kind ? nodeKindDef(pin.kind).icon : '✎'}</span>
         <div className="grow">
           {canEdit ? <TextInput value={pin.label} maxLength={80} onChange={(label) => label.trim() && patch({ label })} /> : <div className="rel-panel-title">{pin.label}</div>}
           <div className="small muted">
-            {pin.kind && `${t(nodeKindDef(pin.kind).label)} · `}
+            {pin.file ? `${t(pin.file.type === 'news' ? 'News item' : 'Handout')} · ` : pin.kind && `${t(nodeKindDef(pin.kind).label)} · `}
             {pin.status && pin.status !== 'active' && `${statusLabel(pin.status)} · `}
-            {t('Lead pinned by {name}', { name: author || '?' })}
+            {pin.file ? t('Pinned by {name}', { name: author || '?' }) : t('Lead pinned by {name}', { name: author || '?' })}
           </div>
         </div>
         <Button small variant="ghost" onClick={onClose} aria-label={t('Close')}>
           ✕
         </Button>
       </div>
+      <FileBlock pin={pin} file={file} />
       {canEdit ? (
         <>
           <div className="rel-pin-fields">
@@ -482,7 +645,7 @@ export function InvestigationBoard({ game, pane }: { game: GameView; pane?: bool
         ? <BoardOutPlaceholder pane={BOARD_PANES.player} />
         : <div className="rel-dossier-canvas">
           <ReactFlowProvider>
-            <Board view={view} seenAt={seenAt} me={{ id: game.me.id }} names={names} />
+            <Board view={view} seenAt={seenAt} me={{ id: game.me.id }} names={names} files={boardFilesOf(game)} mine={game.me.characterIds || []} />
           </ReactFlowProvider>
         </div>}
       <div className="faint small">

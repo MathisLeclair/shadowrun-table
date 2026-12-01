@@ -1,7 +1,7 @@
 // Relationship board (Campaign « Connections »): node kinds, link kinds, statuses, limits and what a node's `ref`
 // points to. Pure: used by the server (74-relations.ts) and the browser (client/modules/relations/).
 // See docs/modules/relations.md.
-import type { GameView, PartyBoard, PartyPinColor, PlayerRelationsView, RelLink, RelLinkKind, RelNode, RelNodeKind, RelRef, RelRefType, RelStatus, TableState } from './types.ts';
+import type { GameView, PartyBoard, PartyPinColor, PlayerRelationsView, PlayerTeamNode, RelLink, RelLinkKind, RelNode, RelNodeKind, RelRef, RelRefType, RelStatus, TableState } from './types.ts';
 
 /** Marks an English UI key for tools/i18n-check.ts (translated by the client with t()). */
 const tk = (s: string): string => s;
@@ -77,13 +77,15 @@ export const REL_LINK_KINDS: RelLinkKindDef[] = [
 export const REL_LINK_KIND_IDS: RelLinkKind[] = REL_LINK_KINDS.map((k) => k.id);
 export const linkKindDef = (id: string): RelLinkKindDef => REL_LINK_KINDS.find((k) => k.id === id) || REL_LINK_KINDS[0];
 
-export const REL_REF_TYPES: RelRefType[] = ['actor', 'template', 'map', 'district', 'quest', 'thread'];
+export const REL_REF_TYPES: RelRefType[] = ['actor', 'template', 'map', 'district', 'quest', 'thread', 'handout', 'news'];
 
 /** Kind a node gets when it is added from existing data. */
 export function kindForRef(type: RelRefType, game?: RefSource, id?: string): RelNodeKind {
   if (type === 'map' || type === 'district') return 'place';
   if (type === 'quest') return 'quest';
   if (type === 'thread') return 'thread';
+  if (type === 'handout') return 'thing';
+  if (type === 'news') return 'event';
   if (type === 'actor' && game && id) {
     const a = game.actors?.[id] as { npc?: { kind?: string } } | undefined;
     if (a?.npc?.kind === 'drone' || a?.npc?.kind === 'host') return 'thing';
@@ -95,7 +97,10 @@ export function kindForRef(type: RelRefType, game?: RefSource, id?: string): Rel
 export type RefSource = Pick<TableState, 'actors' | 'maps'> & {
   bestiary?: TableState['bestiary'];
   city?: { districts?: Array<{ id: string; name: string }> } | null;
-  campaign?: { quests?: Array<{ id: string; title: string }>; threads?: Array<{ id: string; label: string }> } | GameView['campaign'] | null;
+  campaign?:
+    | { quests?: Array<{ id: string; title: string }>; threads?: Array<{ id: string; label: string }>; handouts?: Array<{ id: string; title: string; image?: string }>; news?: Array<{ id: string; headline: string }> }
+    | GameView['campaign']
+    | null;
 };
 
 export interface RefInfo {
@@ -134,6 +139,14 @@ export function refInfo(src: RefSource, ref: RelRef | undefined | null): RefInfo
     case 'thread': {
       const th = ((src.campaign as { threads?: Array<{ id: string; label: string }> })?.threads || []).find((x) => x.id === ref.id);
       return th ? { name: th.label || '', image: '', exists: true } : none;
+    }
+    case 'handout': {
+      const h = ((src.campaign as { handouts?: Array<{ id: string; title: string; image?: string }> })?.handouts || []).find((x) => x.id === ref.id);
+      return h ? { name: h.title || '', image: h.image || '', exists: true } : none;
+    }
+    case 'news': {
+      const nw = ((src.campaign as { news?: Array<{ id: string; headline: string }> })?.news || []).find((x) => x.id === ref.id);
+      return nw ? { name: nw.headline || '', image: '', exists: true } : none;
     }
     default:
       return none;
@@ -176,7 +189,7 @@ export function freeSpot(cards: Array<{ x: number; y: number }>, at: { x: number
 // ---------------------------------------------------------------------------------------------------------------------
 // Automatic links: drawn from data the GM already keeps, never stored (#114).
 // ---------------------------------------------------------------------------------------------------------------------
-export type DerivedReason = 'quest-npc' | 'quest-map' | 'quest-thread' | 'contact';
+export type DerivedReason = 'quest-npc' | 'quest-map' | 'quest-thread' | 'contact' | 'news-about' | 'news-quest';
 
 export interface DerivedLink {
   /** Stable id: `auto:<reason>:<from>:<to>`. */
@@ -204,6 +217,8 @@ export const DERIVED_LABELS: Record<DerivedReason, string> = {
   'quest-map': tk('Takes place at'),
   'quest-thread': tk('Plot thread'),
   contact: tk('Contact (C{c} / L{l})'),
+  'news-about': tk('In the news'),
+  'news-quest': tk('Reports on'),
 };
 
 /**
@@ -256,6 +271,18 @@ export function deriveLinks(src: DeriveSource, cards: DeriveCard[], links: Array
       const named = (label.length >= 4 && qText.includes(label)) || (qTitle.length >= 4 && fold(th.notes).includes(qTitle));
       if (named) add(qc.id, tc.id, 'quest-thread', 'other', false);
     }
+  }
+
+  // A news card and the cards of the runners it is about and of its quest.
+  for (const nw of (src.campaign as { news?: Array<{ id: string; questId?: string; actorIds?: string[] }> } | null | undefined)?.news || []) {
+    const nc = byRef.get(`news:${nw.id}`);
+    if (!nc) continue;
+    for (const a of nw.actorIds || []) {
+      const c = byRef.get(`actor:${a}`);
+      if (c) add(nc.id, c.id, 'news-about', 'other', false);
+    }
+    const qc = nw.questId ? byRef.get(`quest:${nw.questId}`) : undefined;
+    if (qc) add(nc.id, qc.id, 'news-quest', 'other', true);
   }
 
   // Contacts: cards by folded name (live name of the ref, else the label).
@@ -498,17 +525,45 @@ export function playerRelations(
   }
   // The party layer: every pin; a party link only when this player sees both of its ends.
   const pins = { ...(rel.party?.nodes || {}) };
-  const seen = (id: string) => !!pins[id] || !!nodes[id];
+  const team = teamActorIds(src);
+  const seen = (id: string) => !!pins[id] || !!nodes[id] || team.has(id);
   const partyLinks: PlayerRelationsView['party']['links'] = {};
   for (const l of Object.values(rel.party?.links || {})) if (seen(l.from) && seen(l.to)) partyLinks[l.id] = { ...l };
   // The party's notes, on the revealed cards this player sees.
   const teamNotes: PlayerRelationsView['party']['teamNotes'] = {};
   for (const [id, note] of Object.entries(rel.party?.teamNotes || {})) if (nodes[id] && note?.text) teamNotes[id] = { ...note };
-  return { player: true, nodes, links, party: { nodes: pins, links: partyLinks, teamNotes }, partyBoard: rel.settings?.partyBoard !== false };
+  return { player: true, nodes, links, party: { nodes: pins, links: partyLinks, teamNotes }, team: teamNodes(src, rel.party), partyBoard: rel.settings?.partyBoard !== false };
 }
 
 type RelNodeLike = Pick<RelNode, 'id' | 'kind' | 'label' | 'ref' | 'refName' | 'image' | 'status' | 'x' | 'y' | 'ts' | 'revealedTo' | 'revealedAt' | 'playerLabel' | 'playerBody' | 'revealImage'>;
 type RelLinkLike = Pick<RelLink, 'id' | 'from' | 'to' | 'kind' | 'label' | 'directed' | 'ts' | 'revealedTo' | 'revealedAt' | 'playerLabel'>;
+
+/** Board id of a runner of the team. */
+export const TEAM_PREFIX = 'team:';
+export const teamNodeId = (actorId: string): string => TEAM_PREFIX + actorId;
+
+/** Board ids of the team: every PC not retired (`team:<actorId>`). */
+export function teamActorIds(src: Pick<RefSource, 'actors'>): Set<string> {
+  const out = new Set<string>();
+  for (const a of Object.values(src.actors || {})) {
+    const pc = a as { id?: string; type?: string; retired?: boolean } | undefined;
+    if (pc?.id && pc.type === 'pc' && !pc.retired) out.add(teamNodeId(pc.id));
+  }
+  return out;
+}
+
+/** The runners on the investigation board: where the party put them, else a row above the cards. */
+export function teamNodes(src: Pick<RefSource, 'actors'>, party: Pick<PartyBoard, 'positions'> | undefined): Record<string, PlayerTeamNode> {
+  const out: Record<string, PlayerTeamNode> = {};
+  let i = 0;
+  for (const id of teamActorIds(src)) {
+    const a = src.actors?.[id.slice(TEAM_PREFIX.length)] as { id: string; name?: string; portrait?: string; color?: string };
+    const at = party?.positions?.[id];
+    out[id] = { id, actorId: a.id, name: a.name || '', image: a.portrait || '', color: a.color || '', x: at?.x ?? i * CARD_BOX.w, y: at?.y ?? -220 };
+    i++;
+  }
+  return out;
+}
 
 /** Is this view a player's board (not the GM's state)? */
 export const isPlayerRelations = (v: unknown): v is PlayerRelationsView => !!v && (v as PlayerRelationsView).player === true;

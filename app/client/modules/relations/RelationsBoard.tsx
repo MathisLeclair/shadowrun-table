@@ -9,7 +9,7 @@ import { usePoppedOut } from '../../lib/layout-store.ts';
 import { api, send } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
 import { cardMatches, deriveLinks, forceLayout, freeSpot, linkKindDef, neighbourhood, playerRelations, revealState, type DerivedLink } from '/shared/relations.ts';
-import { BOARD_PANES, BoardOutPlaceholder, BoardWindowButton, cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus } from './common.tsx';
+import { BOARD_PANES, BoardOutPlaceholder, BoardWindowButton, cardImage, cardMissing, cardName, refKey, refSource, relationsOf, type RelFocus, type CampaignRefKind } from './common.tsx';
 import { refInfo } from '/shared/relations.ts';
 import { AutoLinkPanel, LinkPanel, NodePanel } from './RelPanels.tsx';
 import AddNodeModal from './AddNodeModal.tsx';
@@ -24,7 +24,7 @@ export type Selection = { type: 'node' | 'link' | 'auto'; id: string } | null;
 // ---------------------------------------------------------------------------------------------------------------------
 interface BoardProps {
   game: GameView;
-  openCampaign: (kind: 'quest' | 'thread', id: string) => void;
+  openCampaign: (kind: CampaignRefKind, id: string) => void;
   /** Alone in its own window (BoardPanes.tsx): fills it. */
   pane?: boolean;
 }
