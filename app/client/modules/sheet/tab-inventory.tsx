@@ -13,6 +13,8 @@ import type { Actor, Container, ContainerKind, Gear } from '../../../shared/type
 import type { AnyItem, SheetCtx } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { GearUseButton, DeviceBadge, usesInfo } from './gear-actions.tsx';
+import { CredstickBalance, GiveModal, LoadStickButton, TradeOffers, GIVE_OPTION, canGive, giveOption } from './trade.tsx';
+import { isCredstick } from '/shared/credsticks.ts';
 
 type LocatedList = 'weapons' | 'armor' | 'gear';
 /** An item of the three located lists (weapons, armor, gear), with its list. */
@@ -46,6 +48,7 @@ interface ItemRowProps {
 }
 function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
   const { actor, own } = s;
+  const [giving, setGiving] = useState(false);
   const up = (patch: AnyItem) => send('actor/updateItem', { actorId: actor.id, list, itemId: it.id, patch }).catch(() => {});
   const move = async (location: string) => {
     try {
@@ -83,7 +86,8 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
         {it.loot ? <span className="faint small sh-inv-nowrap" title={it.loot.hot ? t('Hot goods: only a fence will take them') : undefined}>{it.loot.hot ? '🔥 ' : ''}{t('taken from {name}', { name: it.loot.from })}</span> : null}
       </div>
     </div>
-    {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{list === 'gear' ? <DeviceBadge item={it as Gear} /> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => v && move(v)} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY))]} />}
+    {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <CredstickBalance item={it} /> : null}{list === 'gear' && !(isCredstick(it) && (it.qty ?? 1) === 1) ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{list === 'gear' ? <DeviceBadge item={it as Gear} /> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && list === 'gear' && <LoadStickButton actor={actor} item={it} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => (v === GIVE_OPTION ? setGiving(true) : v && move(v))} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY)), ...(canGive(list, it) ? [giveOption()] : [])]} />}
+    {giving && <GiveModal game={s.game} actor={actor} list={list} item={it} onClose={() => setGiving(false)} />}
   </div>;
 }
 
@@ -145,6 +149,7 @@ export function InventoryTab({ s }: { s: SheetCtx }) {
   };
 
   return <div className="sh-inventory">
+    <TradeOffers game={s.game} actor={actor} own={own} />
     <div className="muted small">
       {t('What is stored in a bag, a vehicle or a safehouse does not count: weapons not ready, armor not worn, gear inactive. Ammunition is taken from your person or a bag.')}
     </div>

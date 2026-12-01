@@ -25,9 +25,10 @@ Rules `shared/sins.ts`, UI `client/modules/sheet/sins.tsx` + `sins.css`, test `n
 Every nuyen change goes through an account: one of the actor's SINs or `'cash'`, untraceable certified credsticks
 (SR5 p. 39). Rules `shared/bank.ts`, UI `client/modules/sheet/bank.tsx` + `bank.css`, test `node tools/test-bank.ts`
 (port 3276).
-- No second money store: `actor.nuyen` stays the only balance (Chummer has one value). A statement is a view of
-  `actor.history` filtered by `account` (`statementLines`); its footer gives the net movement and the total funds.
-  Moving money between accounts is not offered.
+- `actor.nuyen` stays the runner's total (Chummer has one value). A statement is a view of `actor.history` filtered by
+  `account` (`statementLines`); its footer gives the net movement and the total funds. The one money store inside the
+  total is certified credsticks: `gear[].credit`, loaded / unloaded from a SIN, spent by `'cash'` payments, handed over
+  with the stick, and wire transfers between runners — see [trade.md](trade.md).
 - `history[].account`: written by `server/lib/history.ts addHistory` on every nuyen line, the account the payment chose,
   else `defaultAccount(actor)` at that time. Lines without one are « Unassigned »; Chummer / Foundry imports and the
   creation lines are « Opening balance » (`lineAccount`).

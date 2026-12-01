@@ -69,6 +69,8 @@ try {
   const last = (id: string) => A(gm, id).history[A(gm, id).history.length - 1];
   const [sinA, sinB] = A(gm, 'pc_anthony').sins;
   await gm.send('shop/updateSettings', { availTest: 'off', approval: 'restricted' });
+  // Paying with « Credsticks » draws from loaded certified sticks (shared/credsticks.ts, tools/test-trade.ts): load some.
+  await gm.send('actor/adjust', { actorIds: ['pc_anthony', 'pc_jane'], nuyen: 60000, reason: 'Credsticks', account: 'cash' });
 
   console.log('• ledger lines get ids and accounts');
   ok(A(gm, 'pc_anthony').history.every((h) => h.id), 'old history entries get an id at boot');

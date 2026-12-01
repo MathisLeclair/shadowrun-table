@@ -18,6 +18,8 @@ import {
 import { formatSource } from '../lib/i18n.ts';
 import { runDowntimeHooks } from '../lib/downtime.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
+import { checkPayment, settleCash } from '../lib/wallet.ts';
+import { uid as makeUid } from '../../shared/util.ts';
 import { canPayWith, defaultAccount } from '../../shared/bank.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import type {
@@ -198,6 +200,7 @@ function charge(actor: Actor, request: TrainingRequest): void {
     if (n) extra.nuyen = -n;
     if (n) {
       request.account = payAccount(actor, request.account);
+      settleCash(actor, -n, request.account, makeUid); // paid in credsticks: taken off the sticks
       pushHistory(actor, tk('Advancement: {label} (instructor)'), { label: labelParam(request) }, extra, request.account);
     }
     else pushHistory(actor, tk('Advancement: {label}'), { label: labelParam(request) }, extra);
@@ -373,6 +376,7 @@ const mod: ServerModule = {
         };
         if (req.note) request.note = req.note;
         if (q.nuyenCost && payload.account !== undefined && payload.account !== null && payload.account !== '') request.account = resolveAccount(actor, payload.account, (m) => ctx.fail(m));
+        if (q.nuyenCost) checkPayment(actor, q.nuyenCost, payAccount(actor, request.account), (m, p) => ctx.fail(m, p as I18nParams)); // credsticks: what they hold
         tr.requests.push(request);
         trimRequests(tr);
         const auto = ctx.isGM || (tr.settings.approval === 'never' && !manual);
@@ -440,6 +444,7 @@ const mod: ServerModule = {
             const n = Number(request.nuyenCost) || 0;
             actor.karma = (Number(actor.karma) || 0) + k;
             if (n) actor.nuyen = (Number(actor.nuyen) || 0) + n;
+            if (n) settleCash(actor, n, payAccount(actor, request.account), makeUid);
             if (k || n) {
               const extra: { karma?: number; nuyen?: number } = {};
               if (k) extra.karma = k;

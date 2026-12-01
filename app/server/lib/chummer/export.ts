@@ -1162,7 +1162,7 @@ function addMatrixDevice(c: Element, actor: Actor, warnings: ExportWarnings): vo
 function addExpenses(c: Element, actor: Actor, base: ParsedActor, mode: string, now: number, warnings: ExportWarnings): void {
   const since = mode === 'generate' ? -Infinity : Number(actor.chummer?.syncedAt || actor.chummer?.importedAt || 0);
   const exp = container(c, 'expenses');
-  const entries = (actor.history || []).filter((h) => h && !h.chummer && Number(h.ts) > since && (Number(h.karma) || Number(h.nuyen)));
+  const entries = (actor.history || []).filter((h) => h && !h.chummer && !h.internal && Number(h.ts) > since && (Number(h.karma) || Number(h.nuyen)));
   let sumK = 0;
   let posK = 0;
   let sumN = 0;

@@ -14,6 +14,8 @@ import { sanitizeHome } from '../../shared/home.ts';
 import { sanitizePlace } from '../../shared/city.ts';
 import { contactSheet, connectionOf, loyaltyOf, bribeCost, MAX_CONNECTION, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
+import { checkPayment, settleCash } from '../lib/wallet.ts';
+import { clampSticks, isCredstick, stickCredit } from '../../shared/credsticks.ts';
 import { CASH } from '../../shared/bank.ts';
 import { isRealSin, sinRating, sinIdentity, sinLicenses, sinCheckOutcome, verificationPool, MAX_DEVICE_RATING } from '../../shared/sins.ts';
 import { removeBonus, weaponFromStats, wareCatalogItem, detachAugmentation, bakeItemBonus, itemBonusSpec } from '../lib/augment.ts';
@@ -69,6 +71,7 @@ export function getActor(ctx: ActionContext, id: unknown): Actor {
   // Actors created by other modules (bestiary spawn…) may lack item ids / arrays: fix them lazily.
   normalizeActor(a, uid);
   if (fillItemNames(a)) normalizeActor(a, uid); // a weapon `ammo` completed from the catalog: reload type re-parsed
+  clampSticks(a); // credsticks never hold more than the total (a GM correction, an import lowered it)
   return a;
 }
 
@@ -214,6 +217,7 @@ function applyPatch(ctx: ActionContext, a: Actor, patch: unknown): void {
   }
   normalizeActor(a, uid);
   clampCondition(a);
+  clampSticks(a); // a total lowered below what the credsticks hold empties them first
   // A direct nuyen edit (GM) leaves a named ledger line, so statements and the Chummer export show it.
   const dn = (Number(a.nuyen) || 0) - nuyenBefore;
   if (dn && 'nuyen' in patch) addHistory(a, { text: tk('GM correction'), nuyen: dn }, ctx.now);
@@ -352,6 +356,7 @@ function sanitizeItem(list: string, item: unknown, ctx?: ActionContext): Loose {
       delete out.monthlyCost; // derived
     }
   }
+  delete out.credit; // a credstick's balance moves only through 42-trade and the payments (server/lib/wallet.ts)
   if (out.name !== undefined) out.name = String(out.name).slice(0, 120);
   if (out.notes !== undefined) out.notes = str(out.notes, 5000);
   // Rulebook reference (📖 chip): book code + printed page.
@@ -1334,6 +1339,7 @@ const mod: ServerModule<ExpressApp> = {
       // Catalog names in both languages, catalogId backfill by exact name (idempotent). A completed weapon `ammo` (Foundry « 14 » →
       // « 14(c) ») is parsed again by the migration, so the second boot finds the same state.
       if (fillItemNames(a)) normalizeActor(a, uid);
+      clampSticks(a);
     }
   },
 
@@ -1589,6 +1595,12 @@ const mod: ServerModule<ExpressApp> = {
         const a = getActor(ctx, actorId);
         const idx = findItem(ctx, a, list, itemId, index);
         const [it]: Loose[] = loose(a)[list].splice(idx, 1);
+        if (list === 'gear' && isCredstick(it) && stickCredit(it)) {
+          // A loaded credstick taken away by the GM: its balance goes with it.
+          const lost = Math.min(stickCredit(it), Math.max(0, Number(a.nuyen) || 0));
+          a.nuyen = (Number(a.nuyen) || 0) - lost;
+          if (lost) addHistory(a, { text: formatSource(tk('Credstick removed: {item}'), { item: it.name }), i18n: { key: tk('Credstick removed: {item}'), params: { item: biName(it) } }, nuyen: -lost }, ctx.now, { account: CASH });
+        }
         if (list === 'augmentations') detachAugmentation(a, it); // its attribute/initiative bonus and implant weapon
         if (list === 'powers' || list === 'qualities') removeBonus(a, it.bonus); // e.g. Improved Reflexes, Lightning Reflexes
         if (list === 'lifestyles') settleLifestyles(a);
@@ -1803,6 +1815,7 @@ const mod: ServerModule<ExpressApp> = {
         for (const a of actors) {
           if (a.karma + dk < 0) ctx.fail('{name} doesn\'t have enough karma ({karma})', { name: a.name, karma: a.karma });
           if (a.nuyen + dn < 0) ctx.fail('{name} doesn\'t have enough nuyen ({nuyen})', { name: a.name, nuyen: fmtNuyen(a.nuyen) });
+          if (dn < 0) checkPayment(a, -dn, accounts.get(a)!, (m, p) => ctx.fail(m, p as I18nParams)); // credsticks: what they hold
         }
         const linked: Record<string, string[]> = {};
         for (const a of actors) {
@@ -1810,6 +1823,7 @@ const mod: ServerModule<ExpressApp> = {
           a.karma += dk;
           if (dk > 0) a.karmaTotal += dk;
           a.nuyen += dn;
+          settleCash(a, dn, accounts.get(a), ctx.uid); // paid in credsticks: loaded onto the sticks (new ones if needed)
           const line: Omit<HistoryEntry, 'id' | 'ts'> = r && !typed
             ? { text: formatSource(tk('Run: {title}'), { title: r.title }), i18n: { key: tk('Run: {title}'), params: { title: r.title } } }
             : { text: why };

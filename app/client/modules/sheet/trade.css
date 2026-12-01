@@ -1,0 +1,27 @@
+/* Credsticks, offers between characters, wire transfers (trade.tsx) */
+.trade-stick { color: var(--dim); white-space: nowrap; }
+.trade-stick.loaded { color: var(--amber); }
+
+.trade-form { display: flex; flex-direction: column; gap: 10px; }
+.trade-form label { align-items: center; }
+.trade-amount { width: 9em; text-align: right; font-family: var(--mono); }
+
+.trade-stick-card {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
+  background: linear-gradient(160deg, var(--panel3) 0%, var(--panel2) 60%, var(--bg2) 100%);
+}
+.trade-stick-card b { font-size: 18px; }
+.trade-stick-chip {
+  flex: none; width: 54px; height: 16px; border-radius: 8px;
+  background: linear-gradient(90deg, var(--amber) 0 22%, #2a2f38 22% 100%); box-shadow: 0 0 8px color-mix(in srgb, var(--amber) 40%, transparent);
+}
+
+.trade-offers { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.trade-offer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: var(--radius); border: 1px dashed var(--line2);
+}
+.trade-offer.incoming { border-style: solid; border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, transparent); }
+.trade-offer-text { min-width: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
+.trade-offer select { width: auto; max-width: 180px; }

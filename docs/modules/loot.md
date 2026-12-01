@@ -23,7 +23,8 @@ searched, or puts it on the party table for the players to claim.
 hot?, from (NPC or pool name), sourceActorId?, sourceItemId?, claim?: { actorId, userId, ts } }`.
 
 - Opening from an NPC (`loot/open { actorIds }`) lists its weapons (with the ammo left in them), armor, gear (spare
-  clips, commlink, credsticks…) and nuyen. Implants, implant weapons, natural attacks and vehicle-mounted weapons are
+  clips, commlink, credsticks…) and nuyen (minus what its credsticks hold: a looted stick brings its balance,
+  [trade.md](trade.md)). Implants, implant weapons, natural attacks and vehicle-mounted weapons are
   left out (the GM adds a custom item if the table goes there); vehicles are added by hand. The snapshot drops the
   item's location, readiness and links to the NPC. The NPCs' « Loot » text (`npc.loot`) becomes the pool's GM note.
 - An NPC's item sits in one pool at a time: opening the same body again lists only what no other pool holds.

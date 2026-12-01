@@ -61,7 +61,7 @@
 
 /* credstick pseudo-card (Contacts & SIN) */
 .bank-credstick {
-  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; min-width: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; min-width: 0;
   border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
   background: linear-gradient(160deg, var(--panel3) 0%, var(--panel2) 60%, var(--bg2) 100%);
 }
@@ -69,8 +69,8 @@
   flex: none; width: 54px; height: 16px; border-radius: 8px;
   background: linear-gradient(90deg, var(--amber) 0 22%, #2a2f38 22% 100%); box-shadow: 0 0 8px color-mix(in srgb, var(--amber) 40%, transparent);
 }
-.bank-credstick-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.bank-credstick-actions { justify-content: flex-end; }
+.bank-credstick-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
+.bank-credstick-actions { justify-content: flex-end; margin-left: auto; }
 
 @media print {
   body * { visibility: hidden; }
