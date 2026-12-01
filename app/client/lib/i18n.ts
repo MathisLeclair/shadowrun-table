@@ -246,6 +246,48 @@ export function tIfKnown(text: unknown, params?: TParams | null): unknown {
   return t(k, params);
 }
 
+/**
+ * Fragments the importers write into item notes in the table's language (server/lib/chummer/parse.ts `tr(tk(…))`, the
+ * Foundry restore of tools/migrate-chummer-foundry.ts): shown in the UI language whatever language they were stored in.
+ */
+const NOTE_FRAGMENTS: string[] = [
+  tk('Subsystem of {name}'), tk('left side'), tk('right side'), tk('side: {side}'), tk('metatype trait'), tk('built into {name}'),
+  tk('location: {location}'), tk('Weapons: {list}'), tk('Place: {place}'), tk('Restored from Chummer (file of {date}) — to check'),
+  tk('Restored from Chummer — to check'), tk('in {name}'), tk('with {name}'),
+];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let noteRes: Array<{ key: string; re: RegExp; names: string[] }> | null = null;
+let noteResFor: Dictionary | null = null;
+/** One regexp per fragment and language: a whole segment of the note (between « — » / « · » separators), placeholders captured. */
+function noteRegexps(): Array<{ key: string; re: RegExp; names: string[] }> {
+  if (noteRes && noteResFor === dict) return noteRes;
+  noteRes = [];
+  for (const key of NOTE_FRAGMENTS) {
+    for (const tpl of [key, dict[key]].filter(Boolean) as string[]) {
+      const names: string[] = [];
+      const body = tpl.split(/(\{\w+\})/).map((part) => {
+        const m = /^\{(\w+)\}$/.exec(part);
+        if (!m) return escapeRe(part);
+        names.push(m[1]);
+        return '(.+?)';
+      }).join('');
+      noteRes.push({ key, names, re: new RegExp(`(^|— |· )${body}(?= —| ·|$)`, 'g') });
+    }
+  }
+  noteResFor = dict;
+  return noteRes;
+}
+/** An item's notes with the importers' fragments (« Sous-système de Cybereyes Basic System — SR5 p.453 ») in the UI language. */
+export function localizeNote(text: string | null | undefined): string {
+  if (!text) return '';
+  // The Foundry restore appended its note after a space (« … Krime Wave Restauré depuis Chummer … »): a segment of its own.
+  let out = String(text).replace(/(\S) +(Restauré depuis Chummer|Restored from Chummer)/g, '$1 — $2');
+  for (const { key, re, names } of noteRegexps()) {
+    out = out.replace(re, (...m: string[]) => m[1] + t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 2]]))));
+  }
+  return out;
+}
+
 /** English source text of a stored text that may be an old French key (search over both languages), else the text itself. */
 export const sourceIfKnown = (text: string | null | undefined): string => (text ? stripContext(currentKey(legacy, text)) : '');
 

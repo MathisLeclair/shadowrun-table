@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useCatalog } from '../../lib/net.ts';
 import { lookupFromIndex, collectModifiers, derivedWithModifiers, qualityAutomation, CONDITIONS, toggleLabel, conditionLabel, signedValue, poolModifiers, limitFor, weaponAccuracy, type EffectsIndex, type ModifierLine } from '/shared/modifiers.ts';
-import { t, tk, limitLabel, skillLabel, skillGroupLabel, skillCategoryLabel, attrLabel } from '../../lib/i18n.ts';
+import { t, tk, getLang, limitLabel, skillLabel, skillGroupLabel, skillCategoryLabel, attrLabel } from '../../lib/i18n.ts';
 import { KNOWLEDGE_TYPES } from './sheet-data.ts';
 import { actorMapId, zoneModifiers } from '/shared/gear-actions.ts';
 import type { Actor, ConditionState, GameView, Weapon } from '../../../shared/types.ts';
@@ -189,8 +189,10 @@ export function modText(m: SheetModifier): string {
 /** Source name of a modifier (« Zoé : Heritage 12 », an accessory « Smartgun (Ares Predator) »). */
 export function sourceName(src: SheetModifier['source'] | null | undefined): string {
   if (!src) return '';
-  const n = src.nameFr && src.subId ? src.nameFr : src.name;
-  return src.parentName ? t('{name} ({parent})', { name: n, parent: src.parentName }) : n;
+  const fr = getLang() === 'fr';
+  const n = (fr ? src.nameFr : src.nameEn) || src.name;
+  const parent = (fr ? src.parentNameFr : src.parentNameEn) || src.parentName;
+  return parent ? t('{name} ({parent})', { name: n, parent }) : n;
 }
 
 /** One modifier: source, effect and its 📖 reference (book = false: the item row already shows its own chip). */

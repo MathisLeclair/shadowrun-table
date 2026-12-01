@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Button } from '../../lib/ui.tsx';
 import { SKILL_BY_ID, attr, skillPool, parseDamage } from '/shared/sr5.ts';
-import { t, tn, tk, attrShort, skillLabel } from '../../lib/i18n.ts';
+import { t, tn, tk, attrShort, skillLabel, localizeNote } from '../../lib/i18n.ts';
 import { accuracyLimit, signed, itemLabel, itemTitle, categoryLabel, modeLabel, damageLabel } from './common.tsx';
 import { RollStat } from './tab-summary.tsx';
 import { ListEditor } from './editors.tsx';
@@ -161,7 +161,7 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                       </> : null}
                     </div>
                     <div className="faint small">
-                      {cat ? `${cat} · ` : ''}{def ? skillLabel(def.id) : w.skill || '—'}{def ? <>{' '}<SkillRef id={def.id} /></> : null}{sk ? '' : ` ${t('(untrained)')}`}{w.notes ? <> · <span title={w.notes}>{w.notes.length > 60 ? w.notes.slice(0, 60) + '…' : w.notes}</span></> : null}
+                      {cat ? `${cat} · ` : ''}{def ? skillLabel(def.id) : w.skill || '—'}{def ? <>{' '}<SkillRef id={def.id} /></> : null}{sk ? '' : ` ${t('(untrained)')}`}{w.notes ? <> · <span title={localizeNote(w.notes)}>{localizeNote(w.notes).length > 60 ? localizeNote(w.notes).slice(0, 60) + '…' : localizeNote(w.notes)}</span></> : null}
                     </div>
                     {(w.accessories || []).length > 0 && <div className="sh-acc-line"><SubChips sub="accessories" items={w.accessories} /><AccessoriesButton s={s} w={w} /></div>}
                     {naturalAttackRule(w.natural) ? <div className="faint small sh-natural-rule">{t(naturalAttackRule(w.natural)!)}</div> : null}
@@ -198,7 +198,7 @@ export function CombatTab({ s }: { s: SheetCtx }) {
             {m.rating > 1 ? <span className="badge badge-magenta">{t('Rating {n}', { n: m.rating })}</span> : null}
           </div>
           <SubChips sub="techniques" items={m.techniques} empty={t('No technique.')} />
-          {m.notes && <div className="faint small">{m.notes}</div>}
+          {m.notes && <div className="faint small">{localizeNote(m.notes)}</div>}
         </div>)}
       </div>}
     {!edit && (actor.armor || []).length > 0 && <>

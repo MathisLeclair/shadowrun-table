@@ -3,8 +3,8 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, NumberInput, TextInput, Toggle, Markdown, Select } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
-import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName } from '../../lib/i18n.ts';
-import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel } from './common.tsx';
+import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName, localizeNote } from '../../lib/i18n.ts';
+import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel, containerLabel } from './common.tsx';
 import { containerOf } from './inventory.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { RollStat, LimitStat } from './tab-summary.tsx';
@@ -77,7 +77,7 @@ export function MagicTab({ s }: { s: SheetCtx }) {
               </div>
               {p.choice ? <div className="faint small">{t('Choice: {choice}', { choice: p.choice })}</div> : null}
               <ItemEffects mods={s.mods} list="powers" itemId={p.id} />
-              {p.notes && <div className="muted small">{p.notes}</div>}
+              {p.notes && <div className="muted small">{localizeNote(p.notes)}</div>}
             </div>
           )}
         </div>
@@ -102,7 +102,7 @@ export function MagicTab({ s }: { s: SheetCtx }) {
             <tbody>
               {spells.map(
               (sp) => <tr key={sp.id}>
-                <td><b title={itemTitle(sp)}>{itemLabel(sp)}</b>{' '}<ItemRef item={sp} />{sp.notes ? <div className="faint small">{sp.notes}</div> : null}</td>
+                <td><b title={itemTitle(sp)}>{itemLabel(sp)}</b>{' '}<ItemRef item={sp} />{sp.notes ? <div className="faint small">{localizeNote(sp.notes)}</div> : null}</td>
                 <td className="small">{categoryLabel(sp)}</td>
                 <td>{sp.type}</td>
                 <td className="small">{sp.range}</td>
@@ -227,7 +227,7 @@ function ComplexForms({ actor }: { actor: Actor }) {
         <thead><tr><th>{t('Complex Form')}</th><th>{t('Target')}</th><th>{t('Duration')}</th><th>{t('Fading')}</th></tr></thead>
         <tbody>
           {forms.map((f) => <tr key={f.id}>
-        <td><b>{f.name}</b>{' '}<ItemRef item={f} />{f.notes ? <div className="faint small">{f.notes}</div> : null}</td>
+        <td><b>{f.name}</b>{' '}<ItemRef item={f} />{f.notes ? <div className="faint small">{localizeNote(f.notes)}</div> : null}</td>
         <td className="small">{f.target ? tIfKnown(f.target) : '—'}</td>
         <td>{f.duration || '—'}</td>
         <td className="mono">{f.fading || '—'}</td>
@@ -244,7 +244,7 @@ function ComplexForms({ actor }: { actor: Actor }) {
 /** Where an item is when it is not « Sur soi » (bag, vehicle, safehouse — tab « Inventaire »). */
 function PlaceBadge({ actor, it }: { actor: Actor; it: AnyItem }) {
   const c = containerOf(actor, it.location);
-  return c ? <>{' '}<span className="badge" title={t('Stored: does not count until it is carried')}>{c.name}</span></> : null;
+  return c ? <>{' '}<span className="badge" title={t('Stored: does not count until it is carried')}>{containerLabel(actor, c)}</span></> : null;
 }
 
 export function GearTab({ s }: { s: SheetCtx }) {
@@ -288,7 +288,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
               {' '}
               <ItemRef item={a} />
               <PlaceBadge actor={actor} it={a} />
-              {cap ? <>{' '}<span className={'badge' + (am.used > am.total ? ' badge-red' : '')}>{cap}</span></> : null}{(a.mods || []).length > 0 && <div><SubChips sub="mods" items={a.mods} /></div>}{a.equipped ? <ItemEffects mods={s.mods} list="armor" itemId={a.id} /> : <ItemEffects mods={collectModifiers({ armor: [{ ...a, equipped: true }] }, s.lookup)} list="armor" itemId={a.id} />}{a.notes ? <div className="faint small">{a.notes}</div> : null}
+              {cap ? <>{' '}<span className={'badge' + (am.used > am.total ? ' badge-red' : '')}>{cap}</span></> : null}{(a.mods || []).length > 0 && <div><SubChips sub="mods" items={a.mods} /></div>}{a.equipped ? <ItemEffects mods={s.mods} list="armor" itemId={a.id} /> : <ItemEffects mods={collectModifiers({ armor: [{ ...a, equipped: true }] }, s.lookup)} list="armor" itemId={a.id} />}{a.notes ? <div className="faint small">{localizeNote(a.notes)}</div> : null}
             </div>
             <span className="mono sh-big" title={am.bonus ? t('{base} + {bonus} (modifications) = {total}, counted in the total armor', { base: a.rating, bonus: am.bonus, total: (Number(a.rating) || 0) + am.bonus }) : ''}>
               {a.stack ? '+' : ''}{a.rating}{am.bonus ? <small className="cyan"> +{am.bonus}</small> : null}
@@ -314,7 +314,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
               <ItemRef item={a} />
               {a.grade && a.grade !== 'standard' ? <>{' '}<span className="badge">{gradeLabel(a.grade)}</span></> : null}{a.kind === 'cyberware' && a.wirelessOff ? <>{' '}<span className="badge" title={t('Not on the Matrix: Matrix Perception cannot reveal it')}>{t('wireless off')}</span></> : null}{a.choice ? <>{' '}<span className="faint small">{t('Choice: {choice}', { choice: a.choice })}</span></> : null}
               <ItemEffects mods={s.mods} list="augmentations" itemId={a.id} />
-              {a.notes ? <div className="faint small">{a.notes}</div> : null}
+              {a.notes ? <div className="faint small">{localizeNote(a.notes)}</div> : null}
             </div>
             <span className="mono">{t('{v} ESS', { v: fmtNum(Math.round((Number(a.essence) || 0) * 1000) / 1000) })}</span>
           </div>
@@ -339,7 +339,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
               {own
                 ? <TextInput className="sh-inline-note" value={g.notes || ''} placeholder={t('Notes…')} onChange={(v) => upItem('gear', g.id, { notes: v })} />
                 : g.notes
-                  ? <div className="faint small">{g.notes}</div>
+                  ? <div className="faint small">{localizeNote(g.notes)}</div>
                   : null}
             </div>
             {own ? <NumberInput small value={g.qty ?? 1} min={0} max={s.gm ? 9999 : Math.max(0, Number(g.qty ?? 1) || 0)} onChange={(v) => upItem('gear', g.id, { qty: v })} /> : <span className="mono">×{g.qty ?? 1}</span>}
@@ -387,7 +387,7 @@ function LifestylesView({ game, actor, showPaid }: { game: GameView; actor: Acto
             {t('Comforts {c} · Security {s} · Neighborhood {n}', { c: l.points.comforts ?? '—', s: l.points.security ?? '—', n: l.points.neighborhood ?? '—' })}
           </div>}
           <SubChips sub="qualities" items={l.qualities} />
-          {l.notes && <div className="faint small">{l.notes}</div>}
+          {l.notes && <div className="faint small">{localizeNote(l.notes)}</div>}
           {buttons ? <div className="row wrap gap-s sh-lifestyle-actions"><HomeButton game={game} actor={actor} lifestyle={l} canMove={showPaid} /><CityPlaceButton game={game} actor={actor} lifestyle={l} /></div> : null}
         </div>}
       </div>;
@@ -448,7 +448,7 @@ export function QualitiesTab({ s }: { s: SheetCtx }) {
               <AutomationMark item={q} lookup={s.lookup} />
               {q.choice ? <>{' '}<span className="faint small">{t('Choice: {choice}', { choice: q.choice })}</span></> : null}
               <ItemEffects mods={mods} list="qualities" itemId={q.id} />
-              {q.notes ? <div className="faint small">{q.notes}</div> : null}
+              {q.notes ? <div className="faint small">{localizeNote(q.notes)}</div> : null}
             </div>
             <span className={'mono ' + color}>{signed(q.karma || 0)}</span>
           </div>

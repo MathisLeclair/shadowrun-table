@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Button, NumberInput, Select, Toggle, promptText } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { useUI, toast } from '../../lib/ui-store.ts';
-import { t, tk, tn, attrShort } from '../../lib/i18n.ts';
+import { t, tk, tn, attrShort, localizeNote } from '../../lib/i18n.ts';
 import { skillKey, skillPool } from '/shared/sr5.ts';
 import {
   AUTOSOFT_KINDS, AUTOSOFT_LABELS, CHASE_RANGE_LABELS, CONTROL_LABELS, TERRAINS, VEHICLE_CONTROLS, VEHICLE_SKILLS, VEHICLE_THRESHOLDS, controlOf, controlRigRating,
@@ -120,7 +120,7 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
         {gm && <Button small variant="ghost" onClick={() => setConfig(!config)}>{config ? t('Done') : '✎'}</Button>}
       </div>}
       {config && gm && <VehicleConfig actor={actor} v={v} />}
-      {(v.mods || []).length > 0 && <><div className="faint small">{vehicleSlotsText(v)}</div><SubChips sub="mods" items={v.mods} /></>}{v.notes && <div className="faint small">{v.notes}</div>}
+      {(v.mods || []).length > 0 && <><div className="faint small">{vehicleSlotsText(v)}</div><SubChips sub="mods" items={v.mods} /></>}{v.notes && <div className="faint small">{localizeNote(v.notes)}</div>}
     </div>
     <div className="sh-card-side">
       {canAct && <div className="row wrap gap-s sh-veh-control">

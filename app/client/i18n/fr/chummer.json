@@ -171,5 +171,7 @@
   "weapon::Unarmed": "Mains nues",
   "Weapons: {list}": "Armes : {list}",
   "Weight: {value}": "Poids : {value}",
-  "with {name}": "avec {name}"
+  "with {name}": "avec {name}",
+  "Restored from Chummer (file of {date}) — to check": "Restauré depuis Chummer (fichier du {date}) — à vérifier",
+  "Restored from Chummer — to check": "Restauré depuis Chummer — à vérifier"
 }
