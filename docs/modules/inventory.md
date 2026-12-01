@@ -56,6 +56,27 @@ reach first; created « Sur soi » if none). Without `sourceItemId`, a weapon th
 from its loaded kind (« Plus de {ammo} à portée : choisis d’autres munitions »); the sheet's ↻ opens the chooser
 instead of reloading at once when the only source is another kind.
 Returns `{ loaded, ammoLoaded, max, action, swap, sourceId, clipId, returned, dropped }`; logged.
+A weapon with no clip in it (`noClip`, below) is loaded instead (`weapon/load`).
+
+### Unload / load
+`weapon/unload { actorId, weaponId }` (owner / GM, within reach; a Simple Action, « remove clip » SR5 p. 163): the
+loaded rounds go back to a box of their kind within reach (`returnRounds`, as when swapping ammunition: carried first,
+a new box « Sur soi » if none, `dropped` when the kind is unknown or does not fit). A removable clip (`hasRemovableClip`:
+`ammoType` c / cb / d / belt) comes out as a spare clip for that weapon — one more on the closest spare clip that fits
+(`pickSpareClip`: one made for it, « Spare Clip (Fichetti Security 600) », before a generic one; never another
+weapon's), else a new carried « Chargeur supplémentaire (weapon) » (catalog `SPARE_CLIP_ID`, `choice` = the weapon) —
+and the weapon has **no clip** (`noClip: true`, `ammoLoaded` 0; `normalizeInventory` drops `noClip` on any other
+weapon). Internal magazine, cylinder, break action…: only the rounds come out (an empty one is refused). Firing, switching
+magazines or unloading a weapon with no clip is refused (« Pas de chargeur dans {weapon} : engagez-en un d’abord »).
+Returns `{ ammoLoaded: 0, max, noClip, returned, dropped, clipId, action: 'simple' }`; logged.
+
+`weapon/load { actorId, weaponId, sourceItemId?, free? (GM) }` (a Simple Action, « insert clip »): on a weapon with no
+clip, one spare clip for it within reach is used up (`qty` − 1) and filled with the chosen ammunition (`sourceItemId`,
+else the loaded kind first, then the closest box): `min(capacity, box)` rounds, `ammoKind` set, `noClip` cleared. No
+spare clip → refused; GM `free`: full, nothing used. On a weapon that still has its clip it is `weapon/reload`. Same
+reply as `weapon/reload`. Sheet: ⏏ (unload) and ↻ (load / reload: the chooser always opens on a weapon with no clip)
+beside the rounds, a « sans chargeur » badge; in the Combat tab and the Gear tab's **Weapons** section (ready switch,
+place, category, rounds), between armor and augmentations.
 
 ### Several magazines
 A weapon with Additional Clip/Magazine accessories (`isAdditionalClip`: catalog ids `ADDITIONAL_CLIP_IDS` or the name;

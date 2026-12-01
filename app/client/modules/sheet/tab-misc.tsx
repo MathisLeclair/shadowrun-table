@@ -5,7 +5,8 @@ import { send } from '../../lib/net.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
 import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName, localizeNote } from '../../lib/i18n.ts';
 import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel, containerLabel } from './common.tsx';
-import { containerOf } from './inventory.ts';
+import { containerOf, isGrenade, usesAmmo } from './inventory.ts';
+import { AmmoCell, ReadyToggle } from './weapon-ui.tsx';
 import { toast } from '../../lib/ui-store.ts';
 import { RollStat, LimitStat } from './tab-summary.tsx';
 import { AutomationMark, ItemEffects, sourcesTitle } from './modifiers-ui.tsx';
@@ -247,6 +248,34 @@ function PlaceBadge({ actor, it }: { actor: Actor; it: AnyItem }) {
   return c ? <>{' '}<span className="badge" title={t('Stored: does not count until it is carried')}>{containerLabel(actor, c)}</span></> : null;
 }
 
+/**
+ * Weapons in the Gear tab: ready / stowed, where it is, loaded rounds with reload, unload (the clip out as a spare clip,
+ * rounds back in their box) and load (a spare clip filled with the ammunition picked). Edited in the Combat tab.
+ */
+function WeaponsSection({ s }: { s: SheetCtx }) {
+  const { actor } = s;
+  const weapons = actor.weapons || [];
+  const fed = weapons.filter((w) => usesAmmo(w) || isGrenade(w));
+  const other = weapons.filter((w) => !fed.includes(w));
+  const row = (w: (typeof weapons)[number]) => <div className={'sh-list-row' + (w.equipped !== false ? ' on' : '')} key={w.id}>
+    <ReadyToggle s={s} w={w} />
+    <div className="grow">
+      <b title={itemTitle(w)}>{itemLabel(w)}</b>
+      {' '}
+      <ItemRef item={w} />
+      <PlaceBadge actor={actor} it={w} />
+      {categoryLabel(w) ? <div className="faint small">{categoryLabel(w)}</div> : null}
+    </div>
+    <AmmoCell s={s} w={w} />
+  </div>;
+  return <>
+    <h4 className="section-title">{t('pl::Weapons')}</h4>
+    {weapons.length
+      ? <div className="sh-list">{fed.map(row)}{other.map(row)}</div>
+      : <div className="muted small">{t('No weapons.')}</div>}
+  </>;
+}
+
 export function GearTab({ s }: { s: SheetCtx }) {
   const { actor, d, dm, edit, own } = s;
   const upItem = (list: string, id: string, patch: AnyItem) => send('actor/updateItem', { actorId: actor.id, list, itemId: id, patch }).catch(() => {});
@@ -297,6 +326,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
         })}
       </div>
       : <div className="muted small">{t('No armor.')}</div>}
+    <WeaponsSection s={s} />
     <div className="sh-sec-head">
       <h4 className="section-title">{t('Augmentations')}</h4>
       <span className="badge">

@@ -1,5 +1,5 @@
-// Weapons on the sheet: loaded rounds « 12/15 » with the reload button (weapon/reload, rounds from the inventory), the reload
-// chooser, fire modes and ready / stowed weapons. Rules: ./inventory.js (shared with the server, which stays the authority).
+// Weapons on the sheet: loaded rounds « 12/15 » with the reload button (weapon/reload, rounds from the inventory), unload / load
+// (weapon/unload, weapon/load: the clip out as a spare clip, back in filled with the ammunition picked), the reload chooser, fire modes and ready / stowed weapons. Rules: ./inventory.js (shared with the server, which stays the authority).
 import { useState, type MouseEvent } from 'react';
 import { Button, IconButton, Toggle } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
@@ -9,7 +9,7 @@ import { t, tk, tn, getLang } from '../../lib/i18n.ts';
 import { Overlay, itemLabel, itemTitle, modeLabel, containerLabel } from './common.tsx';
 import {
   usesAmmo, isGrenade, ammoFits, clipFits, reloadPlan, isCarried, containerOf, fireOptions, AMMO_TYPE_LABELS, MODE_SHORT_FR, readyCount, ON_BODY,
-  ammoKindOf, sameAmmoKind, magazines, type AmmoInfo,
+  ammoKindOf, sameAmmoKind, magazines, hasRemovableClip, pickSpareClip, type AmmoInfo,
 } from './inventory.ts';
 import type { Actor, AmmoKind, Gear, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx } from './types.ts';
@@ -50,13 +50,19 @@ export function reloadSources(actor: Actor, w: Weapon): Gear[] {
   const reach = (g: Gear) => (isCarried(actor, g.location) ? 0 : containerOf(actor, g.location)?.kind === 'bag' ? 1 : 2);
   return (actor.gear || []).filter((g) => g && Number(g.qty ?? 1) > 0 && reach(g) < 2 && ammoFits(g, w)).sort((a, b) => reach(a) - reach(b) || Number(b.qty ?? 1) - Number(a.qty ?? 1));
 }
-const spareClip = (actor: Actor, w: Weapon, kind: AmmoInfo['kind'] = 'clip'): Gear | undefined => (actor.gear || []).find((g) => g && Number(g.qty ?? 1) > 0 && (isCarried(actor, g.location) || containerOf(actor, g.location)?.kind === 'bag') && clipFits(g, w, kind));
+const reachOf = (actor: Actor, g: Gear): number => (isCarried(actor, g.location) ? 0 : containerOf(actor, g.location)?.kind === 'bag' ? 1 : 2);
+const spareClip = (actor: Actor, w: Weapon, kind: AmmoInfo['kind'] = 'clip'): Gear | undefined =>
+  kind === 'clip'
+    ? pickSpareClip((actor.gear || []) as unknown as Array<Record<string, unknown>>, w, (g) => reachOf(actor, g as unknown as Gear)) as unknown as Gear | undefined
+    : (actor.gear || []).find((g) => g && Number(g.qty ?? 1) > 0 && reachOf(actor, g) < 2 && clipFits(g, w, kind));
 
-/** Reload (one action): toast with the action type; errors are toasted by send(). */
+/** Reload (one action) — or load a clip into an unloaded weapon (weapon/load): toast with the action type; errors are toasted by send(). */
 async function doReload(actor: Actor, w: Weapon, sourceItemId?: string | null, free?: boolean): Promise<ReloadReply | null> {
   try {
-    const r = await send<ReloadReply>('weapon/reload', { actorId: actor.id, weaponId: w.id, ...(sourceItemId ? { sourceItemId } : {}), ...(free ? { free: true } : {}) });
-    toast(r.swap
+    const r = await send<ReloadReply>(w.noClip ? 'weapon/load' : 'weapon/reload', { actorId: actor.id, weaponId: w.id, ...(sourceItemId ? { sourceItemId } : {}), ...(free ? { free: true } : {}) });
+    toast(w.noClip
+      ? t('Clip loaded: {loaded}/{max} — {action}', { loaded: r.ammoLoaded, max: r.max, action: actionLabel(r.action) })
+      : r.swap
       ? t('Clip changed: {loaded}/{max} — {action}', { loaded: r.ammoLoaded, max: r.max, action: actionLabel(r.action) })
       : t('+{n} → {loaded}/{max} — {action}', { n: r.loaded, loaded: r.ammoLoaded, max: r.max, action: actionLabel(r.action) }), 'success');
     if (r.dropped) toast(tn(r.dropped, '{n} round of the old type lost (no box to put it in)', '{n} rounds of the old type lost (no box to put them in)'), 'warn');
@@ -64,6 +70,24 @@ async function doReload(actor: Actor, w: Weapon, sourceItemId?: string | null, f
   } catch {
     return null;
   }
+}
+
+/** Reply of 'weapon/unload'. */
+interface UnloadReply {
+  noClip: boolean;
+  returned: number;
+  dropped: number;
+  action: string;
+}
+
+/** Unload (Simple Action): the rounds go back to their box, a removable clip comes out as a spare clip. */
+async function doUnload(actor: Actor, w: Weapon): Promise<void> {
+  try {
+    const r = await send<UnloadReply>('weapon/unload', { actorId: actor.id, weaponId: w.id });
+    const rounds = tn(r.returned, '{n} round back in the box', '{n} rounds back in the box');
+    toast(r.noClip ? t('Clip out ({rounds}) — {action}', { rounds, action: actionLabel(r.action) }) : t('Unloaded ({rounds}) — {action}', { rounds, action: actionLabel(r.action) }), 'success');
+    if (r.dropped) toast(tn(r.dropped, '{n} round lost (no box to put it in)', '{n} rounds lost (no box to put them in)'), 'warn');
+  } catch {}
 }
 
 /** Reply of 'weapon/switchMagazine'. */
@@ -100,19 +124,26 @@ export function ReloadDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapo
     if (await doReload(actor, w, id, free)) onClose();
   };
   const mags = magazines(w);
+  const loading = !!w.noClip;
   const per = Number.isFinite(plan.perAction) ? tn(plan.perAction, '{n} round per action', '{n} rounds per action') : t('full reload');
-  return <Overlay title={t('Reload — {weapon}', { weapon: itemLabel(w) })} onClose={onClose} width={460}>
+  return <Overlay title={loading ? t('Load — {weapon}', { weapon: itemLabel(w) }) : t('Reload — {weapon}', { weapon: itemLabel(w) })} onClose={onClose} width={460}>
     <div className="col gap-s">
       <div className="row wrap gap-s">
         <span className="badge badge-cyan mono">{w.ammoLoaded ?? 0}/{w.ammoMax}</span>
-        {w.ammoType && (AMMO_TYPE_LABELS as Record<string, string>)[w.ammoType] ? <span className="badge">{t((AMMO_TYPE_LABELS as Record<string, string>)[w.ammoType])}</span> : null}{w.ammoKind ? <span className="muted small">{t('Loaded: {ammo}', { ammo: ammoKindLabel(w.ammoKind) })}</span> : null}
+        {w.ammoType && (AMMO_TYPE_LABELS as Record<string, string>)[w.ammoType] ? <span className="badge">{t((AMMO_TYPE_LABELS as Record<string, string>)[w.ammoType])}</span> : null}{w.ammoKind && !w.noClip ? <span className="muted small">{t('Loaded: {ammo}', { ammo: ammoKindLabel(w.ammoKind) })}</span> : null}
       </div>
       {mags ? <div className="muted small">{t('Reloads the magazine in use ({slot}/{n}); switch magazines first to reload the other one.', { slot: (Number(w.activeSlot) || 0) + 1, n: mags.length })}</div> : null}
-      <div className="muted small">
-        {plan.swap
-        ? t('Clip change ({clip}): {action}.', { clip: itemLabel(clip || loader), action: actionLabel(plan.action) })
-        : t('Loose rounds: {action}, {per}.', { action: actionLabel(plan.action), per })}
-      </div>
+      {loading
+        ? <div className={clip ? 'muted small' : 'amber small'}>
+          {clip
+            ? t('No clip in the weapon: uses up one « {clip} », filled with the ammunition you pick — {action}.', { clip: itemLabel(clip), action: actionLabel('simple') })
+            : t('No clip in the weapon and no spare clip for it within reach.')}
+        </div>
+        : <div className="muted small">
+          {plan.swap
+          ? t('Clip change ({clip}): {action}.', { clip: itemLabel(clip || loader), action: actionLabel(plan.action) })
+          : t('Loose rounds: {action}, {per}.', { action: actionLabel(plan.action), per })}
+        </div>}
       {sources.length
         ? <div className="sh-list">
           {sources.map((g) => <div className="sh-list-row" key={g.id}>
@@ -126,13 +157,13 @@ export function ReloadDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapo
                 </div> : null}
             </div>
             <span className="mono">×{g.qty ?? 1}</span>
-            <Button small variant="primary" onClick={() => go(g.id)}>{t('Reload')}</Button>
+            <Button small variant="primary" disabled={loading && !clip} onClick={() => go(g.id)}>{loading ? t('Load') : t('Reload')}</Button>
           </div>)}
         </div>
         : <div className="amber small">{t('No compatible ammunition carried or in a bag.')}</div>}
       {gm && <div className="row">
         <Button small variant="ghost" onClick={() => go(null, true)} title={t('Fills the weapon without touching the inventory')}>
-          {t('Reload without ammunition (GM)')}
+          {loading ? t('Load without clip or ammunition (GM)') : t('Reload without ammunition (GM)')}
         </Button>
       </div>}
     </div>
@@ -152,9 +183,15 @@ export function AmmoCell({ s, w }: { s: SheetCtx; w: Weapon }) {
     // One click reloads only when nothing can be lost: the single source holds the loaded ammunition, or the weapon is empty.
     // Another ammunition while rounds are loaded (they would be swapped out): the chooser asks first.
     const swaps = src.length === 1 && left > 0 && w.ammoKind && !sameAmmoKind(ammoKindOf(src[0]), w.ammoKind);
-    if (src.length === 1 && !s.gm && !swaps) doReload(s.actor, w, src[0].id);
+    // No clip in it: always the chooser (pick the ammunition the clip is filled with).
+    if (src.length === 1 && !s.gm && !swaps && !w.noClip) doReload(s.actor, w, src[0].id);
     else setOpen(true);
   };
+  const unload = (e: MouseEvent) => {
+    e.stopPropagation();
+    doUnload(s.actor, w);
+  };
+  const canUnload = !w.noClip && (hasRemovableClip(w) || left > 0);
   const mags = magazines(w);
   const title = [t('Clip: {ammo}', { ammo: w.ammo }), ...(mags ? magazineLines(w) : [w.ammoKind ? t('Loaded: {ammo}', { ammo: ammoKindLabel(w.ammoKind) }) : ''])].filter(Boolean).join('\n');
   const swap = (e: MouseEvent) => {
@@ -162,10 +199,13 @@ export function AmmoCell({ s, w }: { s: SheetCtx; w: Weapon }) {
     doSwitch(s.actor, w);
   };
   return <span className="sh-ammo">
-    <span className={'mono' + (left === 0 ? ' red' : left <= cap / 4 ? ' amber' : '')} title={title}>{left}/{cap}</span>
+    {w.noClip
+      ? <span className="badge badge-red" title={t('Unloaded: no clip in the weapon. Load one (↻) to fire.')}>{t('no clip')}</span>
+      : <span className={'mono' + (left === 0 ? ' red' : left <= cap / 4 ? ' amber' : '')} title={title}>{left}/{cap}</span>}
     {mags ? <span className="badge mono" title={title}>{t('M{slot}/{n}', { slot: (Number(w.activeSlot) || 0) + 1, n: mags.length })}</span> : null}
     {s.own && mags ? <IconButton icon="⇄" title={t('Switch magazine (Free Action)')} onClick={swap} /> : null}
-    {s.own && <IconButton icon="↻" title={t('Reload')} disabled={left >= cap && !s.gm} onClick={reload} />}{open && <ReloadDialog actor={s.actor} w={w} gm={s.gm} onClose={() => setOpen(false)} />}
+    {s.own && canUnload ? <IconButton icon="⏏" title={hasRemovableClip(w) ? t('Unload: clip out, rounds back in their box (Simple Action)') : t('Unload: rounds back in their box (Simple Action)')} onClick={unload} /> : null}
+    {s.own && <IconButton icon="↻" title={w.noClip ? t('Load a clip (Simple Action)') : t('Reload')} disabled={left >= cap && !s.gm && !w.noClip} onClick={reload} />}{open && <ReloadDialog actor={s.actor} w={w} gm={s.gm} onClose={() => setOpen(false)} />}
   </span>;
 }
 

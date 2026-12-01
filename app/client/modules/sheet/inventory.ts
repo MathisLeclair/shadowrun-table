@@ -325,6 +325,30 @@ export function ammoKindOf(g: { name?: string; nameEn?: string; nameFr?: string;
 }
 export const sameAmmoKind = (a: AmmoKind | null | undefined, b: AmmoKind | null | undefined): boolean => !!a && !!b && (a.catalogId && b.catalogId ? a.catalogId === b.catalogId : norm(a.name) === norm(b.name));
 
+// ---------------------------------------------------------------------------
+// Unload / load (weapon/unload, weapon/load)
+// ---------------------------------------------------------------------------
+/** Ammo types fed by a clip that comes out of the weapon (clip, drum, belt; SR5 p. 424): unloading gives a spare clip back. */
+export const REMOVABLE_CLIP_TYPES = new Set(['c', 'cb', 'd', 'belt']);
+/** Catalog entry of the « Spare Clip » (data/catalog/gear.json), the item an unloaded clip becomes. */
+export const SPARE_CLIP_ID = '75ccb148-e774-429c-b854-a27816439626';
+
+/** Does this weapon take a removable clip (unloading gives a spare clip, loading uses one)? */
+export function hasRemovableClip(w: WeaponLike | null | undefined): boolean {
+  return !!w && usesAmmo(w) && REMOVABLE_CLIP_TYPES.has(String(w.ammoType || ''));
+}
+
+/**
+ * The spare clip to use for (or give back from) this weapon among `items`: one made for it (« Spare Clip (Colt Government
+ * 2066) ») before a generic one, then the closest (`reach`: 0 carried, 1 in a bag). `withRounds`: only items left (qty > 0).
+ */
+export function pickSpareClip<T extends RawData>(items: T[], w: WeaponLike, reach: (g: T) => number = () => 0, { withRounds = true } = {}): T | undefined {
+  const own = (g: T) => (ammoInfo(g)?.forWeapon ? 0 : 1);
+  return items
+    .filter((g) => isObj(g) && clipFits(g, w, 'clip') && reach(g) < 2 && (!withRounds || num((g as RawData).qty, 1) > 0))
+    .sort((x, y) => own(x) - own(y) || reach(x) - reach(y))[0];
+}
+
 /**
  * One reload action (SR5 p. 163 « Reloading Weapons »): { action: 'simple'|'complex', perAction (rounds one action loads), swap (clip change) }.
  * Removable clip with a spare clip for this weapon = clip change, full, counted as ONE Simple Action (simplification: SR5 has « remove clip »
@@ -562,12 +586,18 @@ export function normalizeInventory(a: RawData, makeId: MakeId): RawData {
       w.ammoLoaded = Math.max(0, Math.min(p.max, Math.round(num(w.ammoLoaded, p.max))));
       if (w.ammoKind === undefined) w.ammoKind = defaultAmmoKind(w);
       normalizeMagazines(w, p.max);
+      // Unloaded (weapon/unload): no clip in the weapon, nothing to fire until one is loaded (weapon/load).
+      if (w.noClip && hasRemovableClip(w)) {
+        w.noClip = true;
+        w.ammoLoaded = 0;
+      } else delete w.noClip;
     } else {
       delete w.ammoMax;
       delete w.ammoType;
       delete w.ammoLoaded;
       delete w.ammoSlots;
       delete w.activeSlot;
+      delete w.noClip;
     }
     delete w.ammoLeft;
     if (w.qty !== undefined) w.qty = Math.max(0, Math.round(num(w.qty, 1)));
