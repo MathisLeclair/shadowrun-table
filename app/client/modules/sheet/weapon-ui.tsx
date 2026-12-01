@@ -6,7 +6,7 @@ import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { attr } from '/shared/sr5.ts';
 import { t, tk, tn, getLang } from '../../lib/i18n.ts';
-import { Overlay, itemLabel, itemTitle, modeLabel } from './common.tsx';
+import { Overlay, itemLabel, itemTitle, modeLabel, containerLabel } from './common.tsx';
 import {
   usesAmmo, isGrenade, ammoFits, clipFits, reloadPlan, isCarried, containerOf, fireOptions, AMMO_TYPE_LABELS, MODE_SHORT_FR, readyCount, ON_BODY,
   ammoKindOf, sameAmmoKind, magazines, type AmmoInfo,
@@ -95,7 +95,7 @@ export function ReloadDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapo
   const clip = spareClip(actor, w, 'clip');
   const loader = w.ammoType === 'cy' ? spareClip(actor, w, 'loader') : null;
   const plan = reloadPlan(w, { agi: attr(actor, 'AGI'), clip: !!clip, loader: !!loader });
-  const where = (g: Gear) => (g.location && g.location !== ON_BODY ? containerOf(actor, g.location)?.name || '' : t('carried'));
+  const where = (g: Gear) => (g.location && g.location !== ON_BODY ? containerLabel(actor, containerOf(actor, g.location)) : t('carried'));
   const go = async (id: string | null, free?: boolean) => {
     if (await doReload(actor, w, id, free)) onClose();
   };

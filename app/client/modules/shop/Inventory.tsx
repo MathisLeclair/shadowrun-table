@@ -4,13 +4,14 @@ import { Fragment, useState } from 'react';
 import { Button, IconButton, Panel, Empty, NumberInput, Badge, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
-import { t, tk, tn, tIfKnown, itemName } from '../../lib/i18n.ts';
+import { t, tk, tn, tIfKnown } from '../../lib/i18n.ts';
 import { costBreakdown } from '/shared/lifestyle.ts';
 import { MOUNT_LABELS } from './rules.ts';
 import { ownedValue, subValue, nuyen, gradeLabel, timeAgo } from './common.tsx';
 import type { Actor, GameView, HistoryEntry, Lifestyle } from '../../../shared/types.ts';
 import type { OwnedItem, ShopCatalog } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { itemLabel, categoryLabel, modeLabel, damageLabel } from '../sheet/common.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 
 const MOUNTS = MOUNT_LABELS as Record<string, string>;
@@ -26,7 +27,7 @@ interface ListDef {
 
 // `label` = UI key (render t(label)); `detail` runs at render time.
 const LISTS: ListDef[] = [
-  { id: 'weapons', label: tk('Weapons'), sub: 'accessories', detail: (w) => [w.damage, w.ap ? t('AP {n}', { n: w.ap }) : '', w.mode].filter(Boolean).join(' · ') },
+  { id: 'weapons', label: tk('Weapons'), sub: 'accessories', detail: (w) => [damageLabel(w.damage), w.ap ? t('AP {n}', { n: w.ap }) : '', w.mode ? modeLabel(w.mode) : ''].filter(Boolean).join(' · ') },
   {
     id: 'armor',
     label: tk('pl::Armor'),
@@ -41,7 +42,7 @@ const LISTS: ListDef[] = [
         .filter(Boolean)
         .join(' · '),
   },
-  { id: 'gear', label: tk('Gear'), detail: (g) => [g.category, g.rating ? t('rtg {n}', { n: g.rating }) : ''].filter(Boolean).join(' · ') },
+  { id: 'gear', label: tk('Gear'), detail: (g) => [categoryLabel(g), g.rating ? t('rtg {n}', { n: g.rating }) : ''].filter(Boolean).join(' · ') },
   {
     id: 'vehicles',
     label: tk('Vehicles & drones'),
@@ -87,7 +88,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
     const n = list === 'gear' && !sub ? Math.min(have, Math.max(1, qtys[it.id] || have)) : 1;
     const value = sub ? subValue(sub) || null : ownedValue(list, it, catalog);
     const offer = value === null ? null : Math.round((value * n * rate) / 100);
-    const name = sub ? itemName(sub) : it.name;
+    const name = itemLabel(sub || it);
     let price: number | undefined;
     if (isGM) {
       const ans = await promptText(n > 1 ? t('Resale price of {item} ×{n} (¥)', { item: name, n }) : t('Resale price of {item} (¥)', { item: name }), offer === null ? '' : String(offer));
@@ -112,7 +113,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
   };
 
   const removeUpgrade = async (list: string, it: OwnedItem, sub: OwnedItem) => {
-    if (!(await confirmAction(t('Remove {item} from {target}? (no refund)', { item: itemName(sub), target: it.name })))) return;
+    if (!(await confirmAction(t('Remove {item} from {target}? (no refund)', { item: itemLabel(sub), target: itemLabel(it) })))) return;
     try {
       await send('shop/removeUpgrade', { actorId: actor.id, list, itemId: it.id, subId: sub.id });
       toast(t('Option removed'), 'info');
@@ -147,7 +148,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
         <tr key={s.id} className="shop-inv-sub">
           <td>
             <div className="small">
-              ↳ {itemName(s)} <ItemRef item={s} />
+              ↳ {itemLabel(s)} <ItemRef item={s} />
               {s.included ? (
                 <>
                   {' '}
@@ -200,7 +201,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                         <tr>
                           <td>
                             <div className="shop-row-name">
-                              {it.name}
+                              {itemLabel(it)}
                               {L.id === 'gear' && have > 1 ? <span className="muted"> ×{have}</span> : null} <ItemRef item={it} />
                               {hot ? <> <Badge color="red" title={t('Hot goods: only a fence will take them')}>{t('hot')}</Badge></> : null}
                             </div>
@@ -253,7 +254,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
           <Panel title={t('Martial arts ({n})', { n: arts.length })}>
             {arts.map((m) => (
               <div key={m.id} className="shop-inv-art">
-                <strong>{m.name}</strong> <ItemRef item={m} /> <span className="faint small">{(m.techniques || []).map((x) => itemName(x)).join(', ') || '—'}</span>
+                <strong>{itemLabel(m)}</strong> <ItemRef item={m} /> <span className="faint small">{(m.techniques || []).map((x) => itemLabel(x)).join(', ') || '—'}</span>
               </div>
             ))}
           </Panel>
@@ -305,7 +306,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                 {(lf.qualities || []).map((q) => (
                   <div key={q.id} className="row small shop-inv-lsq">
                     <span className="grow">
-                      ↳ {itemName(q)} <ItemRef item={q} />
+                      ↳ {itemLabel(q)} <ItemRef item={q} />
                     </span>
                     <span className="faint mono">
                       {q.multiplier ? `${q.multiplier > 0 ? '+' : ''}${q.multiplier} %` : ''}

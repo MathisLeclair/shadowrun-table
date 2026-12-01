@@ -60,6 +60,7 @@ interface SourceItem {
   id: string;
   name: string;
   nameFr?: string;
+  nameEn?: string;
   catalogId?: string;
   choice?: string | null;
   rating?: number | null;
@@ -494,11 +495,17 @@ function ratingOf(list: string, it: SourceItem): number {
 
 function sourceOf(list: string, it: SourceItem, entry: EffectsIndexEntry | null | undefined, sub?: SourceItem | null): ModifierSource {
   const s: ModifierSource = { list, itemId: it.id, name: (sub || it).name || entry?.name || '' };
+  const x = sub || it;
+  // English name for the UI (modifiers-ui sourceName): the item's, else the catalog entry's when the stored name is one of its
+  // names (an import on a French table stores « Réflexes améliorés »); sub-items store the catalog's English name.
+  const en = x.nameEn || (entry?.name && [entry.name, entry.nameFr].some((n) => n && norm(n) === norm(x.name)) ? entry.name : '') || (sub ? sub.name : '');
+  if (en && en !== s.name) s.nameEn = en;
   if (sub) {
     s.subId = sub.id;
     s.parentName = it.name;
+    if (it.nameEn && it.nameEn !== it.name) s.parentNameEn = it.nameEn;
+    if (it.nameFr && it.nameFr !== it.name) s.parentNameFr = it.nameFr;
   }
-  const x = sub || it;
   if (x.nameFr) s.nameFr = x.nameFr;
   if (x.catalogId) s.catalogId = x.catalogId;
   if (entry?.source) s.book = entry.source;

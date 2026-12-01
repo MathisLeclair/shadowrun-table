@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, NumberInput, TextInput, Select, Toggle, IconButton, confirmAction } from '../../lib/ui.tsx';
 import { send, loadCatalog } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { t, tk, itemName, fmtNuyen, getLang } from '../../lib/i18n.ts';
+import { t, tk, itemName, fmtNuyen, getLang, localizeNote } from '../../lib/i18n.ts';
 import { costBreakdown } from '/shared/lifestyle.ts';
 import { Overlay } from './common.tsx';
 import { CatalogPicker } from './editors.tsx';
@@ -112,7 +112,7 @@ export function SubChips({ sub, items, empty }: { sub: string; items: AnyItem[] 
   return <span className="sh-subchips">
     {list.map((x) => {
     const fx = subEffect(sub, x);
-    const title = [x.rating ? t('Rating {n}', { n: x.rating }) : '', x.mount !== undefined && sub === 'accessories' ? mountLabel(x.mount) : '', x.included ? t('built-in') : '', x.notes || ''].filter(Boolean).join(' · ');
+    const title = [x.rating ? t('Rating {n}', { n: x.rating }) : '', x.mount !== undefined && sub === 'accessories' ? mountLabel(x.mount) : '', x.included ? t('built-in') : '', localizeNote(x.notes)].filter(Boolean).join(' · ');
     const mount = sub === 'accessories' && !x.included && x.mount ? <span className="sh-subchip-mount">{mountLabel(x.mount)}</span> : null;
     return <span className={'sh-subchip' + (x.included ? ' incl' : '') + (x.equipped === false ? ' off' : '')} key={x.id} title={[title, x.equipped === false ? t('off') : ''].filter(Boolean).join(' · ')}>
       {mount}{itemName(x)}{x.rating ? ` ${x.rating}` : ''}{fx ? <>{' '}<i>{fx}</i></> : null}

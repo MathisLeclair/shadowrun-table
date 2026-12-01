@@ -294,6 +294,16 @@ export function itemLabel(item: NamedItem | null | undefined): string {
   if (!item) return '';
   return (getLang() === 'fr' ? item.nameFr : item.nameEn) || item.name || item.nameFr || item.nameEn || '';
 }
+/**
+ * Name of an inventory container in the UI language: a bag made from a gear item (inventory.ts linkCarryBags: « Sac à dos
+ * (Bonne qualité) ») shows that item's name while it has not been renamed; any other container keeps its own name.
+ */
+export function containerLabel(actor: { gear?: NamedItem[] | null } | null | undefined, c: { name: string; itemId?: string } | null | undefined): string {
+  if (!c) return '';
+  const it = c.itemId ? (actor?.gear || []).find((g) => (g as { id?: string }).id === c.itemId) : null;
+  if (it && [it.name, it.nameFr, it.nameEn].some((n) => n && n.slice(0, 60) === c.name)) return itemLabel(it);
+  return c.name;
+}
 /** Tooltip of an item name: the stored / other-language name and Foundry's original name (kept in the notes) when they differ. */
 export function itemTitle(item: NamedItem | null | undefined): string {
   if (!item) return '';

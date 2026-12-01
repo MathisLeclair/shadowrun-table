@@ -3856,7 +3856,11 @@ export interface Modifier {
     subId?: string;
     name: string;
     nameFr?: string;
+    /** English name when the stored one is not (shared/modifiers.ts sourceOf); the UI picks its language's. */
+    nameEn?: string;
     parentName?: string;
+    parentNameEn?: string;
+    parentNameFr?: string;
     catalogId?: string;
     book?: string;
     page?: number | string;

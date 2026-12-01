@@ -31,7 +31,7 @@ import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
 import { adoptSeedContainers } from '../lib/foundry/containers.ts';
 import {
   ON_BODY, CONTAINER_KINDS, LOCATED_LISTS, isCarried, containerOf, guessContainerKind, usesAmmo, isGrenade, fireOptions,
-  ammoFits, clipFits, reloadPlan, ammoKindOf, sameAmmoKind, parseAmmo, magazines, nextSlot, switchMagazine, ammoSlotCount,
+  ammoFits, clipFits, reloadPlan, ammoKindOf, sameAmmoKind, parseAmmo, magazines, nextSlot, switchMagazine, ammoSlotCount, isUnarmed,
 } from '../../client/modules/sheet/inventory.ts';
 import {
   poolModifiers, limitFor, rollContext, cleanConditions, derivedWithModifiers, weaponAccuracy, checkedTest, woundsApply, importedItem, RESIST_TESTS,
@@ -521,11 +521,60 @@ export function thrownGearToWeapons(actor: Actor | Template | Loose, makeId: (pr
   return moved;
 }
 
+/**
+ * Categories stored in one language (Foundry / Chummer imports on a French table, the app's own French categories) → the
+ * English one: every catalog's category / categoryFr, plus the import categories no catalog has. The item gets both
+ * categoryEn and categoryFr (sheet/common.tsx categoryLabel shows the UI language's).
+ */
+let categoryNames: Map<string, { en: string; fr: string }> | null = null;
+const IMPORT_CATEGORIES: Array<[string, string]> = [
+  ['Submachine Guns', 'Pistolet mitrailleur'], ['Blades', 'Lame'], ['Shotguns', 'Fusil à pompe'], ['Natural Weapon', 'Arme naturelle'],
+  ['Unarmed', 'Mains nues'], ['Underbarrel Weapons', 'underbarrel weapons'], ['Melee', 'Corps à corps'], ['Throwing weapon', 'Arme de jet'],
+  ['Ranged weapon', 'Arme à distance'], ['Clothing', 'Vêtements'], ['Gear', 'Équipement'], ['Commlinks', 'Commlink'],
+];
+function categoryPair(cat: unknown): { en: string; fr: string } | null {
+  if (!categoryNames) {
+    categoryNames = new Map();
+    const files = [...new Set(Object.values(NAME_CATALOGS).flat())];
+    for (const f of files) {
+      for (const e of appCatalog(f).list as Loose[]) {
+        if (!e?.category) continue;
+        const pair = { en: String(e.category), fr: String(e.categoryFr || e.category) };
+        for (const k of [pair.en, pair.fr]) if (!categoryNames.has(catNorm(k))) categoryNames.set(catNorm(k), pair);
+      }
+    }
+    for (const [en, fr] of IMPORT_CATEGORIES) for (const k of [en, fr]) if (!categoryNames.has(catNorm(k))) categoryNames.set(catNorm(k), { en, fr });
+  }
+  return cat ? categoryNames.get(catNorm(cat)) || null : null;
+}
+
+/** « Spare Clip (Colt Government 2066) » from « Chargeur supplémentaire (Colt Government 2066) »: the catalog name + the stored suffix. */
+function suffixedName(stored: string, e: Loose): { en?: string; fr?: string } | null {
+  const m = /^(.*\S)\s*(\([^()]*\))\s*$/.exec(stored);
+  if (!m) return null;
+  const base = catNorm(m[1]);
+  if (base !== catNorm(e.name) && base !== catNorm(e.nameFr)) return null;
+  return { en: e.name ? `${e.name} ${m[2]}` : undefined, fr: e.nameFr || e.name ? `${e.nameFr || e.name} ${m[2]}` : undefined };
+}
+
 function fillItemNames(a: Actor): boolean {
   let ammoChanged = thrownGearToWeapons(a);
   for (const [list, files] of Object.entries(NAME_CATALOGS)) {
     for (const it of Array.isArray(loose(a)[list]) ? loose(a)[list] : []) {
       if (!isObj(it) || !it.name) continue;
+      // Category in both languages (the stored one may be French: « Spécial », « Appareils optiques et d'imagerie »).
+      if (it.category && !it.categoryEn) {
+        const pair = categoryPair(it.category);
+        if (pair) {
+          it.categoryEn = pair.en;
+          if (!it.categoryFr) it.categoryFr = pair.fr;
+        }
+      }
+      // The app's unarmed attack (« Mains nues » on a French table, Chummer's Unarmed Attack): named in both languages.
+      if (list === 'weapons' && !it.nameEn && (isUnarmed(it) || (it.skill === 'unarmed_combat' && /^(mains nues|unarmed( attack)?)$/i.test(String(it.name).trim())))) {
+        it.nameEn = 'Unarmed';
+        if (!it.nameFr) it.nameFr = 'Mains nues';
+      }
       let e: Loose | null = null;
       if (it.catalogId) {
         const id = String(it.catalogId).toLowerCase();
@@ -541,6 +590,15 @@ function fillItemNames(a: Actor): boolean {
       if (names.includes(catNorm(it.name))) {
         if (!it.nameFr && (e.nameFr || e.name)) it.nameFr = e.nameFr || e.name; // no French name in Chummer: same name
         if (!it.nameEn && e.name) it.nameEn = e.name;
+      } else if (!it.nameEn) {
+        // The catalog name with a suffix of the import (the weapon a clip is for, an ammunition's category, a quality's choice).
+        const sfx = suffixedName(String(it.name), e);
+        if (sfx?.en) it.nameEn = sfx.en;
+        if (sfx?.fr && !it.nameFr) it.nameFr = sfx.fr;
+      }
+      if (e.category && !it.categoryEn && (!it.category || [catNorm(e.category), catNorm(e.categoryFr)].includes(catNorm(it.category)))) {
+        it.categoryEn = e.category;
+        if (!it.categoryFr) it.categoryFr = e.categoryFr || e.category;
       }
       // Weapon ammo without its reload type (Foundry « 14 »): the catalog's (« 14(c) ») when the capacity is the same.
       if (list === 'weapons' && it.catalogId && e.stats?.ammo) {

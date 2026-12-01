@@ -9,6 +9,8 @@ import type { TestClient } from './test-client.ts';
 import type { ActionPayload, I18nMessage, I18nParams, LogEntry } from '../shared/types.ts';
 import * as S from '../server/lib/i18n.ts';
 import { placeholders } from '../client/i18n/format.ts';
+import * as C from '../client/lib/i18n.ts';
+import { collectModifiers } from '../shared/modifiers.ts';
 
 let failures = 0;
 async function test(name: string, fn: () => unknown): Promise<void> {
@@ -201,6 +203,45 @@ try {
     assert.ok(e, 'entry logged');
     assert.equal(e.text, `${entry.name} enters the combat!`);
     assert.equal(fr(e), `${entry.name} entre dans le combat !`);
+  });
+
+  // English mode: names, categories and imported notes stored in French on this (French) table show in the UI language.
+  await test('items stored in French get their English name and category (fillItemNames)', async () => {
+    const A = (id: string) => gm.state.actors[id] as unknown as Record<string, Array<Record<string, unknown>>>;
+    for (const id of ['pc_anthony', 'pc_bricks', 'pc_jane', 'pc_christopher']) {
+      const u = A(id).weapons.find((w) => w.name === 'Mains nues');
+      assert.ok(u, id + ' has Mains nues');
+      assert.deepEqual([u!.nameEn, u!.nameFr, u!.categoryEn, u!.categoryFr], ['Unarmed', 'Mains nues', 'Melee', 'Corps à corps'], id);
+    }
+    const fich = A('pc_bricks').weapons.find((w) => w.name === 'Fichetti Security 600')!;
+    assert.equal(fich.categoryEn, 'Light Pistols', 'catalog category in English');
+    const iv = A('pc_christopher').augmentations.find((x) => x.name === 'Interface visuelle')!;
+    assert.ok(iv.nameEn && !/[éè]/.test(String(iv.nameEn)), `augmentation named in English (${iv.nameEn})`);
+    const clip = A('pc_christopher').gear.find((g) => g.name === 'Chargeur supplémentaire (Colt Government 2066)')!;
+    assert.deepEqual([clip.nameEn, clip.nameFr], ['Spare Clip (Colt Government 2066)', 'Chargeur supplémentaire (Colt Government 2066)'], 'catalog name + the stored suffix');
+  });
+
+  await test('modifier sources carry the English name (sub-items too): no more « Protection chimique » in English', async () => {
+    const jane = gm.state.actors.pc_jane;
+    const mods = collectModifiers(jane as never, () => null);
+    const sub = mods.find((m) => m.source.subId && m.source.nameFr === 'Protection chimique');
+    if (sub) assert.equal(sub.source.nameEn, 'Chemical Protection');
+    const power = mods.find((m) => m.source.list === 'powers' && m.source.name === 'Réflexes améliorés');
+    if (power) assert.ok(!power.source.nameEn || !/é/.test(power.source.nameEn), 'power named in English when known');
+  });
+
+  await test('localizeNote: the importers’ fragments in the UI language, free text untouched', async () => {
+    const dict: Record<string, string> = {};
+    for (const f of fs.readdirSync(new URL('../client/i18n/fr/', import.meta.url))) dict && Object.assign(dict, JSON.parse(fs.readFileSync(new URL('../client/i18n/fr/' + f, import.meta.url), 'utf8')));
+    C.setDictionary(dict);
+    C.setLang('en');
+    assert.equal(C.localizeNote('Sous-système de Cybereyes Basic System — SR5 p.453'), 'Subsystem of Cybereyes Basic System — SR5 p.453');
+    assert.equal(C.localizeNote('SR5 p.464 — Armes : Krime Wave Restauré depuis Chummer (fichier du 01/08/2020) — à vérifier'), 'SR5 p.464 — Weapons: Krime Wave — Restored from Chummer (file of 01/08/2020) — to check');
+    assert.equal(C.localizeNote('Internal · built-in · côté gauche'), 'Internal · built-in · left side');
+    assert.equal(C.localizeNote('J’ai rangé ça dans mon sac'), 'J’ai rangé ça dans mon sac', 'free text untouched');
+    C.setLang('fr');
+    assert.equal(C.localizeNote('Subsystem of Cybereyes — SR5 p.453'), 'Sous-système de Cybereyes — SR5 p.453');
+    C.setLang('en');
   });
 } finally {
   srv.stop();

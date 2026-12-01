@@ -6,7 +6,7 @@ import { Button, Toggle, Select, IconButton, confirmAction, promptText } from '.
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
-import { itemLabel, itemTitle, categoryLabel } from './common.tsx';
+import { itemLabel, itemTitle, categoryLabel, containerLabel } from './common.tsx';
 import { ON_BODY, CONTAINER_KINDS, isCarried, usesAmmo, isGrenade, isUnarmed, readyCount } from './inventory.ts';
 import { gearHasEffects } from '/shared/modifiers.ts';
 import type { Actor, Container, ContainerKind, Gear } from '../../../shared/types.ts';
@@ -99,7 +99,7 @@ export function InventoryTab({ s }: { s: SheetCtx }) {
   const [newKind, setNewKind] = useState('bag');
   const containers = actor.containers || [];
   const items = locatedItems(actor);
-  const places: Place[] = [{ value: ON_BODY, label: t('Carried') }, ...containers.map((c) => ({ value: c.id, label: c.name }))];
+  const places: Place[] = [{ value: ON_BODY, label: t('Carried') }, ...containers.map((c) => ({ value: c.id, label: containerLabel(actor, c) }))];
   const groups: Group[] = [{ id: ON_BODY, name: t('Carried'), kind: 'body', implicit: true } as Omit<Group, 'items'>, ...containers].map((c) => ({
     ...c, items: items.filter(({ it }) => (it.location || ON_BODY) === c.id || (c.id === ON_BODY && !containers.some((x) => x.id === it.location))),
   }));
@@ -145,7 +145,7 @@ export function InventoryTab({ s }: { s: SheetCtx }) {
     if (name && name.trim() && name.trim() !== c.name) send('inventory/updateContainer', { actorId: actor.id, containerId: c.id, patch: { name: name.trim() } }).catch(() => {});
   };
   const remove = async (c: Group) => {
-    if (await confirmAction(t('Delete “{name}”? What it holds goes back to “Carried”.', { name: c.name }))) send('inventory/removeContainer', { actorId: actor.id, containerId: c.id }).catch(() => {});
+    if (await confirmAction(t('Delete “{name}”? What it holds goes back to “Carried”.', { name: containerLabel(actor, c) }))) send('inventory/removeContainer', { actorId: actor.id, containerId: c.id }).catch(() => {});
   };
 
   return <div className="sh-inventory">
@@ -164,7 +164,7 @@ export function InventoryTab({ s }: { s: SheetCtx }) {
               {' '}
               <span aria-hidden="true">{KIND_ICONS[c.kind] || KIND_ICONS.other}</span>
               {' '}
-              <b>{c.name}</b>
+              <b>{containerLabel(actor, c)}</b>
               <span className="faint small">{tn(c.items.length, '{n} item', '{n} items')}</span>
             </button>
             {!c.implicit && <span className="badge">{t(CONTAINER_LABELS[c.kind] || CONTAINER_LABELS.other)}</span>}
