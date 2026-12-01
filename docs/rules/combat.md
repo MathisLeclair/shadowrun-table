@@ -276,6 +276,23 @@ the log gives the meters actually moved. A moved token loses « à couvert ».
   over its own Physical limit.
 - **Yielding Force (Throw)** (p. 141): +1 die to both throws.
 
+## Strikes with a gun or a blade (Run & Gun p. 22)
+
+A carried weapon can hit as an improvised melee weapon (`shared/strikes.ts`): « 🔨 Rifle butt / Pistol whip / Pommel strike »
+under its Attack button (Combat tab, the phone's turn page; the roll window's weapon list offers it too). The strike is a
+virtual melee weapon `<weaponId>~strike` (never stored; `findWeapon()` resolves it for `dice/roll` and `attack/roll`), named
+« Ares Alpha (Rifle butt) »:
+
+| strike | weapons (category) | skill | Acc | DV | AP |
+|---|---|---|---|---|---|
+| Rifle butt (R&G p. 22) | assault / sniper / sporting rifles, carbines, shotguns, SMGs, light machine guns | Clubs | 3 | (STR+3)S | 0 |
+| Pistol whip (R&G p. 22, « Pistol ») | holdouts, light / heavy / machine pistols, tasers | Clubs | 4 | (STR+1)P | 0 |
+| Pommel strike (**house rule**: no published stats) | melee weapons on Blades | Clubs | the blade's | (STR+1)S | 0 |
+
+Categories match `category` or `categoryEn`, in English or French. None for medium / heavy machine guns, cannons, launchers,
+bows, implants (`augId`), vehicle mounts and natural weapons. A strike is a melee attack (reach 0: parry, block, reach
+difference and melee called shots apply), fires no round and gets none of the gun's accessory dice (smartlink…).
+
 ## Multiple Attacks (SR5 p. 196, Run & Gun p. 139)
 
 The roll window's « Multiple attacks » switch (a weapon attack; not an area or vehicle weapon): tick 2 or more targets, at most

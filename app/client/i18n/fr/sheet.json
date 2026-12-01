@@ -1746,5 +1746,11 @@
   "Switch the accessory on / off": "Activer / désactiver l’accessoire",
   "{n} upgrade": "{n} amélioration",
   "{n} upgrades": "{n} améliorations",
-  "Subsystems of {name}": "Sous-systèmes de {name}"
+  "Subsystems of {name}": "Sous-systèmes de {name}",
+  "Melee attack with the weapon: Clubs, Accuracy {acc}, DV {dv}, AP {ap}, no ammunition.": "Attaque de mêlée avec l’arme : Armes contondantes, Précision {acc}, VD {dv}, PA {ap}, sans munitions.",
+  "House rule: Run & Gun p. 22 gives no stats for a pommel strike.": "Règle maison : Run & Gun p. 22 ne donne pas de profil pour un coup de pommeau.",
+  "Improvised weapon, Run & Gun p. 22.": "Arme improvisée, Run & Gun p. 22.",
+  "Rifle butt": "Coup de crosse",
+  "Pistol whip": "Coup de crosse de pistolet",
+  "Pommel strike": "Coup de pommeau"
 }

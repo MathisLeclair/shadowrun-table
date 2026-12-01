@@ -44,6 +44,7 @@ import type {
   GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry,
 } from '../../shared/types.ts';
 import { panMaster, panDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
+import { findWeapon } from '../../shared/strikes.ts';
 
 /**
  * Sheet items handled generically by list name (`a[list][idx]`, nested sub-items) and untrusted payload objects
@@ -1115,7 +1116,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   let weapon: Weapon | null = null;
   if (payload.weaponId) {
     if (!actor) ctx.fail('Choose a character for this roll');
-    weapon = (actor.weapons || []).find((w) => w && w.id === String(payload.weaponId)) || null;
+    weapon = findWeapon(actor, payload.weaponId); // a strike (rifle butt…) too, shared/strikes.ts
     if (!weapon) ctx.fail('Weapon not found');
   }
   // A ranged attack fires rounds of the chosen fire mode (or throws a grenade): checked now, used after the checks below.

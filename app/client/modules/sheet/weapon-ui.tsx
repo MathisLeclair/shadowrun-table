@@ -13,6 +13,7 @@ import {
 } from './inventory.ts';
 import type { Actor, AmmoKind, Gear, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx } from './types.ts';
+import { strikeOf, strikeWeapon } from '/shared/strikes.ts';
 
 /** A fire option of inventory.js fireOptions(). */
 export type FireOption = ReturnType<typeof fireOptions>[number];
@@ -228,3 +229,25 @@ export function ReadyToggle({ s, w }: { s: SheetCtx; w: Weapon }) {
 /** Fire options of a weapon as Select options (value = option id). */
 export const fireSelectOptions = (w: Weapon): Array<{ value: string; label: string }> => fireOptions(w).map((o) => ({ value: o.id, label: fireLabel(o) }));
 export { modeLabel };
+
+/** Icons of the strikes (rifle butt, pistol whip, pommel). */
+const STRIKE_ICON = { butt: '🔨', whip: '🔨', pommel: '🔨' } as const;
+
+/**
+ * « 🔨 Rifle butt / Pistol whip / Pommel strike »: a melee attack with the carried weapon (shared/strikes.ts: Clubs, no
+ * ammunition, no accessory dice). Nothing when the weapon allows none. `onAttack` opens the roll dialog for that weapon.
+ */
+export function StrikeButton({ w, onAttack, disabled, small = true }: { w: Weapon; onAttack: (sw: Weapon) => void; disabled?: boolean; small?: boolean }) {
+  const def = strikeOf(w);
+  const sw = def ? strikeWeapon(w) : null;
+  if (!def || !sw) return null;
+  const title = [
+    t('Melee attack with the weapon: Clubs, Accuracy {acc}, DV {dv}, AP {ap}, no ammunition.', { acc: String(sw.accuracy ?? '—'), dv: def.damage, ap: def.ap }),
+    def.house ? t('House rule: Run & Gun p. 22 gives no stats for a pommel strike.') : t('Improvised weapon, Run & Gun p. 22.'),
+  ].join('\n');
+  return (
+    <Button small={small} variant="ghost" className="sh-strike" disabled={disabled} onClick={() => onAttack(sw)} title={title}>
+      {STRIKE_ICON[def.id]} {t(def.name)}
+    </Button>
+  );
+}

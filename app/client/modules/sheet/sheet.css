@@ -432,3 +432,6 @@ tr.sh-skill:hover .sh-die-btn { color: var(--pc); }
 .sh-phone-mon { display: flex; align-items: center; gap: 6px; padding: 6px 0 4px; }
 .sh-phone-mon .sh-minibar { flex: 1 1 0; height: 22px; }
 .sh-chummer-bottom { margin-top: 24px; }
+/* Attack + strike (rifle butt, pistol whip, pommel: weapon-ui.tsx StrikeButton) in the Combat tab's weapon table. */
+.sh-attack-cell { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.sh-strike { white-space: nowrap; font-size: 11.5px; }
