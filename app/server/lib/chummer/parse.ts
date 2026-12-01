@@ -424,7 +424,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   // Cyberware / bioware (children flattened, flagged as included)
   const grades = { ...gradeTable('cyberware'), ...gradeTable('bioware') };
   let essLoss = 0;
-  const pushWare = (cw: Element, parentName: string | null): void => {
+  const pushWare = (cw: Element, parentName: string | null, parentId?: string): void => {
     if (!cw.val('name')) return;
     const rating = num(cw.val('rating'));
     const kind = /bioware/i.test(cw.val('improvementsource')) ? 'bioware' : 'cyberware';
@@ -439,12 +439,13 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     const g = gradeName.toLowerCase();
     const side = cw.val('location');
     const note = [parentName ? tr(tk('Subsystem of {name}'), { name: parentName }) : '', side ? (side === 'Left' ? tr(tk('left side')) : side === 'Right' ? tr(tk('right side')) : tr(tk('side: {side}'), { side })) : '', srcNote(cw), longText(cw.val('notes'))].filter(Boolean).join(' — ');
+    const id = makeId('itm');
     a.augmentations.push(withRef<Augmentation>({
-      id: makeId('itm'), name: displayName(kind, cw), kind,
+      id, name: displayName(kind, cw), kind, ...(parentId ? { parentId } : {}),
       grade: g.includes('alpha') ? 'alpha' : g.includes('beta') ? 'beta' : g.includes('delta') ? 'delta' : g.includes('used') ? 'used' : 'standard',
       ...(rating ? { rating } : {}), essence: ess, ...(note ? { notes: note } : {}),
     }, cw));
-    for (const ch of cw.get('children')?.all('cyberware') || []) pushWare(ch, cw.val('name'));
+    for (const ch of cw.get('children')?.all('cyberware') || []) pushWare(ch, cw.val('name'), id);
     for (const gg of cw.get('gears')?.all('gear') || []) pushGear(gg, tr(tk('in {name}'), { name: cw.val('name') }));
     for (const ww of cw.get('weapons')?.all('weapon') || []) a.weapons.push(weaponFromNode(ww, makeId, tr(tk('built into {name}'), { name: cw.val('name') })));
   };

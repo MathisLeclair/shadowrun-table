@@ -618,6 +618,11 @@ export interface Weapon extends ItemBase {
    * and reload use); its entry here is only a copy refreshed by normalizeInventory and switchMagazine. Absent for one magazine.
    */
   ammoSlots?: AmmoSlot[];
+  /**
+   * Unloaded (weapon/unload): the clip is out (a spare clip in the gear), nothing loaded. Removable clips only (inventory.ts
+   * hasRemovableClip); weapon/load or weapon/reload puts one back. Absent when a clip is in.
+   */
+  noClip?: boolean;
   /** Index (0-based) of the active magazine in ammoSlots. */
   activeSlot?: number;
   /** Grenades / throwing weapons: how many. */
@@ -673,6 +678,11 @@ export interface Augmentation extends ItemBase {
   /** Wireless switched off (GM): the implant is not on the Matrix nor in its owner's PAN (SR5 p. 233-235). */
   wirelessOff?: boolean;
   paid?: number;
+  /**
+   * Id of the implant this one is a subsystem of (cybereye enhancement in its cybereyes, cyberlimb part…: Chummer
+   * <children>). Set by the Chummer import; older imports are linked from their « Subsystem of X » note (normalizeActor).
+   */
+  parentId?: string;
 }
 
 /**

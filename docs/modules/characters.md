@@ -164,5 +164,20 @@ from the martial art's `stats.techniques`). A catalog pick gets the values that 
 with its Body (Gecko Tips), price with its value (« Weapon Cost »…; left at the catalog price when the parent's value
 is unknown).
 
+Gear tab (`client/modules/sheet/subrows.tsx`): weapon accessories, armor mods and gear options are indented rows under
+their item (mount, rating, effect, built-in, off, book reference, notes; the owner / GM switches an accessory on / off
+there with `shop/setAccessory`), and so are implant subsystems under their implant (nested to any depth, « Subsystem of
+X » left out of the note). A « ▾ n » before a parent folds its rows; « Show upgrades » at the top of the tab folds them
+all (unfolding one parent then opens only that one). Both are kept per browser (`localStorage 'sr.gear.subs'`:
+`{ hide?, closed?: [parentId] }`). Other tabs (Combat, Inventory) keep their chips / one row per item.
+
+Implant subsystems are not a nested list: they stay `augmentations[]` rows with `parentId` = the implant's id
+(cybereye enhancements in their cybereyes, cyberlimb parts…). The Chummer parse sets it from `<children>`;
+`linkSubsystems()` (`sheet-data.ts`, run by `normalizeActor` and after `fillItemNames`, so the parent's catalog
+`nameEn` / `nameFr` is known) drops a link to a missing implant or a loop, and links an implant with no `parentId`
+whose note starts with « Subsystem of X » / « Sous-système de X » (imports before `parentId`) to the closest implant
+named X (name, `nameEn`, `nameFr`) listed before it. The note is kept (the Foundry merge tool and the Chummer migration
+read it).
+
 Buying, fitting and selling upgrades: [shop-upgrades.md](shop-upgrades.md). Chummer and Foundry mapping of nested
 lists: [chummer.md](chummer.md#nested-lists), [foundry.md](foundry.md#nested-lists).
