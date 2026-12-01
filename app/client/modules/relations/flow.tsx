@@ -24,6 +24,8 @@ export type CardData = {
   fresh?: boolean;
   /** A lead pinned by the party (sticky note look), with its colour. */
   pin?: PartyPinColor;
+  /** The party gave the pin a card type (its icon instead of the pen). */
+  pinKind?: boolean;
 };
 export type CardFlowNode = Node<CardData, 'card'>;
 /** A stored link, or an automatic one (`derived`, drawn dotted, never stored). */
@@ -34,12 +36,12 @@ const statusLabel = (s: string) => REL_STATUSES.find((x) => x.id === s)?.label |
 
 export function CardNode({ data, selected }: NodeProps<CardFlowNode>) {
   const connection = useConnection();
-  const { kind, status, name, subtitle, image, missing, reveal, editable, fresh, pin } = data;
+  const { kind, status, name, subtitle, image, missing, reveal, editable, fresh, pin, pinKind } = data;
   return (
     <div className={cx('rel-card', `rk-${kind}`, `rs-${status}`, selected && 'sel', fresh && 'fresh', pin && `rel-pin pc-${pin}`)} title={subtitle ? `${name} — ${subtitle}` : name}>
       {/* Drop zone covering the whole card while a link is being drawn; the knob on the right starts one. */}
       {editable && <Handle type="target" position={Position.Left} className={cx('rel-drop', connection.inProgress && 'on')} isConnectableStart={false} />}
-      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{pin ? '✎' : nodeKindDef(kind).icon}</span>}
+      {image ? <img className="rel-portrait" src={image} alt="" draggable={false} /> : <span className="rel-icon" aria-hidden="true">{pin && !pinKind ? '✎' : nodeKindDef(kind).icon}</span>}
       <div className="rel-card-text">
         <div className="rel-card-name">{name}</div>
         {subtitle && <div className="rel-card-sub">{subtitle}</div>}

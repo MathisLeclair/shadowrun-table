@@ -129,7 +129,7 @@
   "Drawn by {name}": "Tracé par {name}",
   "Lead pinned by {name}": "Piste épinglée par {name}",
   "What you suspect, where it comes from…": "Ce que tu soupçonnes, d'où ça vient…",
-  "What your team has pieced together. Tap a card to read what you know; pin your own leads, drag a card’s knob onto another to link them, move cards around (shared with the team).": "Ce que ton équipe a reconstitué. Touche une carte pour lire ce que vous savez ; épingle tes pistes, fais glisser le bouton d'une carte sur une autre pour les relier, déplace les cartes (partagé avec l'équipe).",
+  "What your team has pieced together. Tap a card to read what you know and add team notes; pin your own leads and give them a type, drag a card’s knob onto another to link them, move cards around (shared with the team).": "Ce que ton équipe a reconstitué. Touche une carte pour lire ce que vous savez et ajouter des notes d'équipe ; épingle tes pistes et donne-leur un type, fais glisser le bouton d'une carte sur une autre pour les relier, déplace les cartes (partagé avec l'équipe).",
   "Players can pin": "Épingles des joueurs",
   "Players may pin their own leads, draw links and move cards on their investigation board (see it in « Player view »)": "Les joueurs peuvent épingler leurs pistes, tracer des liens et déplacer les cartes sur leur tableau d'enquête (à voir dans « Vue joueur »)",
   "The GM has locked the investigation board": "Le MJ a verrouillé le tableau d'enquête",
@@ -143,5 +143,14 @@
   "Board imported: {a} new cards, {la} new links.": "Tableau importé : {a} nouvelles cartes, {la} nouveaux liens.",
   "Download the board as a JSON file": "Télécharger le tableau en fichier JSON",
   "Merge a board file (JSON) into this board": "Fusionner un fichier de tableau (JSON) dans ce tableau",
-  "Invalid board file": "Fichier de tableau invalide"
+  "Invalid board file": "Fichier de tableau invalide",
+  "Drawn by the team (dashed)": "Tracé par l'équipe (pointillés)",
+  "Team notes": "Notes d'équipe",
+  "Rearrange the whole board for the team? Linked cards are pulled together.": "Réorganiser tout le tableau pour l'équipe ? Les cartes liées sont rapprochées.",
+  "Spread the cards: linked cards are pulled together, the others pushed apart": "Répartir les cartes : les cartes liées se rapprochent, les autres s'écartent",
+  "last edited by {name}": "modifiées en dernier par {name}",
+  "What the team thinks: theories, things to check… (shared with the team)": "Ce qu'en pense l'équipe : théories, choses à vérifier… (partagé avec l'équipe)",
+  "Plain line": "Trait simple",
+  "Lead": "Piste",
+  "noun::Place": "Lieu"
 }

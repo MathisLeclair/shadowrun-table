@@ -236,7 +236,7 @@ try {
     assert.ok(rel());
     assert.equal(typeof rel().nodes, 'object');
     assert.equal(rel().settings.autoLinks, true);
-    assert.deepEqual(p1.state.relations, { player: true, nodes: {}, links: {}, party: { nodes: {}, links: {} }, partyBoard: true });
+    assert.deepEqual(p1.state.relations, { player: true, nodes: {}, links: {}, party: { nodes: {}, links: {}, teamNotes: {} }, partyBoard: true });
   });
 
   let corp = '';
@@ -450,6 +450,83 @@ try {
     await gm.send('relations/deleteNode', { nodeId: hidden });
     await settle();
     assert.equal(Object.keys((p1.state.relations as PlayerRelationsView).party.nodes).length, 0);
+    p2.close();
+  });
+
+
+  await test('party board: pin types and status, link kinds and direction, team notes on revealed cards', async () => {
+    const p2 = await client(srv.url, await login(srv.url, { role: 'player', name: 'Testeur Quatre' }));
+    const u1 = p1.state.me.id;
+    const card = await gm.send<string>('relations/addNode', { node: { kind: 'person', label: 'The fixer' } });
+    const other = await gm.send<string>('relations/addNode', { node: { kind: 'place', label: 'Secret lab' } });
+    await gm.send('relations/reveal', { nodeIds: [card], to: [u1] });
+
+    // Pins: a type and a status at creation or later; '' gives back a plain lead, 'active' clears the status.
+    const pin = await p1.send<string>('relations/partyAddNode', { label: 'Black van', kind: 'thing', status: 'unknown' });
+    const lead = await p1.send<string>('relations/partyAddNode', { label: 'A hunch', kind: 'nope', status: 'nope' });
+    await settle();
+    let r = rel();
+    assert.equal(r.party.nodes[pin].kind, 'thing');
+    assert.equal(r.party.nodes[pin].status, 'unknown');
+    assert.equal(r.party.nodes[lead].kind, undefined, 'unknown kinds are ignored');
+    assert.equal(r.party.nodes[lead].status, undefined);
+    await p1.send('relations/partyUpdateNode', { nodeId: lead, patch: { kind: 'org', status: 'dead' } });
+    await p1.send('relations/partyUpdateNode', { nodeId: pin, patch: { kind: '', status: 'active' } });
+    await assert.rejects(p2.send('relations/partyUpdateNode', { nodeId: lead, patch: { kind: 'place' } }), /Only its author/);
+    await settle();
+    r = rel();
+    assert.equal(r.party.nodes[lead].kind, 'org');
+    assert.equal(r.party.nodes[lead].status, 'dead');
+    assert.equal(r.party.nodes[pin].kind, undefined);
+    assert.equal(r.party.nodes[pin].status, undefined);
+
+    // Links: a kind brings its direction; update the kind, the direction, reverse; '' = a plain line again.
+    const l = await p1.send<string>('relations/partyAddLink', { from: lead, to: card, kind: 'works-for' });
+    await settle();
+    assert.equal(rel().party.links[l].kind, 'works-for');
+    assert.equal(rel().party.links[l].directed, true);
+    await p1.send('relations/partyUpdateLink', { linkId: l, kind: 'ally' });
+    await settle();
+    assert.equal(rel().party.links[l].directed, false, 'the new kind’s direction');
+    await p1.send('relations/partyUpdateLink', { linkId: l, directed: true, reverse: true });
+    await settle();
+    assert.deepEqual([rel().party.links[l].from, rel().party.links[l].to, rel().party.links[l].directed], [card, lead, true]);
+    await p1.send('relations/partyUpdateLink', { linkId: l, label: 'Hired them' });
+    await p1.send('relations/partyUpdateLink', { linkId: l, kind: '' });
+    await settle();
+    assert.equal(rel().party.links[l].kind, undefined);
+    assert.equal(rel().party.links[l].label, 'Hired them', 'other fields kept');
+    await assert.rejects(p2.send('relations/partyUpdateLink', { linkId: l, kind: 'hostile' }), /Only its author/);
+
+    // Team notes: any player who sees the card; others neither write nor receive them; '' clears; hidden cards refused.
+    await p1.send('relations/partyNote', { cardId: card, text: 'Probably works for Aztech' });
+    await assert.rejects(p2.send('relations/partyNote', { cardId: card, text: 'x' }), /Card not found/);
+    await assert.rejects(p1.send('relations/partyNote', { cardId: other, text: 'x' }), /Card not found/);
+    await settle();
+    const v1 = p1.state.relations as PlayerRelationsView;
+    assert.equal(v1.party.teamNotes[card].text, 'Probably works for Aztech');
+    assert.equal(v1.party.teamNotes[card].by, u1);
+    assert.deepEqual((p2.state.relations as PlayerRelationsView).party.teamNotes, {}, 'p2 does not see the card');
+    await gm.send('relations/reveal', { nodeIds: [card], to: 'all' });
+    await p2.send('relations/partyNote', { cardId: card, text: 'Or for Renraku' });
+    await settle();
+    assert.equal((p1.state.relations as PlayerRelationsView).party.teamNotes[card].text, 'Or for Renraku', 'shared by the team');
+    await gm.send('relations/settings', { partyBoard: false });
+    await assert.rejects(p1.send('relations/partyNote', { cardId: card, text: 'x' }), /locked/);
+    await gm.send('relations/settings', { partyBoard: true });
+    await p2.send('relations/partyNote', { cardId: card, text: '  ' });
+    await settle();
+    assert.equal(rel().party.teamNotes[card], undefined, 'an empty note is removed');
+
+    // Deleting the GM card drops the team's notes on it.
+    await p1.send('relations/partyNote', { cardId: card, text: 'Again' });
+    await gm.send('relations/deleteNode', { nodeId: card });
+    await settle();
+    assert.equal(rel().party.teamNotes[card], undefined);
+    await gm.send('relations/partyDeleteNode', { nodeId: pin });
+    await gm.send('relations/partyDeleteNode', { nodeId: lead });
+    await gm.send('relations/deleteNode', { nodeId: other });
+    await settle();
     p2.close();
   });
 

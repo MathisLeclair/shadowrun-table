@@ -52,13 +52,15 @@ export function ensureRelations(state: TableState): RelationsState {
   r.settings = isObj(r.settings) ? r.settings : { autoLinks: true, partyBoard: true };
   r.settings.autoLinks = r.settings.autoLinks !== false;
   r.settings.partyBoard = r.settings.partyBoard !== false;
-  const party = (r.party = isObj(r.party) ? r.party : { nodes: {}, links: {}, positions: {} });
+  const party = (r.party = isObj(r.party) ? r.party : { nodes: {}, links: {}, positions: {}, teamNotes: {} });
   party.nodes = isObj(party.nodes) ? party.nodes : {};
   party.links = isObj(party.links) ? party.links : {};
   party.positions = isObj(party.positions) ? party.positions : {};
+  party.teamNotes = isObj(party.teamNotes) ? party.teamNotes : {};
   const exists = (id: string) => !!party.nodes[id] || !!r.nodes[id];
   for (const [id, l] of Object.entries(party.links)) if (!l || !exists(l.from) || !exists(l.to)) delete party.links[id];
   for (const id of Object.keys(party.positions)) if (!r.nodes[id]) delete party.positions[id];
+  for (const id of Object.keys(party.teamNotes)) if (!r.nodes[id]) delete party.teamNotes[id];
   // Links whose ends are gone (hand-edited state) are dropped; reveal fields get their defaults (boards made before #116).
   for (const [id, l] of Object.entries(r.links)) {
     if (!l || !r.nodes[l.from] || !r.nodes[l.to]) delete r.links[id];
@@ -479,6 +481,7 @@ const mod: ServerModule = {
         }
         for (const [id, l] of Object.entries(r.party.links)) if (l.from === n.id || l.to === n.id) delete r.party.links[id];
         delete r.party.positions[n.id];
+        delete r.party.teamNotes[n.id];
         return { links };
       },
     },
@@ -635,10 +638,10 @@ const mod: ServerModule = {
     },
 
     // ----- the party's layer (players) -----
-    // { label, note?, color?, x?, y? } → id
+    // { label, note?, color?, kind?, status?, x?, y? } → id
     'relations/partyAddNode': {
       role: 'any',
-      handler(ctx: ActionContext, p: { label?: unknown; note?: unknown; color?: unknown; x?: unknown; y?: unknown }) {
+      handler(ctx: ActionContext, p: { label?: unknown; note?: unknown; color?: unknown; kind?: unknown; status?: unknown; x?: unknown; y?: unknown }) {
         const r = partySlice(ctx);
         if (Object.keys(r.party.nodes).length >= PL.partyNodes) ctx.fail('The board is full ({n} cards at most)', { n: PL.partyNodes });
         const label = line(p?.label, PL.label);
@@ -647,12 +650,14 @@ const mod: ServerModule = {
           id: ctx.uid('pn'), label, note: str(p.note, PL.note), color: oneOf(PARTY_COLORS, p.color) ? p.color : 'amber',
           x: coord(p.x), y: coord(p.y), createdBy: ctx.user.id, ts: ctx.now,
         };
+        if (oneOf(REL_NODE_KIND_IDS, p.kind)) n.kind = p.kind;
+        if (oneOf(REL_STATUS_IDS, p.status) && p.status !== 'active') n.status = p.status;
         r.party.nodes[n.id] = n;
         return n.id;
       },
     },
 
-    // { nodeId, patch: { label?, note?, color? } } — its author (or the GM).
+    // { nodeId, patch: { label?, note?, color?, kind? ('' = a plain lead), status? } } — its author (or the GM).
     'relations/partyUpdateNode': {
       role: 'any',
       handler(ctx: ActionContext, { nodeId, patch }: { nodeId?: unknown; patch?: unknown }) {
@@ -661,6 +666,10 @@ const mod: ServerModule = {
         if (patch.label !== undefined) n.label = line(patch.label, PL.label) || n.label;
         if (patch.note !== undefined) n.note = str(patch.note, PL.note);
         if (patch.color !== undefined && oneOf(PARTY_COLORS, patch.color)) n.color = patch.color;
+        if (patch.kind === '' || patch.kind === null) delete n.kind;
+        else if (oneOf(REL_NODE_KIND_IDS, patch.kind)) n.kind = patch.kind;
+        if (patch.status === 'active') delete n.status;
+        else if (oneOf(REL_STATUS_IDS, patch.status)) n.status = patch.status;
         return { ok: true };
       },
     },
@@ -701,10 +710,10 @@ const mod: ServerModule = {
       },
     },
 
-    // { from, to, label? } → id — between pins and / or cards this player sees.
+    // { from, to, label?, kind?, directed? } → id — between pins and / or cards this player sees.
     'relations/partyAddLink': {
       role: 'any',
-      handler(ctx: ActionContext, p: { from?: unknown; to?: unknown; label?: unknown }) {
+      handler(ctx: ActionContext, p: { from?: unknown; to?: unknown; label?: unknown; kind?: unknown; directed?: unknown }) {
         const r = partySlice(ctx);
         if (Object.keys(r.party.links).length >= PL.partyLinks) ctx.fail('Too many links ({n} at most)', { n: PL.partyLinks });
         const from = String(p?.from ?? '');
@@ -713,17 +722,43 @@ const mod: ServerModule = {
         if (!ok(from) || !ok(to)) return ctx.fail('Card not found');
         if (from === to) ctx.fail('A card cannot be linked to itself');
         const l: PartyLink = { id: ctx.uid('pl'), from, to, label: line(p.label, PL.label), createdBy: ctx.user.id, ts: ctx.now };
+        if (oneOf(REL_LINK_KIND_IDS, p.kind)) {
+          l.kind = p.kind;
+          l.directed = p.directed === undefined ? linkKindDef(p.kind).directed : !!p.directed;
+        } else if (p.directed) l.directed = true;
         r.party.links[l.id] = l;
         return l.id;
       },
     },
 
-    // { linkId, label } — its author (or the GM).
+    // { linkId, label?, kind? ('' = a plain line), directed?, reverse? } — its author (or the GM). A new kind takes
+    // that kind's direction unless `directed` is given.
     'relations/partyUpdateLink': {
       role: 'any',
-      handler(ctx: ActionContext, { linkId, label }: { linkId?: unknown; label?: unknown }) {
-        const l = ownPartyLink(ctx, linkId);
-        l.label = line(label, PL.label);
+      handler(ctx: ActionContext, p: { linkId?: unknown; label?: unknown; kind?: unknown; directed?: unknown; reverse?: unknown }) {
+        const l = ownPartyLink(ctx, p?.linkId);
+        if (p.label !== undefined) l.label = line(p.label, PL.label);
+        if (p.kind === '' || p.kind === null) delete l.kind;
+        else if (oneOf(REL_LINK_KIND_IDS, p.kind) && p.kind !== l.kind) {
+          l.kind = p.kind;
+          if (p.directed === undefined) l.directed = linkKindDef(p.kind).directed;
+        }
+        if (p.directed !== undefined) l.directed = !!p.directed;
+        if (p.reverse) [l.from, l.to] = [l.to, l.from];
+        return { ok: true };
+      },
+    },
+
+    // { cardId, text } — the party's shared notes on a card revealed to this player; any player ('' clears them).
+    'relations/partyNote': {
+      role: 'any',
+      handler(ctx: ActionContext, { cardId, text }: { cardId?: unknown; text?: unknown }) {
+        const r = partySlice(ctx);
+        const id = String(cardId ?? '');
+        if (!canSee(ctx, r.nodes[id])) return ctx.fail('Card not found');
+        const body = str(text, PL.note);
+        if (!body.trim()) delete r.party.teamNotes[id];
+        else r.party.teamNotes[id] = { text: body, by: ctx.user.id, ts: ctx.now };
         return { ok: true };
       },
     },
