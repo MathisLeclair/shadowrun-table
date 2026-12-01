@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Tabs, Empty, Badge, type TabDef } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
-import { useUI } from '../../lib/ui-store.ts';
+import { useUI, setUI } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { campaignOf, currentAct, usePersistent, parseDocRef, MdEditor } from './common.tsx';
 import Dashboard from './Dashboard.tsx';
@@ -13,6 +13,7 @@ import DocsView from './DocsView.tsx';
 import HandoutsView from './HandoutsView.tsx';
 import NewsView, { pendingNews } from './NewsView.tsx';
 import RelationsBoard from '../relations/RelationsBoard.tsx';
+import type { CampaignOpen } from '../relations/common.tsx';
 import type { CampaignNav, DocTarget, Focus, FocusKind } from './types.ts';
 
 export default function CampaignPage({ game }: GameProps) {
@@ -24,6 +25,14 @@ export default function CampaignPage({ game }: GameProps) {
   useEffect(() => {
     if (relFocus) setTab('board');
   }, [relFocus?.nonce]);
+  // A quest / thread opened from the board in its own window (relations/BoardPanes.tsx).
+  const campaignOpen = useUI().campaignOpen as CampaignOpen | null | undefined;
+  useEffect(() => {
+    if (!campaignOpen) return;
+    setUI({ campaignOpen: null });
+    setFocus({ kind: campaignOpen.kind, id: campaignOpen.id, nonce: campaignOpen.nonce });
+    setTab(campaignOpen.kind === 'quest' ? 'quests' : 'threads');
+  }, [campaignOpen?.nonce]);
 
   if (!game.campaign) {
     return (

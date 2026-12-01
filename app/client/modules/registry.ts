@@ -16,6 +16,7 @@ import SoundDock from './audio/SoundDock.tsx';
 import AudioEngine from './audio/AudioEngine.tsx';
 import CampaignPage from './campaign/CampaignPage.tsx';
 import DossiersPage from './campaign/DossiersPage.tsx';
+import { PlayerBoardPane, GmBoardPane } from './relations/BoardPanes.tsx';
 import SettingsPage from './core/SettingsPage.tsx';
 import MatrixPage from './matrix/MatrixPage.tsx';
 import MagicPage from './magic/MagicPage.tsx';
@@ -77,6 +78,15 @@ export const mainTabs: TabEntry[] = [
   { id: 'campaign', label: tk('Campaign'), icon: '✦', roles: ['gm'], component: CampaignPage },
   { id: 'dossiers', label: tk('handouts::Files'), icon: '✉', roles: ['player'], component: DossiersPage, badge: (g) => unreadHandouts(g) || null },
   { id: 'settings', label: tk('Settings'), icon: '⚙', roles: ['gm'], component: SettingsPage },
+];
+
+/**
+ * Views that only open in their own window (?pane=<id>, from a ⧉ button inside a page): not in the top bar. The page
+ * they come from shows a placeholder while the window is open (usePoppedOut).
+ */
+export const paneTabs: TabEntry[] = [
+  { id: 'board', label: tk('Investigation board'), roles: ['player'], component: PlayerBoardPane },
+  { id: 'connections', label: tk('Connections'), roles: ['gm'], component: GmBoardPane },
 ];
 
 /** Right dock tabs. */

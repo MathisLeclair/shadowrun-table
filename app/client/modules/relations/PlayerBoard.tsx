@@ -10,12 +10,13 @@ import {
 import { Badge, Button, Empty, Markdown, Select, TextInput, Toggle, confirmAction, cx, promptText } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { t, tn } from '../../lib/i18n.ts';
-import { setUI } from '../../lib/ui-store.ts';
+import { setUI, isNarrow } from '../../lib/ui-store.ts';
+import { usePoppedOut } from '../../lib/layout-store.ts';
 import { PARTY_COLORS, REL_LINK_KINDS, REL_NODE_KINDS, REL_STATUSES, cardMatches, forceLayout, freeSpot, linkKindDef, nodeKindDef } from '/shared/relations.ts';
 import { MdEditor } from '../campaign/common.tsx';
 import { edgeTypes, linkOffsets, nodeTypes, type CardFlowNode, type LinkFlowEdge } from './flow.tsx';
 import { Legend } from './BoardTools.tsx';
-import { boardSeenAt, boardSeenKey, playerBoardOf } from './common.tsx';
+import { BOARD_PANES, BoardOutPlaceholder, BoardWindowButton, boardSeenAt, boardSeenKey, playerBoardOf } from './common.tsx';
 import type { GameView, PartyLink, PartyNode, PlayerRelationsView, RelLinkKind, RelNodeKind, RelStatus } from '../../../shared/types.ts';
 
 interface BoardProps {
@@ -447,7 +448,9 @@ export function PlayerBoard({ view, names }: { view: PlayerRelationsView; names:
 }
 
 /** Dossiers section: the player's investigation board (shown once a card is revealed, or when the party may pin). */
-export function InvestigationBoard({ game }: { game: GameView }) {
+/** `pane`: alone in its own window (BoardPanes.tsx): fills it. */
+export function InvestigationBoard({ game, pane }: { game: GameView; pane?: boolean }) {
+  const out = usePoppedOut().has(BOARD_PANES.player) && !pane;
   const view = playerBoardOf(game);
   // Cards newer than the last visit stay highlighted while the page is open; the visit is recorded at once.
   const [seenAt] = useState(() => boardSeenAt(game.me.id));
@@ -465,18 +468,23 @@ export function InvestigationBoard({ game }: { game: GameView }) {
   const total = Object.keys(view.nodes).length + Object.keys(view.party.nodes).length;
   if (!total && !view.partyBoard) return null;
   return (
-    <section className="dos-section rel-dossier">
+    <section className={'dos-section rel-dossier' + (pane ? ' rel-dossier-pane' : '')}>
       <div className="row spread">
         <h3 className="dos-h">
           {t('Investigation board')} <span className="faint small">{total || ''}</span>
         </h3>
-        {fresh > 0 && <Badge color="magenta">{tn(fresh, '{n} new', 'pl::{n} new')}</Badge>}
+        <span className="row gap-s">
+          {fresh > 0 && <Badge color="magenta">{tn(fresh, '{n} new', 'pl::{n} new')}</Badge>}
+          {!isNarrow() && !out && <BoardWindowButton pane={BOARD_PANES.player} />}
+        </span>
       </div>
-      <div className="rel-dossier-canvas">
-        <ReactFlowProvider>
-          <Board view={view} seenAt={seenAt} me={{ id: game.me.id }} names={names} />
-        </ReactFlowProvider>
-      </div>
+      {out
+        ? <BoardOutPlaceholder pane={BOARD_PANES.player} />
+        : <div className="rel-dossier-canvas">
+          <ReactFlowProvider>
+            <Board view={view} seenAt={seenAt} me={{ id: game.me.id }} names={names} />
+          </ReactFlowProvider>
+        </div>}
       <div className="faint small">
         {view.partyBoard
           ? t('What your team has pieced together. Tap a card to read what you know and add team notes; pin your own leads and give them a type, drag a card’s knob onto another to link them, move cards around (shared with the team).')

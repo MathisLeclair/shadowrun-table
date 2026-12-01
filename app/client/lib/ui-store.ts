@@ -67,18 +67,19 @@ export function getUI(): UIState {
   return ui;
 }
 
-let mainTabGuard: ((id: string) => boolean) | null = null;
+let mainTabGuard: ((id: string, patch: Partial<UIState>) => boolean) | null = null;
 /**
- * Core only (multi-view workspace): called with every requested main tab; returning true keeps the main tab as it is
- * (the tab is already on screen in the split pane or a floating panel). Other keys of the patch still apply.
+ * Core only (multi-view workspace, pop-out windows): called with every requested main tab and the whole patch; returning
+ * true keeps the main tab as it is (the tab is already on screen in the split pane or a floating panel, or this is a
+ * pop-out window, which hands the request to the table window). Other keys of the patch still apply.
  */
-export function setMainTabGuard(fn: ((id: string) => boolean) | null) {
+export function setMainTabGuard(fn: ((id: string, patch: Partial<UIState>) => boolean) | null) {
   mainTabGuard = fn;
 }
 
 export function setUI(patch: Partial<UIState> | ((ui: UIState) => Partial<UIState>)) {
   let p = typeof patch === 'function' ? patch(ui) : patch;
-  if (p.mainTab && p.mainTab !== ui.mainTab && mainTabGuard?.(p.mainTab)) {
+  if (p.mainTab && p.mainTab !== ui.mainTab && mainTabGuard?.(p.mainTab, p)) {
     const { mainTab: _skip, ...rest } = p;
     p = rest;
   }

@@ -7,12 +7,12 @@ import { useEffect, useRef, useState, type ComponentType, type CSSProperties, ty
 import { createRoot } from 'react-dom/client';
 import { Button, Badge, Modal, Tabs, LangSwitch } from './lib/ui.tsx';
 import { connect, getToken, setToken, useGame, useConnected, logout, api, send, TABLE, DISPLAY_TOKEN, type GameProps } from './lib/net.ts';
-import { useUI, getUI, setUI, toast, useLang } from './lib/ui-store.ts';
+import { useUI, getUI, setUI, toast, useLang, setMainTabGuard } from './lib/ui-store.ts';
 import { t, tn, errorText, getLang, setLang, isLang, storedLang, storeLang, browserLang, expectUserLang, loadDictionaries } from './lib/i18n.ts';
-import { mainTabs, dockTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
+import { mainTabs, dockTabs, paneTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
 import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, DockOutButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
 import { PhoneNav } from './modules/core/PhoneNav.tsx';
-import { POPOUT_TAB, DOCK_PANE, useLayout, usePoppedOut, putBack } from './lib/layout-store.ts';
+import { POPOUT_TAB, DOCK_PANE, useLayout, usePoppedOut, putBack, sendUI } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
 import type { GameView } from '../shared/types.ts';
 
@@ -385,11 +385,19 @@ function PopoutShell({ tabId }: { tabId: string }) {
   const role = game?.me.role;
   const fits = (tb: (typeof mainTabs)[number]) => !!game && !!role && tb.roles.includes(role) && (!tb.visible || tb.visible(game));
   const isDock = tabId === DOCK_PANE;
-  const main = isDock ? null : mainTabs.find((tb) => tb.id === tabId && fits(tb));
+  const main = isDock ? null : [...mainTabs, ...paneTabs].find((tb) => tb.id === tabId && fits(tb));
   const dockTab = isDock || main ? null : dockTabs.find((tb) => tb.id === tabId && fits(tb));
   const tab = main || dockTab;
   const label = isDock ? t('Panel') : tab ? t(tab.label) : '';
   const tableName = game?.config?.campaignName;
+  // A main tab asked for here (open a map, a quest, the bestiary…) opens in the table window.
+  useEffect(() => {
+    setMainTabGuard((id, patch) => {
+      if (id !== tabId) sendUI(null, patch);
+      return true;
+    });
+    return () => setMainTabGuard(null);
+  }, [tabId]);
   useEffect(() => {
     if (label) document.title = tableName ? t('{tab} — {name}', { tab: label, name: tableName }) : label;
   }, [label, tableName, lang]);

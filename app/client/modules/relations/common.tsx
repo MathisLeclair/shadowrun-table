@@ -1,6 +1,7 @@
 // Relationship board helpers shared by the board, its panels, the add dialog and the « Show on board » buttons of
 // other modules (sheet, quests, threads, maps).
-import { Button } from '../../lib/ui.tsx';
+import { Button, Empty } from '../../lib/ui.tsx';
+import { POPOUT_TAB, popOut, putBack, focusPopout, bringBack, getPoppedOut, sendUI } from '../../lib/layout-store.ts';
 import { goTab, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
 import { isPlayerRelations, refInfo, nodeName, type RefSource } from '/shared/relations.ts';
@@ -66,8 +67,7 @@ export function openRef(ref: RelRef, openCampaign: (kind: 'quest' | 'thread', id
       goTab('bestiary');
       break;
     case 'map':
-      setUI({ viewMapId: ref.id });
-      goTab('map');
+      setUI({ viewMapId: ref.id, mainTab: 'map' }); // one patch: a pop-out window hands it whole to the table window
       break;
     case 'district':
       goTab('city');
@@ -112,11 +112,64 @@ export interface RelFocus {
 
 /** Opens Campaign → Connections and centres the card standing for `ref` (or offers to add it). */
 export function showOnBoard(ref: RelRef): void {
+  const relFocus: RelFocus = { ref, nonce: Date.now() };
+  // The board in its own window: the request goes there (or stays here, when this IS that window).
+  if (POPOUT_TAB === BOARD_PANES.gm) return setUI({ sheetActorId: null, relFocus });
+  if (getPoppedOut().has(BOARD_PANES.gm)) {
+    setUI({ sheetActorId: null });
+    sendUI(BOARD_PANES.gm, { relFocus });
+    return focusPopout(BOARD_PANES.gm);
+  }
   try {
     localStorage.setItem('sr.campaign.tab', JSON.stringify('board'));
   } catch {}
-  setUI({ sheetActorId: null, relFocus: { ref, nonce: Date.now() } satisfies RelFocus });
+  setUI({ sheetActorId: null, relFocus });
   goTab('campaign');
+}
+
+/** Pane ids of the boards in their own window (registry `paneTabs`). */
+export const BOARD_PANES = { player: 'board', gm: 'connections' } as const;
+const PANE_SIZE = { w: 1280, h: 860 };
+
+/** « ⧉ » of a board: opens it alone in its own window; in that window, « ⇲ » puts it back. */
+export function BoardWindowButton({ pane }: { pane: string }) {
+  if (POPOUT_TAB === pane) {
+    return (
+      <Button small variant="ghost" onClick={putBack} title={t('Put the board back in the table window')}>
+        {'⇲ '}{t('Put back')}
+      </Button>
+    );
+  }
+  if (POPOUT_TAB) return null;
+  return (
+    <Button small variant="ghost" onClick={() => popOut(pane, PANE_SIZE)} title={t('Open the board alone in its own window (another screen…)')}>
+      {'⧉ '}{t('Own window')}
+    </Button>
+  );
+}
+
+/** Where a board was, while it is open in its own window. */
+export function BoardOutPlaceholder({ pane }: { pane: string }) {
+  return (
+    <div className="rel-out">
+      <Empty>{t('The board is open in its own window.')}</Empty>
+      <div className="row gap-s">
+        <Button small variant="primary" onClick={() => focusPopout(pane)}>
+          {'⧉ '}{t('Show its window')}
+        </Button>
+        <Button small onClick={() => bringBack(pane)}>
+          {'⇲ '}{t('Bring it back here')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Quest / thread request of the GM board (`campaignOpen` in the UI store, read by the Campaign page). */
+export interface CampaignOpen {
+  kind: 'quest' | 'thread';
+  id: string;
+  nonce: number;
 }
 
 /** « Show on board » button for other modules (GM only: the caller decides). */
