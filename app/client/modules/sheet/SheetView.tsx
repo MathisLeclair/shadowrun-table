@@ -19,6 +19,7 @@ import { RunsTab } from './tab-runs.tsx';
 import { InventoryTab } from './tab-inventory.tsx';
 import { slugify } from './sheet-data.ts';
 import { ChummerSheetBar } from '../chummer/ChummerActions.tsx';
+import { RunnerExportButton } from './runner-file.tsx';
 import { useDerivedModifiers, useEffectsLookup } from './modifiers-ui.tsx';
 
 import type { GameView } from '../../lib/net.ts';
@@ -161,19 +162,6 @@ function GmToolbar({ s }: { s: SheetCtx }) {
       toast(t('Copy created'), 'success');
     } catch {}
   };
-  const exp = async () => {
-    try {
-      const data = await api(`/api/actors/${encodeURIComponent(actor.id)}/export`);
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${slugify(actor.name)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    } catch (err) {
-      toast((err as Error).message || t('Export failed'), 'error');
-    }
-  };
   const del = async () => {
     if (!(await confirmAction(t('Permanently delete {name}? Their tokens and initiative entry will be removed too.', { name: actor.name })))) return;
     try {
@@ -186,7 +174,7 @@ function GmToolbar({ s }: { s: SheetCtx }) {
     <Toggle value={edit} onChange={setEdit} label={t('Edit')} title={t('GM edit mode')} />
     <div className="row wrap gap-s">
       <Button small variant="ghost" onClick={dup}>{t('Duplicate')}</Button>
-      <Button small variant="ghost" onClick={exp}>{t('Export')}</Button>
+      <RunnerExportButton actor={actor} label={t('Export')} />
       <ShowOnBoardButton refTo={{ type: 'actor', id: actor.id }} />
       {actor.type === 'npc' && <Button small variant="ghost" title={t('Open a loot pool from what this NPC carries')} onClick={() => { setUI({ sheetActorId: null }); openLoot([actor.id]); }}>
         {actor.npc?.looted ? t('Loot… (searched)') : t('Loot…')}
@@ -282,7 +270,8 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
   return <div className={'sh-sheet' + (s.edit ? ' sh-editing' : '')} style={cssVars({ '--pc': actor.color || '#3fd6d0' })}>
     {gm && <GmToolbar s={s} />}
     <Header s={s} game={game} />
-    {own && !narrow && <ChummerSheetBar game={game} actor={actor} />}{!own && !gm && <div className="sh-readonly muted small">{t('Teammate\'s sheet — read only.')}</div>}
+    {own && !narrow && <ChummerSheetBar game={game} actor={actor} />}
+    {own && !gm && <div className="sh-ownbar"><RunnerExportButton actor={actor} /></div>}{!own && !gm && <div className="sh-readonly muted small">{t('Teammate\'s sheet — read only.')}</div>}
     {narrow
       ? <div className="sh-sticky"><PhoneMonitor s={s} /><Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} /></div>
       : <Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} />}

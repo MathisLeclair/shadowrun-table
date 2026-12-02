@@ -23,6 +23,8 @@ import { errorBody, formatSource } from '../lib/i18n.ts';
 import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts';
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION } from '../lib/runner-file.ts';
+import { syncSpiritControl } from '../../shared/magic.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { splitPool } from '../../shared/combat.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
@@ -184,6 +186,22 @@ function sanitizeTop(key: string, value: unknown, actor: Actor, ctx: ActionConte
     default:
       return value;
   }
+}
+
+/** A new character from GM fields (actor/create, actor/import): a blank one, then each field as a GM edit sets it. */
+function actorFrom(ctx: ActionContext, type: unknown, name: unknown, fields: Record<string, unknown>): Actor {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) ctx.fail('Give the character a name');
+  const a = blankActor(type === 'pc' ? 'pc' : 'npc', cleanName.slice(0, 80)) as unknown as Actor;
+  a.id = ctx.uid(a.type);
+  for (const [k, v] of Object.entries(fields)) {
+    if (BAD_KEYS.has(k) || k === 'id' || k === 'type' || k === 'name') continue;
+    if (MERGE_KEYS.includes(k) && isObj(v)) loose(a)[k] = { ...(loose(a)[k] || {}), ...v };
+    else if (v !== undefined) loose(a)[k] = sanitizeTop(k, v, a, ctx);
+  }
+  normalizeActor(a, uid);
+  fillActorRefs(a);
+  return a;
 }
 
 function applyPatch(ctx: ActionContext, a: Actor, patch: unknown): void {
@@ -1520,23 +1538,49 @@ const mod: ServerModule<ExpressApp> = {
       role: 'gm',
       handler(ctx: ActionContext, payload: ActorCreatePayload) {
         const { type = 'npc', name, ...rest } = payload || {};
-        const cleanName = String(name || '').trim();
-        if (!cleanName) ctx.fail('Give the character a name');
-        const a = blankActor(type === 'pc' ? 'pc' : 'npc', cleanName.slice(0, 80)) as unknown as Actor;
-        const id = ctx.uid(a.type);
-        a.id = id;
         const { id: _ignore, ...fields } = rest;
-        for (const [k, v] of Object.entries(fields)) {
-          if (BAD_KEYS.has(k)) continue;
-          if (MERGE_KEYS.includes(k) && isObj(v)) loose(a)[k] = { ...(loose(a)[k] || {}), ...v };
-          else if (v !== undefined) loose(a)[k] = sanitizeTop(k, v, a, ctx);
-        }
-        normalizeActor(a, uid);
-        fillActorRefs(a);
+        const a = actorFrom(ctx, type, name, fields);
+        const id = a.id;
         if (fields.edge === undefined) a.edge.current = a.attributes.EDG;
         addHistory(a, { text: tk('Character created') }, ctx.now);
         ctx.state.actors[id] = a;
         return id;
+      },
+    },
+
+    // { file: runner file (its `files` already uploaded, their URLs rewritten), userId? } → { id, spirits } — a new runner
+    // (never overwrites), its bound spirits re-linked; given to that player when userId is set. server/lib/runner-file.ts.
+    'actor/import': {
+      role: 'gm',
+      handler(ctx: ActionContext, { file, userId }: { file?: unknown; userId?: unknown }) {
+        if (!isObj(file) || file.format !== RUNNER_FORMAT) return ctx.fail('Not a runner file');
+        if (!(Number(file.version) >= 1 && Number(file.version) <= RUNNER_VERSION)) return ctx.fail('Runner file from a newer version of the app ({v})', { v: String(file.version) });
+        const src = file.actor;
+        if (!isObj(src)) return ctx.fail('Not a runner file');
+        const owner = userId ? ctx.state.users[String(userId)] : null;
+        if (userId && !owner) return ctx.fail('Player not found');
+        const { id: _id, type, name, ...fields } = src as Record<string, unknown>;
+        const a = actorFrom(ctx, type, name, fields);
+        if (a.spirit) delete loose(a).spirit; // a runner is no spirit
+        const from = isObj(file.from) ? String(file.from.table || '').slice(0, 80) : '';
+        addHistory(a, from ? { text: tk('Imported from {table}'), i18n: { key: 'Imported from {table}', params: { table: from } } } : { text: tk('Imported from a runner file') }, ctx.now);
+        ctx.state.actors[a.id] = a;
+        // Bound spirits: new characters, re-linked to the new runner.
+        let spirits = 0;
+        for (const sp of Array.isArray(file.spirits) ? file.spirits.slice(0, 20) : []) {
+          if (!isObj(sp) || !isObj(sp.spirit)) continue;
+          const { id: _sid, type: st, name: sn, ...sf } = sp as Record<string, unknown>;
+          const s = actorFrom(ctx, st, sn, sf);
+          loose(s).spirit = { ...(sp.spirit as object), summonerId: a.id };
+          ctx.state.actors[s.id] = s;
+          spirits++;
+        }
+        if (owner) {
+          for (const u of Object.values(ctx.state.users)) u.characterIds = (u.characterIds || []).filter((x) => x !== a.id);
+          owner.characterIds = [...(owner.characterIds || []), a.id];
+        }
+        syncSpiritControl(ctx.state);
+        return { id: a.id, spirits };
       },
     },
 
@@ -2397,8 +2441,26 @@ const mod: ServerModule<ExpressApp> = {
     }
   },
 
-  routes(app: ExpressApp, { requireGM, getState, scheduleBroadcast, saveSoon, addLog }) {
+  routes(app: ExpressApp, { requireGM, requireUser, getState, scheduleBroadcast, saveSoon, addLog }) {
     // POST /api/actors/import-chum5 (.chum5 or Actor JSON) is now served by the chummer module (85-chummer.js).
+
+    // Runner file (server/lib/runner-file.ts): the GM, or the runner's player (without the GM notes).
+    app.get('/api/actors/:id/runner', requireUser, (req: Req, res: Res) => {
+      const r = req as unknown as { srTable: { uploadDir: string; uploadUrl: string; state: TableState }; user: SessionUser };
+      const st = getState(req)!;
+      const a = st.actors[req.params.id];
+      if (!a || a.spirit) return res.status(404).json(errorBody('Character not found'));
+      const gm = r.user.role === 'gm';
+      if (!gm && !(st.users[r.user.id]?.characterIds || []).includes(a.id)) return res.status(403).json(errorBody('Not your character'));
+      try {
+        const file = buildRunnerFile(st, a, { gm, table: st.config?.campaignName || '', uploadUrl: r.srTable.uploadUrl, uploadDir: r.srTable.uploadDir, now: Date.now() });
+        res.setHeader('Content-Disposition', `attachment; filename="${slugify(a.name)}.runner.json"`);
+        res.json(file);
+      } catch (err) {
+        if ((err as { code?: string }).code === 'TOO_BIG') return res.status(413).json(errorBody('The runner’s images are too big for one file ({n} MB at most)', { n: 15 }));
+        throw err;
+      }
+    });
 
     // Export one actor as JSON (GM).
     app.get('/api/actors/:id/export', requireGM, (req: Req, res: Res) => {

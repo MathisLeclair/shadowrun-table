@@ -12,6 +12,7 @@ import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from 
 import type { GameProps } from '../../lib/net.ts';
 import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
+import { RunnerImportDialog, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
 
 function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
   const d = derive(actor);
@@ -176,12 +177,21 @@ export default function CharactersPage({ game }: GameProps) {
       openSheet(id);
     } catch {}
   };
+  const [runnerFile, setRunnerFile] = useState<RunnerFileData | null>(null);
   const importFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
       const text = await file.text();
+      // A runner file (another table / server): its own dialog (images, spirits, player).
+      if (/^\s*\{/.test(text)) {
+        let json: unknown = null;
+        try {
+          json = JSON.parse(text);
+        } catch {}
+        if (isRunnerFile(json)) return setRunnerFile(json);
+      }
       const res = await api<{ actorId: string; warnings?: string[] }>(`/api/chummer/import?type=pc&fileName=${encodeURIComponent(file.name)}`, { method: 'POST', body: new Blob([text], { type: 'text/plain' }), headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       toast(t('Sheet imported: {name}', { name: game.actors?.[res.actorId]?.name || file.name }), 'success');
       if (res.warnings?.length) toast(tIfKnown(res.warnings[0]), 'warn', 7000);
@@ -211,13 +221,14 @@ export default function CharactersPage({ game }: GameProps) {
         <Button onClick={rest} title={t('Refreshes Edge, heals Stun damage')}>{t('Rest')}</Button>
         <Button onClick={() => create('pc')}>{t('+ Runner')}</Button>
         <Button onClick={() => create('npc')}>{t('+ NPC')}</Button>
-        <Button variant="ghost" onClick={() => fileRef.current?.click()} title={t('Chummer5a sheet (.chum5) or JSON sheet export')}>
-          {t('Import a .chum5')}
+        <Button variant="ghost" onClick={() => fileRef.current?.click()} title={t('Runner file (.runner.json, from « Export runner »), Chummer5a sheet (.chum5) or JSON sheet export')}>
+          {t('Import a runner')}
         </Button>
         <input ref={fileRef} type="file" accept=".chum5,.json,.xml" hidden onChange={importFile} />
       </div>
     </div>
     <ChummerGmPanel game={game} />
+    {runnerFile && <RunnerImportDialog game={game} file={runnerFile} onClose={() => setRunnerFile(null)} />}
     <h3 className="section-title">{t('Runners ({n})', { n: pcs.length })}</h3>
     {pcs.length ? <div className="grid ch-grid">{pcs.map((a) => <PcCard game={game} actor={a} key={a.id} />)}</div> : <Empty>{t('No active runners.')}</Empty>}
     {unassigned.length > 0 && <div className="muted small ch-unassigned">
