@@ -64,7 +64,7 @@ as `NpcStub` (`{ id, type, name, portrait, color, metatype, templateId, status }
 ## Actions
 
 Sheet: `actor/create { type, name, ...fields } → id`, `actor/update { actorId, patch }`, `actor/delete { actorId } |
-{ actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/adjust { actorId | actorIds, karma?, nuyen?, reason, account? }`
+{ actorIds }`, `actor/duplicate { actorId, name? } → id`, `actor/import { file, userId? } → { id, spirits }` ([runner files](#runner-files)), `actor/adjust { actorId | actorIds, karma?, nuyen?, reason, account? }`
 (end-of-session rewards), `actor/setPrimaryAccount { actorId, account }`, `actor/heal { actorId, amount, type: 'P'|'S'|'all' }` (owner / GM manual healing through
 `healDamage()`: Physical heals overflow first, sound and log line; `all` clears the tracks and the treatment record —
 [healing](healing.md)), `edge/spend { actorId }` → remaining
@@ -110,6 +110,55 @@ upscaling of smaller crops) through `/api/upload` and sets the URL (`actor/updat
 uploads the picked file untouched (animated GIFs). « Recrop » opens the current portrait (same-origin uploads; a
 picture from another site without CORS cannot be read back and is refused with a message). Geometry is pure in
 `client/lib/crop.ts` (`node tools/test-crop.ts`).
+
+## Runner files
+
+Move a runner between tables and servers with everything this app keeps (`server/lib/runner-file.ts`, client
+`sheet/runner-file.tsx`). Not the Chummer export: nothing is lost (ammo, containers, effects, pinned rolls, history…).
+
+- **Export**: `GET /api/actors/:id/runner` → « <name>.runner.json »: the GM (sheet toolbar « Export »), or the runner's
+  player (« Export runner » under the sheet header). A spirit has none (it travels with its summoner).
+  ```
+  { format: 'shadowrun-table/runner', version: 1, exportedAt, from: { table },
+    actor,                       // the whole character; the player's copy has no gmNotes
+    spirits: [actor],            // bound spirits (spirit.summonerId = the runner)
+    files: { [url]: { name, data: base64 } } }   // uploads it shows: portrait, images in notes / bio / history
+  ```
+  Left out (`portableActor`): spells sustained on / by others (`magic.sustaining`, `magic.spellEffects`), the run log's
+  `questId` / `sessionId` (titles, dates, rewards stay). The Chummer file (`chummer.xml`) travels. Images: 15 MB at
+  most together (`RUNNER_FILES_MAX`, else 413).
+- **Import** (GM): Characters › « Import a runner » takes a runner file (or, as before, a .chum5 or JSON sheet: the
+  Chummer import). The dialog shows the runner (name, metatype, karma, nuyen, where from, spirits, images, Chummer
+  file) and the player who gets it (the only player without a runner by default; « nobody yet »). The client uploads
+  each embedded file (`/api/upload`), writes the new URLs where the old ones were, then sends
+  `actor/import { file, userId? } → { id, spirits }`: a **new** character (new id; nothing on the table is replaced),
+  built field by field as a GM edit builds one (`actorFrom`: `sanitizeTop`, `normalizeActor`), « Imported from
+  {table} » in its history, its bound spirits created and re-linked, given to `userId`. Refused: not a runner file, a
+  file from a newer version (`version` > `RUNNER_VERSION`), an unknown player.
+
+**Back and forth** (a runner at several tables, `shared/runner-sync.ts`):
+
+- `actor.runnerId`: the runner's permanent id, given at its first export and kept by every import (a duplicate, or an
+  « import as a new character », gets a new one). `actor.runnerSync { at, from, summary }`: what the runner held at its
+  last export or import on this table (`runnerSummary`: karma, total karma, nuyen, item ids and names of the main
+  lists, history entry ids). Every export and import sets it.
+- Import of a file whose `runnerId` is a runner of this table: the dialog offers « Update {name} from the file » (or a
+  copy). It shows what the file brings (`runnerDiff` between the runner here and the file) and, when the runner changed
+  here since its last sync (`localChanges`: karma, nuyen, items; history is merged, so not counted), what the update
+  undoes, in an amber box; « Replace anyway » must be switched on first. `actor/import { file, targetId }` →
+  `runnerUpdate()`: the character comes from the file; kept from this table: its id, player, tokens (their name /
+  portrait follow), GM notes, retired / hidden, and its run stamps' quest / session links (by stamp id); history and
+  run log are merged by id (nothing lost); its bound spirits are replaced by the file's; « Updated from {table} ».
+- Players: « Update from a runner file » under their sheet header (once the runner has a `runnerId`). The images are
+  uploaded, then `actor/importRequest { actorId, file }` stores a request (`state.runnerRequests`: one pending per
+  runner, with `changes { file, local }`; the file itself stays on the server: `filter` / `gmFilter` drop it). The GM
+  approves or denies it in « Runner files awaiting approval » on the Characters page (`actor/importResolve { requestId,
+  approve }`: approve = `runnerUpdate`); the player sees its status, `actor/importCancel` withdraws it. Pending
+  requests + the 10 most recent resolved are kept.
+
+Tests: `node tools/test-runner-file.ts` (two tables: export with a portrait, a notes image and a bound spirit; the
+player's copy; import on the other table; played there, brought back as an update; a conflict and a player's request
+approved by the GM; copies get a new runner id).
 
 ## Nested items (accessories, mods, options, techniques)
 
