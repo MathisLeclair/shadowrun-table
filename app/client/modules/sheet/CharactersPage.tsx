@@ -12,7 +12,7 @@ import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from 
 import type { GameProps } from '../../lib/net.ts';
 import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
-import { RunnerImportDialog, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
+import { RunnerImportDialog, RunnerRequestsPanel, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
 
 function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
   const d = derive(actor);
@@ -228,6 +228,7 @@ export default function CharactersPage({ game }: GameProps) {
       </div>
     </div>
     <ChummerGmPanel game={game} />
+    <RunnerRequestsPanel game={game} />
     {runnerFile && <RunnerImportDialog game={game} file={runnerFile} onClose={() => setRunnerFile(null)} />}
     <h3 className="section-title">{t('Runners ({n})', { n: pcs.length })}</h3>
     {pcs.length ? <div className="grid ch-grid">{pcs.map((a) => <PcCard game={game} actor={a} key={a.id} />)}</div> : <Empty>{t('No active runners.')}</Empty>}

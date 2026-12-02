@@ -136,8 +136,29 @@ Move a runner between tables and servers with everything this app keeps (`server
   {table} » in its history, its bound spirits created and re-linked, given to `userId`. Refused: not a runner file, a
   file from a newer version (`version` > `RUNNER_VERSION`), an unknown player.
 
+**Back and forth** (a runner at several tables, `shared/runner-sync.ts`):
+
+- `actor.runnerId`: the runner's permanent id, given at its first export and kept by every import (a duplicate, or an
+  « import as a new character », gets a new one). `actor.runnerSync { at, from, summary }`: what the runner held at its
+  last export or import on this table (`runnerSummary`: karma, total karma, nuyen, item ids and names of the main
+  lists, history entry ids). Every export and import sets it.
+- Import of a file whose `runnerId` is a runner of this table: the dialog offers « Update {name} from the file » (or a
+  copy). It shows what the file brings (`runnerDiff` between the runner here and the file) and, when the runner changed
+  here since its last sync (`localChanges`: karma, nuyen, items; history is merged, so not counted), what the update
+  undoes, in an amber box; « Replace anyway » must be switched on first. `actor/import { file, targetId }` →
+  `runnerUpdate()`: the character comes from the file; kept from this table: its id, player, tokens (their name /
+  portrait follow), GM notes, retired / hidden, and its run stamps' quest / session links (by stamp id); history and
+  run log are merged by id (nothing lost); its bound spirits are replaced by the file's; « Updated from {table} ».
+- Players: « Update from a runner file » under their sheet header (once the runner has a `runnerId`). The images are
+  uploaded, then `actor/importRequest { actorId, file }` stores a request (`state.runnerRequests`: one pending per
+  runner, with `changes { file, local }`; the file itself stays on the server: `filter` / `gmFilter` drop it). The GM
+  approves or denies it in « Runner files awaiting approval » on the Characters page (`actor/importResolve { requestId,
+  approve }`: approve = `runnerUpdate`); the player sees its status, `actor/importCancel` withdraws it. Pending
+  requests + the 10 most recent resolved are kept.
+
 Tests: `node tools/test-runner-file.ts` (two tables: export with a portrait, a notes image and a bound spirit; the
-player's copy; import on the other table).
+player's copy; import on the other table; played there, brought back as an update; a conflict and a player's request
+approved by the GM; copies get a new runner id).
 
 ## Nested items (accessories, mods, options, techniques)
 

@@ -19,7 +19,7 @@ import { RunsTab } from './tab-runs.tsx';
 import { InventoryTab } from './tab-inventory.tsx';
 import { slugify } from './sheet-data.ts';
 import { ChummerSheetBar } from '../chummer/ChummerActions.tsx';
-import { RunnerExportButton } from './runner-file.tsx';
+import { RunnerExportButton, RunnerUpdateButton } from './runner-file.tsx';
 import { useDerivedModifiers, useEffectsLookup } from './modifiers-ui.tsx';
 
 import type { GameView } from '../../lib/net.ts';
@@ -271,7 +271,7 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
     {gm && <GmToolbar s={s} />}
     <Header s={s} game={game} />
     {own && !narrow && <ChummerSheetBar game={game} actor={actor} />}
-    {own && !gm && <div className="sh-ownbar"><RunnerExportButton actor={actor} /></div>}{!own && !gm && <div className="sh-readonly muted small">{t('Teammate\'s sheet — read only.')}</div>}
+    {own && !gm && <div className="sh-ownbar"><RunnerUpdateButton game={game} actor={actor} /><RunnerExportButton actor={actor} /></div>}{!own && !gm && <div className="sh-readonly muted small">{t('Teammate\'s sheet — read only.')}</div>}
     {narrow
       ? <div className="sh-sticky"><PhoneMonitor s={s} /><Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} /></div>
       : <Tabs className="sh-tabs" tabs={tabs} value={current} onChange={setTab} />}

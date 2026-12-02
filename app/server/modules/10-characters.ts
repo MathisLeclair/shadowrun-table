@@ -24,6 +24,7 @@ import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts'
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION } from '../lib/runner-file.ts';
+import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { splitPool } from '../../shared/combat.ts';
@@ -43,7 +44,7 @@ import type {
   ActionContext, Actor, ActorId, AttrKey, Container, ContainerKind, DamageType, FireInfo, HealthStatus, I18nEntry, I18nMessage,
   I18nParams, I18nParamValue, ItemListName, LogEntry, RollModLine, RollRecord, ServerModule, SessionUser, SfxId, EmitTarget,
   TableState, GameView, InitOptions, Weapon, AmmoKind, Template, GameMap, User, BiName, Gear, ActorMatrix, SinCheckInfo, ContactRollInfo,
-  GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry,
+  GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry, RunnerRequest,
 } from '../../shared/types.ts';
 import { panMaster, panDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
 import { findWeapon } from '../../shared/strikes.ts';
@@ -186,6 +187,74 @@ function sanitizeTop(key: string, value: unknown, actor: Actor, ctx: ActionConte
     default:
       return value;
   }
+}
+
+/** A checked runner file (format, version, actor), its spirits and source table. */
+function runnerFileOf(ctx: ActionContext, file: unknown): { actor: Record<string, unknown>; spirits: Array<Record<string, unknown>>; from: string } {
+  if (!isObj(file) || file.format !== RUNNER_FORMAT) return ctx.fail('Not a runner file');
+  if (!(Number(file.version) >= 1 && Number(file.version) <= RUNNER_VERSION)) return ctx.fail('Runner file from a newer version of the app ({v})', { v: String(file.version) });
+  if (!isObj(file.actor)) return ctx.fail('Not a runner file');
+  const spirits = (Array.isArray(file.spirits) ? file.spirits : []).filter((sp) => isObj(sp) && isObj(sp.spirit)).slice(0, 20) as Array<Record<string, unknown>>;
+  return { actor: file.actor as Record<string, unknown>, spirits, from: isObj(file.from) ? String(file.from.table || '').slice(0, 80) : '' };
+}
+
+/** The file's bound spirits as new characters of `summonerId`. */
+function addSpirits(ctx: ActionContext, summonerId: ActorId, spirits: Array<Record<string, unknown>>): number {
+  for (const sp of spirits) {
+    const { id: _sid, type: st, name: sn, ...sf } = sp;
+    const s = actorFrom(ctx, st, sn, sf);
+    loose(s).spirit = { ...(sp.spirit as object), summonerId };
+    ctx.state.actors[s.id] = s;
+  }
+  return spirits.length;
+}
+
+/**
+ * Update a runner from its file (same runnerId): the character comes from the file; kept from this table: its id, player,
+ * tokens, GM notes, retired / hidden, and its run stamps' quest / session links. History and run log are merged (by id,
+ * nothing lost). Its bound spirits are replaced by the file's. Returns the runner's id.
+ */
+function runnerUpdate(ctx: ActionContext, target: Actor, f: { actor: Record<string, unknown>; spirits: Array<Record<string, unknown>>; from: string }): ActorId {
+  if (!target.runnerId || f.actor.runnerId !== target.runnerId) return ctx.fail('This file is another runner');
+  const { id: _id, type: _type, name, ...fields } = f.actor;
+  const a = actorFrom(ctx, target.type, name, fields);
+  a.id = target.id;
+  a.runnerId = target.runnerId;
+  if (target.gmNotes) a.gmNotes = target.gmNotes;
+  else delete a.gmNotes;
+  for (const k of ['retired', 'hidden'] as const) {
+    if (target[k]) a[k] = target[k];
+    else delete a[k];
+  }
+  const byId = <T extends { id?: string }>(list: T[] | undefined) => new Map((list || []).filter((x) => x?.id).map((x) => [x.id as string, x]));
+  // History: union by id, in time order.
+  const hist = byId(a.history);
+  for (const h of target.history || []) if (h?.id && !hist.has(h.id)) hist.set(h.id, h);
+  a.history = [...hist.values()].sort((x, y) => (Number(x.ts) || 0) - (Number(y.ts) || 0));
+  // Run log: the file's stamps with this table's campaign links back, plus the stamps made here only.
+  const mine = byId(target.runs);
+  const runs = (a.runs || []).map((r) => {
+    const here = mine.get(r.id);
+    return here ? { ...r, questId: here.questId || r.questId, sessionId: here.sessionId || r.sessionId } : r;
+  });
+  const inFile = new Set(runs.map((r) => r.id));
+  a.runs = [...runs, ...(target.runs || []).filter((r) => !inFile.has(r.id))];
+  addHistory(a, f.from ? { text: tk('Updated from {table}'), i18n: { key: 'Updated from {table}', params: { table: f.from } } } : { text: tk('Updated from a runner file') }, ctx.now);
+  a.runnerSync = { at: ctx.now, from: f.from || '', summary: runnerSummary(a) };
+  // Tokens show the new name / portrait where they showed the old ones.
+  for (const m of Object.values<GameMap>(ctx.state.maps || {})) {
+    for (const tok of m?.tokens || []) {
+      if (tok.actorId !== a.id) continue;
+      if (tok.name === target.name) tok.name = a.name;
+      if (target.portrait && tok.img === target.portrait) tok.img = a.portrait || tok.img;
+    }
+  }
+  // Bound spirits: the file's replace the ones here.
+  for (const sp of Object.values(ctx.state.actors)) if (sp?.spirit?.summonerId === a.id && sp.spirit.bound) removeActor(ctx.state, sp.id);
+  ctx.state.actors[a.id] = a;
+  addSpirits(ctx, a.id, f.spirits);
+  syncSpiritControl(ctx.state);
+  return a.id;
 }
 
 /** A new character from GM fields (actor/create, actor/import): a blank one, then each field as a GM edit sets it. */
@@ -1548,39 +1617,86 @@ const mod: ServerModule<ExpressApp> = {
       },
     },
 
-    // { file: runner file (its `files` already uploaded, their URLs rewritten), userId? } → { id, spirits } — a new runner
-    // (never overwrites), its bound spirits re-linked; given to that player when userId is set. server/lib/runner-file.ts.
+    // { file: runner file (its `files` already uploaded, their URLs rewritten), userId?, targetId?, asNew? } → { id, spirits }
+    // targetId: the runner with the file's runnerId on this table, updated from the file (runnerUpdate). Else a new runner
+    // (asNew, or the runnerId already used here: a copy with a new runnerId), its bound spirits re-linked, given to userId.
     'actor/import': {
       role: 'gm',
-      handler(ctx: ActionContext, { file, userId }: { file?: unknown; userId?: unknown }) {
-        if (!isObj(file) || file.format !== RUNNER_FORMAT) return ctx.fail('Not a runner file');
-        if (!(Number(file.version) >= 1 && Number(file.version) <= RUNNER_VERSION)) return ctx.fail('Runner file from a newer version of the app ({v})', { v: String(file.version) });
-        const src = file.actor;
-        if (!isObj(src)) return ctx.fail('Not a runner file');
+      handler(ctx: ActionContext, { file, userId, targetId, asNew }: { file?: unknown; userId?: unknown; targetId?: unknown; asNew?: unknown }) {
+        const f = runnerFileOf(ctx, file);
+        if (targetId) {
+          const target = getActor(ctx, targetId);
+          return { id: runnerUpdate(ctx, target, f), spirits: f.spirits.length };
+        }
         const owner = userId ? ctx.state.users[String(userId)] : null;
         if (userId && !owner) return ctx.fail('Player not found');
-        const { id: _id, type, name, ...fields } = src as Record<string, unknown>;
+        const { id: _id, type, name, ...fields } = f.actor;
         const a = actorFrom(ctx, type, name, fields);
         if (a.spirit) delete loose(a).spirit; // a runner is no spirit
-        const from = isObj(file.from) ? String(file.from.table || '').slice(0, 80) : '';
-        addHistory(a, from ? { text: tk('Imported from {table}'), i18n: { key: 'Imported from {table}', params: { table: from } } } : { text: tk('Imported from a runner file') }, ctx.now);
+        const taken = !!a.runnerId && Object.values(ctx.state.actors).some((x) => x?.runnerId === a.runnerId);
+        if (!a.runnerId || asNew || taken) a.runnerId = uid('rnr');
+        addHistory(a, f.from ? { text: tk('Imported from {table}'), i18n: { key: 'Imported from {table}', params: { table: f.from } } } : { text: tk('Imported from a runner file') }, ctx.now);
+        a.runnerSync = { at: ctx.now, from: f.from || '', summary: runnerSummary(a) };
         ctx.state.actors[a.id] = a;
-        // Bound spirits: new characters, re-linked to the new runner.
-        let spirits = 0;
-        for (const sp of Array.isArray(file.spirits) ? file.spirits.slice(0, 20) : []) {
-          if (!isObj(sp) || !isObj(sp.spirit)) continue;
-          const { id: _sid, type: st, name: sn, ...sf } = sp as Record<string, unknown>;
-          const s = actorFrom(ctx, st, sn, sf);
-          loose(s).spirit = { ...(sp.spirit as object), summonerId: a.id };
-          ctx.state.actors[s.id] = s;
-          spirits++;
-        }
+        const spirits = addSpirits(ctx, a.id, f.spirits);
         if (owner) {
           for (const u of Object.values(ctx.state.users)) u.characterIds = (u.characterIds || []).filter((x) => x !== a.id);
           owner.characterIds = [...(owner.characterIds || []), a.id];
         }
         syncSpiritControl(ctx.state);
         return { id: a.id, spirits };
+      },
+    },
+
+    // Player: { actorId, file } → request id. Their runner's file from another table, for the GM to approve (one pending
+    // request per runner: a newer one replaces it). The images are already uploaded.
+    'actor/importRequest': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, file }: { actorId?: unknown; file?: unknown }) {
+        if (ctx.isGM) return ctx.fail('Import it from the Characters page');
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, a.id);
+        const f = runnerFileOf(ctx, file);
+        if (JSON.stringify(file).length > 8e6) return ctx.fail('File too large ({n} MB at most)', { n: 8 });
+        if (!a.runnerId || f.actor.runnerId !== a.runnerId) return ctx.fail('This file is another runner');
+        const list = (ctx.state.runnerRequests ||= []);
+        ctx.state.runnerRequests = list.filter((r) => !(r.status === 'pending' && r.actorId === a.id));
+        const req: RunnerRequest = {
+          id: ctx.uid('rreq'), actorId: a.id, userId: ctx.user.id, userName: ctx.user.name, ts: ctx.now, from: f.from, file,
+          changes: { file: runnerDiff(runnerSummary(a), runnerSummary(f.actor as Partial<Actor>)), local: localChanges(a) }, status: 'pending',
+        };
+        ctx.state.runnerRequests.push(req);
+        ctx.log({ kind: 'system', author: ctx.user.name, i18n: { key: tk('{user} sends a runner file for {name}: awaiting the GM (Characters page)'), params: { user: ctx.user.name, name: a.name } }, gmOnly: true });
+        return req.id;
+      },
+    },
+
+    // GM: { requestId, approve } — approve applies the file (runnerUpdate); either way the file is dropped.
+    'actor/importResolve': {
+      role: 'gm',
+      handler(ctx: ActionContext, { requestId, approve }: { requestId?: unknown; approve?: unknown }) {
+        const r = (ctx.state.runnerRequests || []).find((x) => x.id === requestId);
+        if (!r) return ctx.fail('Request not found');
+        if (r.status !== 'pending') return ctx.fail('Request already handled');
+        if (approve) runnerUpdate(ctx, getActor(ctx, r.actorId), runnerFileOf(ctx, r.file));
+        r.status = approve ? 'approved' : 'denied';
+        r.resolvedAt = ctx.now;
+        delete r.file;
+        // Pending ones + the 10 most recent resolved.
+        const done = (ctx.state.runnerRequests || []).filter((x) => x.status !== 'pending').sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0)).slice(0, 10);
+        ctx.state.runnerRequests = (ctx.state.runnerRequests || []).filter((x) => x.status === 'pending' || done.includes(x));
+        return true;
+      },
+    },
+
+    // Player: { requestId } — withdraw their pending request.
+    'actor/importCancel': {
+      role: 'any',
+      handler(ctx: ActionContext, { requestId }: { requestId?: unknown }) {
+        const r = (ctx.state.runnerRequests || []).find((x) => x.id === requestId);
+        if (!r || (r.userId !== ctx.user.id && !ctx.isGM)) return ctx.fail('Request not found');
+        ctx.state.runnerRequests = (ctx.state.runnerRequests || []).filter((x) => x !== r);
+        return true;
       },
     },
 
@@ -1626,6 +1742,8 @@ const mod: ServerModule<ExpressApp> = {
         for (const k of ITEM_LISTS) if (Array.isArray(loose(a)[k]) && k !== 'skills') for (const it of loose(a)[k]) it.id = ctx.uid('itm');
         a.history = (a.history || []).map((h) => ({ ...h, id: uid('h') }));
         a.runs = []; // stamps belong to the original runner
+        delete a.runnerId; // a copy is another runner (runner files)
+        delete a.runnerSync;
         addHistory(a, { text: `Copy of ${src.name}`, i18n: { key: 'Copy of {name}', params: { name: src.name } } }, ctx.now);
         normalizeActor(a, uid);
         ctx.state.actors[a.id] = a;
@@ -2411,8 +2529,14 @@ const mod: ServerModule<ExpressApp> = {
     },
   },
 
+  // The GM sees every runner request, without the file (applied server-side on approval).
+  gmFilter(view: GameView) {
+    if (view.runnerRequests) view.runnerRequests = view.runnerRequests.map(({ file: _f, ...r }) => r);
+  },
+
   filter(view: GameView, user: SessionUser) {
     const own = new Set(user.characterIds || []);
+    view.runnerRequests = (view.runnerRequests || []).filter((r) => r.userId === user.id).map(({ file: _f, ...r }) => r);
     // Before this filter every view actor is a full sheet (NPC stubs are made below).
     for (const [id, a] of Object.entries(view.actors || {}) as Array<[ActorId, Actor]>) {
       if (!a) continue;
@@ -2452,6 +2576,11 @@ const mod: ServerModule<ExpressApp> = {
       if (!a || a.spirit) return res.status(404).json(errorBody('Character not found'));
       const gm = r.user.role === 'gm';
       if (!gm && !(st.users[r.user.id]?.characterIds || []).includes(a.id)) return res.status(403).json(errorBody('Not your character'));
+      // The runner's permanent id (first export) and the sync point: what it holds now.
+      if (!a.runnerId) a.runnerId = uid('rnr');
+      a.runnerSync = { at: Date.now(), from: 'export', summary: runnerSummary(a) };
+      saveSoon();
+      scheduleBroadcast(req);
       try {
         const file = buildRunnerFile(st, a, { gm, table: st.config?.campaignName || '', uploadUrl: r.srTable.uploadUrl, uploadDir: r.srTable.uploadDir, now: Date.now() });
         res.setHeader('Content-Disposition', `attachment; filename="${slugify(a.name)}.runner.json"`);

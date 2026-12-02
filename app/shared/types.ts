@@ -1399,6 +1399,13 @@ export interface Actor {
   runs?: RunStamp[];
   foundry?: FoundryLink;
   chummer?: ChummerLink;
+  /**
+   * Permanent id of the runner across tables (runner files: kept by every export and import; a duplicate gets none). A
+   * file with the same id updates this runner instead of making a new one.
+   */
+  runnerId?: string;
+  /** The runner's last export / import on this table: what it held then (shared/runner-sync.ts). */
+  runnerSync?: RunnerSync;
   /** Legacy Foundry fields on old imports. */
   foundryWorld?: string;
   foundryImportedAt?: Timestamp;
@@ -4056,6 +4063,31 @@ export interface ChaseState {
   startedAt?: Timestamp;
 }
 
+/** `actor.runnerSync`. */
+export interface RunnerSync {
+  at: Timestamp;
+  /** 'export', or the table the imported file came from. */
+  from: string;
+  summary: import('./runner-sync.ts').RunnerSummary;
+}
+
+/** A player's runner file waiting for the GM (`state.runnerRequests`, 10-characters). */
+export interface RunnerRequest {
+  id: string;
+  actorId: ActorId;
+  userId: UserId;
+  userName: string;
+  ts: Timestamp;
+  /** Table the file comes from. */
+  from: string;
+  /** Server only: the file (its images already uploaded). */
+  file?: unknown;
+  /** What the file brings, and what changed here since the last sync (the update would undo it). */
+  changes: { file: import('./runner-sync.ts').RunnerDiff; local: import('./runner-sync.ts').RunnerDiff | null };
+  status: 'pending' | 'approved' | 'denied';
+  resolvedAt?: Timestamp;
+}
+
 export interface TableState {
   version: number;
   config: TableConfig;
@@ -4088,6 +4120,8 @@ export interface TableState {
   chargen: ChargenState;
   foundry: FoundryState;
   chummer: ChummerState;
+  /** Players' runner files waiting for the GM (10-characters). */
+  runnerRequests?: RunnerRequest[];
   city: CityState;
   /** Chase combat (34-vehicles). */
   chase?: ChaseState;
@@ -4173,6 +4207,8 @@ export interface GameView {
   loot?: LootState;
   /** Trade offers (42-trade); players: the offers made by or to their characters. */
   trade?: TradeState;
+  /** Runner files waiting for the GM (players: their own; never the file itself). */
+  runnerRequests?: RunnerRequest[];
 }
 
 // =====================================================================================================================

@@ -439,3 +439,8 @@ tr.sh-skill:hover .sh-die-btn { color: var(--pc); }
 .sh-ownbar { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
 .sh-runner-import { display: flex; flex-direction: column; gap: 10px; }
 .sh-runner-portrait { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line2); }
+.sh-ownbar { gap: 6px; align-items: center; flex-wrap: wrap; }
+.sh-runner-changes { display: flex; flex-direction: column; gap: 6px; }
+.sh-runner-conflict { padding: 6px 8px; border: 1px solid var(--amber, #f0b429); border-radius: 6px; background: color-mix(in srgb, var(--amber, #f0b429) 10%, transparent); }
+.sh-runner-requests { margin: 8px 0; }
+.sh-runner-req { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-top: 1px solid var(--line); }
