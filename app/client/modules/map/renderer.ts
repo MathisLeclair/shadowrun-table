@@ -642,6 +642,16 @@ export function drawStaticMap(ctx: CanvasRenderingContext2D, map: TileMap, S: nu
           ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.stroke();
           break;
         }
+        case 'h': {
+          // Vehicle seat (interiors): cushion facing the front (top), backrest behind.
+          ctx.fillStyle = th.fabric;
+          ctx.beginPath(); rrect(ctx, x + 0.16, y + 0.14, 0.68, 0.72, 0.14); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.beginPath(); rrect(ctx, x + 0.22, y + 0.2, 0.56, 0.42, 0.1); ctx.fill();
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.beginPath(); rrect(ctx, x + 0.18, y + 0.66, 0.64, 0.16, 0.06); ctx.fill();
+          break;
+        }
         case 'b': {
           const c = conn(0.1, 0.14);
           ctx.fillStyle = th.fabric;

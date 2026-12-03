@@ -793,6 +793,10 @@ export interface Vehicle extends ItemBase {
   swarm?: string;
   /** Components knocked out by called shots (Run & Gun p. 115; tires SR5 p. 205): cleared by a repair or the GM. */
   breakdowns?: VehicleBreakdowns;
+  /** Its interior map (`state.maps[id].interior` points back; server/lib/interiors.ts). Absent = not made yet. */
+  interiorMapId?: MapId;
+  /** Moving: people aboard get +3 on defense (SR5 p. 189). Set when its token moves, cleared by « Parked »; always moving in a chase. */
+  moving?: boolean;
 }
 
 /** Vehicle called-shot effects in place (`vehicles[].breakdowns`). */
@@ -1645,6 +1649,11 @@ export interface Attack {
    * [Handling]), soak Body + Armor, no damage under the Armor (SR5 p. 199, 205).
    */
   vehicle?: { vehicleId: string; name: string };
+  /**
+   * The target is aboard a vehicle and the attacker outside it (Damage and Passengers, SR5 p. 205): Good Cover +4, moving
+   * vehicle +3, −2 cramped, and the vehicle's Armor added to theirs on the soak. `manual`: ticked by the defender (no interior).
+   */
+  passenger?: { ownerId: ActorId | null; vehicleId: string | null; name: string; armor: number; moving: boolean; manual?: boolean };
   /** Electrical damage: a vehicle takes it as Physical (SR5 p. 199). */
   electric?: boolean;
   /**
@@ -2055,6 +2064,20 @@ export interface GameMap {
   foundry?: { id: string; world: string; importedAt: Timestamp; hash?: string };
   /** A runner's home map (lifestyle.home.mapId points back here). */
   home?: { actorId: ActorId; lifestyleId: string };
+  /** Inside of a vehicle (34-vehicles): `actor.vehicles[].interiorMapId` points back. */
+  interior?: MapInterior;
+}
+
+/** `GameMap.interior`: the vehicle whose inside the map is. */
+export interface MapInterior {
+  actorId: ActorId;
+  vehicleId: string;
+  /** Driver's seat: whoever sits there drives (`vehicle.driverId`). */
+  driverSeat: { x: number; y: number } | null;
+  /** The actor the driver's seat put at the controls (cleared when they leave it). */
+  seated?: ActorId;
+  /** Players see inside (a runner's vehicle always; an NPC's when the GM opens it). */
+  shown?: boolean;
 }
 
 /** `state.scene`. */
@@ -4187,6 +4210,8 @@ export interface GameView {
   city: CityView;
   /** Players: maps of their runners' homes and of the homes they were invited to (GM: in `maps`). */
   homeMaps?: Record<MapId, GameMap>;
+  /** Players: the vehicle interiors they may open (runners' vehicles, the ones the GM shows, the ones they are aboard); the GM has them in `maps`. */
+  interiors?: Record<MapId, GameMap>;
   /** Chase combat (34-vehicles); players: without hidden vehicles. */
   chase?: ChaseState;
   /** Players: the charges of their own characters, without the GM's secret shift. */

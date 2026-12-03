@@ -24,6 +24,7 @@ import { ELEMENTS, elementLabel, hasEnergyAura, type CombatSpellProfile, type Sp
 import { spendInitiative, combatTurnKey, loseInitiative } from './30-combat.ts';
 import { recordAction, actionHooks } from '../lib/combat-actions.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } from '../lib/vehicles.ts';
+import { aboardOf, occupantsOf, vehicleMoving } from '../lib/interiors.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
 import type { PlanLine } from '../../shared/vehicles.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal, RollPayload } from './10-characters.ts';
@@ -43,7 +44,7 @@ type Landing = { x: number; y: number; meters: number; scattered?: boolean; fumb
 /** Blast profile of an area weapon (shared/combat.js blastOf). */
 type BlastProfile = { dv: number | null; type: DamageType; ap: number; falloff: number | null; radius: number | null; damaging: boolean };
 /** doDefend / doSoak options (player fields checked inside). */
-type ResolveOpts = { options?: string[]; situations?: string[]; modifier?: unknown; explode?: unknown };
+type ResolveOpts = { options?: string[]; situations?: string[]; modifier?: unknown; explode?: unknown; vehicleArmor?: unknown };
 
 const tk = (s: string): string => s;
 const MAX_ATTACKS = 60;
@@ -827,6 +828,27 @@ export function addVehicleSoak(ctx: ActionContext, o: { owner: Actor; vehicle: V
 }
 
 /** Biofeedback soak attack against a jumped-in rigger (WIL + Firewall; hot sim Physical, cold sim Stun — SR5 p. 229, 266). */
+/**
+ * The people aboard a vehicle that an area attack or a ram hits resist the same damage (Damage and Passengers, SR5 p. 205),
+ * the vehicle's Armor added to theirs (the chassis protects them). One soak attack each; none when nobody is aboard.
+ */
+export function addPassengerSoaks(ctx: ActionContext, o: { owner: Actor; vehicle: Vehicle; dv: number; ap: number; type?: DamageType; weaponName: BiName; attacker?: Actor | null; attackerName?: string; mapId?: string | null; gmOnly?: boolean }): Attack[] {
+  const out: Attack[] = [];
+  if (o.dv <= 0) return out;
+  const armor = vehicleStats(o.vehicle).armor;
+  const moving = vehicleMoving(ctx.state, o.owner, o.vehicle);
+  for (const a of occupantsOf(ctx.state, o.owner, o.vehicle)) {
+    const hidden = !!o.gmOnly || (a.type === 'npc' && !!a.hidden);
+    out.push(push<Attack>(ctx.state, slice(ctx.state).list, {
+      id: ctx.uid('atk'), ts: ctx.now, mapId: o.mapId ?? null, kind: 'blast', attackerId: o.attacker?.id || null, attackerName: o.attackerName || o.attacker?.name || o.vehicle.name,
+      targetId: a.id, targetTokenId: null, targetName: a.name, weaponName: o.weaponName, hits: 0, dv: o.dv, modifiedDv: o.dv, type: o.type || 'P', ap: o.ap,
+      passenger: { ownerId: o.owner.id, vehicleId: o.vehicle.id, name: o.vehicle.name, armor, moving }, status: 'soak', ...(hidden ? { gmOnly: true } : {}),
+    }, MAX_ATTACKS));
+  }
+  if (out.length) logAttack(ctx, tk('Everyone aboard {vehicle} takes it too ({n}).'), { vehicle: o.vehicle.name, n: out.length }, o.gmOnly);
+  return out;
+}
+
 function addFeedback(ctx: ActionContext, rigger: Actor, dv: number, what: BiName, gmOnly?: boolean): Attack {
   const persona = ctx.state.matrix?.personas?.[rigger.id];
   const type: DamageType = persona?.online && persona.mode === 'hot' ? 'P' : 'S';
@@ -952,6 +974,8 @@ function doVehicleDefend(ctx: ActionContext, atk: Attack, { options = [], modifi
     const cap = atk.calledShot ? CALLED_SHOT_BY_ID[atk.calledShot]?.dvLimit : null;
     atk.modifiedDv = cap ? Math.min(cap, atk.dv + atk.net) : atk.dv + atk.net;
     logAttack(ctx, tk('{attacker} hits {target}: DV {dv}{type}, AP {ap}.'), { attacker: atk.attackerName, target: atk.targetName, dv: atk.modifiedDv, type: atk.type, ap: atk.ap }, atk.gmOnly);
+    // A ram shakes everyone aboard too (SR5 p. 205): AP −6 against characters (p. 203).
+    if (atk.ram) addPassengerSoaks(ctx, { owner, vehicle, dv: atk.modifiedDv, ap: -6, weaponName: atk.weaponName || { fr: 'Éperonnage', en: 'Ramming' }, attackerName: atk.attackerName, mapId: atk.mapId, gmOnly: atk.gmOnly });
   }
   if (atk.ram && atk.net > 0) ramBacklash(ctx, atk);
   return roll;
@@ -1005,6 +1029,7 @@ function ramBacklash(ctx: ActionContext, atk: Attack): void {
     owner: rammer, vehicle: v, dv: Math.ceil((atk.dv || 0) / 2), attacker: rammer, weaponName: { fr: 'Éperonnage', en: 'Ramming' },
     mapId: atk.mapId, tokenId: vehicleToken(map, rammer.id, v.id)?.id || null, gmOnly: atk.gmOnly,
   });
+  addPassengerSoaks(ctx, { owner: rammer, vehicle: v, dv: Math.ceil((atk.dv || 0) / 2), ap: -6, weaponName: { fr: 'Éperonnage', en: 'Ramming' }, attacker: rammer, attackerName: v.name, mapId: atk.mapId, gmOnly: atk.gmOnly });
   logAttack(ctx, atk.vehicle
     ? tk('Ram: {rammer} must pass a Vehicle Test (2) and {target} a Vehicle Test (3), or lose control.')
     : tk('Ram: {rammer} must pass a Vehicle Test (2) or lose control.'), { rammer: v.name, target: atk.targetName }, atk.gmOnly);
@@ -1150,11 +1175,15 @@ function defaultSituations(ctx: ActionContext, atk: Attack): string[] {
 }
 
 /** Defense test of the target (REA + INT + options), then the attack moves to soak / missed / done. Returns the roll. */
-function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = [], modifier = 0, explode = false }: ResolveOpts = {}): PerformedRoll {
+function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = [], modifier = 0, explode = false, vehicleArmor = 0 }: ResolveOpts = {}): PerformedRoll {
   if (atk.status !== 'defense') ctx.fail('This attack is not waiting for a defense');
   if (atk.vehicle) return doVehicleDefend(ctx, atk, { options, modifier, explode });
   const target = actorOf(ctx, atk.targetId);
   if (!ctx.owns(target.id)) ctx.fail('Only the target\'s player (or the GM) can defend');
+  // « Passenger in a vehicle » ticked by the defender (the app does not know the vehicle): its Armor goes to the soak.
+  if (!atk.passenger && situations.includes('passenger')) {
+    atk.passenger = { ownerId: null, vehicleId: null, name: '', armor: int(vehicleArmor, 0, 60), moving: situations.includes('vehicle'), manual: true };
+  }
   if (atk.kind === 'spell' && atk.spell?.mode === 'direct') return doResistSpell(ctx, atk, target, { modifier, explode });
   if (atk.astral) return doAstralDefense(ctx, atk, target, { modifier, explode });
   const turn = turnOf(ctx.state, target.id);
@@ -1344,7 +1373,11 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
     return roll;
   }
   // An ammo shot resisted with Body alone (Run & Gun p. 116-118): no armor.
-  const internal: RollInternal = { ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng(), ...(atk.bodyOnly ? { noArmor: true } : {}) };
+  const internal: RollInternal = {
+    ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng(), ...(atk.bodyOnly ? { noArmor: true } : {}),
+    // Aboard a vehicle: its chassis adds its Armor to the character's (SR5 p. 205).
+    ...(atk.passenger?.armor ? { extraArmor: { value: atk.passenger.armor, label: 'vehicle armor' } } : {}),
+  };
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'BOD', test: 'soak', label: tk('Soak'), applyWounds: false, limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
   }, internal);
@@ -1420,9 +1453,11 @@ type AttackRollPayload = RollPayload & {
   holdId?: unknown;
   /** Multiple Attacks (SR5 p. 196): the target tokens (2 or more) sharing the pool. */
   targets?: unknown;
+  /** With a vehicle token as the target: shoot this person aboard instead of the vehicle (SR5 p. 205). */
+  passengerId?: unknown;
 };
 type AttackIdPayload = { attackId?: unknown };
-type DefendPayload = { attackId?: unknown; options?: unknown; situations?: unknown; modifier?: unknown; explode?: unknown };
+type DefendPayload = { attackId?: unknown; options?: unknown; situations?: unknown; modifier?: unknown; explode?: unknown; vehicleArmor?: unknown };
 type SoakPayload = { attackId?: unknown; modifier?: unknown; explode?: unknown };
 type ResolvePayload = { attackId?: unknown; outcome?: unknown; amount?: unknown; type?: unknown };
 type ClearPayload = { all?: boolean; blasts?: boolean };
@@ -1459,6 +1494,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   delete payload.effects;
   delete payload.breakWhat;
   delete payload.holdId;
+  delete payload.passengerId;
   pruneExpired(ctx.state, ctx.now);
   pruneHolds(ctx.state, ctx.now);
   delete payload.mapId;
@@ -1503,9 +1539,21 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     if (!ctx.isGM && target.type === 'npc' && target.hidden) ctx.fail('Target not found');
     targetToken = tokenOf(map, target.id);
   }
-  // A vehicle token: the attack targets the vehicle (its owner defends / soaks for it), not the passengers (SR5 p. 205).
-  const targetVehicle = targetToken?.vehicleId && target ? vehicleOf(target, targetToken.vehicleId) : null;
+  // A vehicle token: the attack targets the vehicle (its owner defends / soaks for it), unless it names someone aboard (SR5 p. 205).
+  let targetVehicle = targetToken?.vehicleId && target ? vehicleOf(target, targetToken.vehicleId) : null;
   if (targetToken?.vehicleId && !targetVehicle) ctx.fail('Vehicle not found');
+  if (p.passengerId && targetVehicle && target) {
+    const ab = aboardOf(ctx.state, str(p.passengerId, 60));
+    if (!ab || ab.owner.id !== target.id || ab.vehicle.id !== targetVehicle.id || (!ctx.isGM && ab.token.hidden)) ctx.fail('{name} is not aboard {vehicle}', { name: ctx.state.actors[str(p.passengerId, 60)]?.name || '?', vehicle: targetVehicle.name });
+    target = ctx.state.actors[ab.token.actorId as ActorId];
+    targetVehicle = null;
+  }
+  // Someone aboard shot at from outside their vehicle: cover, moving vehicle, cramped, the vehicle's Armor (SR5 p. 205).
+  const attackerAboard = aboardOf(ctx.state, actor.id);
+  const targetAboard = target && !targetVehicle ? aboardOf(ctx.state, target.id) : null;
+  const passenger: Attack['passenger'] | null = targetAboard && targetAboard.map.id !== attackerAboard?.map.id
+    ? { ownerId: targetAboard.owner.id, vehicleId: targetAboard.vehicle.id, name: targetAboard.vehicle.name, armor: vehicleStats(targetAboard.vehicle).armor, moving: vehicleMoving(ctx.state, targetAboard.owner, targetAboard.vehicle) }
+    : null;
   if (target && target.id === actor.id && !targetVehicle) ctx.fail('You can\'t target yourself');
   // Push, Shove, throws (Run & Gun p. 123-125): a character; the throws from a Clinch or Subduing hold on it; no Push from a grapple.
   if (action?.move && (!target || targetVehicle)) ctx.fail('“{action}” needs a character target', { action: { t: action.name } });
@@ -1562,8 +1610,9 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   const lock = gun && targetToken ? (ctx.state.rigging?.locks || []).find((l) => l.actorId === actor.id && l.vehicleId === gun.vehicle.id && l.targetTokenId === targetToken!.id) || null : null;
   const turnKey = combatTurnKey(ctx.state);
   const designation = gun && targetToken ? (ctx.state.rigging?.designations || []).find((d) => d.riggerId === actor.id && d.targetTokenId === targetToken!.id && (d.turn === null || d.turn === turnKey)) || null : null;
-  // A mounted weapon fires from its vehicle's token when the vehicle is on the map.
-  const attackerToken = (gun ? vehicleToken(map, actor.id, gun.vehicle.id) : null) || tokenOf(map, actor.id);
+  // A mounted weapon fires from its vehicle's token when the vehicle is on the map; so does someone aboard.
+  const attackerToken = (gun ? vehicleToken(map, actor.id, gun.vehicle.id) : null) || tokenOf(map, actor.id)
+    || (attackerAboard ? vehicleToken(map, attackerAboard.owner.id, attackerAboard.vehicle.id) : null);
   const mpc = Number(map?.metersPerCell) || 1;
   const area = weapon && isAreaWeapon(weapon);
   let point: Point | null = null;
@@ -1581,7 +1630,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   // Line of sight and cover of the target (SR5 p. 189-190, shared/vision.ts coverBetween): a ranged attack at a character's token,
   // both tokens on the map (not blasts, not vehicles, not a test action). No line of sight = Blind Fire (SR5 p. 178).
   let cover: CoverInfo | null = null;
-  if (weapon && weapon.kind !== 'melee' && !area && action?.kind !== 'test' && attackerToken && targetToken && !targetVehicle && map) {
+  if (weapon && weapon.kind !== 'melee' && !area && action?.kind !== 'test' && attackerToken && targetToken && !targetToken.vehicleId && !passenger && map) {
     cover = coverBetween(map, attackerToken, targetToken, { targetProne: (targetToken.status || []).includes(PRONE_STATUS), metersPerCell: mpc });
   }
   if (weapon && weapon.kind !== 'melee' && attackerToken && aimAt) {
@@ -1603,6 +1652,11 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     }
   }
   if (action?.dice) bonus.push({ label: action.name, value: action.dice });
+  // A handheld weapon fired out of a vehicle in a chase, at someone outside it: −2 (SR5 p. 205).
+  if (attackerAboard && !gun && weapon && ctx.state.chase?.active && targetAboard?.map.id !== attackerAboard.map.id
+    && ctx.state.chase.vehicles.some((cv) => cv.actorId === attackerAboard.owner.id && cv.vehicleId === attackerAboard.vehicle.id && !cv.crashed)) {
+    bonus.push({ label: tk('Firing from a vehicle in a chase'), value: -2 });
+  }
   if (calledShot) bonus.push({ label: calledShot.label, value: calledShot.mod });
   // The called shot's modifier (a location's for Specific Target), then the techniques that lower it (Run & Gun p. 135-141).
   const shotLines = charShot ? calledShotLines(charShot, actor, { location, holdKind: target ? holdBy(slice(ctx.state).holds, target.id, actor.id)?.kind : null }) : [];
@@ -1778,6 +1832,10 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
           });
           if (blast.type === 'S') atk.type = 'S';
           hits.push({ actorId: victim.id, tokenId: tok.id, name: hitVehicle.name, dv, meters: m, attackId: atk.id });
+          addPassengerSoaks(ctx, {
+            owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), type: blast.type, weaponName: biName(source), attacker: actor, mapId: map.id,
+            gmOnly: gmOnly || (victim.type === 'npc' && !!victim.hidden),
+          });
           continue;
         }
         const atk = push<Attack>(ctx.state, s.list, {
@@ -1807,7 +1865,8 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   const fireDef = roll.fire ? (roll.fire.defense !== undefined ? roll.fire.defense : FIRE_BY_ID[roll.fire.mode ?? '']?.defense || 0) : 0;
   const noDamage = !!(action?.noDamage || charShot?.noDamage);
   const atk = push<Attack>(ctx.state, s.list, {
-    ...base, id: atkId, kind: weapon?.kind === 'melee' || action?.kind === 'test' ? 'melee' : 'ranged', targetId: target.id, targetTokenId: targetToken?.id || null, targetName,
+    ...base, id: atkId, kind: weapon?.kind === 'melee' || action?.kind === 'test' ? 'melee' : 'ranged', targetId: target.id, targetTokenId: passenger ? null : targetToken?.id || null, targetName,
+    ...(passenger ? { passenger } : {}),
     dv: noDamage ? null : dmg.dv === null ? null : dmg.dv + (action?.dv || 0) + (charShot?.dv || 0),
     // Harder Knock (SR5 p. 195): the Stun weapon deals Physical damage.
     type: charShot?.id === 'harder-knock' ? 'P' : dmg.type,
@@ -1921,7 +1980,7 @@ const mod: ServerModule = {
       role: 'any',
       handler(ctx: ActionContext, p: DefendPayload = {}) {
         const atk = getAttack(ctx, str(p.attackId, 60));
-        const { entry, ...roll } = doDefend(ctx, atk, { options: ids(p.options), situations: ids(p.situations), modifier: p.modifier, explode: p.explode });
+        const { entry, ...roll } = doDefend(ctx, atk, { options: ids(p.options), situations: ids(p.situations), modifier: p.modifier, explode: p.explode, vehicleArmor: p.vehicleArmor });
         return { roll, attack: atk };
       },
     },

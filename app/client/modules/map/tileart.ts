@@ -797,6 +797,17 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.restore();
   };
 
+  // ---- vehicle seats (interiors, shared/interiors.ts): facing the front (top), backrest behind
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (T(x, y) !== 'h') continue;
+      shadow(0.1, 0.04, 0.45);
+      fillRR(x + 0.16, y + 0.14, 0.68, 0.72, 0.14, tone(th.fabric, -0.2));
+      noShadow();
+      fillRR(x + 0.22, y + 0.2, 0.56, 0.42, 0.1, tone(th.fabric, 0.12));
+      fillRR(x + 0.18, y + 0.66, 0.64, 0.16, 0.06, tone(th.fabric, -0.05));
+    }
+
   // ---- vehicles
   const vehicle = (r: ObjRect) => {
     const vertical = r.h > r.w;

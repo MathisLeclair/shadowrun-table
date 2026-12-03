@@ -37,7 +37,7 @@ const INIT_MODE_LABELS: Record<string, string> = { physical: tk('physical'), ast
 /** Interrupt-action labels sent by the combat dock (French keys, translated by the client in the log). */
 const ADJUST_LABELS = new Set([tk('Dodge / parry'), tk('Full defense')]);
 // Tiles a token may stand on (see the tile legend). 'D' is handled separately (door state).
-const PASSABLE = new Set(['.', ',', 's', 'e', 'g', 'r', 'x', 't', '_']);
+const PASSABLE = new Set(['.', ',', 's', 'e', 'g', 'r', 'x', 't', '_', 'h']);
 const AUTHOR = 'Initiative';
 const UNDO_MAX = 30;
 
