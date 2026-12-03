@@ -139,12 +139,14 @@ interface PointsKarmaProps {
   maxPoints?: number;
   maxKarma?: number;
   disabled?: boolean;
+  /** Only the points are locked (a skill of a group bought at creation: karma only, SR5 p. 89). */
+  pointsDisabled?: boolean;
 }
 /** Points + karma steppers for one rating row. */
-export function PointsKarma({ points, karma, onPoints, onKarma, maxPoints = 12, maxKarma = 12, disabled }: PointsKarmaProps) {
+export function PointsKarma({ points, karma, onPoints, onKarma, maxPoints = 12, maxKarma = 12, disabled, pointsDisabled }: PointsKarmaProps) {
   return (
     <span className="cg-pk">
-      <NumberInput small value={points} min={0} max={maxPoints} onChange={onPoints} disabled={disabled} />
+      <NumberInput small value={points} min={0} max={maxPoints} onChange={onPoints} disabled={disabled || pointsDisabled} />
       <span className="cg-pk-k" title={t('Ratings bought with karma, after the points')}>
         <span className="faint small">K</span>
         <NumberInput small value={karma} min={0} max={maxKarma} onChange={onKarma} disabled={disabled} />

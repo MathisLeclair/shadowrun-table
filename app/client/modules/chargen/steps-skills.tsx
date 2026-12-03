@@ -33,10 +33,11 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
   const taken = new Set(rows);
   const options = [{ value: '', label: t('+ Add a skill…') }];
   for (const cat of Object.keys(SKILL_CATEGORIES)) {
-    const list = SKILLS.filter((s) => s.cat === cat && !taken.has(s.id) && skillAllowed(data, s.id) && !(s.group && groupR[s.group] > 0));
+    // Skills of a bought group too: raised with karma or specialized (that breaks the group, SR5 p. 89).
+    const list = SKILLS.filter((s) => s.cat === cat && !taken.has(s.id) && skillAllowed(data, s.id));
     if (!list.length) continue;
     options.push({ value: `__${cat}`, label: `— ${skillCategoryLabel(cat)} —` });
-    for (const s of list) options.push({ value: s.id, label: `${skillLabel(s)} (${attrShort(s.attr)})` });
+    for (const s of list) options.push({ value: s.id, label: `${skillLabel(s)} (${attrShort(s.attr)})${s.group && groupR[s.group] > 0 ? ` · ${t('in the {group} group', { group: skillGroupLabel(s.group) })}` : ''}` });
   }
   const groupOpts = [
     { value: '', label: t('+ Add a group…') },
@@ -50,7 +51,7 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
     <div className="cg-step">
       <p className="cg-lead">
         {t(
-          'Rating 6 maximum at creation (7 with the Aptitude quality). A specialization costs 1 skill point (or 7 karma) and gives +2 dice. Skills in a group rise together and cannot be specialized separately.'
+          'Rating 6 maximum at creation (7 with the Aptitude quality). A specialization costs 1 skill point (or 7 karma) and gives +2 dice. Skills in a group rise together; with karma, one of them can be raised or specialized on its own, which breaks the group (skill points cannot, SR5 p. 89).'
         )}
       </p>
       <div className="row wrap cg-budget-row">
@@ -82,7 +83,9 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
                 const grp = def.group && groupR[def.group] ? groupR[def.group] : 0;
                 const base = Math.max(free, grp);
                 const rating = base + s.points + s.karma;
-                const locked = grp > 0;
+                // In a group bought at creation: no skill points; karma and a karma specialization break the group.
+                const inGroup = grp > 0;
+                const broken = inGroup && (s.karma > 0 || !!s.spec);
                 return (
                   <tr key={id} className={rating > 6 ? 'over' : ''}>
                     <td>
@@ -91,6 +94,14 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
                         <>
                           {' '}
                           <span className="faint small">· {skillGroupLabel(def.group)}</span>
+                          {broken && (
+                            <>
+                              {' '}
+                              <Badge color="amber" title={t('Raised or specialized with karma on its own: the group is broken (SR5 p. 89)')}>
+                                {t('group broken')}
+                              </Badge>
+                            </>
+                          )}
                         </>
                       ) : (
                         ''
@@ -103,26 +114,37 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
                       <PointsKarma
                         points={s.points}
                         karma={s.karma}
-                        disabled={locked}
-                        maxPoints={Math.max(0, 7 - base)}
+                        pointsDisabled={inGroup && !s.points}
+                        maxPoints={inGroup ? s.points : Math.max(0, 7 - base)}
                         maxKarma={Math.max(0, 7 - base)}
                         onPoints={(v) => setField(id, 'points', v)}
                         onKarma={(v) => setField(id, 'karma', v)}
                       />
                     </td>
                     <td>
-                      {locked ? (
-                        <span className="faint small">—</span>
-                      ) : (
+                      {
                         <span className="row gap-s">
-                          <TextInput live className="cg-spec" value={s.spec} placeholder={t('e.g. Semi-automatics')} onChange={(v) => setField(id, 'spec', v)} />
-                          {s.spec && (
+                          <TextInput
+                            live
+                            className="cg-spec"
+                            value={s.spec}
+                            placeholder={t('e.g. Semi-automatics')}
+                            onChange={(v) =>
+                              update((d) => {
+                                const x = ensure(d, id);
+                                x.spec = v;
+                                if (inGroup && v) x.specKarma = true; // no skill point on a grouped skill: 7 karma
+                              })
+                            }
+                          />
+                          {s.spec && !inGroup && (
                             <label className="small muted cg-nowrap" title={t('Pay 7 karma for the specialization instead of 1 point')}>
                               <input type="checkbox" checked={s.specKarma} onChange={(e) => setField(id, 'specKarma', e.target.checked)} /> 7 K
                             </label>
                           )}
+                          {s.spec && inGroup && <span className="small muted cg-nowrap" title={t('In a group: the specialization is paid with karma')}>7 K</span>}
                         </span>
-                      )}
+                      }
                     </td>
                     <td className="num-cell">
                       <strong>{rating}</strong>
@@ -159,7 +181,9 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
             onChange={(e) => {
               const v = e.target.value;
               e.target.value = '';
-              if (v && !v.startsWith('__')) update((d) => d.skills.push({ id: v, points: 1, karma: 0, spec: '', specKarma: false }));
+              const g = v && SKILL_BY_ID[v]?.group;
+              // A skill of a bought group starts at the group's rating: karma or a specialization go on top.
+              if (v && !v.startsWith('__')) update((d) => d.skills.push({ id: v, points: g && groupR[g] > 0 ? 0 : 1, karma: 0, spec: '', specKarma: false }));
             }}
           >
             {options.map((o) => (

@@ -108,7 +108,6 @@
   "{skill} (already chosen)": "{skill} (déjà choisie)",
   "{skill} {rating}: maximum {max} at creation (7 with the Aptitude quality).": "{skill} {rating} : maximum {max} à la création (7 avec la qualité Aptitude).",
   "{skill} {rating}: maximum {max} at creation.": "{skill} {rating} : maximum {max} à la création.",
-  "{skill} belongs to the {group} group: it cannot be raised or specialized separately at creation.": "{skill} fait partie du groupe {group} : on ne peut pas l’augmenter ni la spécialiser séparément à la création.",
   "{skill} cannot be a free skill of this type.": "{skill} ne peut pas être une compétence gratuite de ce type.",
   "{skill}: a specialization needs at least 1 point in the skill.": "{skill} : une spécialisation demande au moins 1 point dans la compétence.",
   "{skill}: not available to {type} characters.": "{skill} : inaccessible pour un {type}.",
@@ -540,7 +539,6 @@
   "Raise": "Augmenter",
   "Random": "Aléatoire",
   "Rating + attribute": "Indice + attribut",
-  "Rating 6 maximum at creation (7 with the Aptitude quality). A specialization costs 1 skill point (or 7 karma) and gives +2 dice. Skills in a group rise together and cannot be specialized separately.": "Indice 6 maximum à la création (7 avec la qualité Aptitude). Une spécialisation coûte 1 point de compétence (ou 7 karma) et donne +2 dés. Les compétences d’un groupe montent ensemble et ne se spécialisent pas séparément.",
   "Ratings bought with karma, after the points": "Indices achetés en karma, après les points",
   "Reach +1": "Allonge +1",
   "Ready?": "Prêt ?",
@@ -693,5 +691,12 @@
   "Withdraw and edit": "Retirer et modifier",
   "Withdraw request": "Retirer la demande",
   "Withdraw the request sent to the GM first": "Retire d’abord la demande envoyée au MJ",
-  "Your character has been approved by the GM!": "Ton personnage a été validé par le MJ !"
+  "Your character has been approved by the GM!": "Ton personnage a été validé par le MJ !",
+  "in the {group} group": "dans le groupe {group}",
+  "Rating 6 maximum at creation (7 with the Aptitude quality). A specialization costs 1 skill point (or 7 karma) and gives +2 dice. Skills in a group rise together; with karma, one of them can be raised or specialized on its own, which breaks the group (skill points cannot, SR5 p. 89).": "Indice 6 maximum à la création (7 avec la qualité Aptitude). Une spécialisation coûte 1 point de compétence (ou 7 karma) et donne +2 dés. Les compétences d’un groupe montent ensemble ; avec du karma, l’une d’elles peut être augmentée ou spécialisée seule, ce qui brise le groupe (pas avec des points de compétence, SR5 p. 89).",
+  "Raised or specialized with karma on its own: the group is broken (SR5 p. 89)": "Augmentée ou spécialisée seule avec du karma : le groupe est brisé (SR5 p. 89)",
+  "group broken": "groupe brisé",
+  "In a group: the specialization is paid with karma": "Dans un groupe : la spécialisation se paie en karma",
+  "{skill} belongs to the {group} group: skill points cannot raise it at creation, karma can (it breaks the group).": "{skill} fait partie du groupe {group} : les points de compétence ne peuvent pas l’augmenter à la création, le karma si (cela brise le groupe).",
+  "{skill} belongs to the {group} group: its specialization costs 7 karma (it breaks the group).": "{skill} fait partie du groupe {group} : sa spécialisation coûte 7 karma (cela brise le groupe)."
 }
