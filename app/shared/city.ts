@@ -1,7 +1,9 @@
 // City map (« Seattle » tab): districts as polygons in cells, where a lifestyle's home is, and the security rating the
 // source gives. Pure: used by the server (72-city.ts, 40-shop.ts shop/move), the client and tools/test-city.ts.
 // District shapes are traced from the map image by tools/city-districts.ts into data/city/<id>.json.
-import type { CityDistrict, CitySecurity, LifestylePlace, SecurityRating } from './types.ts';
+import type { CityDistrict, CityPlace, CityPlaceKind, CitySecurity, LifestylePlace, PlayerCityPlace, SecurityRating, UserId } from './types.ts';
+
+const tk = (s: string): string => s; // UI keys for the i18n checker; the client renders them with t()
 
 type Pt = readonly [number, number];
 type RingsLike = { rings: ReadonlyArray<ReadonlyArray<Pt>> };
@@ -161,3 +163,78 @@ export function homeSecurity(base: unknown): SecurityRating | null {
 
 /** Ratings the source gives for parts of a district (Downtown: AAA, Redmond: Redmond Barrens Z). */
 export const districtSecurity = (d: Pick<CityDistrict, 'security'> | null | undefined): CitySecurity[] => d?.security || [];
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GM places on the city map (meets, run targets, contacts, safehouses…): `state.city.places`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface PlaceKindDef {
+  id: CityPlaceKind;
+  /** English UI key. */
+  label: string;
+  /** Glyph drawn in the pin. */
+  icon: string;
+  /** Pin colour (CSS). */
+  color: string;
+}
+/** Kinds of places, in legend order. Colours stay clear of the runners' colours (homes use the runner's colour). */
+export const PLACE_KINDS: PlaceKindDef[] = [
+  { id: 'meet', label: tk('place::Meet'), icon: '🤝', color: '#e0a63f' },
+  { id: 'target', label: tk('place::Run target'), icon: '◎', color: '#e05c5c' },
+  { id: 'contact', label: tk('place::Contact'), icon: '☎', color: '#3fd6d0' },
+  { id: 'safehouse', label: tk('place::Safehouse'), icon: '⌂', color: '#4fd17a' },
+  { id: 'danger', label: tk('place::Danger'), icon: '⚠', color: '#e0468f' },
+  { id: 'other', label: tk('place::Other'), icon: '✦', color: '#9d7ce0' },
+];
+export const PLACE_KIND_IDS: CityPlaceKind[] = PLACE_KINDS.map((k) => k.id);
+export const placeKind = (id: unknown): PlaceKindDef => PLACE_KINDS.find((k) => k.id === id) || PLACE_KINDS[PLACE_KINDS.length - 1];
+
+export const PLACE_LIMITS = { places: 300, name: 80, body: 5000, playerLabel: 80, playerBody: 2000, links: 12 } as const;
+
+const text = (v: unknown, max: number): string => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
+const ids = (v: unknown, max: number): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x).map((x) => x.slice(0, 80)))].slice(0, max) : [];
+const revealList = (v: unknown): 'all' | UserId[] => (v === 'all' ? 'all' : ids(v, 100));
+
+/**
+ * Clean a place (stored, imported or a GM payload merged onto the stored one). Null without a name or a usable point.
+ * The district is recomputed from the shapes (never trusted from the input).
+ */
+export function sanitizeCityPlace(input: unknown, city: { width: number; height: number; districts: readonly CityDistrict[] } | null, id: string): CityPlace | null {
+  if (!input || typeof input !== 'object') return null;
+  const p = input as Record<string, unknown>;
+  const name = text(p.name, PLACE_LIMITS.name);
+  const x = num(p.x, 0, city?.width ?? 10000), y = num(p.y, 0, city?.height ?? 10000);
+  if (!name || x === null || y === null) return null;
+  const out: CityPlace = {
+    id,
+    name,
+    kind: PLACE_KIND_IDS.includes(p.kind as CityPlaceKind) ? (p.kind as CityPlaceKind) : 'other',
+    x,
+    y,
+    district: city ? districtAt(city.districts, x, y)?.id || null : typeof p.district === 'string' && p.district ? p.district.slice(0, 40) : null,
+    body: text(p.body, PLACE_LIMITS.body),
+    playerLabel: text(p.playerLabel, PLACE_LIMITS.playerLabel),
+    playerBody: text(p.playerBody, PLACE_LIMITS.playerBody),
+    mapIds: ids(p.mapIds, PLACE_LIMITS.links),
+    questIds: ids(p.questIds, PLACE_LIMITS.links),
+    revealedTo: revealList(p.revealedTo),
+    ts: Number(p.ts) > 0 ? Number(p.ts) : 0,
+  };
+  if (Number(p.revealedAt) > 0) out.revealedAt = Number(p.revealedAt);
+  return out;
+}
+
+/** Does this player see the place? */
+export const placeVisibleTo = (place: Pick<CityPlace, 'revealedTo'>, userId: UserId): boolean =>
+  place.revealedTo === 'all' || (Array.isArray(place.revealedTo) && place.revealedTo.includes(userId));
+
+/** The place as a player receives it (also the GM's « as players see it » preview). */
+export function playerPlace(place: CityPlace): PlayerCityPlace {
+  const out: PlayerCityPlace = { id: place.id, name: place.playerLabel || place.name, kind: place.kind, x: place.x, y: place.y, district: place.district, body: place.playerBody };
+  if (place.revealedAt) out.revealedAt = place.revealedAt;
+  return out;
+}
+
+/** A full (GM) place, as opposed to a player's copy. */
+export const isGmPlace = (p: CityPlace | PlayerCityPlace): p is CityPlace => 'revealedTo' in p;

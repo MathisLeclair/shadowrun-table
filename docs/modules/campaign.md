@@ -13,7 +13,7 @@ Types `Campaign`, `Quest`, `CampaignSession`, `CampaignThread`, `Handout`, `News
 ```js
 campaign: {
   acts: [{ id, title, summary }],
-  quests: [{ id, actId, title, status: 'upcoming'|'active'|'done'|'skipped', summary, phases: [{ id, title, text, done }], npcs: [templateId|actorId], maps: [mapId], rewards, gmNotes, doc?: 'file.md' }],
+  quests: [{ id, actId, title, status: 'upcoming'|'active'|'done'|'skipped', summary, phases: [{ id, title, text, done }], npcs: [templateId|actorId], maps: [mapId], rewards, gmNotes, doc?: 'file.md' }],  // places set for a quest: state.city.places[].questIds (city.md « Places »)
   sessions: [{ id, number, title, date?, plan: md, recap: md, played: bool, doc?: 'session-3-plan.md' }],
   threads: [{ id, label, state: 'open'|'resolved'|'dormant'|'dead', notes }],
   handouts: [{ id, title, body: md, image?, revealedTo: 'all'|[userId], ts }],

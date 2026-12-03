@@ -77,11 +77,11 @@ export const REL_LINK_KINDS: RelLinkKindDef[] = [
 export const REL_LINK_KIND_IDS: RelLinkKind[] = REL_LINK_KINDS.map((k) => k.id);
 export const linkKindDef = (id: string): RelLinkKindDef => REL_LINK_KINDS.find((k) => k.id === id) || REL_LINK_KINDS[0];
 
-export const REL_REF_TYPES: RelRefType[] = ['actor', 'template', 'map', 'district', 'quest', 'thread', 'handout', 'news'];
+export const REL_REF_TYPES: RelRefType[] = ['actor', 'template', 'map', 'district', 'place', 'quest', 'thread', 'handout', 'news'];
 
 /** Kind a node gets when it is added from existing data. */
 export function kindForRef(type: RelRefType, game?: RefSource, id?: string): RelNodeKind {
-  if (type === 'map' || type === 'district') return 'place';
+  if (type === 'map' || type === 'district' || type === 'place') return 'place';
   if (type === 'quest') return 'quest';
   if (type === 'thread') return 'thread';
   if (type === 'handout') return 'thing';
@@ -96,7 +96,7 @@ export function kindForRef(type: RelRefType, game?: RefSource, id?: string): Rel
 /** The parts of the state (or of the GM view) a ref can point to. */
 export type RefSource = Pick<TableState, 'actors' | 'maps'> & {
   bestiary?: TableState['bestiary'];
-  city?: { districts?: Array<{ id: string; name: string }> } | null;
+  city?: { districts?: Array<{ id: string; name: string }>; places?: Array<{ id: string; name: string; mapIds?: string[]; questIds?: string[] }> } | null;
   campaign?:
     | { quests?: Array<{ id: string; title: string }>; threads?: Array<{ id: string; label: string }>; handouts?: Array<{ id: string; title: string; image?: string }>; news?: Array<{ id: string; headline: string }> }
     | GameView['campaign']
@@ -131,6 +131,10 @@ export function refInfo(src: RefSource, ref: RelRef | undefined | null): RefInfo
     case 'district': {
       const d = (src.city?.districts || []).find((x) => x.id === ref.id);
       return d ? { name: d.name || '', image: '', exists: true } : none;
+    }
+    case 'place': {
+      const pl = (src.city?.places || []).find((x) => x.id === ref.id);
+      return pl ? { name: pl.name || '', image: '', exists: true } : none;
     }
     case 'quest': {
       const q = ((src.campaign as { quests?: Array<{ id: string; title: string }> })?.quests || []).find((x) => x.id === ref.id);
@@ -189,7 +193,7 @@ export function freeSpot(cards: Array<{ x: number; y: number }>, at: { x: number
 // ---------------------------------------------------------------------------------------------------------------------
 // Automatic links: drawn from data the GM already keeps, never stored (#114).
 // ---------------------------------------------------------------------------------------------------------------------
-export type DerivedReason = 'quest-npc' | 'quest-map' | 'quest-thread' | 'contact' | 'news-about' | 'news-quest';
+export type DerivedReason = 'quest-npc' | 'quest-map' | 'quest-thread' | 'place-quest' | 'place-map' | 'contact' | 'news-about' | 'news-quest';
 
 export interface DerivedLink {
   /** Stable id: `auto:<reason>:<from>:<to>`. */
@@ -216,6 +220,8 @@ export const DERIVED_LABELS: Record<DerivedReason, string> = {
   'quest-npc': tk('In this quest'),
   'quest-map': tk('Takes place at'),
   'quest-thread': tk('Plot thread'),
+  'place-quest': tk('Takes place at'),
+  'place-map': tk('Map of the place'),
   contact: tk('Contact (C{c} / L{l})'),
   'news-about': tk('In the news'),
   'news-quest': tk('Reports on'),
@@ -270,6 +276,20 @@ export function deriveLinks(src: DeriveSource, cards: DeriveCard[], links: Array
       const label = fold(th.label);
       const named = (label.length >= 4 && qText.includes(label)) || (qTitle.length >= 4 && fold(th.notes).includes(qTitle));
       if (named) add(qc.id, tc.id, 'quest-thread', 'other', false);
+    }
+  }
+
+  // A city place card and the cards of its quests and maps.
+  for (const pl of src.city?.places || []) {
+    const pc = byRef.get(`place:${pl.id}`);
+    if (!pc) continue;
+    for (const q of pl.questIds || []) {
+      const c = byRef.get(`quest:${q}`);
+      if (c) add(c.id, pc.id, 'place-quest', 'located-at', true);
+    }
+    for (const m of pl.mapIds || []) {
+      const c = byRef.get(`map:${m}`);
+      if (c) add(pc.id, c.id, 'place-map', 'other', false);
     }
   }
 

@@ -58,5 +58,25 @@
 @keyframes city-news-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .city-news-track { animation: none; } }
 .city-map.has-news .city-banner { top: 42px; }
+.city-map.has-news .city-legend { top: 42px; }
 .city-news-article .dos-news { box-shadow: none; }
 .city-news-link { display: flex; flex-direction: column; gap: 1px; }
+/* GM places (places.tsx): diamond pins by kind, legend, side panel */
+.city-place path { stroke: #fff; stroke-width: 2px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
+.city-place text { fill: #05070a; font: 700 11px var(--sans); }
+.city-place.hot path { stroke-width: 3px; }
+.city-place.sel path { stroke: var(--cyan); stroke-width: 3px; }
+.city-place.gm-only { opacity: .55; }
+.city-place.gm-only path { stroke-dasharray: 3 3; }
+.city-legend { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: calc(100% - 80px);
+  padding: 5px 9px; border-radius: 8px; background: rgba(10, 14, 20, .88); border: 1px solid var(--line2); font-size: 12px; pointer-events: none; }
+.city-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.city-legend-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); color: #05070a; font-size: 9px; line-height: 1; }
+.city-place-glyph { display: inline-block; width: 1.2em; text-align: center; }
+.city-place-row { display: block; }
+.city-place-panel .field { margin: 0; }
+.city-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.city-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--dim); cursor: pointer; font: inherit; font-size: 12.5px; }
+.city-chip.on { border-color: var(--cyan); color: var(--text); }
+.city-linkrow { align-items: center; }
+.city-place-foot { margin-top: 6px; }

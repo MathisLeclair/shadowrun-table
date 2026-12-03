@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton, TextInput, SearchBox, Empty, Badge, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
-import { openSheet } from '../../lib/ui-store.ts';
+import { openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import {
   campaignOf, QUEST_STATUS, MdEditor, npcInfo, mapInfo, templateOptions, mapOptions, groupedOptions,
   spawnNpc, showMapToPlayers, openMap, useDocs, DocSelect, DocButton, cx, usePersistent, parseDocRef,
 } from './common.tsx';
 import { RewardsDialog } from '../sheet/CharactersPage.tsx';
-import type { CampaignAct, GameView, Quest, QuestPhase, QuestStatus } from '../../../shared/types.ts';
+import type { CampaignAct, CityPlace, GameView, Quest, QuestPhase, QuestStatus } from '../../../shared/types.ts';
+import { isGmPlace, placeKind } from '/shared/city.ts';
 import type { CampaignNav, DocsState, Focus } from './types.ts';
 import { ShowOnBoardButton } from '../relations/common.tsx';
 
@@ -270,6 +271,73 @@ function LinkedMaps({ game, quest }: { game: GameView; quest: Quest }) {
   );
 }
 
+/** GM places of the city map (Seattle tab) set for this quest: the link is stored on the place (`questIds`). */
+function questPlaces(game: GameView, questId: string): CityPlace[] {
+  return (game.city?.places || []).filter(isGmPlace).filter((p) => p.questIds.includes(questId));
+}
+
+function LinkedPlaces({ game, quest }: { game: GameView; quest: Quest }) {
+  const [pick, setPick] = useState('');
+  const all = (game.city?.places || []).filter(isGmPlace);
+  const linked = questPlaces(game, quest.id);
+  const opts = all.filter((p) => !p.questIds.includes(quest.id));
+  const setQuests = (p: CityPlace, questIds: string[]) => send('city/placeUpdate', { placeId: p.id, patch: { questIds } }).catch(() => {});
+  if (!game.city?.map) return null;
+  return (
+    <section className="camp-sec">
+      <div className="camp-sec-head">
+        <h4>{t('City places')}</h4>
+      </div>
+      {linked.length ? (
+        <ul className="camp-links">
+          {linked.map((p) => {
+            const k = placeKind(p.kind);
+            const district = p.district ? game.city.districts.find((d) => d.id === p.district)?.name || p.district : t('Outside the districts');
+            return (
+              <li key={p.id} className="camp-linkrow">
+                <span className="camp-ico" style={{ color: k.color }}>{k.icon}</span>
+                <div className="grow">
+                  <div className="camp-linkname">{p.name}</div>
+                  <div className="faint small">{t(k.label)} · {district}</div>
+                </div>
+                <Button small variant="ghost" onClick={() => setUI({ cityPlaceFocus: p.id, mainTab: 'city' })}>
+                  {t('Open')}
+                </Button>
+                <IconButton icon="✕" title={t('Remove from the quest')} onClick={() => setQuests(p, p.questIds.filter((x) => x !== quest.id))} />
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="muted small">{t('No place on the city map.')}</div>
+      )}
+      {opts.length > 0 && (
+        <div className="camp-add-row">
+          <select className="input" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">{t('— Add a city place —')}</option>
+            {opts.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            small
+            disabled={!pick}
+            onClick={() => {
+              const p = opts.find((x) => x.id === pick);
+              if (p) setQuests(p, [...p.questIds, quest.id]);
+              setPick('');
+            }}
+          >
+            {t('Add')}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Quest card
 // ---------------------------------------------------------------------------
@@ -317,6 +385,11 @@ function QuestCard({ game, quest, acts, open, onToggle, nav, docs, first, last, 
             ▦ {quest.maps.length}
           </span>
         )}
+        {questPlaces(game, quest.id).length > 0 && (
+          <span className="small faint" title={t('City places')}>
+            📍 {questPlaces(game, quest.id).length}
+          </span>
+        )}
         <StatusSelect quest={quest} onRewards={() => setRewards(true)} />
       </header>
       {open && (
@@ -360,6 +433,7 @@ function QuestCard({ game, quest, acts, open, onToggle, nav, docs, first, last, 
           <div className="grid-2">
             <LinkedNpcs game={game} quest={quest} />
             <LinkedMaps game={game} quest={quest} />
+            <LinkedPlaces game={game} quest={quest} />
           </div>
           <div className="grid-2">
             <MdEditor label={t('Rewards')} value={quest.rewards} rows={5} onSave={(rewards) => patch({ rewards })} />

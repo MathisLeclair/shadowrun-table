@@ -248,6 +248,8 @@ const DERIVED_WHY: Record<DerivedReason, string> = {
   'quest-npc': tk('This NPC is linked to the quest (Campaign → Quests).'),
   'quest-map': tk('This map is linked to the quest (Campaign → Quests).'),
   'quest-thread': tk('The quest and the plot thread name each other.'),
+  'place-quest': tk('The quest is set at this place (Seattle → place).'),
+  'place-map': tk('This map belongs to the place (Seattle → place).'),
   contact: tk('This character has a contact with that name on their sheet.'),
   'news-about': tk('The news item is about this runner (Campaign → News).'),
   'news-quest': tk('The news item is attached to this quest (Campaign → News).'),

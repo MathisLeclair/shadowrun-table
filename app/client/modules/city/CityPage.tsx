@@ -5,8 +5,9 @@
 // the flat — one paid move for both (shop/move). GM: every runner's home, invitations, city map and district names.
 // News ticker (campaign news, revealed items only): the latest 8 scroll at the top of the map; a click focuses the
 // item's district and opens the article in the side panel; each district panel lists its news (« In the news »).
+// Places (places.tsx): GM pins for meets, run targets, contacts…, hidden until revealed to some or all players.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Modal, Select, TextInput, Empty, confirmAction } from '../../lib/ui.tsx';
+import { Button, Modal, Select, TextInput, Empty, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
 import { setUI, useUI } from '../../lib/ui-store.ts';
 import { t, fmtNuyen } from '../../lib/i18n.ts';
@@ -22,6 +23,7 @@ import { homeLayout, homeMoveCost } from '/shared/home.ts';
 import type { Actor, CityDistrict, CityPin, GameMap, GameView, Lifestyle, NewsItem, PlayerNewsItem } from '../../../shared/types.ts';
 import './city.css';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import { PlaceLegend, PlacePanel, PlacePin, PlaceRow, PLACE_R, type AnyPlace } from './places.tsx';
 
 const PIN_R = 13;
 
@@ -109,14 +111,20 @@ function CityView({ game }: GameProps) {
   const rRef = useRef<MapRenderer | null>(null);
   const [view, setView] = useState<ViewTransform>({ scale: 1, x: 0, y: 0 });
   const [focus, setFocus] = useState<string | null>(null);
-  const [hover, setHover] = useState<{ district: string | null; pin: CityPin | null; fx: number; fy: number } | null>(null);
+  const [hover, setHover] = useState<{ district: string | null; pin: CityPin | null; place: AnyPlace | null; fx: number; fy: number } | null>(null);
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const [openHome, setOpenHome] = useState<Placing | null>(null);
   const [invite, setInvite] = useState<CityPin | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [article, setArticle] = useState<string | null>(null);
+  /** Selected place (side panel). */
+  const [selPlace, setSelPlace] = useState<string | null>(null);
+  /** GM: clicking the map adds a new place or moves one. */
+  const [placeMode, setPlaceMode] = useState<{ move?: string } | null>(null);
   const ui = useUI();
+  const places = (city.places || []) as AnyPlace[];
+  const place = selPlace ? places.find((p) => p.id === selPlace) || null : null;
   const feed = feedOf(game);
   const openArticle = (n: FeedItem) => {
     setArticle(n.id);
@@ -178,6 +186,7 @@ function CityView({ game }: GameProps) {
 
   const startPlacing = (p: Placing) => {
     const found = lifestyleOf(p);
+    setPlaceMode(null);
     setPlacing(p);
     setSpot(null);
     // zoom on the current spot's district, else on the district named in the lifestyle
@@ -200,10 +209,21 @@ function CityView({ game }: GameProps) {
     }
   }, [ui.cityFocus]);
 
+  // Board, quest → « Open »: select a place and zoom on it.
+  useEffect(() => {
+    const id = ui.cityPlaceFocus as string | null | undefined;
+    if (!id) return;
+    setUI({ cityPlaceFocus: null });
+    const p = places.find((x) => x.id === id);
+    if (!p) return;
+    focusPlace(p);
+  }, [ui.cityPlaceFocus]);
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('.modal')) return;
-      if (placing) setPlacing(null);
+      if (placeMode) setPlaceMode(null);
+      else if (placing) setPlacing(null);
       else if (focus) zoomTo(null);
     };
     window.addEventListener('keydown', key);
@@ -224,12 +244,50 @@ function CityView({ game }: GameProps) {
     return best;
   };
 
+  const placeAtScreen = (sx: number, sy: number): AnyPlace | null => {
+    let best: AnyPlace | null = null, bd = PLACE_R + 3;
+    for (const p of places) {
+      const s = toScreen(p.x, p.y);
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  };
+  const focusPlace = (p: AnyPlace) => {
+    setSelPlace(p.id);
+    setArticle(null);
+    setFocus(p.district);
+    setTimeout(() => rRef.current?.fitRect(p.x - 8, p.y - 6, 16, 12, 450), 50);
+  };
+  const dropPlace = async (x: number, y: number) => {
+    const mode = placeMode;
+    setPlaceMode(null);
+    if (!mode) return;
+    if (mode.move) {
+      await send('city/placeUpdate', { placeId: mode.move, patch: { x, y } }).catch(() => {});
+      return;
+    }
+    const name = await promptText(t('city::Name of the place'), '');
+    if (!name?.trim()) return;
+    const id = await send<string>('city/placeAdd', { place: { name: name.trim(), kind: 'other', x, y } }).catch(() => null);
+    if (id) setSelPlace(id);
+  };
+
   const handlers = {
     onHover: (info: MapPointerInfo | null) => {
       if (!info) return setHover(null);
-      setHover({ district: districtAt(districts, info.fx, info.fy)?.id || null, pin: pinAt(info.sx, info.sy), fx: info.fx, fy: info.fy });
+      const pin = pinAt(info.sx, info.sy);
+      setHover({ district: districtAt(districts, info.fx, info.fy)?.id || null, pin, place: pin ? null : placeAtScreen(info.sx, info.sy), fx: info.fx, fy: info.fy });
     },
     onClick: (info: MapPointerInfo) => {
+      if (placeMode) {
+        if (info.fx < 0 || info.fy < 0 || info.fx > cm.width || info.fy > cm.height) return;
+        void dropPlace(Math.round(info.fx * 100) / 100, Math.round(info.fy * 100) / 100);
+        return;
+      }
       if (placing) {
         if (info.fx < 0 || info.fy < 0 || info.fx > cm.width || info.fy > cm.height) return;
         setSpot({ ...placing, x: Math.round(info.fx * 100) / 100, y: Math.round(info.fy * 100) / 100, district: districtAt(districts, info.fx, info.fy)?.id || null });
@@ -237,6 +295,12 @@ function CityView({ game }: GameProps) {
       }
       const pin = pinAt(info.sx, info.sy);
       if (pin) return openPin(pin);
+      const pl = placeAtScreen(info.sx, info.sy);
+      if (pl) {
+        setSelPlace(pl.id);
+        setArticle(null);
+        return;
+      }
       const d = districtAt(districts, info.fx, info.fy);
       if (d && d.id !== focus) zoomTo(d.id);
       else if (!d && focus) zoomTo(null);
@@ -255,7 +319,7 @@ function CityView({ game }: GameProps) {
   const pinsIn = (id: string) => city.pins.filter((p) => p.district === id);
 
   return <div className="city-page">
-    <div className={'city-map' + (placing ? ' placing' : '') + (feed.length ? ' has-news' : '')}>
+    <div className={'city-map' + (placing || placeMode ? ' placing' : '') + (feed.length ? ' has-news' : '')}>
       {feed.length > 0 && <NewsTicker items={feed} onOpen={openArticle} />}
       <MapCanvas rendererRef={rRef} scene={scene} handlers={handlers} />
       <svg className="city-overlay" width="100%" height="100%">
@@ -272,13 +336,22 @@ function CityView({ game }: GameProps) {
             <text y={-PIN_R - 8} textAnchor="middle">{initials(p.actor)}</text>
           </g>;
         })}
+        {places.map((p) => {
+          const s = toScreen(p.x, p.y);
+          return <PlacePin key={p.id} place={p} x={s.x} y={s.y} hot={hover?.place?.id === p.id} selected={selPlace === p.id} />;
+        })}
         {placing && hover && <g className="city-pin ghost" transform={`translate(${toScreen(hover.fx, hover.fy).x} ${toScreen(hover.fx, hover.fy).y})`}>
           <path d={`M0 0 L-6 -${PIN_R + 2} A${PIN_R} ${PIN_R} 0 1 1 6 -${PIN_R + 2} Z`} />
         </g>}
       </svg>
-      {hover && !placing && (hover.pin || hovered) && <div className="city-tip" style={{ left: toScreen(hover.fx, hover.fy).x + 14, top: toScreen(hover.fx, hover.fy).y + 10 }}>
-        {hover.pin ? <><b>{hover.pin.actor}</b> · {hover.pin.lifestyle}</> : hovered!.name}
+      {hover && !placing && !placeMode && (hover.pin || hover.place || hovered) && <div className="city-tip" style={{ left: toScreen(hover.fx, hover.fy).x + 14, top: toScreen(hover.fx, hover.fy).y + 10 }}>
+        {hover.pin ? <><b>{hover.pin.actor}</b> · {hover.pin.lifestyle}</> : hover.place ? <b>{hover.place.name}</b> : hovered!.name}
       </div>}
+      {placeMode && <div className="city-banner">
+        {placeMode.move ? t('Click the map where « {name} » is.', { name: places.find((p) => p.id === placeMode.move)?.name || '' }) : t('Click the map where the new place is.')}
+        <Button small variant="ghost" onClick={() => setPlaceMode(null)}>{t('Cancel')}</Button>
+      </div>}
+      <PlaceLegend places={places} />
       {placing && <div className="city-banner">
         {t('Click the map where « {name} » lives.', { name: placingFor?.lifestyle.name || '' })}
         <Button small variant="ghost" onClick={() => setPlacing(null)}>{t('Cancel')}</Button>
@@ -290,12 +363,18 @@ function CityView({ game }: GameProps) {
     </div>
 
     <aside className="city-side">
+      {place && <PlacePanel game={game} place={place} onClose={() => setSelPlace(null)} onMove={() => setPlaceMode({ move: place.id })} />}
       {article && feed.some((n) => n.id === article) && <ArticlePanel game={game} item={feed.find((n) => n.id === article)!} onClose={() => setArticle(null)} />}
-      {focused ? <DistrictPanel game={game} district={focused} pins={pinsIn(focused.id)} news={feed.filter((n) => n.district === focused.id)} onNews={openArticle} onPin={openPin} onBack={() => zoomTo(null)} />
+      {focused ? <DistrictPanel game={game} district={focused} pins={pinsIn(focused.id)} places={places.filter((p) => p.district === focused.id)} onPlace={focusPlace} news={feed.filter((n) => n.district === focused.id)} onNews={openArticle} onPin={openPin} onBack={() => zoomTo(null)} />
         : <div className="city-block">
           <h3>{cm.name}</h3>
           <div className="small muted">{t('Click a district to zoom in. Drag to pan, scroll to zoom.')}</div>
         </div>}
+
+      <PlacesList game={game} places={places} onOpen={focusPlace} onAdd={() => {
+        setPlacing(null);
+        setPlaceMode({});
+      }} />
 
       <HomesList game={game} onPlace={startPlacing} onOpen={(p) => setOpenHome(p)} onInvite={setInvite} onShow={(p) => {
         const f = lifestyleOf(p);
@@ -335,7 +414,7 @@ function ArticlePanel({ game, item, onClose }: { game: GameView; item: FeedItem;
 }
 
 /** Level 3 side panel: district name, ratings the source gives, news, homes there. */
-function DistrictPanel({ game, district, pins, news, onNews, onPin, onBack }: { game: GameView; district: CityDistrict; pins: CityPin[]; news: FeedItem[]; onNews: (n: FeedItem) => void; onPin: (p: CityPin) => void; onBack: () => void }) {
+function DistrictPanel({ game, district, pins, places, onPlace, news, onNews, onPin, onBack }: { game: GameView; district: CityDistrict; pins: CityPin[]; places: AnyPlace[]; onPlace: (p: AnyPlace) => void; news: FeedItem[]; onNews: (n: FeedItem) => void; onPin: (p: CityPin) => void; onBack: () => void }) {
   return <div className="city-block">
     <div className="row spread">
       <h3 className="city-dname"><span className="city-swatch" style={{ background: district.color }} />{district.name}</h3>
@@ -352,10 +431,26 @@ function DistrictPanel({ game, district, pins, news, onNews, onPin, onBack }: { 
         <b>{n.headline}</b> <span className="faint">{outletOf(n)}{n.dateLabel ? ` · ${n.dateLabel}` : ''}</span>
       </button>)}
     </>}
+    {places.length > 0 && <>
+      <div className="city-sub">{t('Places here')}</div>
+      {places.map((p) => <PlaceRow key={p.id} game={game} place={p} onOpen={onPlace} />)}
+    </>}
     <div className="city-sub">{t('Homes here')}</div>
     {pins.length ? pins.map((p) => <button key={`${p.actorId}:${p.lifestyleId}`} className="city-home-link" onClick={() => onPin(p)}>
       <b>{p.actor}</b> · {p.lifestyle} <span className="faint">{lifestyleBaseLabel(p.base)}</span>
     </button>) : <div className="small faint">{t('No home you know of.')}</div>}
+  </div>;
+}
+
+/** Places: GM, every place and « Add a place »; players, the places revealed to them (nothing when there are none). */
+function PlacesList({ game, places, onOpen, onAdd }: { game: GameView; places: AnyPlace[]; onOpen: (p: AnyPlace) => void; onAdd: () => void }) {
+  const gm = game.me.role === 'gm';
+  if (!gm && !places.length) return null;
+  return <div className="city-block">
+    <div className="city-sub">{t('city::Places')}</div>
+    {!places.length && <div className="small faint">{t('Meets, run targets, contacts… Players see a place once you reveal it.')}</div>}
+    {places.map((p) => <PlaceRow key={p.id} game={game} place={p} onOpen={onOpen} />)}
+    {gm && <div><Button small onClick={onAdd}>+ {t('Add a place')}</Button></div>}
   </div>;
 }
 
