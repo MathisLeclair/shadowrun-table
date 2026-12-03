@@ -199,8 +199,10 @@ item } → subId`, `actor/updateSubItem { …, subId, patch }`, `actor/removeSub
 `SUB_LISTS[list]`, else « Sous-liste inconnue : {sub} »). Sanitizing (`sanitizeSub`) keeps the shop-only fields on GM
 edits: `paid`, `choice`, accessory `extraMount` / `effects`, armor-mod `effects.armor` / `bonus`, vehicle-mod `effects`.
 
-Display: the sheet shows the accuracy / RC of a weapon WITH its accessories (`weaponMods`), a « smartgun » badge (+2
-dice with a wireless smartlink: a note, not added automatically), accessory `dicePool` added to the attack roll; armor
+Display: the sheet shows the accuracy / RC of a weapon WITH its accessories (`weaponMods`), a « smartgun » badge
+(« smartgun +2 », cyan, while its wireless dice apply; the tooltip says why they are off: no smartlink, wireless off
+on the weapon, PAN not in AR / VR), the smartgun Accuracy +2 and dice in the Pool / Acc. columns
+([modifiers](modifiers.md#helpers) `smartgunModifiers`), accessory `dicePool` added to the attack roll; armor
 rows show their mods, « Capacité used/total » and the mods' armor bonus (`+2` from Gel Packs — counted:
 `shared/sr5.ts armorTotal()` adds Σ `mods[].effects.armor` of equipped mods to each equipped armor, `armorValue(a)` /
 `armorModBonus(a)`; armor `rating` is the BASE value: Chummer `<armor>`, Foundry `armor.base` — a Foundry rating taken

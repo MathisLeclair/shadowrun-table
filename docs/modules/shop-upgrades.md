@@ -18,7 +18,7 @@ catalogs. Formulas may use the TARGET's values (`rules.ts quote(item, { vars })`
 variables, `div`, `mod`): `WeaponCost`, `ArmorCost` + `Capacity`, `VehicleCost` + `Body Speed Handling Acceleration
 Pilot Sensor Seats Armor`; `stats.targetCost: true` flags them.
 - `accessories` (weapons.xml `<accessories>`): `stats { mount: ['Top','Under'] ([] = no mount needed), extraMount?,
-  accuracy?, rc?, rcGroup?, conceal?, smartgun? (no Accuracy: +1 die wired / +2 wireless, a note), requires?/forbids?: {
+  accuracy?, rc?, rcGroup?, conceal?, smartgun? (with a smartlink: Accuracy +2, wireless +1 / +2 dice — [modifiers](modifiers.md#helpers)), requires?/forbids?: {
   names?, namesContains?, categories?, categoriesContains?, types? } }` (any listed value matches; `*Contains` = Chummer
   `operation="contains"`, e.g. Shock Pad « Rifles », drone mods « Drones »; only name / category / type are read: a
   required OR group that also tests conceal / ammo / useskill / NOT… is dropped — it passes — and unknown forbidden

@@ -6,6 +6,7 @@ import { lookupFromIndex, collectModifiers, derivedWithModifiers, qualityAutomat
 import { t, tk, getLang, limitLabel, skillLabel, skillGroupLabel, skillCategoryLabel, attrLabel } from '../../lib/i18n.ts';
 import { KNOWLEDGE_TYPES } from './sheet-data.ts';
 import { actorMapId, zoneModifiers } from '/shared/gear-actions.ts';
+import { connectionOf, wirelessOn, panMaster, panDevices } from '/shared/matrix.ts';
 import type { Actor, ConditionState, GameView, Weapon } from '../../../shared/types.ts';
 import type { Derived, DerivedMods, EffectsLookup, SheetModifier, SourceLine } from './types.ts';
 import { BookRef } from '../books/BookRef.tsx';
@@ -62,6 +63,17 @@ export function useModifiers(actor: Actor | null | undefined, opts: { weaponId?:
     const mods = collectModifiers(actor, lookup, wid ? { weaponId: wid } : {});
     return mapId ? [...mods, ...zoneModifiers(zones, mapId)] : mods;
   }, [actor, lookup, wid, zones, mapId]);
+}
+
+/**
+ * Are the actor's wireless bonuses on, as the roll dialog and the server count them (connection ladder, shared/matrix.ts
+ * connectionOf): AR / VR. A GM previewing a character with no persona and no device: on (the roll dialog keeps the switch).
+ */
+export function wirelessBonusesOn(actor: Actor, game: GameView, gm: boolean): boolean {
+  const persona = game.matrix?.personas?.[actor.id] || null;
+  const withDevice = !!(actor.matrix || panMaster(actor) || panDevices(actor).length);
+  if (!(actor.type === 'npc' || persona || withDevice || !gm)) return true;
+  return wirelessOn(connectionOf(actor, persona, withDevice));
 }
 
 /** derive() + modifiers, and the modifiers themselves: { mods, dm }. */

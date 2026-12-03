@@ -16,8 +16,11 @@ is in [modules/modifiers.md](../modules/modifiers.md). When stacking is unclear,
 ## Attributes and accessories
 
 - Attribute bonuses from 'ware / powers (`actor.augmented`) are capped at +4 (`sr5.attr`).
-- Weapon accessories with the same `rcGroup`: the best one only. Smartgun: no Accuracy, +1 die wired / +2 wireless (a
-  note, not added automatically).
+- Weapon accessories with the same `rcGroup`: the best one only.
+- Smartgun with a smartlink (SR5 p. 433): Accuracy +2, wired or wireless; a laser sight's +1 Accuracy does not stack with
+  it (SR5 p. 434). Wireless Smartgun (SR5 p. 178): +1 die with a worn smartlink (glasses, contacts), +2 implanted; the
+  best smartlink only (Chummer: highest Smartlink improvement). A wireless bonus: on while the PAN is in AR / VR, none
+  when the weapon's wireless is off.
 - Wireless bonuses need the « Bonus sans fil actifs » switch; conditional bonuses need their switch (unknown conditions
   are never applied silently).
 

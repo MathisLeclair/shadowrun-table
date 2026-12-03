@@ -19,6 +19,7 @@ import { AFFLICTIONS, afflictionDice } from './combat.ts';
 import type { ActorLike, Actor, AttrKey, CatalogBonus, ConditionState, Effect, EffectType, Formula, Modifier, ModifierType, ItemBonus, KnowledgeType, MatrixMode, SpellEffectEntry, SustainingEntry, Weapon } from './types.ts';
 import type { AttrKeyish, LimitKey, Derived } from './sr5.ts';
 import { focusKind, focusEffects, focusWorks, metamagicEffects } from './magic.ts';
+import { isSmartWeapon } from './matrix.ts';
 
 /** Marker for the i18n checker: UI keys, rendered by the client with t(label). */
 const tk = (s: string): string => s;
@@ -515,6 +516,31 @@ function sourceOf(list: string, it: SourceItem, entry: EffectsIndexEntry | null 
 }
 
 /**
+ * Smartlink of the actor: 2 implanted (cyberware Smartlink, SR5 p. 453), 1 worn (the Smartlink vision enhancement of glasses,
+ * goggles, contacts, SR5 p. 444), 0 none. The best one counts (Chummer: the highest Smartlink improvement). Reads the
+ * `flag smartlink` effects collectModifiers() gathered (augmentations not disabled, gear switched on).
+ */
+export function smartlinkLevel(mods: readonly CollectedModifier[] | null | undefined): number {
+  let best = 0;
+  for (const m of mods || []) if (m?.type === 'flag' && m.target === 'smartlink') best = Math.max(best, Number(m.value) || 0);
+  return Math.min(2, best);
+}
+
+/**
+ * Smartgun bonuses of a ranged smart weapon (shared/matrix.ts isSmartWeapon) used with a smartlink (SR5 p. 433):
+ * Accuracy +2 (through the cable or wireless), and the wireless dice, +2 implanted / +1 worn smartlink (SR5 p. 178
+ * Situational Modifiers, « Wireless Smartgun »). The dice are a wireless bonus: on when the PAN is in AR / VR (the
+ * connection ladder, shared/matrix.ts wirelessOn), none when the weapon's own wireless is off.
+ */
+export function smartgunModifiers(w: Partial<Weapon> | null | undefined, level: number): CollectedModifier[] {
+  if (!w?.id || !level || w.kind !== 'ranged' || !isSmartWeapon(w as Parameters<typeof isSmartWeapon>[0])) return [];
+  const source: ModifierSource = { list: 'weapons', itemId: w.id, name: level >= 2 ? 'Smartgun (implanted smartlink)' : 'Smartgun (smartlink)', nameFr: level >= 2 ? 'Smartgun (smartlink implanté)' : 'Smartgun (smartlink)', book: 'SR5', page: 433 };
+  const out: CollectedModifier[] = [{ id: `weapons:${w.id}:smartgun:acc`, source, type: 'accuracy', target: 'all', value: 2, condition: null }];
+  if (!(w as { wirelessOff?: boolean }).wirelessOff) out.push({ id: `weapons:${w.id}:smartgun:pool`, source: { ...source, page: 178 }, type: 'weaponPool', target: w.id, value: level >= 2 ? 2 : 1, condition: null, wireless: true });
+  return out;
+}
+
+/**
  * Every modifier carried by the actor. lookup(file, catalogId, name) → effects index entry (lookupFromIndex()).
  * Sources: equipped armor + its mods, augmentations, qualities, adept powers (level), gear with `active: true`, martial art
  * techniques, and (opts.weaponId) that weapon's accessories. Returns
@@ -588,7 +614,7 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
     if (!g || !g.active) continue;
     const fk = focusKind(g);
     if (fk && g.bonded === false) continue; // an unbonded focus does nothing (SR5 p. 318)
-    const entry = find(SOURCE_FILES.gear, g);
+    const entry = find(SOURCE_FILES.gear, g) || looseOption(lookup, g);
     if (entry?.effects?.length || !fk) add('gear', g, entry);
     else {
       // Foci the catalog leaves without effects (shared/magic.ts focusEffects): counterspelling, spirit, weapon foci.
@@ -615,6 +641,7 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
       const base = { source: sourceOf('weapons', w!, null, acc), condition: null };
       if (Number(e.dicePool)) out.push({ ...base, id: `weapons:${w!.id}:${acc.id}:pool`, type: 'weaponPool', target: w!.id, value: Number(e.dicePool) });
     }
+    if (w) out.push(...smartgunModifiers(w, smartlinkLevel(out)));
   }
   // Afflictions (toxins of gas grenades…, shared/combat.js AFFLICTIONS): −2 dice on every test, wound modifiers doubled. Those of
   // a fight are removed by the combat module; the out-of-combat ones (until.ts) end with their time.
@@ -777,7 +804,16 @@ type NamedRef = { catalogId?: string; name?: string; nameFr?: string };
 export function gearHasEffects(item: (NamedRef & { options?: Array<NamedRef | null> }) | null | undefined, lookup: ModifierLookup | null | undefined): boolean {
   if (!item || !lookup) return false;
   const has = (file: string, x: NamedRef | null) => !!x && !!(lookup(file, x.catalogId, x.name) || (x.nameFr && lookup(file, null, x.nameFr)));
-  return has('gear', item) || (item.options || []).some((o) => has('gearoptions', o));
+  return has('gear', item) || !!looseOption(lookup, item) || (item.options || []).some((o) => has('gearoptions', o));
+}
+
+/**
+ * A gear option stored as an item of its own (older Chummer / Foundry imports: « Smartlink », category Vision Enhancements, next
+ * to the glasses instead of inside them): its gearoptions entry, by catalog id, or by name for an enhancement category.
+ */
+function looseOption(lookup: ModifierLookup, g: NamedRef & { category?: string | null }): EffectsIndexEntry | null {
+  if (g.catalogId) return lookup('gearoptions', g.catalogId, null);
+  return /enhancement|am[ée]lioration/i.test(String(g.category || '')) ? lookup('gearoptions', null, g.name) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -953,6 +989,8 @@ export function accuracyModifiers(mods: CollectedModifier[] | null | undefined, 
   return summarize(lines);
 }
 
+const LASER_SIGHT_RE = /laser sight|vis[ée]e laser/i;
+
 /**
  * Limit of a weapon attack: Accuracy (a number, or « Physical » = physical limit with its modifiers) + accessories
  * (accessories[].effects.accuracy, equipped ones) + accuracy modifiers (Enhanced Accuracy…).
@@ -978,13 +1016,16 @@ export function weaponAccuracy(
   if (base === null) return { base: null, total: null, lines: [], parts: [] };
   const parts: Array<[string, number]> = [[tk('Accuracy'), base]];
   let total = base;
-  const accs = (Array.isArray(w?.accessories) ? w.accessories : []).filter((a) => a && typeof a === 'object' && a.equipped !== false);
+  const am = accuracyModifiers(mods, ctx, opts);
+  // A laser sight's Accuracy is not cumulative with the smartlink's (SR5 p. 434): dropped while the smartgun +2 applies.
+  const smart = am.lines.some((l) => l.state === 'applied' && l.mod.id.endsWith(':smartgun:acc'));
+  const accs = (Array.isArray(w?.accessories) ? w.accessories : [])
+    .filter((a) => a && typeof a === 'object' && a.equipped !== false && !(smart && LASER_SIGHT_RE.test(`${a.name || ''} ${a.nameEn || ''} ${a.nameFr || ''}`)));
   const accBonus = accs.reduce((sum, a) => sum + (Number(a.effects?.accuracy) || 0), 0);
   if (accBonus) {
     parts.push([tk('accessories'), accBonus]);
     total += accBonus;
   }
-  const am = accuracyModifiers(mods, ctx, opts);
   for (const l of am.lines) {
     if (l.state !== 'applied') continue;
     parts.push([l.mod.source.name, l.value as number]);
