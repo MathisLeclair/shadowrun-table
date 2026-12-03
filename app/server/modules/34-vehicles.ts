@@ -287,7 +287,7 @@ function ensureInterior(ctx: ActionContext, owner: Actor, v: Vehicle): GameMap {
   const lang = ctx.state.config?.lang;
   const map = normalizeMap({
     id: uid('map'), name: tr(lang, '{vehicle} — interior', { vehicle: v.name }), folder: tr(lang, 'Vehicles'),
-    width: lay.width, height: lay.height, tiles: lay.tiles, metersPerCell: 1, lighting: 'bright', theme: 'industrial', fog: false,
+    width: lay.width, height: lay.height, tiles: lay.tiles, metersPerCell: 1, lighting: 'bright', theme: 'vehicle', fog: false,
     doors: lay.doors.map((d) => ({ id: uid('door'), x: d.x, y: d.y, state: 'closed', kind: 'door' })),
     lights: [], regions: [], notes: [], tokens: [], walls: [], explored: {},
     interior: { actorId: owner.id, vehicleId: v.id, driverSeat: lay.driverSeat, ...(owner.type === 'pc' ? {} : { shown: false }) },

@@ -32,9 +32,11 @@ types don't say:
 - `explored: { [userId]: string }` = fog-of-war memory (encoding owned by maps module); `fog: false` = players see the
   whole map; `sharedVision` = party shares what any PC sees; `movementLocked` = GM freeze.
 - `background?: { url, opacity }` (optional image underlay; full shape below), `theme?: 'street'|'bar'|'corp'|'lab'|
-  'industrial'|'residential'|'matrix'|'club'`, `library?` (GM only, [map-library.md](map-library.md)).
+  'industrial'|'residential'|'matrix'|'club'|'vehicle'`, `library?` (GM only, [map-library.md](map-library.md)).
 - `interior?` = the inside of a vehicle ([vehicles](vehicles.md#interiors)): players get it in `view.interiors`, not
-  `maps`, and may move their tokens and open doors there as on the shown map (`playerMap`).
+  `maps`, and may move their tokens and open doors there as on the shown map (`playerMap`). The detailed tile style
+  draws it as the vehicle seen from above (`client/modules/map/vehicle-art.ts`): painted body with wheels and lights,
+  tinted glass, dashboard and steering wheel at the driver's seat, bucket seats, mats or diamond plate, luggage.
 - Token: `x, y` integer cells, `size: 1`, `disposition: 'pc'|'ally'|'neutral'|'hostile'`, `hidden` (GM only),
   `vision?: { lowLight, thermo, darkRange }`, `light?: { radius, color }` (torch/flashlight), `status?: [string]` ('à
   terre', 'inconscient', 'mort', …), `moveBudget` (combat movement).

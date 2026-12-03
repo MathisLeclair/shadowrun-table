@@ -59,9 +59,10 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
 
 Every vehicle that is not a drone can get an **interior**: a small real map (`GameMap.interior { actorId, vehicleId,
 driverSeat, seated?, shown? }`, back-linked by `Vehicle.interiorMapId`, folder « Vehicles ») with seat tiles `h`. It is
-made from a template by kind (`shared/interiors.ts interiorKind / interiorLayout`): bike (seats in a row), car (windshield,
-front pair, rear bench, trunk), cabin for vans, trucks and anything with more than 6 seats or Body 14+ (cab, a partition door,
-benches, free floor that grows with Body for the GM to furnish, rear doors). Seats come from the sheet, else the catalog
+made from a template by kind (`shared/interiors.ts interiorKind / interiorLayout`): bike (seats in a row), car (hood,
+windshield, front pair, rear bench, rear window, trunk), cabin for vans, trucks and anything with more than 6 seats or Body
+14+ (short nose, cab, a partition door, benches, free floor that grows with Body for the GM to furnish, rear doors). Theme
+`vehicle`; the map is drawn as the vehicle seen from above, front at the top (`client/modules/map/vehicle-art.ts`). Seats come from the sheet, else the catalog
 (`catalogInteriorInfo`), else 2. The GM edits it like any map (Maps tab); a duplicated interior is a plain map.
 
 - `vehicle/interior { actorId, vehicleId, shown? }` → `{ mapId }`: makes the interior (owner, driver or GM); the GM's `shown`

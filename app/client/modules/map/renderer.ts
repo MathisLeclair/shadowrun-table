@@ -49,6 +49,8 @@ export interface TileMap {
   height: number;
   tiles: string[];
   theme?: string;
+  /** A vehicle's inside (GameMap.interior): drawn as the vehicle seen from above (vehicle-art.ts). */
+  interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null } | null;
 }
 export type TileStyle = 'detailed' | 'classic';
 /** 'wall' (blocks both) | 'window' (move only) | 'curtain' (sight only) | 'ethereal' (nothing) */
@@ -275,6 +277,7 @@ export const THEMES: Record<string, ThemeColors> = {
   industrial: { label: tk('Industrial'), floor: '#201e1a', ext: '#181715', wall: '#36322b', wallTop: '#423d34', glow: '#e0a63f', accent: '#e05c5c', wood: '#4d3b25', metal: '#4a463e', carpet: '#3a2a18', fabric: '#44382a' },
   residential: { label: tk('Residential'), floor: '#221d1b', ext: '#171615', wall: '#362e2a', wallTop: '#433832', glow: '#e0a63f', accent: '#9d7ce0', wood: '#5a4030', metal: '#4a4440', carpet: '#3a2440', fabric: '#4a3a5a' },
   matrix: { label: tk('Matrix'), floor: '#08151a', ext: '#061014', wall: '#0f2b33', wallTop: '#14404a', glow: '#3fd6d0', accent: '#4fd17a', wood: '#123a40', metal: '#14404a', carpet: '#0a2a2a', fabric: '#0f3a3a', grid: 'rgba(63,214,208,0.16)' },
+  vehicle: { label: tk('Vehicle'), floor: '#17191d', ext: '#101216', wall: '#2a2f36', wallTop: '#353b44', glow: '#3fd6d0', accent: '#e0468f', wood: '#3a3530', metal: '#4a525c', carpet: '#24262c', fabric: '#3d4250' },
   club: { label: tk('Club'), floor: '#170f1d', ext: '#120d16', wall: '#2a1832', wallTop: '#35203f', glow: '#e0468f', accent: '#9d7ce0', wood: '#3a2040', metal: '#3a2a48', carpet: '#3a1040', fabric: '#4a1e52' },
 };
 // Labels below are English UI keys: render them with t() (or use the *Options() / *Label() helpers).

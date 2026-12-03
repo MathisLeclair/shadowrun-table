@@ -59,10 +59,13 @@ export function interiorLayout(v: InteriorLike): InteriorLayout | null {
     return { kind, width: 3, height: rows.length, tiles: rows, driverSeat: { x: 1, y: 1 }, doors, seats: Math.min(seats, 3) };
   }
   if (kind === 'car') {
-    // Windshield, the front pair (console between them on a wide car), rear benches, trunk.
+    // Car proportions: the hood, the windshield, the front pair (console between them on a wide car), rear benches, the
+    // rear window, the trunk, the tail.
     const cols = seats >= 5 ? 3 : 2;
     const width = cols + 2;
+    rows.push(fill(width, '#'), fill(width, '#'));
     rows.push('#' + fill(cols, 'W') + '#');
+    const driverY = rows.length;
     const front = Math.min(2, seats);
     rows.push('W' + (cols === 3 ? (front === 2 ? 'h.h' : 'h..') : seatRow(2, front)) + 'W');
     let left = seats - front;
@@ -70,18 +73,19 @@ export function interiorLayout(v: InteriorLike): InteriorLayout | null {
       rows.push('W' + seatRow(cols, left) + 'W');
       left -= cols;
     }
+    rows.push('#' + fill(cols, 'W') + '#');
     rows.push('#' + fill(cols, 'c') + '#');
     rows.push(fill(width, '#'));
-    return { kind, width, height: rows.length, tiles: rows, driverSeat: { x: 1, y: 1 }, doors, seats };
+    return { kind, width, height: rows.length, tiles: rows, driverSeat: { x: 1, y: driverY }, doors, seats };
   }
-  // Cabin (vans, trucks, boats, aircraft): cab with the driver, a partition door, benches along both sides of the rear,
-  // free floor that grows with Body (room for the GM's workshop, bunks, racks), rear doors.
+  // Cabin (vans, trucks, boats, aircraft): a short nose, the cab with the driver, a partition door, benches along both
+  // sides of the rear, free floor that grows with Body (room for the GM's workshop, bunks, racks), rear doors.
   const width = 6;
-  rows.push('#WWWW#');
+  rows.push('######', '#WWWW#');
   const cab = Math.min(2, seats);
   rows.push('#' + (cab === 2 ? 'h..h' : 'h...') + '#');
   rows.push('###D##');
-  doors.push({ x: 3, y: 2 });
+  doors.push({ x: 3, y: 3 });
   let left = seats - cab;
   while (left > 0) {
     rows.push('#' + (left >= 2 ? 'h..h' : 'h...') + '#');
@@ -91,7 +95,7 @@ export function interiorLayout(v: InteriorLike): InteriorLayout | null {
   for (let i = 0; i < extra; i++) rows.push('#....#');
   rows.push('##DD##');
   doors.push({ x: 2, y: rows.length - 1 }, { x: 3, y: rows.length - 1 });
-  return { kind, width, height: rows.length, tiles: rows, driverSeat: { x: 1, y: 1 }, doors, seats };
+  return { kind, width, height: rows.length, tiles: rows, driverSeat: { x: 1, y: 2 }, doors, seats };
 }
 
 /** Seat cells of a map, front to back, left to right. */

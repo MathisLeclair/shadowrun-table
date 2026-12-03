@@ -3,6 +3,7 @@
 // 2×2 `b` = a bed, 1×1 `T` = a round table with chairs… Same contract as drawStaticMap: ctx in pixels, S px per cell,
 // returns the machinery cells that get animated LEDs.
 import type { ThemeColors, TileMap, Cell } from './renderer.ts';
+import { vehicleArt } from './vehicle-art.ts';
 
 /** A rectangle of identical object tiles (cells). */
 interface ObjRect {
@@ -111,6 +112,9 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   ctx.scale(S, S);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  // A vehicle's inside: the body, glass and seats come from vehicle-art.ts instead of walls and windows.
+  const veh = map.interior ? vehicleArt(ctx, map, S, th) : null;
+  veh?.body();
 
   // -------------------------------------------------------------------------
   // Ground materials
@@ -306,6 +310,10 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     for (let x = 0; x < w; x++) {
       const ch = T(x, y);
       if (ch === ' ') continue;
+      if (veh) {
+        if (veh.hasFloor(x, y)) veh.floorCell(x, y);
+        continue;
+      }
       if (ch === '#') {
         ctx.fillStyle = th.wall;
         ctx.fillRect(x, y, 1 + px, 1 + px);
@@ -331,7 +339,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   };
   const aoTop = aoGrad(0, 0, 0, AO), aoBot = aoGrad(0, 1, 0, 1 - AO), aoLeft = aoGrad(0, 0, AO, 0), aoRight = aoGrad(1, 0, 1 - AO, 0);
   const occludes = (c: string) => c === '#' || c === 'W';
-  for (let y = 0; y < h; y++)
+  if (!veh?.bike) for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const ch = T(x, y);
       if (ch === '#' || ch === ' ' || ch === 'W' || ch === 'D') continue;
@@ -500,7 +508,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const ch = T(x, y);
-      if (ch !== '#' && ch !== ' ') grid.rect(x, y, 1, 1);
+      if (veh ? veh.gridCell(x, y) : ch !== '#' && ch !== ' ') grid.rect(x, y, 1, 1);
     }
   ctx.strokeStyle = th.grid || 'rgba(170,200,220,0.08)';
   ctx.lineWidth = px;
@@ -798,7 +806,8 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   };
 
   // ---- vehicle seats (interiors, shared/interiors.ts): facing the front (top), backrest behind
-  for (let y = 0; y < h; y++)
+  if (veh) veh.seats();
+  else for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       if (T(x, y) !== 'h') continue;
       shadow(0.1, 0.04, 0.45);
@@ -979,7 +988,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const ch = T(x, y);
-      if (ch === 'c') crate(x, y);
+      if (ch === 'c') (veh ? veh.cargo : crate)(x, y);
       else if (ch === '=') counterCell(x, y);
       else if (ch === 'o') {
         shadow(0.18, 0.08);
@@ -1013,6 +1022,12 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       dot(ox - 0.08, oy - 0.08, 0.26, '#2a6236');
       dot(ox - 0.14, oy - 0.16, 0.12, 'rgba(120,220,140,0.22)');
     }
+
+  if (veh) {
+    veh.shell();
+    ctx.restore();
+    return machinery;
+  }
 
   // -------------------------------------------------------------------------
   // Walls: top bevel + glowing faces toward open cells (signature neon look)
