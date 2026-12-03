@@ -102,9 +102,20 @@ export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = 
     // Metatype senses (p. 66), hidden in Chummer: index entry only (tools/build-catalog.ts METATYPE_SENSES)
     'Low-Light Vision': { effects: [LOW_LIGHT] },
     'Thermographic Vision': { effects: [THERMO] },
-    // Run & Gun: full defense options of shared/combat.ts (Agility / Charisma instead of Willpower)
-    'Agile Defender': { handled: 'full defense option « Agility » (shared/combat.ts)' },
-    'Too Pretty To Hit': { handled: 'full defense option « Charisma » (shared/combat.ts)' },
+    'Social Stress': { gm: 'glitches on Social tests tied to the trigger (fewer 1s needed)' },
+    // Run & Gun: Full Defense variants of shared/combat.ts (defense window and the sheet's « Full defense »), in place of Willpower
+    'Agile Defender': { handled: 'Full Defense with Agility instead of Willpower (shared/combat.ts fullDefenseChoices)' },
+    'Too Pretty To Hit': { handled: 'Full Defense with Charisma instead of Willpower (shared/combat.ts fullDefenseChoices)' },
+    'Acrobatic Defender': {
+      handled: 'Full Defense with Gymnastics instead of Willpower (shared/combat.ts fullDefenseChoices)',
+      partial: 'the Physical limit on that defense test',
+    },
+    'Perceptive Defender': {
+      handled: 'Full Defense with Perception instead of Willpower (shared/combat.ts fullDefenseChoices)',
+      partial: 'the Mental limit on that defense test',
+    },
+    'Brand Loyalty (Manufacturer)': { gm: '+1 die with gear of the brand, −1 with any other maker’s' },
+    'Brand Loyalty (Product)': { gm: '+1 die with that one product, −1 with others of the same type' },
     'Combat Junkie': { gm: 'Composure / INT + LOG tests the GM calls' },
     // Bullets & Bandages
     'Dead SIN': { gm: 'the SIN of a dead person: who notices, and when, is the GM’s call' },
@@ -118,6 +129,7 @@ export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = 
     'Motion Sickness': { gm: 'Nausea while in a fast vehicle (SR5 p. 409)' },
     'Grease Monkey': { effects: [{ type: 'skillGroup', target: 'engineering', value: 1 }] },
     // Run Faster
+    Driven: { effects: [{ type: 'skillAttribute', target: 'WIL', value: 1, condition: 'q-driven' }], partial: 'WIL + LOG (4) test not to drop everything for a lead' },
     'Did You Just Call Me Dumb?': { gm: 'glitches on Social tests become critical glitches' },
     'Striking Skin Pigmentation': { gm: 'helps others identify or locate the character' },
     'Low-Light Vision (Changeling)': { effects: [LOW_LIGHT] },

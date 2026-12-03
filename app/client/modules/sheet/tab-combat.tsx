@@ -14,7 +14,7 @@ import { ruleRef } from '/shared/bookrefs.ts';
 import { AmmoCell, ReadyToggle, StrikeButton } from './weapon-ui.tsx';
 import { AccessoriesButton } from './accessories-ui.tsx';
 import { readyCount, isUnarmed, isGrenade, usesAmmo, fireOptions } from './inventory.ts';
-import { COMBAT_ACTIONS, unlockedActions, isUnlocked, AFFLICTIONS, stillActive, afflictionDice, type AfflictionDef } from '/shared/combat.ts';
+import { COMBAT_ACTIONS, unlockedActions, isUnlocked, AFFLICTIONS, stillActive, afflictionDice, fullDefenseChoices, fullDefenseLabel, type AfflictionDef } from '/shared/combat.ts';
 import { send } from '../../lib/net.ts';
 import type { ReactNode } from 'react';
 import type { Actor, Affliction, Weapon } from '../../../shared/types.ts';
@@ -87,11 +87,14 @@ export function CombatTab({ s }: { s: SheetCtx }) {
   // of the fire mode chosen in the roll dialog (weaponId).
   const attack = (w: Weapon) => s.roll({ skillId: w.skill || 'exotic_weapon', weaponId: w.id, label: `Attack — ${w.nameFr || w.name}` }); // i18n-ignore: stored label, shown with rollLabel()
   const arts = actor.martialArts || [];
+  // Full Defense: Willpower, or what a Run & Gun quality uses instead (Agile Defender AGI, Too Pretty to Hit CHA…), the best one.
+  const full = fullDefenseChoices(actor)[0];
+  const fullSub = full.def.attr ? attrShort(full.def.attr) : skillLabel(full.def.skill || '');
   return <div className="sh-combat">
     <div className="sh-derived">
       <RollStat label={t('Initiative')} value={d.initiative.text} accent="cyan" book={ruleRef('initiative')} title={sourcesTitle(dm.sources.initiative)} />
       <RollStat label={t('Defense')} value={dm.defense} sub={`${attrShort('REA')} + ${attrShort('INT')}`} accent="amber" book={ruleRef('defense')} title={sourcesTitle(dm.sources.defense)} onClick={() => s.roll({ attr: 'REA', attr2: 'INT', label: tk('Defense'), test: 'defense' })} />
-      <RollStat label={t('Full defense')} value={dm.defense + attr(actor, 'WIL')} book={ruleRef('defense')} sub={`+ ${attrShort('WIL')}`} onClick={() => s.roll({ attr: 'REA', attr2: 'INT', label: tk('Full defense'), test: 'defense', bonus: [{ label: 'WIL', value: attr(actor, 'WIL') }] /* 'WIL': label the server recognizes (playerBonus), shown translated */ })} />
+      <RollStat label={t('Full defense')} value={dm.defense + full.value} book={ruleRef('defense')} sub={`+ ${fullSub}`} title={full.def.id === 'full' ? undefined : t('{quality}: {attr} instead of Willpower', { quality: t(full.def.name), attr: fullSub })} onClick={() => s.roll({ attr: 'REA', attr2: 'INT', label: tk('Full defense'), test: 'defense', bonus: [{ label: fullDefenseLabel(full.def), value: full.value }] /* label the server recognizes (playerBonus), shown translated */ })} />
       <RollStat label={t('Soak')} value={dm.soak} sub={t('{attr} + armor', { attr: attrShort('BOD') })} accent="amber" book={ruleRef('soak')} title={sourcesTitle([...(dm.sources.armor || []), ...(dm.sources.soak || [])])} onClick={() => s.roll({ attr: 'BOD', label: tk('Soak'), applyWounds: false, limit: null, test: 'soak' })} />
       <RollStat label={t('Armor')} value={dm.armor} book={ruleRef('armor')} title={sourcesTitle(dm.sources.armor)} />
       <LimitStat s={s} name="physical" label={t('Physical Limit')} />

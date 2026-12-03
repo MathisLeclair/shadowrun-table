@@ -328,6 +328,7 @@ export const CONDITIONS: Record<string, ConditionDef> = {
   'q-not-recording': C(tk('when you cannot record (wireless off)')),
   'q-out-of-combat': C(tk('outside combat')),
   'q-nerdrage': C(tk('until you get your revenge')),
+  'q-driven': C(tk('actively working a lead (Driven)')),
   // Spellcasting foci (spellcategory)
   'spell-combat': C(tk('combat spell'), { skills: ['spellcasting', 'ritual_spellcasting', 'counterspelling'] }),
   'spell-detection': C(tk('detection spell'), { skills: ['spellcasting', 'ritual_spellcasting', 'counterspelling'] }),

@@ -6,7 +6,7 @@ normalized by `tools/lib/bonus-effects.ts` into `effects` (see ARCHITECTURE.md �
 (applied to rolls / limits / derived values, or shown as information: resistances, attribute maximums, `baked` attribute / initiative bonuses);
 « unsupported » = kept as `{ type: 'unsupported', tag }` on the entry (chargen, karma costs, critter powers… — nothing is silently dropped).
 
-Entries with effects: 1150 (304 with at least one unsupported tag). Effects: 1799 supported, 426 unsupported.
+Entries with effects: 1150 (304 with at least one unsupported tag). Effects: 1800 supported, 426 unsupported.
 
 | tag | supported | unsupported | effect types | files |
 |---|---:|---:|---|---|
@@ -15,7 +15,7 @@ Entries with effects: 1150 (304 with at least one unsupported tag). Effects: 179
 | limitmodifier | 128 | 0 | limit | armor, armormods, gear, gearoptions, cyberware, bioware, qualities |
 | specificskill | 111 | 0 | skill | armor, gear, cyberware, bioware, qualities, powers |
 | specificattribute | 103 | 0 | attribute, attributeMax | cyberware, bioware, qualities, powers |
-| hand | 80 | 0 | skill, limit, flag, skillCategory, allTests, stat, skillAttribute, matrixAction, skillGroup | gear, cyberware, qualities |
+| hand | 81 | 0 | skill, limit, flag, skillCategory, allTests, stat, skillAttribute, matrixAction, skillGroup | gear, cyberware, qualities |
 | conditionmonitor | 68 | 0 | monitor | cyberware, bioware, qualities, powers |
 | critterpowers | 0 | 68 |  | qualities |
 | enableattribute | 60 | 0 | chargen | qualities |
@@ -232,8 +232,8 @@ Entries with effects: 1150 (304 with at least one unsupported tag). Effects: 179
 | skillCategory | 63 |
 | attribute | 54 |
 | attributeMax | 51 |
+| skillAttribute | 29 |
 | armor | 29 |
-| skillAttribute | 28 |
 | flag | 22 |
 | initiativeDice | 20 |
 | skillGroup | 18 |
@@ -314,6 +314,7 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | megacorp | 1 | LimitCondition_Megacorp | Limité à une seule Mégacorp | Limited to Single Megacorp | avec une seule mégacorpo | with a single megacorp | megacorp |
 | national-language-ranks | 1 | LimitCondition_NationalLanguageRanks | Vous devez avoir un rang de 4+ dans la langue nationale | Must have 4+ Ranks in National Language | avec 4+ rangs dans la langue nationale | with 4+ ranks in the national language | national-language-ranks |
 | q-black-ic | 1 | (free text) |  |  | contre une CI noire ou psychotrope | against Black or Psychotropic IC | q-black-ic |
+| q-driven | 1 | (free text) |  |  | sur une piste (Obsessionnel) | actively working a lead (Driven) | q-driven |
 | q-gearhead | 1 | (free text) |  |  | Fou du volant : manœuvres difficiles et cascades | Gearhead: hard maneuvers and stunts | q-gearhead |
 | q-icu | 1 | (free text) |  |  | si tu vois la cible ou son porteur | you can see the target or its owner | q-icu |
 | q-impulsive | 1 | (free text) |  |  | pour résister à un comportement impulsif | resisting impulsive behavior | q-impulsive |

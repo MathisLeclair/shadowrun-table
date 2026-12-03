@@ -210,6 +210,8 @@ export interface DefenseOptionDef {
   melee?: boolean;
   turn?: boolean;
   unlock?: string[];
+  /** Catalog ids (qualities) that unlock it too, whatever the item is called. */
+  unlockIds?: string[];
   source: string;
   page: number;
 }
@@ -1529,11 +1531,18 @@ export const DEFENSE_OPTIONS: DefenseOptionDef[] = [
   { id: 'parry', name: tk('Parry'), en: 'Parry', ini: 5, melee: true, skill: 'weapon', source: 'SR5', page: 191 },
   { id: 'block', name: tk('Block'), en: 'Block', ini: 5, melee: true, skill: 'unarmed_combat', source: 'SR5', page: 191 },
   { id: 'full', name: tk('Full defense'), en: 'Full Defense', ini: 10, turn: true, attr: 'WIL', source: 'SR5', page: 191 },
-  { id: 'agile', name: tk('Agile Defender'), en: 'Agile Defender', ini: 10, turn: true, attr: 'AGI', unlock: ['Agile Defender', 'Défenseur agile'], source: 'RG', page: 127 },
-  { id: 'acrobatic', name: tk('Acrobatic Defender'), en: 'Acrobatic Defender', ini: 10, turn: true, skill: 'gymnastics', unlock: ['Acrobatic Defender', 'Défenseur acrobatique'], source: 'RG', page: 127 },
-  { id: 'perceptive', name: tk('Perceptive Defender'), en: 'Perceptive Defender', ini: 10, turn: true, skill: 'perception', unlock: ['Perceptive Defender', 'Défenseur perspicace'], source: 'RG', page: 127 },
-  { id: 'pretty', name: tk('Too Pretty to Hit'), en: 'Too Pretty to Hit', ini: 10, turn: true, attr: 'CHA', unlock: ['Too Pretty to Hit', 'Trop beau pour être touché'], source: 'RG', page: 127 },
+  { id: 'agile', name: tk('Agile Defender'), en: 'Agile Defender', ini: 10, turn: true, attr: 'AGI', unlock: ['Agile Defender', 'Défenseur agile'], unlockIds: ['1d0c4278-501d-456f-ab63-69afee6fbf95'], source: 'RG', page: 127 },
+  { id: 'acrobatic', name: tk('Acrobatic Defender'), en: 'Acrobatic Defender', ini: 10, turn: true, skill: 'gymnastics', unlock: ['Acrobatic Defender', 'Défenseur acrobatique'], unlockIds: ['5150f4f0-5193-4f02-8914-d70e831e3567'], source: 'RG', page: 127 },
+  { id: 'perceptive', name: tk('Perceptive Defender'), en: 'Perceptive Defender', ini: 10, turn: true, skill: 'perception', unlock: ['Perceptive Defender', 'Défenseur perspicace'], unlockIds: ['b5f6d958-2563-431b-a7a4-a9028a9f0277'], source: 'RG', page: 127 },
+  // Chummer's French name is « Époustouflant ».
+  { id: 'pretty', name: tk('Too Pretty to Hit'), en: 'Too Pretty to Hit', ini: 10, turn: true, attr: 'CHA', unlock: ['Too Pretty to Hit', 'Trop beau pour être touché', 'Époustouflant'], unlockIds: ['0c23861e-36d1-4454-b327-0d8118d02d60'], source: 'RG', page: 127 },
 ];
+/**
+ * Full Defense and the Run & Gun qualities that use something else in place of its Willpower (RG 127): one Full Defense
+ * per Combat Turn, so these never add up.
+ */
+export const FULL_DEFENSE_IDS: readonly string[] = ['full', 'agile', 'acrobatic', 'perceptive', 'pretty'];
+export const isFullDefense = (id: string | null | undefined): boolean => !!id && FULL_DEFENSE_IDS.includes(id);
 export const DEFENSE_BY_ID: Record<string, DefenseOptionDef> = Object.fromEntries(DEFENSE_OPTIONS.map((o) => [o.id, o]));
 
 /** Situational defense modifiers the defender chooses (SR5 p. 189). */
@@ -1573,8 +1582,9 @@ export function unlockNames(actor: ActorLike | null | undefined): Set<string> {
     const n = norm(v);
     if (n) out.add(n);
   };
-  const addItem = (it: { name?: string; nameFr?: string; nameEn?: string; notes?: string } | null | undefined) => {
+  const addItem = (it: { name?: string; nameFr?: string; nameEn?: string; notes?: string; catalogId?: string } | null | undefined) => {
     if (!it) return;
+    if (it.catalogId) out.add(`id:${it.catalogId}`);
     add(it.name);
     add(it.nameFr);
     add(it.nameEn);
@@ -1590,11 +1600,15 @@ export function unlockNames(actor: ActorLike | null | undefined): Set<string> {
 }
 
 /** Is this action / defense option available to the actor (no unlock needed, or a matching technique / quality)? */
-export function isUnlocked(def: { unlock?: string[]; martialArt?: boolean } | null | undefined, actor: ActorLike | null | undefined, names: Set<string> | null = null): boolean {
+export function isUnlocked(
+  def: { unlock?: string[]; unlockIds?: string[]; martialArt?: boolean } | null | undefined,
+  actor: ActorLike | null | undefined,
+  names: Set<string> | null = null,
+): boolean {
   if (def?.martialArt && !knowsMartialArt(actor)) return false;
-  if (!def?.unlock?.length) return true;
+  if (!def?.unlock?.length && !def?.unlockIds?.length) return true;
   const have = names || unlockNames(actor);
-  return def.unlock.some((u) => have.has(norm(u)));
+  return (def.unlock || []).some((u) => have.has(norm(u))) || (def.unlockIds || []).some((id) => have.has(`id:${id}`));
 }
 
 /** Actions usable with this weapon (kind / fire mode), unlocked ones first. allowLocked: the GM sees every action. */
@@ -1641,6 +1655,28 @@ export function bestMeleeWeapon(actor: ActorLike | null | undefined): Weapon | n
 /** Natural reach: trolls +1 (SR5 p. 184). */
 export const metatypeReach = (actor: ActorLike | null | undefined): number => (/troll/i.test(String(actor?.metatype || '')) ? 1 : 0);
 
+/** Dice a defense option adds for this actor (attribute, skill, or the best ready melee weapon's skill for Parry). */
+export function defenseOptionValue(actor: ActorLike | null | undefined, o: DefenseOptionDef): number {
+  if (o.attr) return attr(actor, o.attr);
+  if (o.skill === 'weapon') {
+    const w = bestMeleeWeapon(actor);
+    return w ? skillRating(actor, w.skill) : 0;
+  }
+  return skillRating(actor, o.skill);
+}
+/** Pool line label of a Full Defense variant the sheet sends (the server recomputes it, `playerBonus`): « WIL » or the quality's English name. */
+export const fullDefenseLabel = (o: DefenseOptionDef): string => (o.id === 'full' ? 'WIL' : o.en);
+/**
+ * Full Defense variants this actor can use (Willpower, plus Agile Defender, Too Pretty to Hit… when the quality is there),
+ * best first; on a tie plain Full Defense comes first.
+ */
+export function fullDefenseChoices(actor: ActorLike | null | undefined): Array<{ def: DefenseOptionDef; value: number }> {
+  const names = unlockNames(actor);
+  return DEFENSE_OPTIONS.filter((o) => isFullDefense(o.id) && isUnlocked(o, actor, names))
+    .map((def) => ({ def, value: defenseOptionValue(actor, def) }))
+    .sort((a, b) => b.value - a.value || FULL_DEFENSE_IDS.indexOf(a.def.id) - FULL_DEFENSE_IDS.indexOf(b.def.id));
+}
+
 /**
  * Dice lines of a defense test besides REA + INT (the roll adds wounds and gear modifiers itself).
  * attack: { kind: 'melee'|'ranged'|'blast', defenseMod, actionDefense, reach }; opts: { options: [ids], situations: [ids], prior: n,
@@ -1658,22 +1694,24 @@ export function defenseLines(
   const names = unlockNames(actor);
   const chosen = new Set([...(opts.options || []), ...(opts.turnBoosts || [])]);
   const boosts = new Set(opts.turnBoosts || []);
+  // One Full Defense per turn: the variant already paid this turn, else the best one ticked (Agile Defender… replace
+  // Willpower, they never add to it).
+  const fullPaid = DEFENSE_OPTIONS.find((o) => isFullDefense(o.id) && boosts.has(o.id) && isUnlocked(o, actor, names));
+  const fullTicked = DEFENSE_OPTIONS.filter((o) => isFullDefense(o.id) && chosen.has(o.id) && isUnlocked(o, actor, names))
+    .sort((a, b) => defenseOptionValue(actor, b) - defenseOptionValue(actor, a))[0];
+  const fullId = (fullPaid || fullTicked)?.id;
   // Only one active defense (dodge / parry / block) per attack.
   let active = false;
   for (const o of DEFENSE_OPTIONS) {
     if (!chosen.has(o.id)) continue;
     if (o.melee && !melee) continue;
     if (!isUnlocked(o, actor, names)) continue;
+    if (isFullDefense(o.id) && o.id !== fullId) continue;
     if (!o.turn) {
       if (active) continue;
       active = true;
     }
-    let v = 0;
-    if (o.attr) v = attr(actor, o.attr);
-    else if (o.skill === 'weapon') {
-      const w = bestMeleeWeapon(actor);
-      v = w ? skillRating(actor, w.skill) : 0;
-    } else v = skillRating(actor, o.skill);
+    const v = defenseOptionValue(actor, o);
     lines.push({ label: o.name, value: v, key: o.id });
     if (!boosts.has(o.id)) {
       ini += o.ini;

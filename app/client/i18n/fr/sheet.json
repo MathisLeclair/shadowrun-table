@@ -1830,5 +1830,7 @@
   "No vehicles.": "Aucun véhicule.",
   "The inside of the vehicle: seats, who is aboard": "L’intérieur du véhicule : sièges, qui est à bord",
   "Interior": "Intérieur",
-  "Nobody aboard": "Personne à bord"
+  "Nobody aboard": "Personne à bord",
+  "{quality}: {attr} instead of Willpower": "{quality} : {attr} au lieu de la Volonté",
+  "actively working a lead (Driven)": "sur une piste (Obsessionnel)"
 }

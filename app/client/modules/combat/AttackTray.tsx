@@ -9,7 +9,7 @@ import { attr, derive } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
-import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, PASSENGER_REPLACES, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
+import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, PASSENGER_REPLACES, defenseLines, isUnlocked, unlockNames, isFullDefense, defenseOptionValue, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
 import { HoldsPanel, myHolds } from './Holds.tsx';
 import { ownsActorId, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
@@ -385,6 +385,8 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
       // one active defense at a time
       const o = DEFENSE_OPTIONS.find((x: { id: string }) => x.id === id);
       if (o && !o.turn) for (const x of DEFENSE_OPTIONS) if (!x.turn) next.delete(x.id);
+      // one Full Defense: Agile Defender, Too Pretty to Hit… replace its Willpower (Run & Gun p. 127)
+      if (isFullDefense(id)) for (const x of DEFENSE_OPTIONS) if (isFullDefense(x.id)) next.delete(x.id);
       next.add(id);
     }
     setter(next);
@@ -414,14 +416,18 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
               {visibleOptions.map((o: (typeof DEFENSE_OPTIONS)[number]) => {
                 const paid = o.turn && turn.boosts.includes(o.id);
                 const locked = !isUnlockedFor(o, actor, names);
+                // Another Full Defense variant is already running this turn.
+                const fullTaken = !paid && isFullDefense(o.id) && turn.boosts.some((b: string) => isFullDefense(b));
+                const instead = isFullDefense(o.id) && o.id !== 'full';
                 return (
                   <label className={'atk-opt' + (locked ? ' locked' : '')} key={o.id}>
-                    <input type="checkbox" checked={options.has(o.id) || !!paid} disabled={!!paid || locked} onChange={() => toggle(options, setOptions, o.id)} />
+                    <input type="checkbox" checked={(options.has(o.id) && !fullTaken) || !!paid} disabled={!!paid || locked || fullTaken} onChange={() => toggle(options, setOptions, o.id)} />
                     <span className="grow">
                       {t(o.name)} <BookRef source={o.source} page={o.page} />
+                      {instead ? <span className="faint small"> · {t('Full defense {n} instead of Willpower', { n: signed(defenseOptionValue(actor, o)) })}</span> : null}
                     </span>
                     <span className="faint small">
-                      {paid ? t('active this turn') : t('−{n} init.', { n: o.ini })}
+                      {paid ? t('active this turn') : fullTaken ? t('full defense already active') : t('−{n} init.', { n: o.ini })}
                       {o.turn ? ` · ${t('whole turn')}` : ''}
                       {locked ? ` · ${t('not unlocked')}` : ''}
                     </span>
