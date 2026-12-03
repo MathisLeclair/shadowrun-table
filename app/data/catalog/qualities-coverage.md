@@ -7,7 +7,7 @@ no effect data, only unsupported Chummer tags, or a narrative effect), **creatio
 nothing to do at the table). The sheet shows a marker on « partly » and « not automated » qualities. ✍ = hand-written effect
 (`tools/lib/effect-overrides.ts`). Unsupported tags: see [effects-coverage.md](effects-coverage.md).
 
-Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70; with hand-written data: 102.
+Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70; with hand-written data: 108.
 
 ## By book
 
@@ -26,8 +26,8 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | KC | 13 | 2 | 41 | 3 |
 | NF | 0 | 0 | 1 | 3 |
 | R5 | 7 | 0 | 2 | 0 |
-| RF | 75 | 28 | 168 | 18 |
-| RG | 2 | 0 | 13 | 1 |
+| RF | 75 | 29 | 167 | 18 |
+| RG | 2 | 2 | 11 | 1 |
 | SAG | 0 | 0 | 3 | 0 |
 | SASS | 1 | 0 | 0 | 1 |
 | SG | 2 | 0 | 6 | 7 |
@@ -36,7 +36,7 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | TCT | 5 | 1 | 5 | 2 |
 | TSG | 0 | 0 | 0 | 1 |
 
-## Not automated (458)
+## Not automated (455)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -304,7 +304,6 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | Did You Just Call Me Dumb? | RF 154 | -3 |  | GM: glitches on Social tests become critical glitches |
 | Digital Doppelganger | RF 146 | 7 |  |  |
 | Disgraced | RF 146 | 2 |  |  |
-| Driven | RF 154 | -2 |  |  |
 | Dynamic Coloration | RF 113 | 8 |  | no effect data |
 | Emotional Attachment | RF 154 | -5 |  |  |
 | Erased | RF 146 | 8 |  | `erased` |
@@ -428,15 +427,13 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | Vestigial Tail | RF 123 | -6 |  | no effect data |
 | Wanted | RF 159 | -10 |  |  |
 | Witness My Hate | RF 151 | 7 |  | `spelldescriptordamage`, `spelldescriptordrain` |
-| Acrobatic Defender | RG 127 | 4 |  | no effect data |
 | Blighted (12 Months) | RG 169 | -10 |  | no effect data |
 | Blighted (24 Months) | RG 169 | -15 |  | no effect data |
 | Blighted (6 Months) | RG 169 | -5 |  | no effect data |
-| Brand Loyalty (Manufacturer) | RG 127 | 3 |  |  |
-| Brand Loyalty (Product) | RG 127 | 3 |  |  |
+| Brand Loyalty (Manufacturer) | RG 127 | 3 |  | GM: +1 die with gear of the brand, −1 with any other maker’s |
+| Brand Loyalty (Product) | RG 127 | 3 |  | GM: +1 die with that one product, −1 with others of the same type |
 | Combat Junkie | RG 127 | -7 |  | GM: Composure / INT + LOG tests the GM calls |
 | Earther | RG 169 | -3 |  | no effect data |
-| Perceptive Defender | RG 127 | 4 |  | no effect data |
 | Rad-Tolerant | RG 169 | 3 |  | no effect data |
 | Radiation Sponge | RG 169 | 5 |  | no effect data |
 | Sharpshooter | RG 127 | 4 |  | no effect data |
@@ -490,7 +487,7 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | SINner (Corporate) | SR5 85 | -25 |  |  |
 | SINner (Criminal) | SR5 84 | -10 | stat:notoriety +1 |  |
 | SINner (National) | SR5 84 | -5 |  |  |
-| Social Stress | SR5 85 | -8 |  |  |
+| Social Stress | SR5 85 | -8 |  | GM: glitches on Social tests tied to the trigger (fewer 1s needed) |
 | Uneducated | SR5 87 | -8 | stat:notoriety +1 | `blockskillcategorydefaulting` |
 | Weak Immune System | SR5 87 | -10 | stat:notoriety +1 | GM: raises the Power of diseases |
 | Community Connection | TCT 188 | 5 | stat:lifestyleCost -50; stat:lifestyleCost -100 |  |
@@ -499,7 +496,7 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | Human Lifespan | TCT 188 | 10 |  | no effect data |
 | Trog Traitor | TCT 189 | -5 |  | no effect data |
 
-## Partly automated (69)
+## Partly automated (72)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -521,6 +518,7 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | Resonant Stream: Machinist | KC 90 | 20 | skill:compiling +2 (if t-machine-sprite); skill:compiling +2 (if t-generalist-sprite); skill:decompiling +2 (if t-machine-sprite); skill:decompiling +2 (if t-generalist-sprite) | `fadingvalue` |
 | Adiposis | RF 119 | -10 | skillCategory:physical -1 | `movementreplace` |
 | Dimmer Bulb | RF 154 | -5 | skillAttribute:LOG -Rating; skillAttribute:INT -Rating; stat:judgeIntentions -Rating; stat:memory -Rating; resist:mentalmanipulationresist -Rating; resist:manaillusionresist -Rating; resist:physicalillusionresist -Rating; resist:decreaselogresist -Rating; resist:decreaseintresist -Rating; resist:detectionspellresist -Rating; stat:defense -Rating; stat:surprise -Rating | `physiologicaladdictionfirsttime`, `physiologicaladdictionalreadyaddicted` |
+| Driven | RF 154 | -2 | skillAttribute:WIL +1 (if q-driven) ✍ | GM: WIL + LOG (4) test not to drop everything for a lead |
 | Fame: Global | RF 147 | 16 | limit:social +3; stat:publicAwareness +8; skillCategory:social +3 | `fame` |
 | Fame: Local | RF 146 | 4 | limit:social +1 (if sprawl); stat:publicAwareness +2; skillCategory:social +1 | `fame` |
 | Fame: Megacorporate | RF 147 | 12 | limit:social +2 (if megacorp); stat:publicAwareness +5; skillCategory:social +2 | `fame` |
@@ -547,6 +545,8 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | Infected: Wendigo | RF 140 | 47 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
 | Low-Light Vision (Feline) | RF 116 | 2 | flag:lowLightVision +1 ✍ | GM: social modifiers of the reflective slit eyes (Freaks sidebar, p. 123) |
 | Night Vision | RF 148 | 2 | flag:lowLightVision +1 ✍ | GM: sun glare (Blinding on a clear day, Moderate when overcast) unless the character wears sunglasses |
+| Acrobatic Defender | RG 127 | 4 |  | GM: the Physical limit on that defense test |
+| Perceptive Defender | RG 127 | 4 |  | GM: the Mental limit on that defense test |
 | Addiction (Burnout) | SR5 78 | -25 | stat:notoriety +1; skillCategory:social -3 | GM: withdrawal penalties on Mental or Physical tests (depends on the dependency) |
 | Addiction (Severe) | SR5 78 | -20 | stat:notoriety +1; skillCategory:social -2 ✍ | GM: withdrawal penalties on Mental or Physical tests (depends on the dependency) |
 | Allergy (Common, Extreme) | SR5 78 | -25 | allTests -6 (if q-allergen) ✍; stat:toxinResist -4 (if q-allergen) ✍ | GM: damage boxes while exposed; penalties on Physical attribute-only tests |
@@ -734,8 +734,8 @@ Qualities: 795 — automated 198, partly 69, not automated 458, creation only 70
 | Vomeronasal Organ | RF 118 | 3 | skill:perception +2 (if t-scent) |  |
 | Water Sprite | RF 151 | 6 | skill:diving +2; skill:swimming +2 |  |
 | Webbed Digits | RF 119 | 4 | skill:swimming +2 |  |
-| Agile Defender | RG 127 | 3 |  | elsewhere: full defense option « Agility » (shared/combat.ts) |
-| Too Pretty To Hit | RG 127 | 3 |  | elsewhere: full defense option « Charisma » (shared/combat.ts) |
+| Agile Defender | RG 127 | 3 |  | elsewhere: Full Defense with Agility instead of Willpower (shared/combat.ts fullDefenseChoices) |
+| Too Pretty To Hit | RG 127 | 3 |  | elsewhere: Full Defense with Charisma instead of Willpower (shared/combat.ts fullDefenseChoices) |
 | College Education | SASS 31 | 2 | limit:mental +1 (if skills-knowledge-academic) |  |
 | The Beast's Way | SG 176 | 20 | skill:animal_handling +1 |  |
 | The Spiritual Way | SG 178 | 20 | skillGroup:conjuring +1 |  |

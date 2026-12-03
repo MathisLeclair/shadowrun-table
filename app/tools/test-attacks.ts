@@ -5,7 +5,7 @@ import { startServer, login, client, settle } from './test-client.ts';
 import { launcherRounds } from '../client/modules/sheet/inventory.ts';
 import { combineEnv, environmentFor, toxinOutcome, TOXIN_BY_ID, stillActive, untilFor, areaEffectOf, pruneExpired } from '../shared/combat.ts';
 import { collectModifiers, poolModifiers, rollContext, derivedWithModifiers } from '../shared/modifiers.ts';
-import { rollScatter, blastOf, blastDvAt, blastReach, rangeFor, defenseLines, actionsForWeapon, unlockedActions, finalDamageType } from '../shared/combat.ts';
+import { rollScatter, blastOf, blastDvAt, blastReach, rangeFor, defenseLines, actionsForWeapon, unlockedActions, finalDamageType, fullDefenseChoices } from '../shared/combat.ts';
 import { CALLED_SHOT_DEF_BY_ID, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy } from '../shared/combat.ts';
 import {
   calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction, afflictionDice, extendUntil, escapeTestOf,
@@ -90,6 +90,22 @@ try {
     assert.deepEqual(u.defenses.map((a) => a.id), ['agile']);
     const melee = actionsForWeapon(anthony, { kind: 'melee' }).map((a) => a.id);
     assert.ok(melee.includes('finishing-move') && !melee.includes('flying-kick') && melee.includes('charge'));
+  });
+  await test('Full Defense variants (R&G p. 127): Agile Defender / Too Pretty to Hit replace Willpower, never add to it', () => {
+    // Jane's Chummer French name « Époustouflant »; a quality known only by its catalog id still counts.
+    const jane = { attributes: { WIL: 3, AGI: 5, CHA: 6 }, skills: [], weapons: [], qualities: [{ name: 'Époustouflant' }] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual(fullDefenseChoices(jane).map((c) => [c.def.id, c.value]), [['pretty', 6], ['full', 3]]);
+    const byId = { attributes: { WIL: 3, AGI: 5 }, skills: [], weapons: [], qualities: [{ name: 'Renamed', catalogId: '1d0c4278-501d-456f-ab63-69afee6fbf95' }] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual(fullDefenseChoices(byId).map((c) => c.def.id), ['agile', 'full']);
+    const both = { attributes: { WIL: 3, AGI: 5, CHA: 6 }, skills: [], weapons: [], qualities: [{ name: 'Agile Defender' }, { name: 'Too Pretty To Hit' }] } as unknown as ActorLike; // partial actor fixture
+    const r = defenseLines(both, { kind: 'ranged' }, { options: ['full', 'agile', 'pretty'] });
+    assert.deepEqual(r.lines.map((l) => [l.key, l.value]), [['pretty', 6]], 'the best one ticked, alone');
+    assert.equal(r.ini, 10);
+    const later = defenseLines(both, { kind: 'ranged' }, { options: ['pretty'], turnBoosts: ['agile'] });
+    assert.deepEqual(later.lines.map((l) => [l.key, l.value]), [['agile', 5]], 'the variant paid this turn stays');
+    assert.equal(later.ini, 0);
+    const none = { attributes: { WIL: 3, AGI: 5 }, skills: [], weapons: [], qualities: [] } as unknown as ActorLike; // partial actor fixture
+    assert.deepEqual(defenseLines(none, { kind: 'ranged' }, { options: ['agile'] }).lines, [], 'locked without the quality');
   });
   await test('defense lines: one active defense, full defense paid once per turn, reach, prior defenses', () => {
     const actor = { attributes: { WIL: 3, AGI: 5 }, skills: [{ id: 'gymnastics', rating: 4 }, { id: 'unarmed_combat', rating: 2 }], weapons: [] } as unknown as ActorLike; // partial actor fixture
@@ -336,6 +352,15 @@ try {
     assert.equal(a.dv, 7);
     assert.equal(a.ap, -5);
     atkId = a.id;
+  });
+  await test('sheet « Full defense »: Agile Defender line recomputed from Anthony’s AGI; a quality he lacks counts as mod.', async () => {
+    const agi = gm.state.actors.pc_anthony.attributes.AGI;
+    const r: any = await p1.send('dice/roll', { actorId: 'pc_anthony', attr: 'REA', attr2: 'INT', test: 'defense', label: 'Full defense', bonus: [{ label: 'Agile Defender', value: 40 }] });
+    assert.ok(r.breakdown.includes(`Agile Defender +${agi}`), r.breakdown);
+    assert.doesNotMatch(r.breakdown, /\+40/);
+    const r2: any = await p1.send('dice/roll', { actorId: 'pc_anthony', attr: 'REA', attr2: 'INT', test: 'defense', label: 'Full defense', bonus: [{ label: 'Too Pretty to Hit', value: 4 }] });
+    assert.doesNotMatch(r2.breakdown, /Too Pretty/);
+    assert.match(r2.breakdown, /mod\. \+4/);
   });
   await test('the player cannot defend for the NPC; the player sees the attack', async () => {
     await rejects(p1.send('attack/defend', { attackId: atkId }), /Only the target/);

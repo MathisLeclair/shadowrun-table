@@ -27,7 +27,7 @@ import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION } from '../lib/runner-fi
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
 import { recordAction } from '../lib/combat-actions.ts';
-import { splitPool } from '../../shared/combat.ts';
+import { splitPool, fullDefenseChoices, fullDefenseLabel } from '../../shared/combat.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
 import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
@@ -511,10 +511,15 @@ const BONUS_FIELDS = ['rating', 'level', 'choice', 'catalogId', 'name'];
 
 /**
  * Value of a named pool line a player's sheet sends ('dice/roll' bonus), recomputed from the actor; null = not one of them.
- * « WIL »: total defense (REA + INT + WIL); « Firewall »: Matrix defense (INT + Firewall) / biofeedback (WIL + Firewall).
+ * « WIL »: total defense (REA + INT + WIL), or the quality that replaces Willpower (« Agile Defender » AGI, « Too Pretty
+ * to Hit » CHA…, Run & Gun p. 127) when the actor has it; « Firewall »: Matrix defense (INT + Firewall) / biofeedback (WIL + Firewall).
  */
 function playerBonus(actor: Actor, label: string, { skillId, test, A1, A2 }: { skillId: string | null; test: string | null; A1: string | null; A2: string | null }): number | null {
   if ((label === 'WIL' || label === 'VOL') && test === 'defense') return attr(actor, 'WIL'); // « VOL »: older clients
+  if (test === 'defense') {
+    const full = fullDefenseChoices(actor).find((c) => fullDefenseLabel(c.def) === label);
+    if (full) return full.value;
+  }
   if (label === 'Firewall' && !skillId && !A2 && (test === 'biofeedback' || A1 === 'INT') && actor.matrix) return clampInt(actor.matrix.firewall, 0, 20);
   return null;
 }

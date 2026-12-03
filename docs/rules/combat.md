@@ -106,6 +106,14 @@ REA + INT + `defenseLines()`: one active defense ('dodge'|'parry'|'block'|'full'
 SR5 p. 189, 205; a known passenger's own lines replace the cover, vehicle and passenger ticks: [vehicles](vehicles.md#passengers-sr5-p-189-205)), fire mode, action, area −2, reach difference, −1 per defense already made this Combat Turn. Net hits ≤ 0
 → missed. Dodge also works against ranged attacks (SR5 p. 191; Chummer's data lists it for melee only).
 
+**Full Defense variants** (Run & Gun p. 127): Agile Defender (AGI), Too Pretty to Hit (CHA), Acrobatic Defender
+(Gymnastics), Perceptive Defender (Perception) are used *in place of* Willpower, so 'full' / 'agile' / 'acrobatic' /
+'perceptive' / 'pretty' are one Full Defense: one per Combat Turn (`FULL_DEFENSE_IDS`; the one paid this turn stays, else the
+best one ticked), never added together. Unlocked by the quality's name (English, French, Chummer's « Époustouflant »), its
+notes or its `catalogId` (`unlockIds`). The sheet's « Full defense » rolls the best of them (`fullDefenseChoices`); the server
+recomputes that line (`playerBonus`: « WIL » or the quality's English name). Not applied: the Physical / Mental limit of
+Acrobatic / Perceptive Defender.
+
 **Cover read from the map** (SR5 p. 189-190, `shared/vision.ts coverBetween`, a suggestion: the chips stay editable):
 - 5 rays from the attacker's cell centre to the target's centre and 4 inset corners (the rays of vision). A ray is
   opaque through a sight-blocking cell (`# o m t`, closed door, void) or sight segment (end cells excluded); low when
