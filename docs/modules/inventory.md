@@ -15,7 +15,10 @@ clears them. Display: `sheet/common.tsx itemLabel(item)` (FR: nameFr › name; E
 other name in the tooltip), `categoryLabel`, `modeLabel` (FR CC/SA/TR/TA, EN SS/SA/BF/FA), `damageLabel` (FR « E » =
 Stun). The stored `name` is never changed. A weapon ammo without reload type (Foundry « 14 ») takes the catalog's
 (« 14(c) ») when the capacity matches (`fillItemNames` returns true then and the caller runs `normalizeActor` again, so
-`ammoType` follows at once). Log / error params name items with `biName(item)` = `{ fr, en }` (format.ts picks the
+`ammoType` follows at once). A melee weapon whose damage has its owner's Strength baked in (Foundry: « 11P » for a
+(STR+5)P Nodachi at STR 6) gets the catalog formula back (`shared/sr5.ts strDamageFormula`: only when the formula gives
+exactly the stored value at the natural or augmented STR, same type and element; a typed value stays), so it follows
+STR; the Foundry import does the same (`convert-actor.ts weaponOf`). Log / error params name items with `biName(item)` = `{ fr, en }` (format.ts picks the
 viewer's language); a weapon attack roll carries `labelI18n { key: 'Attack — {weapon}', params: { weapon: { fr, en } } }`
 (`sheet/common.tsx` `rollLabel`).
 

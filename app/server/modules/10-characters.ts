@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey } from '../../shared/sr5.ts';
+import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey, strDamageFormula } from '../../shared/sr5.ts';
 import { uid, deepClone, nuyen as fmtNuyen } from '../../shared/util.ts';
 import {
   ITEM_LISTS, PLAYER_ITEM_FIELDS, PLAYER_ACTOR_KEYS, MERGE_KEYS, normalizeActor, blankActor, healthStatus, categoryToSkill,
@@ -651,6 +651,13 @@ function suffixedName(stored: string, e: Loose): { en?: string; fr?: string } | 
   return { en: e.name ? `${e.name} ${m[2]}` : undefined, fr: e.nameFr || e.name ? `${e.nameFr || e.name} ${m[2]}` : undefined };
 }
 
+/** The STR an import may have baked into a melee weapon: natural, and with the augmented bonus (SR5 +4 max). */
+function strengthsOf(a: Actor): number[] {
+  const nat = Number(a.attributes?.STR) || 0;
+  const aug = Math.min(4, Number(a.augmented?.STR) || 0);
+  return aug ? [nat, nat + aug] : [nat];
+}
+
 function fillItemNames(a: Actor): boolean {
   let ammoChanged = thrownGearToWeapons(a);
   for (const [list, files] of Object.entries(NAME_CATALOGS)) {
@@ -693,6 +700,12 @@ function fillItemNames(a: Actor): boolean {
       if (e.category && !it.categoryEn && (!it.category || [catNorm(e.category), catNorm(e.categoryFr)].includes(catNorm(it.category)))) {
         it.categoryEn = e.category;
         if (!it.categoryFr) it.categoryFr = e.categoryFr || e.category;
+      }
+      // A melee weapon with its owner's Strength baked in (« 11P » for a (STR+5)P Nodachi at STR 6): the formula back, so
+      // it follows STR (augmentations, drugs, injuries…).
+      if (list === 'weapons' && it.catalogId && e.stats?.damage) {
+        const f = strDamageFormula(it.damage, e.stats.damage, strengthsOf(a));
+        if (f) it.damage = f;
       }
       // Weapon ammo without its reload type (Foundry « 14 »): the catalog's (« 14(c) ») when the capacity is the same.
       if (list === 'weapons' && it.catalogId && e.stats?.ammo) {
