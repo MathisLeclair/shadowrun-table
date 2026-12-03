@@ -28,7 +28,7 @@ import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor,
   maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
-import { targetCandidates, attackMap, tokenOfActor, turnInfo } from '../combat/attack-common.ts';
+import { targetCandidates, attackMap, tokenOfActor, turnInfo, aboardToken } from '../combat/attack-common.ts';
 import { isLauncherProfile, launcherRounds } from './inventory.ts';
 import type { Actor, FireInfo, GameView, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
@@ -194,6 +194,10 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
     return want && candidates.some((c) => c.token.id === want) ? want : '';
   });
   const target = candidates.find((c) => c.token.id === targetId) || null;
+  // A vehicle with people aboard: shoot the vehicle, or one of them through it (SR5 p. 205; server 33-attacks passengerId).
+  const aboard = target?.token.vehicleId ? aboardToken(game, target.token) : [];
+  const [passengerPick, setPassengerPick] = useState('');
+  const passengerId = aboard.some((a) => a.actorId === passengerPick) ? passengerPick : '';
   // Multiple Attacks (SR5 p. 196): the weapon at several targets, the pool split; at most half the weapon's skill.
   const [multiOn, setMultiOn] = useState(false);
   const [multiTargets, setMultiTargets] = useState<string[]>([]);
@@ -205,7 +209,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const toggleMultiTarget = (id: string, on: boolean) => setMultiTargets(on ? [...multiTargets.filter((x) => x !== id), id].slice(-maxMulti) : multiTargets.filter((x) => x !== id));
   // Called shot at a vehicle component (Run & Gun p. 115), when the target is a vehicle token.
   const [calledShot, setCalledShot] = useState('');
-  const vShot = target?.token.vehicleId && weapon ? CALLED_SHOT_BY_ID[calledShot] || null : null;
+  const vShot = target?.token.vehicleId && weapon && !passengerId ? CALLED_SHOT_BY_ID[calledShot] || null : null;
   // Called shot at a character (SR5 p. 195-196, Run & Gun p. 111-115): the shots this attack can make (the table's list, the
   // weapon, martial art training — the GM may make any —, Reversal only against the one who holds the attacker, out of combat).
   const charShotOk = !!weapon && !target?.token.vehicleId && !isAreaWeapon(weapon) && action?.kind !== 'test' && actionId !== 'called-shot' && !(multiOk && multiOn);
@@ -388,6 +392,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         if (point && area && aim && useAim) payload.point = point;
         else if (multi) payload.targets = multi;
         else if (targetId) payload.targetTokenId = targetId;
+        if (!multi && targetId && passengerId && !area) payload.passengerId = passengerId;
         if (actionId) payload.actionId = actionId;
         if (vShot && targetId) payload.calledShot = vShot.id;
         else if (cShot) {
@@ -501,7 +506,12 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
           <span className="field-label">{area ? t('Target / aimed point') : t('Target')}</span>
           <Select value={targetId} onChange={setTargetId} options={[{ value: '', label: candidates.length ? t('— none —') : t('— no token on the map —') }, ...candidates.map((c) => ({ value: c.token.id, label: c.name + (c.meters !== null ? ` · ${c.meters} m` : '') + (c.range ? ` · ${t(c.range.label)}${c.range.mod ? ` ${c.range.mod}` : ''}` : '') }))]} />
         </div>}
-        {target?.token.vehicleId && weapon && <div className="row wrap gap-s">
+        {aboard.length > 0 && !(multiOk && multiOn) && !area && <div className="row wrap gap-s">
+          <span className="field-label">{t('Aim at')}</span>
+          <Select value={passengerId} onChange={setPassengerPick} options={[{ value: '', label: t('the vehicle') }, ...aboard.map((a) => ({ value: a.actorId, label: t('{name} (aboard)', { name: a.name }) }))]} />
+          {passengerId && <span className="faint small">{t('Through the vehicle: Good Cover +4, cramped −2, its Armor on the soak')} <BookRef source="SR5" page={205} /></span>}
+        </div>}
+        {target?.token.vehicleId && weapon && !passengerId && <div className="row wrap gap-s">
           <span className="field-label">{t('Called shot')}</span>
           <Select value={calledShot} onChange={setCalledShot} options={[{ value: '', label: t('— none —') }, ...VEHICLE_CALLED_SHOTS.map((x) => ({ value: x.id, label: `${t(x.label)} (${x.mod})` }))]} />
           {vShot && <span className="faint small">{t(vShot.note)} <BookRef source={vShot.source} page={vShot.page} /></span>}

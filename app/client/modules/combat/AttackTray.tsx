@@ -9,7 +9,7 @@ import { attr, derive } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
 import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
-import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
+import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, PASSENGER_REPLACES, defenseLines, isUnlocked, unlockNames, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
 import { HoldsPanel, myHolds } from './Holds.tsx';
 import { ownsActorId, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
@@ -357,6 +357,8 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   const [explode, setExplode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RollReply | null>(null);
+  // « Passenger in a vehicle » ticked by hand: the vehicle's Armor is added on the soak (SR5 p. 205).
+  const [vehicleArmor, setVehicleArmor] = useState(0);
   if (!actor) {
     return (
       <Overlay title={t('Defense')} onClose={onClose} width={420}>
@@ -390,7 +392,8 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   const go = async () => {
     setBusy(true);
     try {
-      const r = await send<RollReply>('attack/defend', { attackId: atk.id, options: [...options], situations: [...situations], modifier, explode });
+      const manualPassenger = !atk.passenger && situations.has('passenger');
+      const r = await send<RollReply>('attack/defend', { attackId: atk.id, options: [...options], situations: [...situations], modifier, explode, ...(manualPassenger ? { vehicleArmor } : {}) });
       setResult(r);
     } catch {
     } finally {
@@ -428,12 +431,24 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
             </div>
             <div className="field-label">{t('Situation')}</div>
             <div className="row wrap gap-s">
-              {DEFENSE_SITUATIONS.filter((s: { ranged?: boolean }) => !(s.ranged && melee)).map((s: (typeof DEFENSE_SITUATIONS)[number]) => (
+              {DEFENSE_SITUATIONS.filter((s: { id: string; ranged?: boolean }) => !(s.ranged && melee) && !(atk.passenger && PASSENGER_REPLACES.has(s.id))).map((s: (typeof DEFENSE_SITUATIONS)[number]) => (
                 <button key={s.id} className={'chip' + (situations.has(s.id) ? ' on' : '')} onClick={() => toggle(situations, setSituations, s.id)}>
                   {t(s.name)} {signed(s.value)}
                 </button>
               ))}
             </div>
+            {atk.passenger && !atk.passenger.manual && (
+              <div className="faint small">
+                {t('Aboard {vehicle}: its cover counts, and its Armor {n} is added on the soak', { vehicle: atk.passenger.name, n: atk.passenger.armor })} <BookRef source="SR5" page={205} />
+              </div>
+            )}
+            {!atk.passenger && situations.has('passenger') && (
+              <label className="row gap-s small">
+                <span>{t("The vehicle's Armor (added on the soak)")}</span>
+                <NumberInput small value={vehicleArmor} min={0} max={60} onChange={setVehicleArmor} />
+                <BookRef source="SR5" page={205} />
+              </label>
+            )}
             {coverHint && (
               <div className="atk-cover-hint">
                 <span className="chip atk-cover-chip">
@@ -657,8 +672,10 @@ export function SoakDialog({ game, atk, onClose }: DialogProps) {
     // Astral combat: no armor (SR5 p. 315).
     armor = atk.astral ? 0 : derivedWithModifiers(actor, mods).armor || 0;
   } catch {}
+  // Aboard a vehicle: its Armor is added (SR5 p. 205), as the server rolls it (10-characters extraArmor).
+  const vehArmor = atk.astral ? 0 : Math.max(0, Number(atk.passenger?.armor) || 0);
   const ap = Number(atk.ap) || 0;
-  const modArmor = Math.max(0, armor + ap);
+  const modArmor = Math.max(0, armor + vehArmor + ap);
   const dv = atk.modifiedDv ?? atk.dv ?? 0;
   const edgeMax: number = attr(actor, 'EDG');
   const total = Math.max(0, attr(actor, atk.astral?.soak || 'BOD') + modArmor + modifier + (explode ? edgeMax : 0));
@@ -699,10 +716,16 @@ export function SoakDialog({ game, atk, onClose }: DialogProps) {
                 <span>{t('armor')}</span>
                 <b>+{armor}</b>
               </span>
+              {vehArmor ? (
+                <span className="sh-rd-part">
+                  <span>{t('vehicle armor')}</span>
+                  <b>+{vehArmor}</b>
+                </span>
+              ) : null}
               {ap ? (
                 <span className={'sh-rd-part' + (ap < 0 ? ' bad' : '')}>
                   <span>{t('AP')}</span>
-                  <b>{signed(Math.max(ap, -armor))}</b>
+                  <b>{signed(Math.max(ap, -(armor + vehArmor)))}</b>
                 </span>
               ) : null}
               {modifier ? (

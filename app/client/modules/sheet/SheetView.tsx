@@ -14,7 +14,7 @@ import { RollDialog } from './RollDialog.tsx';
 import { SummaryTab } from './tab-summary.tsx';
 import { SkillsTab } from './tab-skills.tsx';
 import { CombatTab } from './tab-combat.tsx';
-import { MagicTab, MatrixTab, GearTab, ContactsTab, QualitiesTab, NotesTab, HistoryTab, NpcTab } from './tab-misc.tsx';
+import { MagicTab, MatrixTab, GearTab, VehiclesTab, ContactsTab, QualitiesTab, NotesTab, HistoryTab, NpcTab } from './tab-misc.tsx';
 import { RunsTab } from './tab-runs.tsx';
 import { InventoryTab } from './tab-inventory.tsx';
 import { slugify } from './sheet-data.ts';
@@ -242,6 +242,7 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
     showMagic && { id: 'magic', label: t('Magic') },
     showMatrix && { id: 'matrix', label: t('Matrix') },
     { id: 'gear', label: t('Gear') },
+    (s.edit || (actor.vehicles || []).length > 0) && { id: 'vehicles', label: t('Vehicles') },
     !s.edit && { id: 'inventory', label: t('Inventory') },
     { id: 'contacts', label: t('Contacts & SIN') },
     { id: 'qualities', label: t('Qualities') },
@@ -258,6 +259,7 @@ export default function SheetView({ game, actorId }: { game: GameView; actorId: 
     magic: () => <MagicTab s={s} />,
     matrix: () => <MatrixTab s={s} />,
     gear: () => <GearTab s={s} />,
+    vehicles: () => <VehiclesTab s={s} />,
     inventory: () => <InventoryTab s={s} />,
     contacts: () => <ContactsTab s={s} />,
     qualities: () => <QualitiesTab s={s} />,

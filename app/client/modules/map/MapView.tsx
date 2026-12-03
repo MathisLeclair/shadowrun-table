@@ -19,6 +19,7 @@ import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusTe
 import { t, tk, tn, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
+import { openInterior } from '../sheet/interior.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
 import { setTarget, setAimPoint, PENDING } from '../combat/attack-common.ts';
 import { cellDistance, rangeFor, rangeClass, rangeReport, PRONE_STATUS, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
@@ -1058,6 +1059,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     onDblClick(info) {
       if (rulerRef.current || drawOnRef.current) return;
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
+      // A vehicle: its interior (who is aboard, seats); a character: its sheet.
+      if (tok?.vehicleId && tok.actorId && actors[tok.actorId]) return openInterior(tok.actorId, tok.vehicleId);
       if (tok?.actorId && actors[tok.actorId] && (isGM || ownsToken(tok) || tok.disposition === 'pc')) openSheet(tok.actorId);
     },
     onContext(info) {

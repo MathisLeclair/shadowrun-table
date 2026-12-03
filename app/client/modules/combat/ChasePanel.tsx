@@ -6,10 +6,11 @@ import { Button, NumberInput, Select, Toggle, confirmAction } from '../../lib/ui
 import { send } from '../../lib/net.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import {
-  CHASE_ACTIONS, CHASE_ACTION_LABELS, CHASE_RANGES, CHASE_RANGE_LABELS, CHASE_RANGE_METERS, TERRAINS, chaseActionNeedsShort, controlOf, vehicleDestroyed,
+  CHASE_ACTIONS, CHASE_ACTION_LABELS, CHASE_RANGES, CHASE_RANGE_LABELS, CHASE_RANGE_METERS, TERRAINS, chaseActionNeedsShort, controlOf, isDrone, vehicleDestroyed,
   type ChaseActionId,
 } from '/shared/vehicles.ts';
 import { BookRef } from '../books/BookRef.tsx';
+import { aboardList, interiorMap, openInterior } from '../sheet/interior.tsx';
 import type { Actor, ChaseEnvironment, ChaseRange, ChaseVehicle, GameView, Vehicle } from '../../../shared/types.ts';
 
 const act = (type: string, payload: object = {}) => send(type, payload).catch(() => null);
@@ -78,6 +79,8 @@ function ChaseRow({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
   const owner = sheet(game, cv.actorId);
   const v: Vehicle | undefined = owner?.vehicles?.find((x) => x.id === cv.vehicleId);
   const mine = canDrive(game, cv);
+  const inside = v ? interiorMap(game, v) : null;
+  const aboard = aboardList(game, inside);
   const [open, setOpen] = useState(false);
   const [threshold, setThreshold] = useState(1);
   const [action, setAction] = useState<ChaseActionId>(cv.role === 'quarry' ? 'breakAway' : 'catchUp');
@@ -96,6 +99,8 @@ function ChaseRow({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
       {cv.role === 'quarry' ? <span className="badge badge-amber">{t('quarry')}</span> : null}
       {flag('uncontrolled', tk('out of control'), 'badge-red')}{flag('lost', tk('lost'), 'badge-dim')}{flag('crashed', tk('crashed'), 'badge-red')}{flag('hidden', tk('hidden'), 'badge-dim')}
       {v && vehicleDestroyed(v) ? <span className="badge badge-red">{t('destroyed')}</span> : null}
+      {v && !isDrone(v) && (gm || mine || inside) && <Button small variant="ghost" onClick={() => openInterior(cv.actorId, cv.vehicleId)}
+        title={aboard.length ? `${t('Aboard')}: ${aboard.map((a) => a.actor?.name || a.token.name).join(', ')}` : t('Interior')}>🚘{aboard.length ? ` ${aboard.length}` : ''}</Button>}
       {(mine || gm) && !cv.crashed && <Button small variant={open ? 'accent' : 'ghost'} onClick={() => setOpen(!open)}>{t('Act')}</Button>}
     </div>
     {cv.role === 'pursuer' && <div className="chase-ranges">

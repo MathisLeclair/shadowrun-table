@@ -1,0 +1,187 @@
+// Vehicle interior window (global, registry.ts): the inside map of a vehicle in a floating panel over whatever is on screen —
+// opened by double-clicking a vehicle token, the « Interior » button of a vehicle card or of the chase panel (no street map
+// needed). Players drag their runner to a seat; the driver's seat puts its sitter at the controls (server: 34-vehicles
+// vehicle/board, vehicle/leave, maps/moveToken; server/lib/interiors.ts). The GM furnishes the map in the Maps tab.
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Button, Select, Toggle } from '../../lib/ui.tsx';
+import { send, type GameProps } from '../../lib/net.ts';
+import { useUI, setUI, goTab, openSheet } from '../../lib/ui-store.ts';
+import { t } from '../../lib/i18n.ts';
+import { MapCanvas, type MapHandlers } from '../map/MapCanvas.tsx';
+import type { MapRenderer, MapScene } from '../map/renderer.ts';
+import type { GameMap, GameView, Token, Vehicle, ViewActor } from '../../../shared/types.ts';
+import './interior.css';
+
+/** Open the interior window of a vehicle. */
+export function openInterior(actorId: string, vehicleId: string): void {
+  setUI({ interior: { actorId, vehicleId } });
+}
+
+/** The interior map of a vehicle as this user receives it (GM: all maps; players: `interiors`, or the shown map). */
+export function interiorMap(game: GameView, v: Vehicle | null | undefined): GameMap | null {
+  const id = v?.interiorMapId;
+  if (!id) return null;
+  return game.interiors?.[id] || game.maps?.[id] || null;
+}
+
+/** People aboard (character tokens on the interior) with their actor, for the vehicle cards and the window. */
+export function aboardList(game: GameView, map: GameMap | null): Array<{ token: Token; actor: ViewActor | null }> {
+  return (map?.tokens || []).filter((tk) => tk.actorId && !tk.vehicleId).map((tk) => ({ token: tk, actor: game.actors?.[tk.actorId!] || null }));
+}
+
+const quiet = () => {};
+
+export default function InteriorWindow({ game }: GameProps) {
+  const ui = useUI();
+  const open = ui.interior as { actorId: string; vehicleId: string } | null | undefined;
+  const owner = open ? game.actors?.[open.actorId] : null;
+  if (!open || !owner) return null;
+  // A player sees an NPC's vehicle only through its interior map (no sheet): a stand-in named after the map.
+  const shownMap = Object.values(game.interiors || {}).find((m) => m.interior?.actorId === open.actorId && m.interior.vehicleId === open.vehicleId);
+  const vehicle = ('vehicles' in owner ? (owner.vehicles || []).find((v) => v?.id === open.vehicleId) : null)
+    || (shownMap ? { id: open.vehicleId, name: shownMap.name, interiorMapId: shownMap.id } as Vehicle : null);
+  if (!vehicle) return null;
+  return <Panel key={`${open.actorId}:${open.vehicleId}`} game={game} owner={owner} vehicle={vehicle} />;
+}
+
+function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; vehicle: Vehicle }) {
+  const gm = game.me.role === 'gm';
+  const mine = new Set(game.me.characterIds || []);
+  const map = interiorMap(game, vehicle);
+  const canManage = gm || mine.has(owner.id) || (!!vehicle.driverId && mine.has(vehicle.driverId));
+  const inChase = !!game.chase?.active && game.chase.vehicles.some((cv) => cv.actorId === owner.id && cv.vehicleId === vehicle.id && !cv.crashed);
+  const aboard = aboardList(game, map);
+  const aboardIds = new Set(aboard.map((a) => a.token.actorId));
+  const driverId = vehicle.control === 'auto' ? null : vehicle.driverId || owner.id;
+  const driver = driverId ? game.actors?.[driverId] : null;
+  const [busy, setBusy] = useState(false);
+  const [gmPick, setGmPick] = useState('');
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => ({ x: Math.max(16, window.innerWidth - 460), y: 90 }));
+
+  const run = async (p: Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await p;
+    } catch {
+      // error toast shown by send()
+    } finally {
+      setBusy(false);
+    }
+  };
+  const board = (passengerId: string) => run(send('vehicle/board', { actorId: owner.id, vehicleId: vehicle.id, passengerId }));
+  const leave = (passengerId: string) => run(send('vehicle/leave', { passengerId }));
+  const close = () => setUI({ interior: null });
+
+  // Drag the window by its title bar.
+  const drag = (e: ReactPointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, input, select, label')) return;
+    const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
+    const move = (ev: PointerEvent) => setPos({ x: Math.max(0, Math.min(window.innerWidth - 120, ev.clientX - sx)), y: Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - sy)) });
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  // My runners who could get in (players), or anyone (GM: the PCs and the characters on the shown map).
+  const candidates = useMemo(() => {
+    const ids = gm
+      ? [...new Set([
+        ...Object.values(game.actors || {}).filter((a) => a?.type === 'pc').map((a) => a.id),
+        ...(game.maps?.[game.scene?.activeMapId || '']?.tokens || []).filter((tk) => tk.actorId && !tk.vehicleId).map((tk) => tk.actorId as string),
+      ])]
+      : [...mine];
+    return ids.filter((id) => !aboardIds.has(id) && game.actors?.[id]).map((id) => game.actors[id]);
+  }, [gm, game.actors, game.maps, game.scene?.activeMapId, aboard.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return <div className="vi-window" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label={t('{vehicle} — interior', { vehicle: vehicle.name })}>
+    <div className="vi-head" onPointerDown={drag}>
+      <b className="vi-title">🚘 {vehicle.name}</b>
+      <span className="muted small">{owner.name}</span>
+      <button className="vi-close" title={t('Close')} onClick={close}>✕</button>
+    </div>
+    <div className="vi-bar small">
+      <span title={t('Who drives: the one in the driver\'s seat')}>{t('Driver')}: <b>{vehicle.control === 'auto' ? t('Autopilot') : driver?.name || '—'}</b></span>
+      {inChase
+        ? <span className="badge badge-amber">{t('In a chase: moving')}</span>
+        : canManage
+          ? <Toggle value={!!vehicle.moving} onChange={(v) => send('vehicle/control', { actorId: owner.id, vehicleId: vehicle.id, moving: v }).catch(quiet)} label={t('Moving')}
+            title={t('People aboard get +3 on defense while it moves (SR5 p. 189)')} />
+          : <span className="badge badge-dim">{vehicle.moving ? t('Moving') : t('Parked')}</span>}
+      {gm && map?.interior && owner.type !== 'pc' && <Toggle value={!!map.interior.shown} label={t('Players see inside')}
+        onChange={(v) => send('vehicle/interior', { actorId: owner.id, vehicleId: vehicle.id, shown: v }).catch(quiet)} />}
+    </div>
+    {map
+      ? <InteriorCanvas game={game} map={map} />
+      : <div className="vi-empty">
+        {gm || canManage || owner.type === 'pc'
+          ? <Button variant="primary" disabled={busy} onClick={() => run(send('vehicle/interior', { actorId: owner.id, vehicleId: vehicle.id }))}>{t('Make the interior')}</Button>
+          : <span className="muted">{t('You can\'t see inside.')}</span>}
+      </div>}
+    <div className="vi-people">
+      {aboard.length > 0 && <div className="vi-row">
+        <span className="small muted">{t('Aboard')}:</span>
+        {aboard.map(({ token, actor }) => <span className="vi-chip" key={token.id}>
+          <a onClick={() => actor && openSheet(actor.id)}>{actor?.name || token.name}</a>
+          {(gm || mine.has(token.actorId!)) && <button className="vi-x" disabled={busy} title={t('Get out')} onClick={() => leave(token.actorId!)}>⏏</button>}
+        </span>)}
+      </div>}
+      {(map || gm || owner.type === 'pc' || canManage) && <div className="vi-row">
+        {gm
+          ? <>
+            <Select value={gmPick} onChange={setGmPick} options={[{ value: '', label: t('Who gets in…') }, ...candidates.map((a) => ({ value: a.id, label: a.name }))]} />
+            <Button small disabled={!gmPick || busy} onClick={() => { board(gmPick); setGmPick(''); }}>{t('Get in')}</Button>
+          </>
+          : candidates.map((a) => <Button small key={a.id} disabled={busy} onClick={() => board(a.id)}>{t('{name} gets in', { name: a.name })}</Button>)}
+      </div>}
+      <div className="vi-foot small faint">
+        {t('Drag your runner to a seat; whoever sits in the driver’s seat drives.')}
+        {gm && map && <> <a onClick={() => { setUI({ mapsEditId: map.id }); goTab('maps'); }}>{t('Edit in Maps')}</a></>}
+      </div>
+    </div>
+  </div>;
+}
+
+/** The interior map: drag your own tokens (GM: any) from cell to cell; double-click a token for its sheet. */
+function InteriorCanvas({ game, map }: { game: GameView; map: GameMap }) {
+  const gm = game.me.role === 'gm';
+  const mine = new Set(game.me.characterIds || []);
+  const rRef = useRef<MapRenderer | null>(null);
+  const dragRef = useRef<Token | null>(null);
+  const scene = useMemo((): MapScene => ({
+    map, actors: game.actors, role: gm ? 'gm' : 'player', me: game.me, selected: new Set(), gmLayer: false, editor: false, fog: null, unseen: null,
+  }), [map, game.actors, game.me, gm]);
+  const handlers: MapHandlers = {
+    onDown(info) {
+      const tok = rRef.current?.tokenAt(info.fx, info.fy);
+      if (!tok || !(gm || (tok.actorId && mine.has(tok.actorId)))) return false;
+      dragRef.current = tok;
+      return true;
+    },
+    onMove(info) {
+      const tok = dragRef.current;
+      if (tok) rRef.current?.setOverlay({ ghosts: [{ token: tok, x: info.cx, y: info.cy }] });
+    },
+    onUp(info, moved) {
+      const tok = dragRef.current;
+      dragRef.current = null;
+      rRef.current?.setOverlay(null);
+      if (!tok || !moved || (info.cx === tok.x && info.cy === tok.y)) return;
+      send('maps/moveToken', { mapId: map.id, tokenId: tok.id, x: info.cx, y: info.cy }).catch(quiet);
+    },
+    onCancel() {
+      dragRef.current = null;
+      rRef.current?.setOverlay(null);
+    },
+    onDblClick(info) {
+      const tok = rRef.current?.tokenAt(info.fx, info.fy);
+      if (tok?.actorId && game.actors?.[tok.actorId]) openSheet(tok.actorId);
+    },
+  };
+  return <div className="vi-canvas">
+    <MapCanvas key={`${map.id}:${map.width}x${map.height}`} rendererRef={rRef} scene={scene} handlers={handlers} />
+    <button className="vi-fit" title={t('Re-center')} onClick={() => rRef.current?.fit()}>⤢</button>
+  </div>;
+}

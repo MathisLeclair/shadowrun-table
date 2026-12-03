@@ -1,0 +1,28 @@
+/* Vehicle interior window (interior.tsx): floating over the page and the sheet modal (100), under the sheet dialogs (160);
+   draggable by its head, resizable from the corner. */
+.vi-window {
+  position: fixed; z-index: 120; width: 420px; height: 560px; min-width: 300px; min-height: 360px; max-width: 96vw; max-height: 92vh;
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2, var(--line)); border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55); resize: both; overflow: hidden;
+}
+.vi-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--panel2, var(--bg)); border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
+.vi-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vi-close { margin-left: auto; background: none; border: 0; color: var(--dim); cursor: pointer; font-size: 15px; }
+.vi-close:hover { color: var(--text); }
+.vi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.vi-canvas { position: relative; flex: 1; min-height: 160px; background: #05070a; }
+.vi-fit { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line2, var(--line)); background: var(--panel2, var(--panel)); color: var(--text); cursor: pointer; }
+.vi-fit:hover { border-color: var(--cyan); }
+.vi-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.vi-people { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.vi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.vi-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border: 1px solid var(--line); border-radius: 12px; }
+.vi-chip a { cursor: pointer; }
+.vi-x { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0 3px; }
+.vi-x:hover { color: var(--amber); }
+.vi-foot a { cursor: pointer; color: var(--cyan); }
+
+/* Phones: the window takes the width of the screen. */
+@media (max-width: 900px) {
+  .vi-window { left: 4px !important; right: 4px; width: auto; top: 60px !important; height: 70vh; resize: none; }
+}
