@@ -19,6 +19,31 @@ export function attackMap(game: GameView, ui: UIState = getUI()): GameMap | null
 export const tokenOfActor = (map: GameMap | null | undefined, actorId: ActorId | null | undefined): Token | null =>
   (map?.tokens || []).find((t) => t.actorId === actorId && !t.vehicleId) || null;
 
+/** Vehicle interiors this user receives (GM: every map; players: `interiors`). */
+const interiorsOf = (game: GameView): GameMap[] =>
+  [...Object.values(game.interiors || {}), ...Object.values(game.maps || {})].filter((m) => !!m?.interior);
+
+/** The interior map of the vehicle a vehicle token stands for, when this user sees it. */
+export function interiorOfToken(game: GameView, token: Token | null | undefined): GameMap | null {
+  if (!token?.vehicleId) return null;
+  return interiorsOf(game).find((m) => m.interior!.actorId === token.actorId && m.interior!.vehicleId === token.vehicleId) || null;
+}
+
+/** People aboard the vehicle of a vehicle token (to shoot one of them instead of the vehicle, SR5 p. 205). */
+export function aboardToken(game: GameView, token: Token | null | undefined): Array<{ actorId: ActorId; name: string }> {
+  const m = interiorOfToken(game, token);
+  return (m?.tokens || []).filter((t) => t.actorId && !t.vehicleId && (game.me?.role === 'gm' || !t.hidden))
+    .map((t) => ({ actorId: t.actorId as ActorId, name: game.actors?.[t.actorId as string]?.name || t.name || '?' }));
+}
+
+/** Where a character stands on a map: their token, else the token of the vehicle they are aboard (server: 33-attacks). */
+export function standingToken(game: GameView, map: GameMap | null | undefined, actorId: ActorId | null | undefined): Token | null {
+  const own = tokenOfActor(map, actorId);
+  if (own || !map || !actorId) return own;
+  const inside = interiorsOf(game).find((m) => (m.tokens || []).some((t) => t.actorId === actorId && !t.vehicleId));
+  return inside ? (map.tokens || []).find((t) => t.actorId === inside.interior!.actorId && t.vehicleId === inside.interior!.vehicleId) || null : null;
+}
+
 /** Toggle the user's target (null clears it). */
 export function setTarget(tokenId: string | null | undefined) {
   const cur = getUI().targetTokenId || null;
@@ -41,7 +66,7 @@ export interface TargetCandidate {
 export function targetCandidates(game: GameView, actorId: ActorId, weapon?: Weapon | null, actor?: ViewActor | null): TargetCandidate[] {
   const map = attackMap(game);
   if (!map) return [];
-  const me = tokenOfActor(map, actorId);
+  const me = standingToken(game, map, actorId);
   const mpc = Number(map.metersPerCell) || 1;
   return (map.tokens || [])
     .filter((t) => t.actorId && t.actorId !== actorId && (game.me?.role === 'gm' || !t.hidden))

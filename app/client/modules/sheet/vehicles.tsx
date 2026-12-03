@@ -21,6 +21,7 @@ import { fireOptions, usesAmmo } from './inventory.ts';
 import { fireSelectOptions } from './weapon-ui.tsx';
 import { attackMap, targetCandidates } from '../combat/attack-common.ts';
 import { SubChips, vehicleSlotsText } from './sublists.tsx';
+import { aboardList, interiorMap, openInterior } from './interior.tsx';
 import { ItemRef, BookRef } from '../books/BookRef.tsx';
 import type { Actor, Autosoft, AutosoftKind, ChaseEnvironment, GameView, Vehicle, VehicleBreakdowns, VehicleControl, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx, ShownRoll } from './types.ts';
@@ -88,6 +89,9 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
   const drivers = Object.values(game.actors || {}).filter((a) => a && 'attributes' in a && (a.id === actor.id || (gm ? true : mine(game, a.id)))) as Actor[];
   const setDamage = (n: number) => act('vehicle/damage', { actorId: actor.id, vehicleId: v.id, damage: n });
   const stat = (label: string, value: number | string, extra?: string) => <span key={label}><span className="faint">{t(label)}</span>{' '}<b>{value}</b>{extra ? <small className="red"> {extra}</small> : null}</span>;
+  // Its inside (seats, people aboard): vehicles, not drones (shared/interiors.ts, server/lib/interiors.ts).
+  const hasInside = !drone;
+  const aboard = aboardList(game, interiorMap(game, v));
   const [hOn, hOff] = splitStat(v.handling);
   const hText = hOn !== hOff ? `${st.handling}/${st.handlingOff}` : String(st.handling);
   // Two sides (wide card): what the vehicle is and its state on the left; controls, tests, weapons on the right.
@@ -113,6 +117,12 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
         <span className="mono small">{dmg}/{max}</span>
         <BookRef source="SR5" page={199} />
     </div>
+      {hasInside && <div className="row wrap gap-s small">
+        <Button small onClick={() => openInterior(actor.id, v.id)} title={t('The inside of the vehicle: seats, who is aboard')}>🚘 {t('Interior')}</Button>
+        {aboard.length > 0
+          ? <span><span className="faint">{t('Aboard')}:</span> {aboard.map((a) => a.actor?.name || a.token.name).join(', ')}</span>
+          : <span className="faint">{t('Nobody aboard')}</span>}
+      </div>}
       <VehicleExtras s={s} v={v} canAct={canAct} />
       {((v.autosofts || []).length > 0 || gm) && <div className="row wrap gap-s small">
         <span className="faint">{t('Autosofts')}</span>

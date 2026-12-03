@@ -752,5 +752,6 @@
   "Type a label": "Écris une étiquette",
   "This drawing is too small": "Ce dessin est trop petit",
   "A device on the grid, outside any host (Matrix tab › Grid)": "Un appareil sur la grille, hors de tout hôte (onglet Matrice › Grille)",
-  "Add Matrix device here": "Ajouter un appareil matriciel ici"
+  "Add Matrix device here": "Ajouter un appareil matriciel ici",
+  "Seat (vehicle)": "Siège (véhicule)"
 }

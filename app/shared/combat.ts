@@ -7,6 +7,7 @@
 // Labels are English source keys (tk); the UI renders them with t(), the server stores them as i18n params.
 import { attr } from './sr5.ts';
 import { buildGrid, canStep } from './vision.ts';
+import { passengerDefenseLines } from './interiors.ts';
 import type { LimitKey } from './sr5.ts';
 import type { ActorLike, AfflictionKind, AttackCover, AttrKey, Blast, BlastEffect, CombatState, DamageType, EffectUntil, GameMap, PhaseActionType, Point, SpentAction, Weapon } from './types.ts';
 
@@ -228,6 +229,8 @@ export interface DefenseAttack {
   reach?: number;
   /** A Feint of the attacker used up by this attack (Run & Gun p. 111-112): the defender's dice penalty. */
   feint?: number;
+  /** Aboard a vehicle, shot at from outside (SR5 p. 205): the passenger lines replace the cover / vehicle situations. */
+  passenger?: { moving: boolean; manual?: boolean } | null;
 }
 export interface DefenseLineOptions {
   options?: string[];
@@ -1541,7 +1544,11 @@ export const DEFENSE_SITUATIONS: DefenseSituationDef[] = [
   { id: 'prone', name: tk('Defender prone'), value: -2 },
   { id: 'in-melee', name: tk('In melee, targeted at range'), value: -3, ranged: true },
   { id: 'vehicle', name: tk('Inside a moving vehicle'), value: 3 },
+  // Shot at from outside while aboard (SR5 p. 205): Good Cover +4 and −2 cramped; the vehicle's Armor adds to the soak.
+  { id: 'passenger', name: tk('Passenger in a vehicle'), value: 2 },
 ];
+/** Situations a known passenger's own lines replace (no double cover). */
+export const PASSENGER_REPLACES = new Set(['cover-partial', 'cover-good', 'vehicle', 'passenger']);
 export const SITUATION_BY_ID: Record<string, DefenseSituationDef> = Object.fromEntries(DEFENSE_SITUATIONS.map((o) => [o.id, o]));
 
 /** Token status set by a Take Cover action (SR5 p. 166), cleared when the token moves. */
@@ -1688,9 +1695,13 @@ export function defenseLines(
     const diff = num(myW?.reach) + metatypeReach(actor) - num(attack?.reach);
     if (diff) lines.push({ label: tk('reach difference'), value: diff, key: 'reach' });
   }
+  // Someone the app knows is aboard: Good Cover +4, moving +3, cramped −2 (SR5 p. 189, 205), instead of the cover ticks.
+  const aboard = attack?.passenger && !attack.passenger.manual ? attack.passenger : null;
+  if (aboard) for (const l of passengerDefenseLines(aboard.moving)) lines.push({ label: l.label, value: l.value, key: `passenger-${l.value}` });
   for (const id of opts.situations || []) {
     const s = SITUATION_BY_ID[id];
     if (!s || (s.ranged && melee)) continue;
+    if (aboard && PASSENGER_REPLACES.has(id)) continue;
     lines.push({ label: s.name, value: s.value, key: id });
   }
   if (num(opts.prior) > 0) lines.push({ label: tk('previous defenses this turn'), value: -num(opts.prior), key: 'prior' });

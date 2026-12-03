@@ -78,7 +78,7 @@ const TOOLS: Array<{ id: ToolId; icon: string; label: string; key: string }> = [
   { id: 'select', icon: '➚', label: tk('tool::Select'), key: 's' },
 ];
 const PAINT = new Set<ToolId>(['brush', 'line', 'rect', 'outline', 'room', 'fill', 'eraser']);
-const PALETTE = ['.', ',', '#', 'D', 'W', '=', 'T', 'c', 'o', 'm', 'v', 'b', 's', 'e', '~', 'g', 'r', 'x', 't', '_', ' '];
+const PALETTE = ['.', ',', '#', 'D', 'W', '=', 'T', 'c', 'o', 'm', 'v', 'b', 's', 'e', '~', 'g', 'r', 'x', 't', '_', 'h', ' '];
 const TOOL_HELP: Partial<Record<ToolId, string>> = {
   brush: tk('Click and drag to paint. Alt+click or right-click: eyedropper.'),
   line: tk('Drag from the start point to the end point.'),

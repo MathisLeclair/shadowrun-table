@@ -102,8 +102,8 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
 ## Defense (SR5 p. 188)
 
 REA + INT + `defenseLines()`: one active defense ('dodge'|'parry'|'block'|'full'|'agile'|'acrobatic'|'perceptive'|
-'pretty'; turn-long ones paid once), situations ('cover-partial'|'cover-good'|'running'|'prone'|'in-melee'|'vehicle',
-SR5 p. 189), fire mode, action, area −2, reach difference, −1 per defense already made this Combat Turn. Net hits ≤ 0
+'pretty'; turn-long ones paid once), situations ('cover-partial'|'cover-good'|'running'|'prone'|'in-melee'|'vehicle'|'passenger',
+SR5 p. 189, 205; a known passenger's own lines replace the cover, vehicle and passenger ticks: [vehicles](vehicles.md#passengers-sr5-p-189-205)), fire mode, action, area −2, reach difference, −1 per defense already made this Combat Turn. Net hits ≤ 0
 → missed. Dodge also works against ranged attacks (SR5 p. 191; Chummer's data lists it for melee only).
 
 **Cover read from the map** (SR5 p. 189-190, `shared/vision.ts coverBetween`, a suggestion: the chips stay editable):

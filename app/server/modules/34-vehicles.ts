@@ -4,8 +4,11 @@
 // State: chase: ChaseState (types.ts). Vehicles live on their owner's sheet (actor.vehicles), their tokens carry vehicleId.
 import { performRoll } from './10-characters.ts';
 import { addEntries, combatTurnKey } from './30-combat.ts';
-import { pushAttack, addVehicleSoak, damageVehicle, logAttack } from './33-attacks.ts';
-import { placeActorToken, refreshFog } from './20-maps.ts';
+import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack } from './33-attacks.ts';
+import { normalizeMap, placeActorToken, putTokenNear, refreshFog } from './20-maps.ts';
+import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior } from '../lib/interiors.ts';
+import { t as tr } from '../lib/i18n.ts';
+import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interiors.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { catalogDrone, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
 import { appCatalog } from '../lib/chummer/data.ts';
@@ -21,7 +24,7 @@ import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
 import type {
   ActionContext, Actor, Autosoft, ChaseEnvironment, ChasePending, ChaseRange, ChaseState, ChaseVehicle, GameMap, GameView, I18nMessage, I18nParams,
-  RiggingState, ServerModule, SessionUser, TableState, Vehicle, VehicleBreakdowns, VehicleControl, VehicleRollInfo,
+  RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleRollInfo,
 } from '../../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -244,8 +247,11 @@ function failPending(ctx: ActionContext, c: ChaseState, p: ChasePending, cv: Cha
 
 const rangeKey = (r: ChaseRange | undefined): string => CHASE_RANGE_LABELS[r || 'medium'];
 
-/** A crash (SR5 p. 201-202): the vehicle resists its own Body (AP −6); it leaves the chase. Passengers: the GM's vehicle/crash. */
-function crash(ctx: ActionContext, c: ChaseState | null, cv: ChaseVehicle | null, owner: Actor, v: Vehicle): void {
+/**
+ * A crash (SR5 p. 201-202): the vehicle resists its own Body (AP −6); it leaves the chase. Everyone aboard (its interior) and
+ * the extra people named resist the same Body, AP −6, Stun when it is below their armor.
+ */
+function crash(ctx: ActionContext, c: ChaseState | null, cv: ChaseVehicle | null, owner: Actor, v: Vehicle, extraIds: string[] = []): number {
   if (cv) {
     cv.crashed = true;
     cv.uncontrolled = false;
@@ -254,6 +260,95 @@ function crash(ctx: ActionContext, c: ChaseState | null, cv: ChaseVehicle | null
   addVehicleSoak(ctx, { owner, vehicle: v, dv, ap, weaponName: { fr: 'Accident', en: 'Crash' }, gmOnly: !!cv?.hidden });
   note(ctx, tk('{vehicle} crashes! Vehicle and passengers resist {dv}P, AP −6; Composure (4) for everyone aboard.'), { vehicle: v.name, dv }, !!cv?.hidden);
   if (c) c.pending = c.pending.filter((p) => p.chaseVehicleId !== cv?.id);
+  const ids = [...new Set([...occupantsOf(ctx.state, owner, v).map((a) => a.id), ...extraIds])];
+  for (const id of ids) {
+    const a = ctx.state.actors[id];
+    if (!a) continue;
+    pushAttack(ctx, {
+      mapId: null, kind: 'blast', attackerId: null, attackerName: v.name, targetId: a.id, targetTokenId: null, targetName: a.name,
+      weaponName: { fr: `Accident (${v.name})`, en: `Crash (${v.name})` }, hits: 0, dv, modifiedDv: dv, type: dv < armorTotal(a) ? 'S' : 'P', ap: -6,
+      status: 'soak', ...((a.type === 'npc' && a.hidden) || cv?.hidden ? { gmOnly: true } : {}),
+    });
+  }
+  return ids.length;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Interiors (server/lib/interiors.ts): the inside map of a vehicle, boarding, the driver's seat
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The vehicle's interior map, made from its layout (shared/interiors.ts) the first time. Fails for a drone or no seats. */
+function ensureInterior(ctx: ActionContext, owner: Actor, v: Vehicle): GameMap {
+  const have = interiorMapOf(ctx.state, owner, v);
+  if (have) return have;
+  settleDrone(v);
+  const lay = interiorLayout(interiorInput(v));
+  if (!lay) ctx.fail('{vehicle} has no seats', { vehicle: v.name });
+  const lang = ctx.state.config?.lang;
+  const map = normalizeMap({
+    id: uid('map'), name: tr(lang, '{vehicle} — interior', { vehicle: v.name }), folder: tr(lang, 'Vehicles'),
+    width: lay.width, height: lay.height, tiles: lay.tiles, metersPerCell: 1, lighting: 'bright', theme: 'vehicle', fog: false,
+    doors: lay.doors.map((d) => ({ id: uid('door'), x: d.x, y: d.y, state: 'closed', kind: 'door' })),
+    lights: [], regions: [], notes: [], tokens: [], walls: [], explored: {},
+    interior: { actorId: owner.id, vehicleId: v.id, driverSeat: lay.driverSeat, ...(owner.type === 'pc' ? {} : { shown: false }) },
+  });
+  ctx.state.maps[map.id] = map;
+  v.interiorMapId = map.id;
+  return map;
+}
+
+/** The map where a vehicle's token is (not an interior), or null. */
+function vehicleTokenMap(state: TableState, owner: Actor, v: Vehicle): { map: GameMap; token: Token } | null {
+  for (const map of Object.values<GameMap>(state.maps || {})) {
+    if (!map || map.interior) continue;
+    const token = (map.tokens || []).find((t) => t.actorId === owner.id && t.vehicleId === v.id);
+    if (token) return { map, token };
+  }
+  return null;
+}
+
+/** Free walkable cell of an interior for someone boarding: the asked cell, else a free seat (the driver's last), else floor. */
+function boardingCell(ctx: ActionContext, map: GameMap, wantDriver: boolean, x: unknown, y: unknown): { x: number; y: number } {
+  const taken = new Set(map.tokens.map((t) => t.y * map.width + t.x));
+  const free = (c: { x: number; y: number }) => !taken.has(c.y * map.width + c.x);
+  if (x !== undefined && y !== undefined && x !== null && y !== null) {
+    const c = { x: int(x, 0, map.width - 1), y: int(y, 0, map.height - 1) };
+    const ch = map.tiles[c.y]?.[c.x];
+    if (!free(c) || !ch || !'h.,_'.includes(ch)) ctx.fail('That seat is taken');
+    return c;
+  }
+  const seat = map.interior?.driverSeat;
+  const isDriver = (c: { x: number; y: number }) => !!seat && c.x === seat.x && c.y === seat.y;
+  const seats = seatCells(map.tiles).filter(free);
+  const pick = (wantDriver ? seats.find(isDriver) : null) || seats.find((c) => !isDriver(c)) || seats.find(isDriver);
+  if (pick) return pick;
+  for (let yy = 0; yy < map.height; yy++) for (let xx = 0; xx < map.width; xx++) {
+    const c = { x: xx, y: yy };
+    if (map.tiles[yy][xx] === '.' && free(c)) return c;
+  }
+  ctx.fail('{vehicle} is full', { vehicle: map.name });
+}
+
+/** Leave an interior: the token goes next to the vehicle's token on its map, or nowhere when it is not on a map. */
+function disembark(ctx: ActionContext, map: GameMap, token: Token, owner: Actor, v: Vehicle): GameMap | null {
+  map.tokens = map.tokens.filter((t) => t.id !== token.id);
+  syncDriverSeat(ctx.state, map);
+  const outside = vehicleTokenMap(ctx.state, owner, v);
+  if (!outside) return null;
+  const size = Math.max(1, outside.token.size || 1);
+  putTokenNear(ctx.state, outside.map, token, outside.token.x + size, outside.token.y);
+  return outside.map;
+}
+
+/** Boot / after a sale: an interior whose vehicle is gone loses its link (the map stays, filed as a former interior). */
+function pruneInteriors(state: TableState): void {
+  const lang = state.config?.lang;
+  for (const map of interiorMaps(state)) {
+    const ov = vehicleOfInterior(state, map);
+    if (ov && ov.vehicle.interiorMapId === map.id) continue;
+    delete map.interior;
+    map.folder = tr(lang, 'Former vehicles');
+  }
 }
 
 function cleanAutosofts(v: unknown): Autosoft[] {
@@ -270,8 +365,20 @@ function cleanAutosofts(v: unknown): Autosoft[] {
 // Player view
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** Each interior map of the view gets the look of its vehicle's upgrades (`interior.fittings`; the view is a copy). */
+function addFittings(view: GameView, state: TableState): void {
+  for (const map of [...Object.values(view.maps || {}), ...Object.values(view.interiors || {})]) {
+    if (!map?.interior) continue;
+    const ov = vehicleOfInterior(state, map);
+    if (!ov) continue;
+    map.interior.fittings = vehicleFittings(ov.vehicle.mods, (ov.owner.weapons || []).filter((w) => w?.vehicleId === ov.vehicle.id));
+  }
+}
+
 function filterView(view: GameView, user: SessionUser, state: TableState): void {
   filterRigging(view, user);
+  view.interiors = interiorsFor(state, user);
+  addFittings(view, state);
   const c = state.chase;
   if (!c) return;
   const vehicles = (c.vehicles || []).filter((x) => !x.hidden);
@@ -291,7 +398,7 @@ function filterRigging(view: GameView, user: SessionUser): void {
 // ---------------------------------------------------------------------------------------------------------------------
 
 type VehicleRef = { actorId?: unknown; vehicleId?: unknown };
-type ControlPayload = VehicleRef & { control?: unknown; driverId?: unknown; ar?: unknown };
+type ControlPayload = VehicleRef & { control?: unknown; driverId?: unknown; ar?: unknown; moving?: unknown };
 type DamagePayload = VehicleRef & { damage?: unknown };
 type RollPayload = VehicleRef & { test?: unknown; threshold?: unknown; terrain?: unknown; env?: unknown; offRoad?: unknown; modifier?: unknown; explode?: unknown; secret?: unknown; atSpeed?: unknown };
 type MountPayload = { actorId?: unknown; weaponId?: unknown; vehicleId?: unknown };
@@ -299,6 +406,8 @@ type ConfigurePayload = VehicleRef & { patch?: unknown };
 type PlacePayload = VehicleRef & { mapId?: unknown; x?: unknown; y?: unknown };
 type RamPayload = VehicleRef & { targetTokenId?: unknown; metersPerTurn?: unknown; running?: unknown; modifier?: unknown; explode?: unknown; mapId?: unknown };
 type CrashPayload = VehicleRef & { passengerIds?: unknown };
+type InteriorPayload = VehicleRef & { shown?: unknown };
+type BoardPayload = VehicleRef & { passengerId?: unknown; x?: unknown; y?: unknown };
 type ChaseVehicleIn = VehicleRef & { role?: unknown; range?: unknown; hidden?: unknown };
 type ChaseStartPayload = { environment?: unknown; terrain?: unknown; vehicles?: unknown };
 type ChaseUpdatePayload = { environment?: unknown; terrain?: unknown };
@@ -335,6 +444,7 @@ const mod: ServerModule = {
     chaseOf(state);
     riggingOf(state);
     for (const a of Object.values(state.actors || {})) for (const v of a?.vehicles || []) if (v) settleDrone(v);
+    pruneInteriors(state);
   },
 
   actions: {
@@ -355,6 +465,11 @@ const mod: ServerModule = {
           if (!vehicle.driverId) delete vehicle.driverId;
         }
         if (p.ar !== undefined) vehicle.ar = !!p.ar || undefined;
+        // Moving or parked (people aboard: +3 on defense when it moves, SR5 p. 189).
+        if (p.moving !== undefined) {
+          if (p.moving) vehicle.moving = true;
+          else delete vehicle.moving;
+        }
         if (p.control !== undefined) {
           const control = VEHICLE_CONTROLS.includes(p.control as VehicleControl) ? (p.control as VehicleControl) : 'manual';
           const driver = ctx.state.actors[vehicle.driverId || ''] || owner;
@@ -574,25 +689,87 @@ const mod: ServerModule = {
       },
     },
 
+    // The vehicle's interior map, made the first time (GM, its owner's / driver's player, any player for a runner's vehicle).
+    // GM: `shown` lets the players see inside an NPC's vehicle. { actorId, vehicleId, shown? } → { mapId }
+    'vehicle/interior': {
+      role: 'any',
+      handler(ctx: ActionContext, p: InteriorPayload = {}) {
+        const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
+        const existing = interiorMapOf(ctx.state, owner, vehicle);
+        if (!ctx.isGM && !mayControl(ctx, owner, vehicle) && !(existing ? interiorShownTo(ctx.state, existing, ctx.user) : owner.type === 'pc')) ctx.fail('That is not your vehicle');
+        const map = ensureInterior(ctx, owner, vehicle);
+        if (p.shown !== undefined && ctx.isGM && map.interior) map.interior.shown = !!p.shown;
+        return { mapId: map.id };
+      },
+    },
+
+    // Get in (SR5 p. 205: aboard = in its interior). { actorId, vehicleId (the vehicle), passengerId (who), x?, y? (a seat) }
+    // Players: their own runners, into a vehicle they may see inside. The token moves from the street (the vehicle's map, else
+    // the shown map) onto the interior, keeping its id (initiative). The driver's seat puts its sitter at the controls.
+    'vehicle/board': {
+      role: 'any',
+      handler(ctx: ActionContext, p: BoardPayload = {}) {
+        const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
+        const who = ctx.state.actors[str(p.passengerId, 60)];
+        if (!who) ctx.fail('Character not found');
+        if (!ctx.isGM && !ctx.owns(who.id)) ctx.fail('That is not your character');
+        const existing = interiorMapOf(ctx.state, owner, vehicle);
+        if (!ctx.isGM && !mayControl(ctx, owner, vehicle) && !(existing ? interiorShownTo(ctx.state, existing, ctx.user) : owner.type === 'pc')) ctx.fail('You can\'t board {vehicle}', { vehicle: vehicle.name });
+        if (vehicleDestroyed(vehicle) && !ctx.isGM) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
+        const map = ensureInterior(ctx, owner, vehicle);
+        const was = aboardOf(ctx.state, who.id);
+        if (was?.map.id === map.id) ctx.fail('{name} is already aboard', { name: who.name });
+        const wantDriver = (vehicle.driverId || owner.id) === who.id;
+        const cell = boardingCell(ctx, map, wantDriver, p.x, p.y);
+        // The token: from another vehicle, from the vehicle's map, from the shown map — or a new one.
+        let token: Token | null = null;
+        if (was) {
+          was.map.tokens = was.map.tokens.filter((t) => t.id !== was.token.id);
+          syncDriverSeat(ctx.state, was.map);
+          token = was.token;
+        } else {
+          const street = vehicleTokenMap(ctx.state, owner, vehicle)?.map || (ctx.state.scene?.activeMapId ? ctx.state.maps?.[ctx.state.scene.activeMapId] : null);
+          const mine = street && !street.interior ? street.tokens.find((t) => t.actorId === who.id && !t.vehicleId) : null;
+          if (street && mine) {
+            street.tokens = street.tokens.filter((t) => t.id !== mine.id);
+            refreshFog(ctx.state, street);
+            token = mine;
+          }
+        }
+        if (token) putTokenNear(ctx.state, map, token, cell.x, cell.y);
+        else token = placeActorToken(ctx.state, map, who, cell.x, cell.y);
+        syncDriverSeat(ctx.state, map);
+        const hidden = (who.type === 'npc' && !!who.hidden) || (owner.type === 'npc' && !!owner.hidden);
+        ctx.log({ kind: 'combat', userId: ctx.user.id, author: who.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{name} gets into {vehicle}.'), params: { name: who.name, vehicle: vehicle.name } } });
+        return { mapId: map.id, tokenId: token.id, driverId: vehicle.driverId || owner.id };
+      },
+    },
+
+    // Get out: { passengerId }. The token goes next to the vehicle's token (no token when the vehicle is not on a map).
+    'vehicle/leave': {
+      role: 'any',
+      handler(ctx: ActionContext, p: BoardPayload = {}) {
+        const who = ctx.state.actors[str(p.passengerId, 60)];
+        if (!who) ctx.fail('Character not found');
+        if (!ctx.isGM && !ctx.owns(who.id)) ctx.fail('That is not your character');
+        const ab = aboardOf(ctx.state, who.id);
+        if (!ab) ctx.fail('{name} is not aboard a vehicle', { name: who.name });
+        const street = disembark(ctx, ab.map, ab.token, ab.owner, ab.vehicle);
+        const hidden = (who.type === 'npc' && !!who.hidden) || (ab.owner.type === 'npc' && !!ab.owner.hidden);
+        ctx.log({ kind: 'combat', userId: ctx.user.id, author: who.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{name} gets out of {vehicle}.'), params: { name: who.name, vehicle: ab.vehicle.name } } });
+        return { mapId: street?.id || null, tokenId: street ? ab.token.id : null };
+      },
+    },
+
     // GM: a vehicle crashes (SR5 p. 201-202): it resists its Body (AP −6), so do the passengers chosen (Stun when the Body is
     // below their armor). { actorId, vehicleId, passengerIds? }
     'vehicle/crash': {
       handler(ctx: ActionContext, p: CrashPayload = {}) {
         const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
         const cv = chaseVehicleOf(ctx.state, owner.id, vehicle.id);
-        crash(ctx, ctx.state.chase?.active ? ctx.state.chase : null, cv, owner, vehicle);
-        const { dv } = crashDamage(vehicle);
-        const ids = Array.isArray(p.passengerIds) ? [...new Set(p.passengerIds.slice(0, 20).map((x) => str(x, 60)))] : [];
-        for (const id of ids) {
-          const a = ctx.state.actors[id];
-          if (!a) continue;
-          pushAttack(ctx, {
-            mapId: null, kind: 'blast', attackerId: null, attackerName: vehicle.name, targetId: a.id, targetTokenId: null, targetName: a.name,
-            weaponName: { fr: `Accident (${vehicle.name})`, en: `Crash (${vehicle.name})` }, hits: 0, dv, modifiedDv: dv, type: dv < armorTotal(a) ? 'S' : 'P', ap: -6,
-            status: 'soak', ...(a.type === 'npc' && a.hidden ? { gmOnly: true } : {}),
-          });
-        }
-        return { passengers: ids.length };
+        const ids = Array.isArray(p.passengerIds) ? [...new Set(p.passengerIds.slice(0, 20).map((x) => str(x, 60)))].filter((id) => ctx.state.actors[id]) : [];
+        const n = crash(ctx, ctx.state.chase?.active ? ctx.state.chase : null, cv, owner, vehicle, ids);
+        return { passengers: n };
       },
     },
 
@@ -998,6 +1175,9 @@ const mod: ServerModule = {
             const body = vehicleStats(vehicle).body;
             addVehicleSoak(ctx, { owner: target.owner, vehicle: target.vehicle, dv: body + net, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
             addVehicleSoak(ctx, { owner, vehicle, dv: Math.ceil(body / 2), attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
+            // Everyone aboard both vehicles takes it too (SR5 p. 205), AP −6 against characters (p. 203).
+            addPassengerSoaks(ctx, { owner: target.owner, vehicle: target.vehicle, dv: body + net, ap: -6, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
+            addPassengerSoaks(ctx, { owner, vehicle, dv: Math.ceil(body / 2), ap: -6, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
             note(ctx, tk('{vehicle} rams {target}: {dv} DV to {target}, {self} DV to itself.'), { vehicle: vehicle.name, target: target.vehicle.name, dv: body + net, self: Math.ceil(body / 2) }, hidden);
           }
           const { entry, ...out } = roll;
@@ -1072,6 +1252,7 @@ const mod: ServerModule = {
   },
 
   filter: filterView,
+  gmFilter: (view: GameView, _user: SessionUser, state: TableState) => addFittings(view, state),
 };
 
 export default mod;

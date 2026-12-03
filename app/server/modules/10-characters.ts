@@ -1175,6 +1175,8 @@ export type RollInternal = {
   split?: { of: number; index: number };
   /** Soak with Body alone: armor does not count (an ammo shot's « resisted with Body », Run & Gun p. 116-118). */
   noArmor?: boolean;
+  /** Soak: armor added to the worn armor before AP (a passenger's vehicle chassis, SR5 p. 205). */
+  extraArmor?: { value: number; label: string };
 };
 /** Called after a Second Chance rerolled a logged roll (37-social: a social test's net hits follow its rolls). */
 export const secondChanceHooks: Array<(ctx: ActionContext, entry: LogEntry) => void> = [];
@@ -1296,9 +1298,10 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     // Soak: Body + armor (worn armor, its mods, implants / qualities armor) — never the client's figure.
     const full = derivedWithModifiers(actor, mods);
     const ap = Math.round(Number(internal.ap) || 0);
-    const armor = Math.max(0, full.armor + ap);
+    const extra = Math.max(0, Math.round(Number(internal.extraArmor?.value) || 0));
+    const armor = Math.max(0, full.armor + extra + ap);
     pool += armor;
-    parts.push(`armor ${full.armor}`, ...(ap ? [`AP ${ap > 0 ? '+' : '−'}${Math.abs(ap)}`] : []));
+    parts.push(`armor ${full.armor}`, ...(extra ? [`${internal.extraArmor!.label} ${extra}`] : []), ...(ap ? [`AP ${ap > 0 ? '+' : '−'}${Math.abs(ap)}`] : []));
     internal.armorUsed = armor;
   }
   if (actor) {

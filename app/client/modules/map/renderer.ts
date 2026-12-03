@@ -11,6 +11,7 @@ import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
 import { drawDetailedMap } from './tileart.ts';
 import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
+import type { FittingInfo } from '/shared/interiors.ts';
 import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,8 @@ export interface TileMap {
   height: number;
   tiles: string[];
   theme?: string;
+  /** A vehicle's inside (GameMap.interior): drawn as the vehicle seen from above (vehicle-art.ts). */
+  interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null; fittings?: FittingInfo[] } | null;
 }
 export type TileStyle = 'detailed' | 'classic';
 /** 'wall' (blocks both) | 'window' (move only) | 'curtain' (sight only) | 'ethereal' (nothing) */
@@ -275,6 +278,7 @@ export const THEMES: Record<string, ThemeColors> = {
   industrial: { label: tk('Industrial'), floor: '#201e1a', ext: '#181715', wall: '#36322b', wallTop: '#423d34', glow: '#e0a63f', accent: '#e05c5c', wood: '#4d3b25', metal: '#4a463e', carpet: '#3a2a18', fabric: '#44382a' },
   residential: { label: tk('Residential'), floor: '#221d1b', ext: '#171615', wall: '#362e2a', wallTop: '#433832', glow: '#e0a63f', accent: '#9d7ce0', wood: '#5a4030', metal: '#4a4440', carpet: '#3a2440', fabric: '#4a3a5a' },
   matrix: { label: tk('Matrix'), floor: '#08151a', ext: '#061014', wall: '#0f2b33', wallTop: '#14404a', glow: '#3fd6d0', accent: '#4fd17a', wood: '#123a40', metal: '#14404a', carpet: '#0a2a2a', fabric: '#0f3a3a', grid: 'rgba(63,214,208,0.16)' },
+  vehicle: { label: tk('Vehicle'), floor: '#17191d', ext: '#101216', wall: '#2a2f36', wallTop: '#353b44', glow: '#3fd6d0', accent: '#e0468f', wood: '#3a3530', metal: '#4a525c', carpet: '#24262c', fabric: '#3d4250' },
   club: { label: tk('Club'), floor: '#170f1d', ext: '#120d16', wall: '#2a1832', wallTop: '#35203f', glow: '#e0468f', accent: '#9d7ce0', wood: '#3a2040', metal: '#3a2a48', carpet: '#3a1040', fabric: '#4a1e52' },
 };
 // Labels below are English UI keys: render them with t() (or use the *Options() / *Label() helpers).
@@ -640,6 +644,16 @@ export function drawStaticMap(ctx: CanvasRenderingContext2D, map: TileMap, S: nu
           ctx.beginPath(); rrect(ctx, c.x0 + 0.14, c.y0 + 0.14, Math.max(0, c.w - 0.28), Math.max(0, c.h - 0.28), 0.06); ctx.fill();
           ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 0.03;
           ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.stroke();
+          break;
+        }
+        case 'h': {
+          // Vehicle seat (interiors): cushion facing the front (top), backrest behind.
+          ctx.fillStyle = th.fabric;
+          ctx.beginPath(); rrect(ctx, x + 0.16, y + 0.14, 0.68, 0.72, 0.14); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.beginPath(); rrect(ctx, x + 0.22, y + 0.2, 0.56, 0.42, 0.1); ctx.fill();
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.beginPath(); rrect(ctx, x + 0.18, y + 0.66, 0.64, 0.16, 0.06); ctx.fill();
           break;
         }
         case 'b': {
@@ -1261,7 +1275,7 @@ export class MapRenderer {
     const sc = this.scene!;
     const map = sc.map!;
     const imageMode = isImageMap(map);
-    const staticKey = imageMode ? `image|${map.width}x${map.height}` : `${getTileStyle()}|${map.width}x${map.height}|${map.theme}|${map.tiles.join('\n')}`;
+    const staticKey = imageMode ? `image|${map.width}x${map.height}` : `${getTileStyle()}|${map.width}x${map.height}|${map.theme}|${map.tiles.join('\n')}|${(map.interior?.fittings || []).map((f) => f.kind + (f.level || '')).join(',')}`;
     if (staticKey !== this.keys.static) {
       this.keys.static = staticKey;
       if (imageMode) {

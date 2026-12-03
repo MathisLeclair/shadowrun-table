@@ -153,6 +153,7 @@ export const TILE_INFO: Record<string, TileInfo> = {
   x: { label: tk('Hazard (fire, chemicals, electricity)'), blockMove: false, blockSight: false },
   t: { label: tk('Trees / dense bushes'), blockMove: false, blockSight: true },
   _: { label: tk('Carpet / stage / dance floor'), blockMove: false, blockSight: false },
+  h: { label: tk('Seat (vehicle)'), blockMove: false, blockSight: false },
 };
 export const TILE_CHARS = Object.keys(TILE_INFO);
 export const isTileChar = (ch: string): boolean => Object.prototype.hasOwnProperty.call(TILE_INFO, ch);

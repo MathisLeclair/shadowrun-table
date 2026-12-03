@@ -43,7 +43,7 @@ the vehicle branches of `server/modules/33-attacks.ts`. Feature page: [vehicles]
 
 ## Attacks against vehicles (SR5 p. 205)
 
-- A vehicle token is attacked as the vehicle, not its passengers (Damage and Passengers, p. 205).
+- A vehicle token is attacked as the vehicle; the attacker may instead aim at someone aboard (see Passengers below).
 - Defense: the driver's REA + INT; evasive driving (Free Action): + INT, −10 initiative, not against a ram. A drone on
   autopilot (or remote-controlled) defends with Pilot + Maneuvering [Handling].
 - Soak: Body + Armor (Armor modified by AP). **A modified DV below the modified Armor does nothing** (p. 205 « less than »;
@@ -51,6 +51,20 @@ the vehicle branches of `server/modules/33-attacks.ts`. Feature page: [vehicles]
   tokens in their blast; gas grenades do not.
 - Jumped-in rigger: half the boxes (rounded up) as biofeedback, plus dumpshock (6 DV) when the vehicle is destroyed under
   them (p. 266); resisted with WIL + Firewall, no armor, Physical in hot sim, Stun in cold sim (p. 229).
+
+## Passengers (SR5 p. 189, 205)
+
+Someone aboard is a character token on the vehicle's interior map ([vehicles](../modules/vehicles.md#interiors)).
+- Shot at from outside (the attacker is not in the same interior): Good Cover **+4**, **+3** while the vehicle moves (in an
+  active chase unless crashed, or the « Moving » toggle, set by any move of the vehicle token), cramped **−2**; these
+  replace the cover / « Inside a moving vehicle » / « Passenger » ticks. The vehicle's **Armor is added to the passenger's
+  armor** on the soak (before AP; the Stun check uses the total).
+- Without an interior (a highway with no map), the defender ticks « Passenger in a vehicle » (+2: Good Cover +4 and
+  cramped −2) and types the vehicle's Armor; « Inside a moving vehicle » adds the +3.
+- Area attacks (grenades, rockets, rams) that hit a vehicle hit everyone aboard with the same DV and AP, the vehicle's Armor
+  added (rams: AP −6). A crash hits the occupants with DV = Body, AP −6, without the vehicle's Armor (p. 201).
+- Firing a handheld (non-mounted) weapon out of a vehicle in a chase at someone outside: −2 (p. 205). Mounted weapons use
+  Gunnery instead.
 
 ## Ramming (SR5 p. 203)
 
@@ -89,7 +103,7 @@ the vehicle branches of `server/modules/33-attacks.ts`. Feature page: [vehicles]
 - Out of control: −2 to everything done aboard until a Vehicle Test regains control (p. 202).
 - The other side of an opposed chase test is rolled for the acting player from the target's skill + attribute + wounds
   (no Edge, no sheet modifiers) so the action resolves at once (« vehicle scenes … resolve fast », p. 199).
-- Passengers firing a non-mounted weapon at a target outside the vehicle: −2 (p. 205): GM modifier for now.
+- Passengers firing a non-mounted weapon at a target outside the vehicle: −2 (p. 205), applied (see Passengers).
 
 ## Supplements
 

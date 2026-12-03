@@ -122,6 +122,12 @@ A target token with `vehicleId` makes a vehicle attack (`Attack.vehicle`): vehic
 vehicle's monitor, a jumped-in rigger's biofeedback (`Attack.feedback`); blasts hit vehicle tokens; a mounted weapon
 (`weapon.vehicleId`) fires with Gunnery from its vehicle's token. Rules and actions: [vehicles](vehicles.md).
 
+Passengers ([vehicles](vehicles.md#interiors)): `attack/roll { targetTokenId: <vehicle token>, passengerId }` shoots someone
+aboard; a target aboard another interior than the attacker gets `Attack.passenger { ownerId, vehicleId, name, armor, moving }`
+(defense lines from `passengerDefenseLines`, the vehicle's Armor added on the soak through `internal.extraArmor`). An
+attacker aboard fires from the vehicle's token (range, line of sight), −2 with a handheld weapon in a chase. `attack/defend`
+takes `vehicleArmor` with the manual « passenger » situation (`Attack.passenger.manual`).
+
 ## Views and client
 
 - Player view: no attack on a hidden NPC, a hidden attacker's name is `?`, blasts of the shown map only, `myTurn` =

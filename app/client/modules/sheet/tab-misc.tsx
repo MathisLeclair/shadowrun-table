@@ -288,7 +288,6 @@ export function GearTab({ s }: { s: SheetCtx }) {
   const armor = actor.armor || [];
   const augs = actor.augmentations || [];
   const gear = actor.gear || [];
-  const vehicles = actor.vehicles || [];
   const essUsed = augs.reduce((sum, a) => sum + (Number(a.essence) || 0), 0);
   const parents = [
     ...(actor.weapons || []).filter((w) => (w.accessories || []).length).map((w) => w.id), ...armor.filter((a) => (a.mods || []).length).map((a) => a.id),
@@ -327,8 +326,6 @@ export function GearTab({ s }: { s: SheetCtx }) {
       <ListEditor actor={actor} list="augmentations" />
       <h4 className="section-title">{t('Gear')}</h4>
       <ListEditor actor={actor} list="gear" />
-      <h4 className="section-title">{t('Vehicles & drones')}</h4>
-      <ListEditor actor={actor} list="vehicles" />
     </div>;
   }
   return <div className="sh-gear">
@@ -405,13 +402,21 @@ export function GearTab({ s }: { s: SheetCtx }) {
         )}
       </div>
       : <div className="muted small">{t('No gear.')}</div>}
-    {vehicles.length > 0 && <>
-      <h4 className="section-title">{t('Vehicles & drones')}</h4>
-      <div className="sh-cards sh-cards-wide">
+    {showCharges(s) && <ChargesSection s={s} />}
+  </div>;
+}
+
+/** Vehicles & drones (their own tab: the cards are wide, with mods, mounted weapons and the interior). */
+export function VehiclesTab({ s }: { s: SheetCtx }) {
+  const { actor, edit } = s;
+  if (edit) return <div className="sh-gear"><ListEditor actor={actor} list="vehicles" /></div>;
+  const vehicles = actor.vehicles || [];
+  return <div className="sh-gear">
+    {vehicles.length
+      ? <div className="sh-cards sh-cards-wide">
         {vehicles.map((v) => <VehicleCard key={v.id} s={s} v={v} />)}
       </div>
-    </>}
-    {showCharges(s) && <ChargesSection s={s} />}
+      : <div className="muted small">{t('No vehicles.')}</div>}
   </div>;
 }
 

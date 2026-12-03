@@ -7,6 +7,7 @@ import { uid, deepClone } from '../../shared/util.ts';
 import { derive } from '../../shared/sr5.ts';
 import { IN_COVER_STATUS, holdOn } from '../../shared/combat.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
+import { aboardOf, interiorShownTo, syncDriverSeat } from '../lib/interiors.ts';
 import { displayEyes } from '../../shared/display.ts';
 import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
 import { MAX_MAP_DRAWINGS, MAX_USER_DRAWINGS, canErase, cleanDrawingShape, cleanLaserPoints, normalizeDrawing, paletteColor } from '../../shared/drawings.ts';
@@ -401,6 +402,26 @@ export function placeActorToken(state: TableState, map: GameMap, actor: Actor, x
   return t;
 }
 
+/**
+ * Put an existing token (same id: initiative entries keep it) on a map, on the free cell nearest (x, y): boarding / leaving a
+ * vehicle (34-vehicles). Its last move and combat movement are dropped.
+ */
+export function putTokenNear(state: TableState, map: GameMap, token: Token, x: number, y: number): Token {
+  const [cell] = freeCellsNear(map, x, y, 1);
+  token.x = cell ? cell.x : Math.max(0, Math.min(map.width - 1, x | 0));
+  token.y = cell ? cell.y : Math.max(0, Math.min(map.height - 1, y | 0));
+  delete token.lastMove;
+  delete token.moveBudget;
+  map.tokens.push(token);
+  refreshFog(state, map);
+  return token;
+}
+
+/** May a player act on this map: the shown map, or a vehicle interior they see (their runner aboard, a runner's vehicle). */
+function playerMap(state: TableState, map: GameMap, user: SessionUser): boolean {
+  return state.scene?.activeMapId === map.id || (!!map.interior && interiorShownTo(state, map, user));
+}
+
 /** Free walkable cells near (x, y): nearest free floor (any distance), then a flood through walkable cells. */
 function freeCellsNear(map: GameMap, x: number, y: number, count: number, extraOccupied: number[] = []): Point[] {
   const grid = buildGrid(map);
@@ -464,7 +485,7 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
   let pathCells: Point[] | null;
   if (!ctx.isGM) {
     if (!userOwnsToken(ctx.user, token)) ctx.fail('This token isn\'t yours');
-    if (ctx.state.scene?.activeMapId !== map.id) ctx.fail('The GM isn\'t showing this map');
+    if (!playerMap(ctx.state, map, ctx.user)) ctx.fail('The GM isn\'t showing this map');
     if (map.movementLocked) ctx.fail('The GM has locked movement');
     // A subdued / clinched character can't move away (SR5 p. 195, Run & Gun p. 119): Escape first (the GM may still move it).
     const hold = token.actorId && !token.vehicleId ? holdOn(ctx.state.attacks?.holds, token.actorId) : null;
@@ -513,6 +534,12 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
   token.x = to.x;
   token.y = to.y;
   token.lastMove = { path: compactPath(pathCells), ts: ctx.now };
+  // Inside a vehicle: the driver's seat decides who drives. A vehicle token that moves is moving (passengers +3, SR5 p. 189).
+  if (map.interior) syncDriverSeat(ctx.state, map);
+  if (token.vehicleId && (to.x !== from.x || to.y !== from.y)) {
+    const v = (ctx.state.actors?.[token.actorId || '']?.vehicles || []).find((x) => x?.id === token.vehicleId);
+    if (v) v.moving = true;
+  }
   return { path: pathCells, meters: pathLength(pathCells, map.metersPerCell) };
 }
 
@@ -839,6 +866,8 @@ const mod: ServerModule = {
           delete w.foundry;
         }
         delete copy.foundry;
+        delete copy.interior; // a copy of a vehicle's inside is a plain map
+        delete copy.home;
         ctx.state.maps[copy.id] = normalizeMap(copy);
         return copy.id;
       },
@@ -1007,7 +1036,8 @@ const mod: ServerModule = {
             tokens.forEach((t, i) => Object.assign(t, spots[i] || spots[spots.length - 1]));
           }
         }
-        const pcs = chosen.filter((a) => !map.tokens.some((t) => t.actorId === a.id && !t.vehicleId));
+        // Runners aboard a vehicle stay in it (their token is on its interior: no second token on the street).
+        const pcs = chosen.filter((a) => !map.tokens.some((t) => t.actorId === a.id && !t.vehicleId) && (map.interior || !aboardOf(ctx.state, a.id)));
         if (!pcs.length) {
           refreshFog(ctx.state, map);
           return [];
@@ -1037,7 +1067,7 @@ const mod: ServerModule = {
         if (!found) ctx.fail('Door not found');
         const { door } = found;
         if (!ctx.isGM) {
-          if (ctx.state.scene?.activeMapId !== map.id) ctx.fail('The GM isn\'t showing this map');
+          if (!playerMap(ctx.state, map, ctx.user)) ctx.fail('The GM isn\'t showing this map');
           if (door.kind === 'secret' && door.state !== 'open') ctx.fail('Door not found');
           const mine = map.tokens.filter((t) => userOwnsToken(ctx.user, t));
           if (!mine.length) ctx.fail('You have no token on this map');
