@@ -35,6 +35,7 @@ export const REF_TYPE_LABELS: Record<RelRefType, string> = {
   template: tk('Bestiary NPC'),
   map: tk('Map'),
   district: tk('District'),
+  place: tk('City place'),
   quest: tk('Quest'),
   thread: tk('Plot thread'),
   handout: tk('Handout'),
@@ -54,6 +55,7 @@ export function openLabel(ref: RelRef): string {
     case 'map':
       return t('Open map');
     case 'district':
+    case 'place':
       return t('Open Seattle');
     case 'quest':
       return t('Open quest');
@@ -81,6 +83,9 @@ export function openRef(ref: RelRef, openCampaign: (kind: CampaignRefKind, id: s
     case 'district':
       goTab('city');
       break;
+    case 'place':
+      setUI({ cityPlaceFocus: ref.id, mainTab: 'city' });
+      break;
     case 'quest':
     case 'thread':
     case 'handout':
@@ -107,6 +112,7 @@ export function refOptions(game: GameView): RefOption[] {
   for (const [id, tpl] of Object.entries(game.bestiary || {})) out.push({ ref: { type: 'template', id }, name: tpl?.name || id, group: t('Bestiary') + (tpl?.folder ? ` · ${tpl.folder}` : '') });
   for (const [id, m] of Object.entries(game.maps || {})) out.push({ ref: { type: 'map', id }, name: m?.name || id, group: t('Maps') });
   for (const d of game.city?.districts || []) out.push({ ref: { type: 'district', id: d.id }, name: d.name || d.id, group: t('Seattle districts') });
+  for (const pl of game.city?.places || []) out.push({ ref: { type: 'place', id: pl.id }, name: pl.name || pl.id, group: t('Seattle places') });
   const c = game.campaign as { quests?: Array<{ id: string; title: string }>; threads?: Array<{ id: string; label: string }> };
   for (const q of c?.quests || []) out.push({ ref: { type: 'quest', id: q.id }, name: q.title || q.id, group: t('Quests') });
   for (const th of c?.threads || []) out.push({ ref: { type: 'thread', id: th.id }, name: th.label || th.id, group: t('Plot threads') });

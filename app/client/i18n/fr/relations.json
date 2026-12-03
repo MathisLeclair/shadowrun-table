@@ -179,5 +179,10 @@
   "Open handout": "Ouvrir le document",
   "Open news item": "Ouvrir l’actu",
   "Reports on": "Parle de",
-  "Pinned by {name}": "Épinglé par {name}"
+  "Pinned by {name}": "Épinglé par {name}",
+  "The quest is set at this place (Seattle → place).": "La quête se déroule dans ce lieu (Seattle → lieu).",
+  "This map belongs to the place (Seattle → place).": "Cette carte appartient au lieu (Seattle → lieu).",
+  "City place": "Lieu de la ville",
+  "Seattle places": "Lieux de Seattle",
+  "Map of the place": "Carte du lieu"
 }

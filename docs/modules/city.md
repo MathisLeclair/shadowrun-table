@@ -79,4 +79,42 @@ focuses its district (the district zoom) and opens the article (`NewsCard`) in t
 read. Each district panel lists its items under « In the news ». With `prefers-reduced-motion: reduce` the ticker is a
 static list of 3. Without a city map, players still read the feed in Dossiers.
 
-Later (decided): GM-only places (safehouses, run targets, contacts), dragging pins, sub-districts from the white lines.
+## Places
+
+GM pins for what is not a runner's home: a meet, a run target, a contact, a safehouse, a danger zone. Hidden until the
+GM reveals them, like a handout. UI `client/modules/city/places.tsx` (pins, legend, side panel), rules `shared/city.ts`
+(`PLACE_KINDS`, `PLACE_LIMITS`, `sanitizeCityPlace`, `playerPlace`, `placeVisibleTo`), actions in `72-city.ts`.
+
+- `state.city.places: CityPlace[]` = `{ id, name (≤ 80), kind: 'meet'|'target'|'contact'|'safehouse'|'danger'|'other',
+  x, y (cells), district (computed from the shapes, never from the client), body (GM markdown ≤ 5000), playerLabel
+  (≤ 80, '' = the name), playerBody (markdown ≤ 2000), mapIds (≤ 12), questIds (≤ 12), revealedTo: 'all'|[userId],
+  revealedAt?, ts }`; at most 300. Absent in tables saved before places (init sets `[]`). Init cleans every place, drops
+  links to deleted maps / quests and recomputes districts; changing the city map (`city/settings`) does the same.
+- View: GM `city.places` = every place, full. Player: the places revealed to them as `PlayerCityPlace` `{ id, name
+  (= playerLabel or name), kind, x, y, district, body (= playerBody), revealedAt? }`: no GM notes, links or reveal list.
+- Kinds (`PLACE_KINDS`): a glyph and a colour each (meet 🤝 amber, target ◎ red, contact ☎ cyan, safehouse ⌂ green,
+  danger ⚠ magenta, other ✦ violet), labels `place::…`. Pins are diamonds in the kind's colour (homes are drops in the
+  runner's colour); a place hidden from every player is faded and dashed on the GM's map. A legend (top left) lists the
+  kinds on the map.
+
+| action | payload | notes |
+|---|---|---|
+| `city/placeAdd` | `{ place: { name, kind?, x, y, body?, playerLabel?, playerBody?, mapIds?, questIds? } }` → id | GM. Always created hidden (`revealedTo: []`, whatever the payload says). Refuses without a city map (« No city map on this table »), without a name or a point, unknown maps / quests, past 300 places |
+| `city/placeUpdate` | `{ placeId, patch: same fields }` | GM. `x, y` move it (the district follows); reveals are not changed by a patch |
+| `city/placeDelete` | `{ placeId }` | GM |
+| `city/placeReveal` | `{ placeId, to: 'all' \| [userId] }` → `{ notified }` | GM. Players who get it for the first time: log line « New place on the city map: {name} » (their name for it) and `sfx notify` |
+| `city/placeHide` | `{ placeId, from?: [userId] }` | GM. Hidden again from those players, or from everyone |
+
+UI: side panel « Places » (GM: every place, « + Add a place » then a click on the map and its name; players: the ones
+revealed to them, hidden when none). Clicking a pin or a row opens its panel above the district: GM — name, kind, GM
+notes, « Players » (a chip per player to reveal / hide, « Reveal to all », « Hide from everyone »), « Name players see »,
+« What players know », linked maps (open, add, remove) and quests (open in Campaign), « Move… » (click the new spot),
+« Show on board », « Delete »; players — name, kind, district, what they know. The district panel lists « Places
+here ». `setUI({ cityPlaceFocus: id, mainTab: 'city' })` opens the tab on a place (Connections card « Open », a quest's
+« City places »).
+
+Elsewhere: a quest lists the places set there (« City places » in Campaign → Quests, with add / remove: the link is
+stored on the place) and counts them in its header (📍). Connections: a card can stand for a place (ref type `place`,
+[relations.md](relations.md)); automatic links place ↔ its quests and maps.
+
+Later (decided): dragging pins, sub-districts from the white lines.

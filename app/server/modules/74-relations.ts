@@ -250,7 +250,7 @@ const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/[
 export function resolveRefByName(state: TableState, ref: { type?: string; name?: string }): RelRef | null {
   const key = fold(ref.name);
   if (!key) return null;
-  const types: RelRefType[] = oneOf(REL_REF_TYPES, ref.type) ? [ref.type] : ['actor', 'template', 'map', 'district', 'quest', 'thread', 'handout', 'news'];
+  const types: RelRefType[] = oneOf(REL_REF_TYPES, ref.type) ? [ref.type] : ['actor', 'template', 'map', 'district', 'place', 'quest', 'thread', 'handout', 'news'];
   for (const type of types) {
     let hit: string | undefined;
     if (type === 'actor') {
@@ -259,6 +259,7 @@ export function resolveRefByName(state: TableState, ref: { type?: string; name?:
     } else if (type === 'template') hit = Object.entries(state.bestiary || {}).find(([, t]) => t && fold(t.name) === key)?.[0];
     else if (type === 'map') hit = Object.values(state.maps || {}).find((m) => m && fold(m.name) === key)?.id;
     else if (type === 'district') hit = (state.city?.districts || []).find((d) => fold(d.name) === key || d.id === ref.name)?.id;
+    else if (type === 'place') hit = (state.city?.places || []).find((pl) => fold(pl.name) === key)?.id;
     else if (type === 'quest') hit = (state.campaign?.quests || []).find((q) => fold(q.title) === key)?.id;
     else if (type === 'thread') hit = (state.campaign?.threads || []).find((t) => fold(t.label) === key)?.id;
     else if (type === 'handout') hit = (state.campaign?.handouts || []).find((h) => fold(h.title) === key)?.id;

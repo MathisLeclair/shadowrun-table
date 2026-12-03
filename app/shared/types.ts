@@ -973,6 +973,50 @@ export interface CityState {
   /** id of the CityShapes the districts come from. */
   shapes: string | null;
   districts: CityDistrict[];
+  /** GM places pinned on the city map (meets, run targets, contacts…). Absent in tables saved before them. */
+  places?: CityPlace[];
+}
+
+/** Kind of a GM place on the city map (shared/city.ts `PLACE_KINDS`: icon, colour, label). */
+export type CityPlaceKind = 'meet' | 'target' | 'contact' | 'safehouse' | 'danger' | 'other';
+
+/** A place the GM pins on the city map (`state.city.places`). Hidden until revealed, like a handout. */
+export interface CityPlace {
+  id: string;
+  /** GM name (≤ 80). */
+  name: string;
+  kind: CityPlaceKind;
+  /** Cells of the city map (floats). */
+  x: number;
+  y: number;
+  /** District id at (x, y), computed by the server. */
+  district: string | null;
+  /** GM notes, markdown (≤ 5000). */
+  body: string;
+  /** What players call it ('' = the name; ≤ 80): « 14th St office tower » for « The meet — Mr. Johnson ». */
+  playerLabel: string;
+  /** What players know, markdown (≤ 2000). */
+  playerBody: string;
+  /** Table maps of the place (the GM opens them from the pin; ≤ 12). */
+  mapIds: MapId[];
+  /** Campaign quests set there (≤ 12). */
+  questIds: string[];
+  /** Players who see it: 'all' or user ids ([] = hidden). */
+  revealedTo: 'all' | UserId[];
+  revealedAt?: Timestamp;
+  ts: Timestamp;
+}
+
+/** A place as a player receives it: name = playerLabel or the name, body = playerBody; no GM fields. */
+export interface PlayerCityPlace {
+  id: string;
+  name: string;
+  kind: CityPlaceKind;
+  x: number;
+  y: number;
+  district: string | null;
+  body: string;
+  revealedAt?: Timestamp;
 }
 
 /** Where a lifestyle's home is on the city map. */
@@ -1009,6 +1053,8 @@ export interface CityView {
   map: { id: MapId; name: string; width: number; height: number; background: MapBackground } | null;
   districts: CityDistrict[];
   pins: CityPin[];
+  /** GM: every place (full); player: the places revealed to them. */
+  places: Array<CityPlace | PlayerCityPlace>;
 }
 
 export interface MartialArtTechnique extends ItemBase {}
@@ -2781,7 +2827,7 @@ export type RelNodeKind = 'person' | 'org' | 'place' | 'thing' | 'event' | 'ques
 export type RelStatus = 'active' | 'unknown' | 'gone' | 'dead';
 export type RelLinkKind =
   | 'knows' | 'ally' | 'hostile' | 'works-for' | 'member-of' | 'business' | 'personal' | 'owns' | 'located-at' | 'secret' | 'other';
-export type RelRefType = 'actor' | 'template' | 'map' | 'district' | 'quest' | 'thread' | 'handout' | 'news';
+export type RelRefType = 'actor' | 'template' | 'map' | 'district' | 'place' | 'quest' | 'thread' | 'handout' | 'news';
 
 /** Existing data a node stands for. */
 export interface RelRef {

@@ -19,7 +19,7 @@ Types `RelationsState`, `RelNode`, `RelLink`, `RelRef` (`shared/types.ts`).
 ```js
 relations: {
   nodes: { [id]: { id, kind: 'person'|'org'|'place'|'thing'|'event'|'quest'|'thread',
-    ref?: { type: 'actor'|'template'|'map'|'district'|'quest'|'thread'|'handout'|'news', id }, refName?,   // last known name of the ref
+    ref?: { type: 'actor'|'template'|'map'|'district'|'place'|'quest'|'thread'|'handout'|'news', id }, refName?,   // last known name of the ref
     label (≤80, '' = the ref's name), subtitle (≤80), body (GM markdown ≤20 000), image ('' = the ref's portrait),
     status: 'active'|'unknown'|'gone'|'dead', tags (≤12 × 30), actIds, x, y, ts,
     revealedTo: 'all'|[userId], revealedAt?, playerLabel (≤80), playerBody (markdown ≤5000), revealImage } },
@@ -41,7 +41,7 @@ Limits (`REL_LIMITS`, `REL_PLAYER_LIMITS`): 600 cards, 2000 links, 200 moves per
 clamped to ±100 000; party: 300 pins, 1000 links.
 
 A **ref card** stands for existing data: the board shows the live name and portrait of the actor, bestiary template,
-map, Seattle district, quest, thread, handout (title, image) or news item (headline) (`refInfo`; a handout card is a
+map, Seattle district, city place ([city.md](city.md#places)), quest, thread, handout (title, image) or news item (headline) (`refInfo`; a handout card is a
 « thing », a news card an « event », `kindForRef`). A label on the card overrides the name. When the target is deleted
 the card stays with its last known name (`refName`, refreshed at boot and on every `relations/*` action) and a
 « missing » flag. One card per ref.
@@ -141,7 +141,7 @@ last visit are highlighted and counted in the
 - Drag the knob on the right of a card onto another card to link them (the whole target card is the drop zone while
   a link is drawn); the new link opens in the side panel. Click a card or a link to edit it in the side panel; the
   Delete key does nothing (deletes go through the panel, with a confirmation).
-- « Add a card »: a free card (kind + name), or one from the campaign (characters, bestiary, maps, districts, quests,
+- « Add a card »: a free card (kind + name), or one from the campaign (characters, bestiary, maps, districts, city places, quests,
   threads, player handouts, news; those already on the board are greyed). New cards land at the first free spot near the centre of the view
   (`freeSpot`). Card positions are local while dragging and saved on drag stop.
 - Ref cards have an « Open » button: sheet (`openSheet`), bestiary tab, map (`viewMapId` + map tab), Seattle tab,
@@ -156,6 +156,8 @@ on the board, never stored; `settings.autoLinks` (toolbar toggle « Automatic li
 |---|---|---|
 | `quest-npc` | a quest card and the cards of its NPCs (`quest.npcs`: template card, actor card, or an actor spawned from that template) | `other` |
 | `quest-map` | a quest card → the cards of its maps (`quest.maps`) | `located-at` |
+| `place-quest` | a quest card → the card of a city place set for it (`place.questIds`) | `located-at` |
+| `place-map` | a city place card and the cards of its maps (`place.mapIds`) | `other` |
 | `quest-thread` | a quest card and a thread card when the quest's title / summary / GM notes name the thread, or the thread's notes name the quest (≥ 4 letters, accent / case-insensitive) | `other` |
 | `contact` | an actor or bestiary card → the cards named like one of its contacts (label « Contact (C{c} / L{l}) ») | `knows` |
 | `news-about` | a news card and the actor cards of the runners it is about (`news.actorIds`, « In the news ») | `other` |
