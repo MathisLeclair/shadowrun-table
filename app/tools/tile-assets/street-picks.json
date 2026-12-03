@@ -1,0 +1,14 @@
+{
+  "textures": {
+    "asphalt": "flat_seamless_moss30_tex_asphalt",
+    "concrete": "flat_seamless_moss_tex_concrete",
+    "sidewalk": "flat_seamless_moss_tex_sidewalk"
+  },
+  "props": {
+    "crate": ["prop_crate_11", "moss_prop_crate"],
+    "barrel": ["prop2_barrel_7", "moss_prop_barrel", "prop_barrel_11"],
+    "trash": ["prop_trash_11", "moss30_prop_trash"],
+    "dumpster": ["moss30_prop_dumpster"],
+    "car": ["moss30_prop_car", "prop_car_11"]
+  }
+}

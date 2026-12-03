@@ -15,7 +15,7 @@ import {
 import { LockDialog, type LockDoor } from './locks.tsx';
 import { DRAW_COLORS, DRAW_WIDTHS, FILLABLE, MAX_RAW_POINTS, MAX_TEXT, canErase, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
-import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
+import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type TileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
 import { t, tk, tn, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
@@ -287,13 +287,23 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const [attacking, setAttacking] = useState<{ actorId: string; weaponId: string | null } | null>(null); // { actorId, weaponId } roll dialog opened from the target banner
   const [showWalls, setShowWalls] = usePref('sr.map.showWalls', true);
   const [showGrid, setShowGrid] = usePref('sr.map.showGrid', true);
-  const [detailedTiles, setDetailedTiles] = useState(() => getTileStyle() === 'detailed');
-  const toggleTileStyle = (v: boolean) => {
-    setTileStyle(v ? 'detailed' : 'classic');
-    setDetailedTiles(v);
+  const [tileStyle, setTileStyleState] = useState<TileStyle>(getTileStyle);
+  const changeTileStyle = (v: TileStyle) => {
+    setTileStyle(v);
+    setTileStyleState(v);
   };
   const tileStyleToggle = !isImageMap(map) && (
-    <Toggle label={t('Detailed scenery')} title={t('Textured floors and drawn furniture (cars, beds, sofas…) — this browser only')} value={detailedTiles} onChange={toggleTileStyle} />
+    <Select
+      className="map-tb-select small"
+      value={tileStyle}
+      options={[
+        { value: 'classic', label: t('Classic scenery') },
+        { value: 'detailed', label: t('Detailed scenery') },
+        { value: 'painted', label: t('Painted scenery (beta)') },
+      ]}
+      onChange={changeTileStyle}
+      title={t('Scenery style — this browser only. Detailed: textured floors and drawn furniture (cars, beds, sofas…). Painted: AI-painted ground and props (street and industrial themes for now), detailed elsewhere.')}
+    />
   );
   const hoverWallRef = useRef<string | null>(null);
   // Ruler (local only, nothing sent): drag to measure; the last measure stays until the next press or Esc.

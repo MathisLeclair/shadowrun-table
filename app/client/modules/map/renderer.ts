@@ -9,7 +9,8 @@ import { vehicleDamage, vehicleMonitor } from '/shared/vehicles.ts';
 import { derive } from '/shared/sr5.ts';
 import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
-import { drawDetailedMap } from './tileart.ts';
+import { drawDetailedMap, type CellRegion } from './tileart.ts';
+import { paintedSet } from './painted.ts';
 import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
 import type { FittingInfo } from '/shared/interiors.ts';
 import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
@@ -53,7 +54,7 @@ export interface TileMap {
   /** A vehicle's inside (GameMap.interior): drawn as the vehicle seen from above (vehicle-art.ts). */
   interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null; fittings?: FittingInfo[] } | null;
 }
-export type TileStyle = 'detailed' | 'classic';
+export type TileStyle = 'detailed' | 'classic' | 'painted';
 /** 'wall' (blocks both) | 'window' (move only) | 'curtain' (sight only) | 'ethereal' (nothing) */
 export type WallKind = 'wall' | 'window' | 'curtain' | 'ethereal';
 /** Pan / zoom: CSS px per cell and CSS px offset of cell 0,0. */
@@ -379,19 +380,25 @@ function doorHorizontal(T: (x: number, y: number) => string, x: number, y: numbe
   return lr >= ud;
 }
 
-// Tile art style, per browser: 'detailed' (textured floors, furniture as objects — tileart.js) or 'classic'.
+// Tile art style, per browser: 'detailed' (textured floors, furniture as objects — tileart.ts), 'painted' (detailed +
+// AI-generated textures and prop sprites where the theme has them — painted.ts) or 'classic'.
 const TILE_STYLE_KEY = 'sr.map.tileStyle';
+const asTileStyle = (v: string | null): TileStyle => (v === 'classic' || v === 'painted' ? v : 'detailed');
 export function getTileStyle(): TileStyle {
   try {
-    return localStorage.getItem(TILE_STYLE_KEY) === 'classic' ? 'classic' : 'detailed';
+    return asTileStyle(localStorage.getItem(TILE_STYLE_KEY));
   } catch {
     return 'detailed';
   }
 }
 export function setTileStyle(style: string): void {
   try {
-    localStorage.setItem(TILE_STYLE_KEY, style === 'classic' ? 'classic' : 'detailed');
+    localStorage.setItem(TILE_STYLE_KEY, asTileStyle(style));
   } catch {}
+  redrawTileArt();
+}
+/** Throw away every cached tile picture (static layers, swatches): the art changed. */
+function redrawTileArt(): void {
   tileSwatchCache.clear();
   for (const r of LIVE_RENDERERS) {
     r.keys.static = null;
@@ -404,9 +411,14 @@ export function setTileStyle(style: string): void {
  * Draw every tile of the map into ctx (current transform = pixels; S = pixels per cell).
  * Returns the list of machinery cells (for animated LEDs).
  */
-export function drawStaticMap(ctx: CanvasRenderingContext2D, map: TileMap, S: number, style: string = getTileStyle()): Cell[] {
+export function drawStaticMap(ctx: CanvasRenderingContext2D, map: TileMap, S: number, style: string = getTileStyle(), region: CellRegion | null = null): Cell[] {
   const th = THEMES[map.theme ?? ''] || THEMES.street;
-  if (style !== 'classic') return drawDetailedMap(ctx, map, S, th, map.theme && THEMES[map.theme] ? map.theme : 'street');
+  const themeKey = map.theme && THEMES[map.theme] ? map.theme : 'street';
+  if (style !== 'classic') {
+    // painted: until the theme's images are loaded, draw the detailed art and redraw once they arrive
+    const painted = style === 'painted' ? paintedSet(themeKey, redrawTileArt) : null;
+    return drawDetailedMap(ctx, map, S, th, themeKey, { region, painted });
+  }
   const w = map.width, h = map.height;
   const T = (x: number, y: number): string => (x < 0 || y < 0 || x >= w || y >= h ? ' ' : (map.tiles[y] || '')[x] ?? ' ');
   const machinery: Cell[] = [];
@@ -852,7 +864,7 @@ export function tileSwatch(ch: string, theme: string = 'street', size = 30): str
       tiles: ch === 'D' || ch === 'W' ? [around.repeat(3), '#' + ch + '#', around.repeat(3)] : [around.repeat(3), around + ch + around, around.repeat(3)],
     };
     ctx.save();
-    if (ch === 'v' && getTileStyle() === 'detailed') {
+    if (ch === 'v' && getTileStyle() !== 'classic') {
       // a lone vehicle cell draws a motorbike: show a whole car, scaled down
       drawStaticMap(ctx, { width: 4, height: 4, theme, tiles: [',,,,', 'vvvv', 'vvvv', ',,,,'] }, S / 4);
     } else {
@@ -917,6 +929,13 @@ export class MapRenderer {
   raf: number;
   gridPath?: Path2D;
   gridPathKey?: string;
+  /** Pixels per cell of layers.static. */
+  staticS = 0;
+  /** Sharp copy of the visible tile art at screen resolution (layers.static is capped at 48 px per cell). */
+  sharp: { canvas: HTMLCanvasElement; region: CellRegion; P: number; key: string } | null = null;
+  /** View signature waiting for a sharp layer, and since when (it is built once the view has been still a moment). */
+  sharpWant: string | null = null;
+  sharpWantAt = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -1284,6 +1303,7 @@ export class MapRenderer {
         this.machinery = [];
       } else {
         const S = staticCellPx(map.width, map.height);
+        this.staticS = S;
         const c = makeCanvas(map.width * S, map.height * S);
         this.machinery = drawStaticMap(c.getContext('2d')!, map, S);
         this.layers.static = c;
@@ -1306,6 +1326,61 @@ export class MapRenderer {
       this.keys.unseenObj = sc.unseen;
       this.layers.unseen = sc.unseen ? this.buildMaskLayer(map, sc.unseen, [40, 10, 70, 95], true) : null;
     }
+  }
+
+  /** Cells on screen, widened by `margin` (fraction of the screen) on each side, clamped to the map. */
+  visibleRegion(margin: number): CellRegion | null {
+    const map = this.scene?.map;
+    if (!map) return null;
+    const { scale, x: vx, y: vy } = this.view;
+    const mx = (this.cssW / scale) * margin, my = (this.cssH / scale) * margin;
+    const r = {
+      x0: Math.max(0, Math.floor(-vx / scale - mx)),
+      y0: Math.max(0, Math.floor(-vy / scale - my)),
+      x1: Math.min(map.width, Math.ceil((this.cssW - vx) / scale + mx)),
+      y1: Math.min(map.height, Math.ceil((this.cssH - vy) / scale + my)),
+    };
+    return r.x1 > r.x0 && r.y1 > r.y0 ? r : null;
+  }
+  /** Ask for a sharp layer when the screen shows the tile art bigger than layers.static holds it (built in loop()). */
+  trackSharp(now: number): void {
+    const need = this.view.scale * this.dpr;
+    if (!this.staticS || need <= this.staticS * 1.15) {
+      this.sharp = null;
+      this.sharpWant = null;
+      return;
+    }
+    const sh = this.sharp, vr = this.visibleRegion(0);
+    if (!vr) return;
+    const covered = sh && sh.key === this.keys.static && sh.P >= need * 0.9 && sh.P <= need * 2.5 &&
+      vr.x0 >= sh.region.x0 && vr.y0 >= sh.region.y0 && vr.x1 <= sh.region.x1 && vr.y1 <= sh.region.y1;
+    if (covered) {
+      this.sharpWant = null;
+      return;
+    }
+    const want = `${this.keys.static}|${this.view.scale}|${this.view.x}|${this.view.y}|${this.cssW}x${this.cssH}`;
+    if (want !== this.sharpWant) {
+      this.sharpWant = want;
+      this.sharpWantAt = now;
+    }
+  }
+  /** Redraw the visible tile art (+ a margin for small pans) at screen resolution. */
+  buildSharp(): void {
+    const map = this.scene?.map;
+    const region = this.visibleRegion(0.15);
+    if (!map || !region || !this.keys.static || isImageMap(map)) return;
+    const rw = region.x1 - region.x0, rh = region.y1 - region.y0;
+    // screen resolution, within a canvas budget (6144 px a side, 24 M pixels)
+    const P = Math.min(256, this.view.scale * this.dpr, 6144 / rw, 6144 / rh, Math.sqrt(24e6 / (rw * rh)));
+    if (P <= this.staticS * 1.05) {
+      this.sharp = null;
+      return;
+    }
+    const c = makeCanvas(Math.round(rw * P), Math.round(rh * P));
+    const cctx = c.getContext('2d')!;
+    cctx.translate(-region.x0 * P, -region.y0 * P);
+    drawStaticMap(cctx, map, P, getTileStyle(), region);
+    this.sharp = { canvas: c, region, P, key: this.keys.static };
   }
 
   buildLightLayers(map: GameMap, darkFactor: number): void {
@@ -1434,6 +1509,16 @@ export class MapRenderer {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.loop);
     if (this.tween) this.stepTween(now);
+    if (this.sharpWant && now - this.sharpWantAt > 160) {
+      this.sharpWant = null;
+      try {
+        this.buildSharp();
+      } catch (err) {
+        console.error('[map] sharp layer failed', err);
+        this.sharp = null;
+      }
+      this.dirty = true;
+    }
     const anim = this.needsAnimation(now);
     if (this.dirty || anim === 'fast' || (anim === 'slow' && now - this.lastAmbient > 66)) {
       this.dirty = false;
@@ -1497,7 +1582,12 @@ export class MapRenderer {
         }
       }
     } else {
-      if (this.layers.static) ctx.drawImage(this.layers.static, 0, 0, map.width, map.height);
+      if (this.layers.static) {
+        ctx.drawImage(this.layers.static, 0, 0, map.width, map.height);
+        const sh = this.sharp;
+        if (sh && sh.key === this.keys.static) ctx.drawImage(sh.canvas, sh.region.x0, sh.region.y0, sh.region.x1 - sh.region.x0, sh.region.y1 - sh.region.y0);
+        this.trackSharp(now);
+      }
       if (bg?.url) {
         const img = this.image(bg.url);
         if (img) {
