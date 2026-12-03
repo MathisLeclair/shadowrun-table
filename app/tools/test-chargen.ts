@@ -266,7 +266,21 @@ function unitTests() {
   ok(hasError(d, /Skill points: 40 spent out of 36/), 'skill points over budget');
   d = clone(legal);
   d.skills.push({ id: 'computer', points: 1 });
-  ok(hasError(d, /belongs to the Electronics group/), 'raising a grouped skill separately');
+  ok(hasError(d, /Computer belongs to the Electronics group: skill points cannot raise it/), 'skill points on a grouped skill (SR5 p. 89)');
+  // Karma breaks the group (step 7): allowed; a specialization too, paid with karma.
+  d = clone(legal);
+  d.skills.push({ id: 'computer', points: 0, karma: 2, spec: 'Matrix Search', specKarma: true });
+  ok(!hasError(d, /Electronics group/), 'karma raise + karma specialization on a grouped skill');
+  const rBroken = compute(d, ctx);
+  ok(rBroken.skills.find((x) => x.id === 'computer')?.rating === 5 && rBroken.brokenGroups.includes('electronics'), 'Computer 3 + 2 karma, the group broken');
+  ok(rBroken.spent.skillPoints === compute(legal, ctx).spent.skillPoints, 'no skill point spent');
+  const ab = buildActor(d, ctx, {}).actor;
+  ok(!ab.skillGroups?.some((g) => g.id === 'electronics'), 'a broken group is not listed on the character');
+  ok(ab.skills.find((x) => x.id === 'computer')?.rating === 5 && ab.skills.find((x) => x.id === 'computer')?.spec === 'Matrix Search', 'Computer 5 (Matrix Search)');
+  ok(ab.skills.find((x) => x.id === 'hardware')?.rating === 3, 'the other skills keep the group rating');
+  d = clone(legal);
+  d.skills.push({ id: 'computer', points: 0, karma: 0, spec: 'Matrix Search', specKarma: false });
+  ok(hasError(d, /Computer belongs to the Electronics group: its specialization costs 7 karma/), 'a grouped skill’s specialization with a skill point');
   d = clone(legal);
   d.qualities.push({ catalogId: id('qualities', 'Exceptional Attribute'), choice: 'AGI' }, { catalogId: id('qualities', 'Lucky') });
   ok(hasError(d, /Positive qualities: 35 karma \(maximum 25\)/), 'positive qualities above 25');

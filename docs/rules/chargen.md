@@ -12,6 +12,13 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
   target's value (`WeaponCost`, `ArmorCost`, `Capacity`, « +2R » availability) and fitted with the shop rules (mount
   points incl. the weapon's included accessories, capacity, duplicates).
 - Settings: `startingKarmaBonus` adds karma; starting nuyen is rolled at approval when asked.
+- Skill groups (SR5 p. 88-89): a group bought with group points gives its skills the group rating. Skill points cannot
+  raise one of them (the group can't be broken in the skill step: « belongs to the {group} group: skill points cannot
+  raise it »); karma can (step 7), and so can a specialization, paid with 7 karma. Either breaks the group: « group
+  broken » on the row, `compute().brokenGroups`, and the character's `skillGroups` leave it out (its skills keep their
+  ratings, [advancement.md](advancement.md)). Same as Chummer's defaults (`data/settings.xml`: `usepointsonbrokengroups`
+  False, strict skill groups off). The « Add a skill » menu offers the group's skills (« in the {group} group »), at 0
+  points.
 
 ## NPCs (SR5 p. 381-385)
 

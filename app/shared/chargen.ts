@@ -930,6 +930,8 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
   if (freeGroupId && !groupRating[freeGroupId]) groupRating[freeGroupId] = freeGroupCfg!.rating;
   const aptitude = qualityChoice(data, ctx, /^Aptitude$/);
   const skillRows: SkillRow[] = [];
+  /** Groups bought at creation that a member's karma or specialization broke (not listed on the character). */
+  const brokenGroups = new Set<string>();
   const seenSkills = new Set();
   const allSkillIds = new Set([...data.skills.map((s) => s.id), ...freeSkillIds]);
   for (const id of allSkillIds) {
@@ -949,7 +951,12 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     }
     const max = aptitude === id ? 7 : LIMITS.skillMax;
     if (rating > max) err('skills', aptitude === id ? tk('{skill} {rating}: maximum {max} at creation.') : tk('{skill} {rating}: maximum {max} at creation (7 with the Aptitude quality).'), { skill: SK(def), rating, max });
-    if (grp && (s.points || s.karma || s.spec)) err('skills', tk('{skill} belongs to the {group} group: it cannot be raised or specialized separately at creation.'), { skill: SK(def), group: GRP(def.group as string) });
+    // A skill of a group bought at creation (SR5 p. 89): skill points can't raise it (the group can't be broken in step 5);
+    // karma can (step 7), and so can a specialization paid with karma: either breaks the group. Chummer's defaults agree
+    // (data/settings.xml: usepointsonbrokengroups False, strict skill groups off).
+    if (grp && s.points) err('skills', tk('{skill} belongs to the {group} group: skill points cannot raise it at creation, karma can (it breaks the group).'), { skill: SK(def), group: GRP(def.group as string) });
+    if (grp && s.spec && !s.specKarma) err('skills', tk('{skill} belongs to the {group} group: its specialization costs 7 karma (it breaks the group).'), { skill: SK(def), group: GRP(def.group as string) });
+    if (grp && (s.karma || s.spec)) brokenGroups.add(def.group as string);
     if (!skillAllowed(data, id)) err('skills', tk('{skill}: not available to {type} characters.'), { skill: SK(def), type: MT(mtype) });
     if (s.spec && rating < 1) err('skills', tk('{skill}: a specialization needs at least 1 point in the skill.'), { skill: SK(def) });
     if (rating > 0) skillRows.push({ id, name: def.fr, attr: def.attr, group: def.group || '', rating, spec: s.spec, free, fromGroup: grp });
@@ -1145,6 +1152,7 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     magic: { type: mtype, row: mrow, awakened, emerged, canCast, hasPowers, freeSkillIds, freeGroupId, effMAG, lossFromEss },
     skills: skillRows.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name, 'fr')),
     groups: groupRating,
+    brokenGroups: [...brokenGroups],
     qualities: qualityRows,
     spells: spellRows,
     powers: powerRows,
@@ -1337,7 +1345,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (s.spec) sk.spec = s.spec;
     actor.skills.push(sk);
   }
-  for (const [gid, r] of Object.entries(result.groups)) if (r > 0) actor.skillGroups!.push({ id: gid, rating: r });
+  for (const [gid, r] of Object.entries(result.groups)) if (r > 0 && !result.brokenGroups.includes(gid)) actor.skillGroups!.push({ id: gid, rating: r });
   if (!actor.skillGroups!.length) delete actor.skillGroups;
 
   for (const k of data.knowledge) {
