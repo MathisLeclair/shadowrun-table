@@ -98,6 +98,70 @@ export function interiorLayout(v: InteriorLike): InteriorLayout | null {
   return { kind, width, height: rows.length, tiles: rows, driverSeat: { x: 1, y: 2 }, doors, seats };
 }
 
+/**
+ * What a vehicle's upgrades look like on its interior map (`MapInterior.fittings`, filled in each view by 34-vehicles):
+ * equipment inside (stretcher, tanks, minibar, workbench, drone rack, rigger cocoon, harnesses, screens) and hardware on the
+ * body (armor plates, ram plate, launchers, dish, lights, turret…). Mods that are hidden by design (concealed armor,
+ * smuggling compartments) or that show nowhere (tracking strip, license plate) get none.
+ */
+export type VehicleFitting =
+  | 'medical' | 'lifeSupport' | 'amenities' | 'workshop' | 'droneRack' | 'cocoon' | 'rigger' | 'crashWeb' | 'screens'
+  | 'armor' | 'ram' | 'spikes' | 'smoke' | 'searchlight' | 'lightbar' | 'satellite' | 'sensor' | 'antenna' | 'shielding'
+  | 'chameleon' | 'engine' | 'tires' | 'gunPort' | 'turret';
+
+/** One drawn upgrade: its kind, the mod (or weapon) it comes from, and a level (amenities 1 squatter … 5 luxury). */
+export interface FittingInfo {
+  kind: VehicleFitting;
+  name: string;
+  level?: number;
+}
+
+/** Mod name (English, Chummer) → fitting. First match wins; concealed and hidden mods are listed first to get none. */
+const FITTING_RULES: Array<[RegExp, VehicleFitting | null]> = [
+  [/concealed|smuggling|anti-theft|tracking strip|license plate|tag eraser|spoof/i, null],
+  [/valkyrie|medical|medkit/i, 'medical'],
+  [/life support|extreme environment|enviroseal/i, 'lifeSupport'],
+  [/amenities|yerz|m[aá]quina/i, 'amenities'],
+  [/workshop|assembly/i, 'workshop'],
+  [/drone (rack|pod|rail)/i, 'droneRack'],
+  [/cocoon/i, 'cocoon'],
+  [/rigger interface|manual control override|secondary manual/i, 'rigger'],
+  [/passenger protection/i, 'crashWeb'],
+  [/image screens|interior cameras/i, 'screens'],
+  [/^armor|special armor|personal armor/i, 'armor'],
+  [/ram plate/i, 'ram'],
+  [/spike strip|road strip|zapper strip|oil slick/i, 'spikes'],
+  [/smoke projector|missile defense/i, 'smoke'],
+  [/searchlight|spotlight/i, 'searchlight'],
+  [/light bar|siren/i, 'lightbar'],
+  [/satellite/i, 'satellite'],
+  [/sensor enhancement|touch sensors/i, 'sensor'],
+  [/ecm|signature|retrans|gridlink/i, 'antenna'],
+  [/electromagnetic shielding/i, 'shielding'],
+  [/chameleon|color change/i, 'chameleon'],
+  [/acceleration enhancement|speed enhancement|rocket booster|multifuel|handling enhancement/i, 'engine'],
+  [/tires|off-road suspension/i, 'tires'],
+  [/gun port/i, 'gunPort'],
+];
+
+const AMENITY_LEVELS = ['squatter', 'low', 'middle', 'high', 'luxury'];
+
+/** The fittings of a vehicle's mods and mounted weapons (one per kind, the highest amenities level). */
+export function vehicleFittings(mods: ReadonlyArray<{ name?: string; nameEn?: string }> | null | undefined, weapons: ReadonlyArray<{ name?: string }> = []): FittingInfo[] {
+  const out = new Map<VehicleFitting, FittingInfo>();
+  for (const m of mods || []) {
+    const name = String(m?.nameEn || m?.name || '');
+    const rule = FITTING_RULES.find(([re]) => re.test(name));
+    const kind = rule?.[1];
+    if (!kind) continue;
+    const level = kind === 'amenities' ? AMENITY_LEVELS.findIndex((l) => name.toLowerCase().includes(l)) + 1 || 3 : undefined;
+    const had = out.get(kind);
+    if (!had || (level || 0) > (had.level || 0)) out.set(kind, { kind, name: String(m.name || name), ...(level ? { level } : {}) });
+  }
+  if (weapons.length) out.set('turret', { kind: 'turret', name: weapons.map((w) => w.name || '').filter(Boolean).join(', ') });
+  return [...out.values()];
+}
+
 /** Seat cells of a map, front to back, left to right. */
 export function seatCells(tiles: readonly string[]): Array<{ x: number; y: number }> {
   const out: Array<{ x: number; y: number }> = [];

@@ -20,6 +20,9 @@
 .vi-chip a { cursor: pointer; }
 .vi-x { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0 3px; }
 .vi-x:hover { color: var(--amber); }
+.vi-mods summary { cursor: pointer; }
+.vi-mods .vi-row { margin-top: 5px; max-height: 96px; overflow-y: auto; }
+.vi-mod { padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--dim); }
 .vi-foot a { cursor: pointer; color: var(--cyan); }
 
 /* Phones: the window takes the width of the screen. */

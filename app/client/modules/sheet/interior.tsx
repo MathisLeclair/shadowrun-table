@@ -7,6 +7,7 @@ import { Button, Select, Toggle } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, goTab, openSheet } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
+import { itemLabel } from './common.tsx';
 import { MapCanvas, type MapHandlers } from '../map/MapCanvas.tsx';
 import type { MapRenderer, MapScene } from '../map/renderer.ts';
 import type { GameMap, GameView, Token, Vehicle, ViewActor } from '../../../shared/types.ts';
@@ -54,6 +55,10 @@ function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; veh
   const aboardIds = new Set(aboard.map((a) => a.token.actorId));
   const driverId = vehicle.control === 'auto' ? null : vehicle.driverId || owner.id;
   const driver = driverId ? game.actors?.[driverId] : null;
+  // Its upgrades: the mods when this user has the vehicle, else what its interior shows.
+  const upgrades = (vehicle.mods || []).length
+    ? (vehicle.mods || []).map((m) => ({ id: m.id, label: itemLabel(m) + (m.rating ? ` ${m.rating}` : ''), title: m.category }))
+    : (map?.interior?.fittings || []).map((f) => ({ id: f.kind, label: f.name, title: '' }));
   const [busy, setBusy] = useState(false);
   const [gmPick, setGmPick] = useState('');
   const [pos, setPos] = useState<{ x: number; y: number }>(() => ({ x: Math.max(16, window.innerWidth - 460), y: 90 }));
@@ -121,6 +126,10 @@ function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; veh
           : <span className="muted">{t('You can\'t see inside.')}</span>}
       </div>}
     <div className="vi-people">
+      {upgrades.length > 0 && <details className="vi-mods">
+        <summary className="small muted">{t('Upgrades ({n})', { n: upgrades.length })}</summary>
+        <div className="vi-row">{upgrades.map((u) => <span className="vi-mod small" key={u.id} title={u.title}>{u.label}</span>)}</div>
+      </details>}
       {aboard.length > 0 && <div className="vi-row">
         <span className="small muted">{t('Aboard')}:</span>
         {aboard.map(({ token, actor }) => <span className="vi-chip" key={token.id}>

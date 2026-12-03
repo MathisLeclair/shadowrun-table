@@ -62,7 +62,15 @@ driverSeat, seated?, shown? }`, back-linked by `Vehicle.interiorMapId`, folder Â
 made from a template by kind (`shared/interiors.ts interiorKind / interiorLayout`): bike (seats in a row), car (hood,
 windshield, front pair, rear bench, rear window, trunk), cabin for vans, trucks and anything with more than 6 seats or Body
 14+ (short nose, cab, a partition door, benches, free floor that grows with Body for the GM to furnish, rear doors). Theme
-`vehicle`; the map is drawn as the vehicle seen from above, front at the top (`client/modules/map/vehicle-art.ts`). Seats come from the sheet, else the catalog
+`vehicle`; the map is drawn as the vehicle seen from above, front at the top (`client/modules/map/vehicle-art.ts`).
+Its upgrades show on it: each view gets `interior.fittings` (34-vehicles `filter`/`gmFilter`, never stored) from the mods
+and the weapons mounted on it (`shared/interiors.ts vehicleFittings`, matched on the English mod name). Equipment takes free
+floor cells against a side wall from the back (stretcher for a Valkyrie Module, oxygen bottles for Life Support, a minibar
+or a cooler for Amenities, workbench, drone rack; a car without free floor uses its trunk); harnesses (Passenger Protection),
+seat screens, the rigger's cable or cocoon go on the seats; the rest goes on the body (armor plates, ram plate, smoke
+launchers, searchlight, light bar, dish, sensor dome, antenna, copper shielding, chameleon weave, hood scoop or exhausts,
+gun ports, a turret for mounted weapons). Hidden mods (concealed armor, smuggling compartments, tracking strip, plates)
+show nothing. The interior window lists the vehicle's upgrades. Seats come from the sheet, else the catalog
 (`catalogInteriorInfo`), else 2. The GM edits it like any map (Maps tab); a duplicated interior is a plain map.
 
 - `vehicle/interior { actorId, vehicleId, shown? }` â†’ `{ mapId }`: makes the interior (owner, driver or GM); the GM's `shown`

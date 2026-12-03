@@ -11,6 +11,7 @@ import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
 import { drawDetailedMap } from './tileart.ts';
 import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
+import type { FittingInfo } from '/shared/interiors.ts';
 import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
 
 // ---------------------------------------------------------------------------
@@ -50,7 +51,7 @@ export interface TileMap {
   tiles: string[];
   theme?: string;
   /** A vehicle's inside (GameMap.interior): drawn as the vehicle seen from above (vehicle-art.ts). */
-  interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null } | null;
+  interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null; fittings?: FittingInfo[] } | null;
 }
 export type TileStyle = 'detailed' | 'classic';
 /** 'wall' (blocks both) | 'window' (move only) | 'curtain' (sight only) | 'ethereal' (nothing) */
@@ -1274,7 +1275,7 @@ export class MapRenderer {
     const sc = this.scene!;
     const map = sc.map!;
     const imageMode = isImageMap(map);
-    const staticKey = imageMode ? `image|${map.width}x${map.height}` : `${getTileStyle()}|${map.width}x${map.height}|${map.theme}|${map.tiles.join('\n')}`;
+    const staticKey = imageMode ? `image|${map.width}x${map.height}` : `${getTileStyle()}|${map.width}x${map.height}|${map.theme}|${map.tiles.join('\n')}|${(map.interior?.fittings || []).map((f) => f.kind + (f.level || '')).join(',')}`;
     if (staticKey !== this.keys.static) {
       this.keys.static = staticKey;
       if (imageMode) {

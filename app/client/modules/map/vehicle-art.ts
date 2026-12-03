@@ -3,8 +3,11 @@
 // front of the driver's seat, bucket seats, rubber mats (cars) or diamond plate (cabins), luggage in the trunk; a bike is a
 // frame with a saddle. drawDetailedMap (tileart.ts) calls these at its passes; ctx is already scaled to cells. The tiles
 // keep their rules (vision.ts): `#` body, `W` glass, `h` seat, `c` cargo, `D` door; furniture the GM adds stays as drawn
-// by tileart.
+// by tileart. The vehicle's upgrades (`map.interior.fittings`, shared/interiors.ts vehicleFittings) are drawn too: equipment
+// on free floor along the walls (from the back; a car without free floor uses its trunk), harnesses on the seats, hardware
+// on the body.
 import type { ThemeColors, TileMap } from './renderer.ts';
+import type { VehicleFitting } from '/shared/interiors.ts';
 
 const PAINTS = ['#5a6b82', '#8a3442', '#3a6a52', '#6a6e74', '#8a7238', '#2c4170', '#9aa0aa', '#4a3f5c'];
 const BAGS = ['#3a4a5a', '#5a3a2a', '#2f4a3a', '#4a4440', '#6a5530'];
@@ -90,6 +93,31 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
   };
   /** Where the cabin is from a glass / body cell: 0 below (windshield), 1 left, 2 above (rear window), 3 right; -1 none. */
   const cabinSide = (x: number, y: number): number => (inside(x, y + 1) ? 0 : inside(x - 1, y) ? 1 : inside(x, y - 1) ? 2 : inside(x + 1, y) ? 3 : -1);
+  const ds = map.interior?.driverSeat || (T(minx + 1, miny + 1) === 'h' ? { x: minx + 1, y: miny + 1 } : null);
+
+  // Upgrades: which ones, and the floor cells the equipment takes (against a side wall, not in front of a door).
+  const fit = new Map((bike ? [] : map.interior?.fittings || []).map((f) => [f.kind, f]));
+  const has = (k: VehicleFitting) => fit.has(k);
+  const nextToDoor = (x: number, y: number) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => T(x + dx, y + dy) === 'D');
+  /** -1 a side wall on the left, 1 on the right, 0 none. */
+  const wallSide = (x: number, y: number) => (['#', 'W'].includes(T(x - 1, y)) ? -1 : ['#', 'W'].includes(T(x + 1, y)) ? 1 : 0);
+  const slots: Array<{ x: number; y: number }> = [];
+  for (const want of ['.', 'c']) {
+    if (slots.length || !fit.size) break;
+    for (let y = maxy; y >= miny; y--) for (let x = minx; x <= maxx; x++) if (T(x, y) === want && wallSide(x, y) && !nextToDoor(x, y)) slots.push({ x, y });
+  }
+  const taken = new Set<string>();
+  const props: Array<{ kind: VehicleFitting; x: number; y: number; len: number; side: number }> = [];
+  for (const [kind, size] of [['medical', 2], ['workshop', 2], ['lifeSupport', 1], ['amenities', 1], ['droneRack', 1]] as const) {
+    if (!has(kind)) continue;
+    const free = slots.filter((c) => !taken.has(`${c.x},${c.y}`));
+    const pair = size === 2 ? free.find((c) => free.some((o) => o.x === c.x && o.y === c.y - 1)) : null;
+    const at = pair || free[0];
+    if (!at) continue;
+    const len = pair ? 2 : 1;
+    for (let i = 0; i < len; i++) taken.add(`${at.x},${at.y - i}`);
+    props.push({ kind, x: at.x, y: at.y - len + 1, len, side: wallSide(at.x, at.y) });
+  }
 
   // Body outline: inset on the sides so the wheels show; nose (top) rounder than the tail.
   const sideInset = 0.16, endInset = 0.05;
@@ -138,6 +166,10 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
     fillRR(x, y, tw, thh, Math.min(tw, thh) * 0.35, '#1e2126');
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     for (let k = 1; k < 6; k++) ctx.fillRect(x, y + (thh * k) / 6, tw, Math.max(px, 0.02));
+    if (has('tires')) {
+      ctx.fillStyle = 'rgba(224,166,63,0.6)';
+      ctx.fillRect(x + tw * 0.42, y + 0.06, tw * 0.16, thh - 0.12);
+    }
   };
 
   // ---------------------------------------------------------------------------------------------------------------------
@@ -236,6 +268,49 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
       ctx.fillStyle = rgba(th.accent, 0.5);
       ctx.fillRect(bx + bW * 0.48, by + 0.13, bW * 0.04, hoodEnd - by - 0.25);
     }
+    if (has('chameleon')) {
+      // chameleon coating: a shifting tint and a hex weave over the paint
+      const cg = ctx.createLinearGradient(bx, by, bx + bW, by + bH);
+      ['rgba(80,220,200,0.22)', 'rgba(150,90,230,0.18)', 'rgba(90,200,120,0.2)', 'rgba(220,120,200,0.16)'].forEach((c, i, a) => cg.addColorStop(i / (a.length - 1), c));
+      ctx.fillStyle = cg;
+      ctx.fill(outline);
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 0.015;
+      ctx.beginPath();
+      for (let j = 0; j * 0.33 < bh + 1; j++)
+        for (let i = 0; i * 0.38 < bw + 1; i++) {
+          const hx = minx + i * 0.38 + (j % 2) * 0.19, hy = miny + j * 0.33;
+          for (let k = 0; k <= 6; k++) {
+            const a = (Math.PI / 3) * k + Math.PI / 6;
+            const vx = hx + Math.cos(a) * 0.19, vy = hy + Math.sin(a) * 0.19;
+            if (k) ctx.lineTo(vx, vy); else ctx.moveTo(vx, vy);
+          }
+        }
+      ctx.stroke();
+    }
+    if (has('armor')) {
+      // bolted armor plates along both flanks
+      for (const ax of [bx + 0.02, bx + bW - 0.17]) {
+        for (let yy = by + nose * 0.7; yy < by + bH - tail * 0.7 - 0.3; yy += 1) {
+          const hh = Math.min(0.92, by + bH - tail * 0.7 - yy);
+          fillRR(ax, yy, 0.15, hh, 0.03, tone(paint, -0.35));
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.fillRect(ax, yy, 0.15, 0.02);
+          ctx.fillStyle = tone(paint, 0.25);
+          for (const ry of [yy + 0.1, yy + hh - 0.1]) {
+            ctx.beginPath();
+            ctx.arc(ax + 0.075, ry, 0.025, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+    if (has('engine') && !cabin && hoodEnd - miny >= 2) {
+      // hood scoop over the tuned engine
+      const sx0 = bx + bW / 2;
+      fillRR(sx0 - 0.3, by + 0.5, 0.6, 0.62, [0.08, 0.08, 0.2, 0.2], tone(paint, -0.5));
+      for (let k = 0; k < 4; k++) line(sx0 - 0.2, by + 0.62 + k * 0.12, sx0 + 0.2, by + 0.62 + k * 0.12, 'rgba(0,0,0,0.6)', 0.04);
+    }
     ctx.restore();
     ctx.strokeStyle = tone(paint, 0.3);
     ctx.lineWidth = Math.max(px, 0.03);
@@ -298,7 +373,23 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
         ctx.stroke();
         fillRR(x + 0.18, y + 0.6, 0.64, 0.2, 0.08, tone(leather, -0.18));
         fillRR(x + 0.35, y + 0.78, 0.3, 0.1, 0.05, tone(leather, -0.02));
-        line(x + 0.78, y + 0.66, x + 0.32, y + 0.24, 'rgba(10,10,12,0.55)', 0.035);
+        if (has('crashWeb')) {
+          // passenger protection: a padded four-point harness
+          ctx.fillStyle = '#b8322f';
+          ctx.fillRect(x + 0.37, y + 0.36, 0.07, 0.3);
+          ctx.fillRect(x + 0.56, y + 0.36, 0.07, 0.3);
+          ctx.fillRect(x + 0.3, y + 0.36, 0.4, 0.07);
+          ctx.fillStyle = '#c9ced6';
+          ctx.beginPath(); ctx.arc(x + 0.5, y + 0.395, 0.055, 0, Math.PI * 2); ctx.fill();
+        } else line(x + 0.78, y + 0.66, x + 0.32, y + 0.24, 'rgba(10,10,12,0.55)', 0.035);
+        if (has('screens') && !cabin && ds && y === ds.y) {
+          // a screen in the back of each front seat
+          ctx.save();
+          ctx.shadowColor = th.glow;
+          ctx.shadowBlur = S * 0.2;
+          fillRR(x + 0.32, y + 0.86, 0.36, 0.07, 0.02, rgba(th.glow, 0.8));
+          ctx.restore();
+        }
       }
   };
 
@@ -321,7 +412,7 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
     ctx.fillStyle = 'rgba(255,255,255,0.03)';
     for (let k = 0; k < 6; k++) ctx.fillRect(x + 0.06, y + 0.1 + k * 0.15, 0.88, 0.03);
     ctx.restore();
-    const k = hash(x, y, 4);
+    const k = taken.has(`${x},${y}`) ? 1 : hash(x, y, 4);
     if (k < 0.45) {
       const col = BAGS[Math.floor(hash(x, y, 5) * BAGS.length)];
       shadow(0.1, 0.04, 0.5);
@@ -340,8 +431,281 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
     }
   };
 
+  // ---------------------------------------------------------------------------------------------------------------------
+  // Equipment from the upgrades, on the floor cells picked above (`side`: the wall it stands against)
+  // ---------------------------------------------------------------------------------------------------------------------
+  const cross = (x: number, y: number, r: number) => {
+    ctx.fillStyle = '#d23a3a';
+    ctx.fillRect(x - r * 0.33, y - r, r * 0.66, r * 2);
+    ctx.fillRect(x - r, y - r * 0.33, r * 2, r * 0.66);
+  };
+  const ledGlow = (color: string, blur: number, draw: () => void) => {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = S * blur;
+    draw();
+    ctx.restore();
+  };
+  const drawProp = ({ kind, x, y, len, side }: { kind: VehicleFitting; x: number; y: number; len: number; side: number }) => {
+    const wx = side < 0 ? x : x + 1; // the wall edge
+    const inward = side < 0 ? 1 : -1;
+    if (kind === 'medical') {
+      if (len < 2) {
+        // trauma kit
+        shadow(0.1, 0.04, 0.5);
+        fillRR(x + 0.2, y + 0.24, 0.6, 0.5, 0.06, '#e8ebef');
+        noShadow();
+        fillRR(x + 0.4, y + 0.18, 0.2, 0.08, 0.03, '#8a9099');
+        cross(x + 0.5, y + 0.49, 0.13);
+        return;
+      }
+      // stretcher with a blanket, the monitor on the wall
+      shadow(0.12, 0.05, 0.5);
+      fillRR(x + 0.16, y + 0.08, 0.68, len - 0.16, 0.08, '#596270');
+      noShadow();
+      fillRR(x + 0.2, y + 0.12, 0.6, len - 0.24, 0.07, '#d9dee5');
+      fillRR(x + 0.26, y + 0.16, 0.48, 0.24, 0.09, '#f4f6f8');
+      fillRR(x + 0.2, y + 0.88, 0.6, len - 1, 0.06, '#5f8fb8');
+      line(x + 0.2, y + 0.98, x + 0.8, y + 0.98, 'rgba(255,255,255,0.35)', 0.03);
+      cross(x + 0.5, y + 1.4, 0.14);
+      const mx = wx + inward * 0.04 - (side < 0 ? 0 : 0.14);
+      fillRR(mx, y + 0.3, 0.14, 0.4, 0.03, '#0d1114');
+      ledGlow('#4ef08a', 0.2, () => {
+        ctx.strokeStyle = '#4ef08a';
+        ctx.lineWidth = 0.02;
+        ctx.beginPath();
+        const lx = mx + 0.07;
+        ctx.moveTo(lx, y + 0.34);
+        ctx.lineTo(lx, y + 0.44); ctx.lineTo(lx - 0.04, y + 0.48); ctx.lineTo(lx + 0.04, y + 0.53); ctx.lineTo(lx, y + 0.57); ctx.lineTo(lx, y + 0.66);
+        ctx.stroke();
+      });
+    } else if (kind === 'lifeSupport') {
+      // two oxygen bottles strapped to the wall, a hose and a mask
+      const tx = wx + inward * 0.27;
+      for (const ty of [y + 0.3, y + 0.7]) {
+        shadow(0.1, 0.04, 0.5);
+        const g = ctx.createRadialGradient(tx - 0.05, ty - 0.05, 0.02, tx, ty, 0.19);
+        g.addColorStop(0, '#7fd09a'); g.addColorStop(1, '#2e6e45');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(tx, ty, 0.17, 0, Math.PI * 2); ctx.fill();
+        noShadow();
+        ctx.fillStyle = '#e8ebef';
+        ctx.beginPath(); ctx.arc(tx, ty, 0.07, 0, Math.PI * 2); ctx.fill();
+      }
+      line(wx, y + 0.5, wx + inward * 0.45, y + 0.5, '#3a3f47', 0.05);
+      ctx.strokeStyle = '#9aa0a8';
+      ctx.lineWidth = 0.025;
+      ctx.beginPath();
+      ctx.moveTo(tx, y + 0.37);
+      ctx.quadraticCurveTo(tx + inward * 0.45, y + 0.5, tx + inward * 0.42, y + 0.78);
+      ctx.stroke();
+      ctx.fillStyle = '#e0a63f';
+      ctx.beginPath(); ctx.ellipse(tx + inward * 0.42, y + 0.82, 0.09, 0.07, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'amenities') {
+      const level = fit.get('amenities')?.level || 3;
+      const x0 = side < 0 ? wx + 0.04 : wx - 0.58;
+      if (level <= 2) {
+        // a cooler
+        shadow(0.1, 0.04, 0.5);
+        fillRR(x0 + 0.04, y + 0.2, 0.5, 0.6, 0.08, '#2f6f9a');
+        noShadow();
+        fillRR(x0 + 0.08, y + 0.26, 0.42, 0.16, 0.05, '#e8ebef');
+        return;
+      }
+      // minibar: cabinet with a wood top, glowing edge, bottles and glasses
+      shadow(0.12, 0.05, 0.5);
+      fillRR(x0, y + 0.08, 0.54, 0.84, 0.05, '#1b1d22');
+      noShadow();
+      fillRR(x0 + 0.03, y + 0.11, 0.48, 0.78, 0.04, level >= 5 ? tone(th.wood, 0.25) : th.wood);
+      ledGlow('#e0a63f', 0.25, () => {
+        ctx.fillStyle = 'rgba(224,166,63,0.8)';
+        ctx.fillRect(side < 0 ? x0 + 0.5 : x0, y + 0.12, 0.025, 0.76);
+      });
+      [['#7a2f3a', 0.25], ['#3f7a4a', 0.42], ['#c9a24a', 0.59]].forEach(([c, oy]) => {
+        ctx.fillStyle = c as string;
+        ctx.beginPath(); ctx.arc(x0 + 0.17, y + (oy as number), 0.07, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath(); ctx.arc(x0 + 0.15, y + (oy as number) - 0.02, 0.02, 0, Math.PI * 2); ctx.fill();
+      });
+      for (const oy of [0.3, 0.6]) {
+        ctx.strokeStyle = 'rgba(220,240,255,0.6)';
+        ctx.lineWidth = 0.02;
+        ctx.beginPath(); ctx.arc(x0 + 0.37, y + oy, 0.06, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (kind === 'workshop') {
+      // workbench along the wall: steel top, vise, tools, a red toolbox
+      const x0 = side < 0 ? wx + 0.04 : wx - 0.6;
+      shadow(0.12, 0.05, 0.5);
+      fillRR(x0, y + 0.08, 0.56, len - 0.16, 0.04, '#3a3f47');
+      noShadow();
+      fillRR(x0 + 0.03, y + 0.11, 0.5, len - 0.22, 0.03, '#5a616b');
+      fillRR(x0 + 0.12, y + 0.14, 0.3, 0.18, 0.03, '#202328');
+      line(x0 + 0.27, y + 0.32, x0 + 0.27, y + 0.42, '#9aa0a8', 0.03);
+      line(x0 + 0.12, y + 0.55, x0 + 0.4, y + 0.75, '#b9bec6', 0.035);
+      ctx.strokeStyle = '#b9bec6'; ctx.lineWidth = 0.03;
+      ctx.beginPath(); ctx.arc(x0 + 0.42, y + 0.77, 0.05, 0, Math.PI * 2); ctx.stroke();
+      line(x0 + 0.38, y + 0.5, x0 + 0.2, y + 0.72, '#e0a63f', 0.03);
+      if (len > 1) {
+        fillRR(x0 + 0.08, y + 1.15, 0.4, 0.55, 0.04, '#9a2f2f');
+        line(x0 + 0.08, y + 1.35, x0 + 0.48, y + 1.35, 'rgba(0,0,0,0.4)', 0.02);
+        fillRR(x0 + 0.2, y + 1.2, 0.16, 0.05, 0.02, '#202328');
+      }
+    } else if (kind === 'droneRack') {
+      // rack with a quadcopter on it
+      fillRR(x + 0.1, y + 0.1, 0.8, 0.8, 0.06, '#202328');
+      line(x + 0.14, y + 0.2, x + 0.86, y + 0.2, '#4a525c', 0.04);
+      line(x + 0.14, y + 0.8, x + 0.86, y + 0.8, '#4a525c', 0.04);
+      const qx = x + 0.5, qy = y + 0.5;
+      line(qx - 0.24, qy - 0.24, qx + 0.24, qy + 0.24, '#5a616b', 0.05);
+      line(qx + 0.24, qy - 0.24, qx - 0.24, qy + 0.24, '#5a616b', 0.05);
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        ctx.fillStyle = 'rgba(200,210,220,0.18)';
+        ctx.beginPath(); ctx.arc(qx + dx * 0.24, qy + dy * 0.24, 0.13, 0, Math.PI * 2); ctx.fill();
+      }
+      fillRR(qx - 0.1, qy - 0.1, 0.2, 0.2, 0.04, '#2b2f35');
+      glow(qx, qy, 0.03, th.glow, 0.3);
+    }
+  };
+
+  // ---------------------------------------------------------------------------------------------------------------------
+  // Hardware on the body from the upgrades (after the lights): ram plate, launchers, lights, dish, antennas, turret…
+  // ---------------------------------------------------------------------------------------------------------------------
+  const exterior = (wy: number, d0: number, d1: number) => {
+    const mid = bx + bW / 2;
+    const frontY = wy >= 0 ? wy : miny + 1;
+    if (has('ram')) {
+      shadow(0.1, 0.04, 0.5);
+      fillRR(bx + 0.14, by, bW - 0.28, 0.2, 0.06, '#2a2d32');
+      noShadow();
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillRect(bx + 0.2, by + 0.02, bW - 0.4, 0.025);
+      for (let k = 1; k < 6; k++) line(bx + 0.14 + ((bW - 0.28) * k) / 6, by + 0.05, bx + 0.14 + ((bW - 0.28) * k) / 6, by + 0.17, '#16181b', 0.03);
+    }
+    if (has('spikes')) {
+      const sw = Math.min(0.9, bW * 0.22), sy = by + bH - 0.2;
+      fillRR(mid - sw / 2, sy, sw, 0.14, 0.03, '#1b1d21');
+      ctx.save();
+      ctx.beginPath(); rrect(ctx, mid - sw / 2, sy, sw, 0.14, 0.03); ctx.clip();
+      ctx.fillStyle = '#e0a63f';
+      for (let k = -1; k < sw / 0.12 + 1; k++) {
+        ctx.beginPath();
+        ctx.moveTo(mid - sw / 2 + k * 0.12, sy + 0.14);
+        ctx.lineTo(mid - sw / 2 + k * 0.12 + 0.06, sy + 0.14);
+        ctx.lineTo(mid - sw / 2 + k * 0.12 + 0.2, sy);
+        ctx.lineTo(mid - sw / 2 + k * 0.12 + 0.14, sy);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (has('smoke')) {
+      // three launcher tubes on each front flank
+      for (const lx of [bx + 0.24, bx + bW - 0.24])
+        for (let k = 0; k < 3; k++) {
+          const ly = frontY + 0.25 + k * 0.2;
+          ctx.fillStyle = '#2b2f35';
+          ctx.beginPath(); ctx.arc(lx, ly, 0.08, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0b0c0e';
+          ctx.beginPath(); ctx.arc(lx, ly, 0.045, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    if (has('searchlight')) {
+      const lx = bx + 0.3, ly = frontY + (has('smoke') ? 0.95 : 0.3);
+      const cone = ctx.createLinearGradient(0, ly, 0, by);
+      cone.addColorStop(0, 'rgba(255,241,200,0.22)'); cone.addColorStop(1, 'rgba(255,241,200,0)');
+      ctx.fillStyle = cone;
+      ctx.beginPath(); ctx.moveTo(lx - 0.06, ly); ctx.lineTo(lx - 0.4, by); ctx.lineTo(lx + 0.3, by); ctx.lineTo(lx + 0.06, ly); ctx.fill();
+      ctx.fillStyle = '#2a2d32';
+      ctx.beginPath(); ctx.arc(lx, ly, 0.12, 0, Math.PI * 2); ctx.fill();
+      glow(lx, ly - 0.02, 0.07, '#fff6d8', 0.4);
+    }
+    if (has('lightbar') && d0 >= 0) {
+      fillRR(d0 + 0.1, wy + 0.06, d1 - d0 - 0.2, 0.13, 0.05, '#16181b');
+      ledGlow('#ff3b4a', 0.4, () => fillRR(d0 + 0.16, wy + 0.09, (d1 - d0) / 2 - 0.2, 0.07, 0.03, '#ff3b4a'));
+      ledGlow('#3b7bff', 0.4, () => fillRR((d0 + d1) / 2 + 0.04, wy + 0.09, (d1 - d0) / 2 - 0.2, 0.07, 0.03, '#3b7bff'));
+    }
+    if (has('sensor')) {
+      const sx = bx + bW - 0.3, sy = frontY + (has('smoke') ? 0.95 : 0.3);
+      const g = ctx.createRadialGradient(sx - 0.03, sy - 0.03, 0.01, sx, sy, 0.12);
+      g.addColorStop(0, '#4a5866'); g.addColorStop(1, '#101418');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, 0.12, 0, Math.PI * 2); ctx.fill();
+      glow(sx + 0.03, sy + 0.03, 0.02, '#ff3b4a', 0.2);
+    }
+    if (has('satellite')) {
+      // a dish on the rear right flank
+      const sx = bx + bW - 0.4, sy = by + bH - (cabin ? 1.3 : 1.0), r = 0.27;
+      shadow(0.1, 0.05, 0.5);
+      const g = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.3, 0.02, sx, sy, r);
+      g.addColorStop(0, '#f2f4f7'); g.addColorStop(1, '#8a939e');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      noShadow();
+      for (const a of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) line(sx + Math.cos(a) * r * 0.9, sy + Math.sin(a) * r * 0.9, sx, sy, 'rgba(40,44,50,0.7)', 0.02);
+      ctx.fillStyle = '#2a2d32';
+      ctx.beginPath(); ctx.arc(sx, sy, 0.05, 0, Math.PI * 2); ctx.fill();
+    }
+    if (has('antenna')) {
+      const ax = bx + 0.3, ay = by + bH - 0.7;
+      line(ax, ay, ax - 0.05, ay - 0.9, 'rgba(20,22,26,0.85)', 0.025);
+      ctx.fillStyle = '#16181b';
+      ctx.beginPath(); ctx.arc(ax, ay, 0.07, 0, Math.PI * 2); ctx.fill();
+      glow(ax - 0.05, ay - 0.9, 0.025, th.glow, 0.2);
+    }
+    if (has('engine') && cabin) {
+      // twin exhaust stacks at the back
+      for (const ex of [bx + 0.32, bx + bW - 0.32]) {
+        const ey = by + bH - 0.42;
+        ctx.fillStyle = '#9aa0a8';
+        ctx.beginPath(); ctx.arc(ex, ey, 0.11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0b0c0e';
+        ctx.beginPath(); ctx.arc(ex, ey, 0.065, 0, Math.PI * 2); ctx.fill();
+        glow(ex, ey, 0.03, '#ff8a3b', 0.4);
+      }
+    }
+    if (has('gunPort')) {
+      // firing ports in the side walls behind the driver, every other row
+      for (let y = (ds?.y ?? miny) + 1; y <= maxy; y += 2)
+        for (const x of [minx, maxx]) {
+          const side = cabinSide(x, y);
+          if (side !== 1 && side !== 3) continue;
+          const gx = x + 0.5 + (side === 1 ? 0.15 : -0.15);
+          ctx.fillStyle = '#4a525c';
+          ctx.beginPath(); ctx.arc(gx, y + 0.5, 0.1, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0b0c0e';
+          ctx.beginPath(); ctx.arc(gx, y + 0.5, 0.055, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    if (has('turret')) {
+      // weapon mount: on the hood of a car, overhead in the middle of a cabin's bay
+      let ty = miny + 1;
+      if (cabin) {
+        const rows: number[] = [];
+        for (let y = miny; y <= maxy; y++) if ([...Array(bw - 2).keys()].every((i) => T(minx + 1 + i, y) === '.')) rows.push(y);
+        if (rows.length) ty = rows[Math.floor(rows.length / 2)] + (rows.length % 2 ? 0.5 : 0);
+      }
+      ctx.save();
+      if (cabin) {
+        ctx.strokeStyle = 'rgba(200,210,220,0.35)';
+        ctx.lineWidth = 0.03;
+        ctx.setLineDash([0.08, 0.06]);
+        ctx.beginPath(); ctx.arc(mid, ty, 0.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.85;
+      }
+      shadow(0.12, 0.05, 0.5);
+      line(mid, ty, mid, ty - 0.85, '#16181b', 0.08);
+      ctx.fillStyle = '#2b2f35';
+      ctx.beginPath(); ctx.arc(mid, ty, 0.32, 0, Math.PI * 2); ctx.fill();
+      noShadow();
+      fillRR(mid - 0.16, ty - 0.2, 0.32, 0.34, 0.08, '#3a4048');
+      glow(mid, ty + 0.08, 0.03, '#ff3b4a', 0.2);
+      ctx.restore();
+    }
+  };
+
   const shell = () => {
     if (bike) return bikeShell();
+    for (const p of props) drawProp(p);
     ctx.save();
     ctx.clip(outline);
     for (let y = 0; y < h; y++)
@@ -376,6 +740,12 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
           ctx.fillRect(-0.5, -0.17, 1 + px, 0.34);
           ctx.fillStyle = 'rgba(255,255,255,0.08)';
           ctx.fillRect(-0.5, -0.17, 1 + px, 0.04);
+          if (has('screens')) {
+            ctx.shadowColor = th.glow;
+            ctx.shadowBlur = S * 0.25;
+            ctx.fillStyle = rgba(th.glow, 0.75);
+            ctx.fillRect(-0.36, 0.12, 0.72, 0.06);
+          }
           ctx.restore();
         }
       }
@@ -398,6 +768,14 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
     ctx.lineWidth = Math.max(px, 0.025);
     ctx.stroke(trim);
     noShadow();
+    if (has('shielding')) {
+      // copper mesh lining the inside of the body
+      ctx.setLineDash([0.05, 0.05]);
+      ctx.strokeStyle = 'rgba(200,131,74,0.75)';
+      ctx.lineWidth = 0.05;
+      ctx.stroke(trim);
+      ctx.setLineDash([]);
+    }
     // dashboard along the windshield, gauges and the centre screen
     let wy = -1;
     for (let y = miny; y <= maxy && wy < 0; y++) for (let x = minx; x <= maxx; x++) if (T(x, y) === 'W' && cabinSide(x, y) === 0) wy = y;
@@ -411,7 +789,6 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
     }
     ctx.restore();
     // steering wheel in front of the driver's seat
-    const ds = map.interior?.driverSeat || (T(minx + 1, miny + 1) === 'h' ? { x: minx + 1, y: miny + 1 } : null);
     if (ds && T(ds.x, ds.y) === 'h') {
       const sx = ds.x + 0.5, sy = ds.y + 0.02;
       glow(sx - 0.12, ds.y - 0.16, 0.03, '#e0a63f', 0.3);
@@ -428,6 +805,32 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
       ctx.beginPath();
       ctx.ellipse(sx, sy, 0.07, 0.045, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (has('rigger') || has('cocoon')) {
+        // rigger interface: a data cable from the dash to the jack behind the driver's head
+        ledGlow(th.glow, 0.25, () => {
+          ctx.strokeStyle = rgba(th.glow, 0.75);
+          ctx.lineWidth = 0.025;
+          ctx.beginPath();
+          ctx.moveTo(sx + 0.2, ds.y - 0.12);
+          ctx.quadraticCurveTo(ds.x + 0.95, ds.y + 0.4, ds.x + 0.58, ds.y + 0.8);
+          ctx.stroke();
+        });
+        glow(ds.x + 0.58, ds.y + 0.8, 0.035, th.glow, 0.3);
+      }
+      if (has('cocoon')) {
+        // rigger cocoon closed around the driver's seat
+        ctx.save();
+        ctx.fillStyle = rgba(th.glow, 0.08);
+        ctx.shadowColor = th.glow;
+        ctx.shadowBlur = S * 0.3;
+        ctx.strokeStyle = rgba(th.glow, 0.7);
+        ctx.lineWidth = 0.04;
+        ctx.beginPath();
+        rrect(ctx, ds.x + 0.06, ds.y + 0.04, 0.88, 0.92, 0.36);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     // headlights and tail lights
     for (const fx of [bx + Math.max(0.42, nose * 0.5), bx + bW - Math.max(0.42, nose * 0.5)]) {
@@ -438,6 +841,12 @@ export function vehicleArt(ctx: CanvasRenderingContext2D, map: TileMap, S: numbe
       ctx.shadowColor = '#ff3b4a';
       ctx.shadowBlur = S * 0.4;
       fillRR(fx - 0.14, by + bH - 0.1, 0.28, 0.06, 0.03, '#ff3b4a');
+      ctx.restore();
+    }
+    if (fit.size) {
+      ctx.save();
+      ctx.clip(outline);
+      exterior(wy, d0, d1);
       ctx.restore();
     }
   };

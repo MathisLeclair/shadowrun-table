@@ -8,7 +8,7 @@ import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack
 import { normalizeMap, placeActorToken, putTokenNear, refreshFog } from './20-maps.ts';
 import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior } from '../lib/interiors.ts';
 import { t as tr } from '../lib/i18n.ts';
-import { interiorLayout, seatCells } from '../../shared/interiors.ts';
+import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interiors.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { catalogDrone, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
 import { appCatalog } from '../lib/chummer/data.ts';
@@ -365,9 +365,20 @@ function cleanAutosofts(v: unknown): Autosoft[] {
 // Player view
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** Each interior map of the view gets the look of its vehicle's upgrades (`interior.fittings`; the view is a copy). */
+function addFittings(view: GameView, state: TableState): void {
+  for (const map of [...Object.values(view.maps || {}), ...Object.values(view.interiors || {})]) {
+    if (!map?.interior) continue;
+    const ov = vehicleOfInterior(state, map);
+    if (!ov) continue;
+    map.interior.fittings = vehicleFittings(ov.vehicle.mods, (ov.owner.weapons || []).filter((w) => w?.vehicleId === ov.vehicle.id));
+  }
+}
+
 function filterView(view: GameView, user: SessionUser, state: TableState): void {
   filterRigging(view, user);
   view.interiors = interiorsFor(state, user);
+  addFittings(view, state);
   const c = state.chase;
   if (!c) return;
   const vehicles = (c.vehicles || []).filter((x) => !x.hidden);
@@ -1241,6 +1252,7 @@ const mod: ServerModule = {
   },
 
   filter: filterView,
+  gmFilter: (view: GameView, _user: SessionUser, state: TableState) => addFittings(view, state),
 };
 
 export default mod;

@@ -4,7 +4,7 @@
 // Run: node tools/test-interiors.ts   (port 3296, SR_TEST_PORT overrides)
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
-import { interiorKind, interiorLayout, passengerDefenseLines, seatCells } from '../shared/interiors.ts';
+import { interiorKind, interiorLayout, passengerDefenseLines, seatCells, vehicleFittings } from '../shared/interiors.ts';
 import { defenseLines } from '../shared/combat.ts';
 import type { GameMap } from '../shared/types.ts';
 
@@ -29,6 +29,18 @@ const rejects = async (p: Promise<unknown>, re?: RegExp) => {
 };
 
 console.log('Pure rules (shared/interiors.ts, shared/combat.ts)');
+await test('fittings: upgrades drawn in the interior, hidden ones left out, the best amenities, mounted weapons as a turret', () => {
+  const f = vehicleFittings([
+    { name: 'Armor (Concealed)' }, { name: 'Smuggling Compartment' }, { name: 'Tracking Strip' }, { name: 'Valkyrie Module' },
+    { name: 'Amenities (Low)' }, { name: 'Amenities (High)' }, { name: 'Ram Plate' }, { name: 'Passenger Protection System' },
+    { name: 'Module Valkyrie', nameEn: 'Valkyrie Module' },
+  ], [{ name: 'Ares Alpha' }]);
+  const kinds = f.map((x) => x.kind).sort();
+  assert.deepEqual(kinds, ['amenities', 'crashWeb', 'medical', 'ram', 'turret']);
+  assert.equal(f.find((x) => x.kind === 'amenities')!.level, 4);
+  assert.equal(f.find((x) => x.kind === 'turret')!.name, 'Ares Alpha');
+  assert.deepEqual(vehicleFittings(undefined), []);
+});
 await test('layouts: bike in a line, car in pairs, cabin for trucks; drones and seatless vehicles get none', () => {
   const bike = interiorLayout({ name: 'Harley-Davidson Nightmare', category: 'Bikes', seats: 2, body: 8 })!;
   assert.equal(bike.kind, 'bike');
@@ -218,6 +230,13 @@ try {
     assert.equal(m.width, 6);
     assert.equal(seatCells(m.tiles).length, 8);
     assert.equal(m.fog, false);
+  });
+  await test('the Roadmaster upgrades reach the GM and the players with its interior (concealed armor stays hidden)', async () => {
+    const id = gm.state.actors.pc_christopher.vehicles!.find((v) => v.id === ROAD)!.interiorMapId!;
+    const kinds = (gm.state.maps[id].interior!.fittings || []).map((f) => f.kind);
+    for (const k of ['medical', 'lifeSupport', 'amenities', 'ram', 'satellite'] as const) assert.ok(kinds.includes(k), k);
+    assert.ok(!(gm.state.maps[id].interior!.fittings || []).some((f) => /Concealed/.test(f.name)));
+    assert.deepEqual((chris.state.interiors?.[id]?.interior?.fittings || []).map((f) => f.kind), kinds);
   });
   await test('an NPC\'s vehicle: players do not see inside until the GM shows it', async () => {
     const npc = await gm.send('actor/create', { type: 'npc', name: 'Ganger' });

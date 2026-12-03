@@ -11,6 +11,7 @@
 // - Shapes come from the module init()/sanitizers in server/modules/*.js and from ARCHITECTURE.md « State shape ».
 
 import type { TableApi } from '../server/lib/tables.ts';
+import type { FittingInfo } from './interiors.ts';
 
 // =====================================================================================================================
 // Common primitives
@@ -2078,6 +2079,8 @@ export interface MapInterior {
   seated?: ActorId;
   /** Players see inside (a runner's vehicle always; an NPC's when the GM opens it). */
   shown?: boolean;
+  /** View only, never stored: what the vehicle's upgrades and mounted weapons look like (34-vehicles, shared/interiors.ts). */
+  fittings?: FittingInfo[];
 }
 
 /** `state.scene`. */
