@@ -91,6 +91,7 @@ run at the same time.
 | `test-tables.ts` | 3500-3599 (uses 3501-3505) | [multi-table](modules/multi-table.md) |
 | `test-training.ts` | 3105 | [training](modules/training.md) |
 | `test-vehicles.ts` | 3295 | [vehicles](modules/vehicles.md) |
+| `test-interiors.ts` | 3296 | [vehicles](modules/vehicles.md#interiors) |
 | `smoke.ts` | 3998 | — |
 
 ## Integration checks

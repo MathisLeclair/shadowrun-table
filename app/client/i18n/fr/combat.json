@@ -1173,5 +1173,22 @@
   "Blast Out of Hands that hurts: base damage resisted with Body alone, 3 at most; the item flies 2 m further.": "Désarmer d’un tir qui fait mal : dommages de base encaissés avec la Constitution seule, 3 au plus ; l’objet vole 2 m plus loin.",
   "Warning Shot": "Tir de sommation",
   "Composure (4) or the target shifts its attitude in the attacker's favor (the GM).": "Sang-froid (4) ou la cible change d’attitude en faveur de l’attaquant (le MJ).",
-  "This called shot needs its ammunition loaded": "Ce tir ciblé demande sa munition chargée"
+  "This called shot needs its ammunition loaded": "Ce tir ciblé demande sa munition chargée",
+  "Aboard {vehicle}: its cover counts, and its Armor {n} is added on the soak": "À bord de {vehicle} : son couvert compte et son Blindage {n} s’ajoute à l’encaissement",
+  "The vehicle's Armor (added on the soak)": "Blindage du véhicule (ajouté à l’encaissement)",
+  "vehicle armor": "blindage du véhicule",
+  "Everyone aboard {vehicle} takes it too ({n}).": "Tout le monde à bord de {vehicle} le subit aussi ({n}).",
+  "Firing from a vehicle in a chase": "Tir depuis un véhicule en poursuite",
+  "{name} is not aboard {vehicle}": "{name} n’est pas à bord de {vehicle}",
+  "{name} gets into {vehicle}.": "{name} monte dans {vehicle}.",
+  "{name} gets out of {vehicle}.": "{name} descend de {vehicle}.",
+  "{vehicle} has no seats": "{vehicle} n’a pas de sièges",
+  "That seat is taken": "Cette place est prise",
+  "{vehicle} is full": "{vehicle} est plein",
+  "You can't board {vehicle}": "Vous ne pouvez pas monter dans {vehicle}",
+  "{name} is already aboard": "{name} est déjà à bord",
+  "{name} is not aboard a vehicle": "{name} n’est à bord d’aucun véhicule",
+  "Passenger in a vehicle": "Passager d’un véhicule",
+  "Good cover (vehicle)": "Bon couvert (véhicule)",
+  "Cramped in a vehicle": "À l’étroit dans un véhicule"
 }

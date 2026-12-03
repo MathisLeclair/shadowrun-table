@@ -4,8 +4,9 @@
 |---|---|
 | server | `server/modules/34-vehicles.ts` (vehicle actions, owner of `state.chase`); vehicle targets in `33-attacks.ts` |
 | shared | `shared/vehicles.ts` (rules and test plans), `server/lib/vehicles.ts` (driver, controller, catalog drone flag) |
-| client | `client/modules/sheet/vehicles.tsx` (vehicle card + dialog, Gear tab; wide two-sided card `.sh-cards-wide` / `.sh-card-split` from `sheet.css`: state on the left, controls / tests / weapons on the right), `combat/ChasePanel.tsx` (Initiative dock), `combat/VehicleAttack.tsx` (attack tray) |
-| tests | `node tools/test-vehicles.ts` (port 3295, `SR_TEST_PORT` overrides) |
+| client | `client/modules/sheet/vehicles.tsx` (vehicle card + dialog, the sheet's Vehicles tab; wide two-sided card `.sh-cards-wide` / `.sh-card-split` from `sheet.css`: state on the left, controls / tests / weapons on the right), `combat/ChasePanel.tsx` (Initiative dock), `combat/VehicleAttack.tsx` (attack tray), `sheet/interior.tsx` (interior window) |
+| interiors | `shared/interiors.ts` (layouts, passenger defense lines), `server/lib/interiors.ts` (who is aboard, driver's seat, player views) |
+| tests | `node tools/test-vehicles.ts` (port 3295, `SR_TEST_PORT` overrides), `node tools/test-interiors.ts` (port 3296) |
 
 Vehicles stay items of their owner's sheet (`actor.vehicles`). The SR5 rules applied: [rules/vehicles.md](../rules/vehicles.md).
 
@@ -23,7 +24,7 @@ Device designations; players see only their own characters').
 ## Actions
 
 Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver's player.
-- `vehicle/control { actorId, vehicleId, control?, driverId?, ar? }`: players put one of their own runners at the controls;
+- `vehicle/control { actorId, vehicleId, control?, driverId?, ar?, moving? }` (`moving`: the vehicle is under way, passengers +3): players put one of their own runners at the controls;
   jumping in needs a control rig and a rigger interface, autopilot a Pilot rating (GM: no check). Switching to / from
   autopilot during a fight adds / takes out the drone entry.
 - `vehicle/damage { actorId, vehicleId, damage }` (owner or GM): boxes set by hand (the GM raising them goes through
@@ -54,9 +55,34 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
 - Chase (drivers): `chase/action { id, action: 'catchUp'|'breakAway'|'cutOff'|'ram'|'stunt', targetId?, threshold?, modifier?, explode? }`
   and `chase/resolve { pendingId }` for a Vehicle Test the chase gave them (follow a stunt, keep the quarry in sight, a cut-off).
 
+## Interiors
+
+Every vehicle that is not a drone can get an **interior**: a small real map (`GameMap.interior { actorId, vehicleId,
+driverSeat, seated?, shown? }`, back-linked by `Vehicle.interiorMapId`, folder « Vehicles ») with seat tiles `h`. It is
+made from a template by kind (`shared/interiors.ts interiorKind / interiorLayout`): bike (seats in a row), car (windshield,
+front pair, rear bench, trunk), cabin for vans, trucks and anything with more than 6 seats or Body 14+ (cab, a partition door,
+benches, free floor that grows with Body for the GM to furnish, rear doors). Seats come from the sheet, else the catalog
+(`catalogInteriorInfo`), else 2. The GM edits it like any map (Maps tab); a duplicated interior is a plain map.
+
+- `vehicle/interior { actorId, vehicleId, shown? }` → `{ mapId }`: makes the interior (owner, driver or GM); the GM's `shown`
+  lets players see an NPC vehicle's inside.
+- `vehicle/board { actorId, vehicleId, passengerId, x?, y? }`: the character's token (same id: initiative keeps it) moves
+  from the street map (or another interior) to a free seat, the driver's seat last unless asked; a character without a
+  token gets one. `vehicle/leave { passengerId }` → `{ mapId, tokenId }`: back next to the vehicle's token, or nowhere when
+  the vehicle is not on a map.
+- Moving a token inside (`maps/moveToken`) works for players on an interior they see (`playerMap` in 20-maps). Whoever sits
+  on the driver's seat is put at the controls (`syncDriverSeat`: `driverId`, cleared when the seat empties).
+- Players receive `view.interiors` (`interiorsFor`): their runners' vehicles, those they are aboard, and NPC vehicles the GM
+  shows, without GM notes, hidden tokens, GM regions or locked-door states.
+- Client: the interior window (`InteriorWindow`, a global component) floats over any tab and opens from a vehicle token's
+  double-click, the « Interior » button of the vehicle card, or the 🚘 button of a chase row: no street map needed.
+
+Passenger rules (cover, vehicle armor on the soak, blasts, rams and crashes for everyone aboard): [rules](../rules/vehicles.md#passengers-sr5-p-189-205).
+
 ## Attacks module hooks
 
-`33-attacks` exports `damageVehicle(ctx, owner, vehicle, boxes)`, `addVehicleSoak(...)`, `pushAttack`, `logAttack`. An
+`33-attacks` exports `damageVehicle(ctx, owner, vehicle, boxes)`, `addVehicleSoak(...)`, `addPassengerSoaks(...)` (one
+soak per occupant: blasts, rams, chase rams), `pushAttack`, `logAttack`. An
 attack whose target token has `vehicleId` carries `vehicle`; `attack/defend` and `attack/soak` then use the vehicle rules
 (`doVehicleDefend`, `doVehicleSoak`); `feedback` attacks are soaked with WIL + Firewall. Blasts damage vehicle tokens.
 `performRoll` (10-characters) takes trusted `internal.basePool` (a drone's Pilot + autosoft: no actor modifiers or wounds),
@@ -65,7 +91,7 @@ attack whose target token has `vehicleId` carries `vehicle`; `attack/defend` and
 ## Views and client
 
 - Players see the chase without its hidden vehicles, their pending tests and GM-only events.
-- Sheet (Gear tab): one card per vehicle — stats with the damage modifier, clickable condition monitor, control mode /
+- Sheet (Vehicles tab, shown when the actor has vehicles or in edit mode): one card per vehicle, with « Interior » and who is aboard — stats with the damage modifier, clickable condition monitor, control mode /
   driver / AR, buttons for the tests, ram (needs a target picked on the map), place / remove on the map, mounted weapons
   (Fire / mount / dismount), autosofts (GM editor). The dialog previews the pool (driver's sheet modifiers and wounds
   included), the limit and the threshold with the same `shared/vehicles.ts` plans.
