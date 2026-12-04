@@ -80,7 +80,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | bioware | 183 | 70 |
 | vehicles | 346 | 108 |
 | vehiclemods | 171 | 51 |
-| qualities | 795 | 254 |
+| qualities | 795 | 258 |
 | spells | 358 | 89 |
 | powers | 103 | 29 |
 | programs | 71 | 18 |

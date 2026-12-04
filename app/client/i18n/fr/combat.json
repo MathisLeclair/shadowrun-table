@@ -1197,5 +1197,7 @@
   "Take Aim (SR5 p. 166): bonus for the next ranged attack; any other action loses it.": "Viser (SR5 p. 166) : bonus pour la prochaine attaque à distance ; toute autre action le fait perdre.",
   "aim ×{n}": "visée ×{n}",
   "Rounds fired since the last action other than shooting (progressive recoil, SR5 p. 175).": "Balles tirées depuis la dernière action autre qu’un tir (recul progressif, SR5 p. 175).",
-  "recoil {n}": "recul {n}"
+  "recoil {n}": "recul {n}",
+  "Sharpshooter": "Tireur d’élite",
+  "Strive For Perfection": "Quête de la perfection"
 }

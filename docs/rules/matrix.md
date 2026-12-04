@@ -171,7 +171,10 @@ What the cockpit applies from Data Trails (DT); the rest is shown and left to th
   Go Big or Go Home (DT 44: 3 marks on Brute Force / Hack on the Fly cost −6, `markPenalty`), Wanted by GOD (DT 49:
   convergence at OS 30, `convergenceAt`; the OS meter and hints follow), Faraday Himself (DT 48: +2 Noise on the
   character's own tests, `deckStats`; others within 10 m: GM), Virtual Stability (DT 151: no extra box from Virtual
-  Machine). Others go through catalog effects (`tools/lib/effect-overrides.ts`): I C U (+2 Matrix Perception, switch),
+  Machine). From Kill Code: Data Hog (KC 99: convergence at OS 30, like Wanted by GOD), Lazy
+  Fingers (KC 79: 2 marks cost −6 and 3 marks −15, `MARK_PENALTY_LAZY`), Silence is Golden (KC 76: the character's own
+  Noise −2, never below 0, `SILENCE_NOISE`; others within 10 m: GM), Impenetrable Logic (KC 76: Matrix Full Defense adds
+  Logic instead of Willpower when higher, line « Full defense (LOG) »). Others go through catalog effects (`tools/lib/effect-overrides.ts`): I C U (+2 Matrix Perception, switch),
   Snooper, Sapper, Online Fame, Nerdrage, Electronic Witness, Decaying Dissonance… The full list with what stays with
   the GM: `data/catalog/qualities-coverage.md`.
 - **Programs** (`PROGRAMS`, DT pp. 56-57): `auto` = Crash (+2 limit on Reboot Device), Paintjob (+2 limit on Erase

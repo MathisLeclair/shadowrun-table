@@ -219,6 +219,11 @@ Grasping Vines (Entanglement), Hammerfist (Blast Out of Hands), Jiao Di (Knock D
 Trick / Vitals / Specific Location at the eye), Silken Storm (Splitting the Damage), Soaring Shackles (Pin), Thunder Strike
 (Harder Knock), Tricking (Trick Shot), Two-Headed Snake (Feint).
 
+**Quality reductions** (`CALLED_SHOT_QUALITIES`, ranged attacks only): Sharpshooter (R&G p. 127) and Strive For Perfection
+(AP p. 17) bring a called shot's penalty to −2 (a line of +2, or less if a technique already eased it; the better quality
+wins). Sharpshooter also gives −1 on ranged attacks that are not called shots (`sharpshooterLine`, line « Sharpshooter »;
+not for vehicle weapons).
+
 ### Ammo-specific called shots (R&G p. 116-118, table p. 118)
 
 Offered only when the weapon's loaded ammunition (`ammoKind`, `ammoTypesOf`: the catalog's English name, EX-Explosive is not

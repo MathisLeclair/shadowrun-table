@@ -196,6 +196,10 @@ export const MAX_MARKS = 3;
 export const MARK_PENALTY: Record<number, number> = { 1: 0, 2: -4, 3: -10 };
 /** Go Big or Go Home (Data Trails p. 44): 3 marks in one Brute Force / Hack on the Fly cost −6 instead of −10. */
 export const MARK_PENALTY_GO_BIG: Record<number, number> = { 1: 0, 2: -4, 3: -6 };
+/** Lazy Fingers (Kill Code p. 79): 2 marks in one Brute Force / Hack on the Fly cost −6, 3 marks −15. */
+export const MARK_PENALTY_LAZY: Record<number, number> = { 1: 0, 2: -6, 3: -15 };
+/** Silence is Golden (Kill Code p. 76): the character's Noise −2. */
+export const SILENCE_NOISE = 2;
 /** Wanted by GOD (Data Trails p. 49): convergence at Overwatch Score 30. */
 export const OS_WANTED = 30;
 /** Faraday Himself (Data Trails p. 48): +2 Noise around the character, on their own tests too. */
@@ -210,9 +214,14 @@ export const MATRIX_QUALITIES = {
   wantedByGod: { ids: ['a82b239b-fa92-45e7-ac87-4adedf72396a'], names: ['wanted by god', 'recherche par le dieu'] },
   virtualStability: { ids: ['130f2287-6e27-4a7b-a45c-0313e8ecad73'], names: ['virtual stability', 'stabilite virtuelle'] },
   faraday: { ids: ['38a26727-a736-47a9-803f-cfa762c9b8a0'], names: ['faraday himself', 'faraday incarne'] },
+  // Kill Code
+  dataHog: { ids: ['7e172644-9b48-4822-8636-b45827ff6938'], names: ['data hog', 'cybersanglier'] },
+  lazyFingers: { ids: ['c4dab0b4-32c4-4840-9713-aa46c2412835'], names: ['lazy fingers', 'doigts paresseux'] },
+  silenceIsGolden: { ids: ['eefe6c28-5d7b-403d-8c24-5bc26536b52b'], names: ['silence is golden', 'le silence est d\'or', 'le silence et d\'or'] },
+  impenetrableLogic: { ids: ['7ac54323-a913-4a8e-803e-c6ac2d4ba359'], names: ['impenetrable logic', 'logique imparable'] },
 } as const;
 export type MatrixQualityKey = keyof typeof MATRIX_QUALITIES;
-/** Does the actor have this Data Trails quality (MATRIX_QUALITIES)? */
+/** Does the actor have this Data Trails / Kill Code quality (MATRIX_QUALITIES)? */
 export function hasMatrixQuality(actor: ActorLike | null | undefined, key: MatrixQualityKey): boolean {
   const def = MATRIX_QUALITIES[key];
   return (actor?.qualities || []).some((q) => {
@@ -222,11 +231,12 @@ export function hasMatrixQuality(actor: ActorLike | null | undefined, key: Matri
     return (def.names as readonly string[]).includes(n);
   });
 }
-/** Overwatch Score at which GOD converges on the actor (40, or 30 with Wanted by GOD). */
-export const convergenceAt = (actor: ActorLike | null | undefined): number => (hasMatrixQuality(actor, 'wantedByGod') ? OS_WANTED : OS_MAX);
-/** Penalty for the extra marks of Brute Force / Hack on the Fly (Go Big or Go Home: 3 marks = −6). */
+/** Overwatch Score at which GOD converges on the actor (40, or 30 with Wanted by GOD / Data Hog, Kill Code p. 99). */
+export const convergenceAt = (actor: ActorLike | null | undefined): number =>
+  (hasMatrixQuality(actor, 'wantedByGod') || hasMatrixQuality(actor, 'dataHog') ? OS_WANTED : OS_MAX);
+/** Penalty for the extra marks of Brute Force / Hack on the Fly (Go Big or Go Home: 3 marks = −6; Lazy Fingers: −6 / −15). */
 export const markPenalty = (actor: ActorLike | null | undefined, marks: number): number =>
-  (hasMatrixQuality(actor, 'goBig') ? MARK_PENALTY_GO_BIG : MARK_PENALTY)[clampN(marks || 1, 1, 3)] || 0;
+  (hasMatrixQuality(actor, 'lazyFingers') ? MARK_PENALTY_LAZY : hasMatrixQuality(actor, 'goBig') ? MARK_PENALTY_GO_BIG : MARK_PENALTY)[clampN(marks || 1, 1, 3)] || 0;
 
 export const ASDF: AsdfKey[] = ['attack', 'sleaze', 'dataProcessing', 'firewall'];
 export const ASDF_LABELS: Record<AsdfKey, string> = { attack: tk('Attack'), sleaze: tk('Sleaze'), dataProcessing: tk('Data Processing'), firewall: tk('Firewall') };
@@ -514,7 +524,7 @@ export function deckStats(actor: ActorLike | null | undefined, persona: PersonaL
   // Noise: the GM's value + Faraday Himself (Data Trails p. 48) + jammers (SR5 p. 441, jamNoise()), minus the programs' reduction.
   const jam = Math.max(0, Math.round(Number(extra.jam) || 0));
   const rawNoise = Math.max(0, Number(persona?.noise) || 0) + (hasMatrixQuality(actor, 'faraday') ? FARADAY_NOISE : 0) + jam;
-  let reduction = 0;
+  let reduction = hasMatrixQuality(actor, 'silenceIsGolden') ? SILENCE_NOISE : 0; // Silence is Golden (Kill Code p. 76)
   for (const id of programs) reduction += PROGRAM_BY_ID[id]?.noiseReduction || 0;
   const deviceRating = Number(m.rating) || 0;
   return { deviceRating, isDeck: deck, base, slotted, bonus, penalty, eff, programs, rawNoise, noise: Math.max(0, rawNoise - reduction), jam, monitor: matrixMonitor(deviceRating) };
@@ -696,7 +706,11 @@ export function personaDefensePool(
   let db = 0;
   if (actionId) for (const id of deck.programs) db += PROGRAM_BY_ID[id]?.defenseBonus?.[actionId]?.[k] || 0;
   if (db) parts.push(part(tk('Programs'), db));
-  if (persona?.fullDefense) parts.push(part(tk('Full defense (WIL)'), attr(actor, 'WIL')));
+  // Matrix Full Defense: + Willpower; Impenetrable Logic (Kill Code p. 76): Logic instead (the better one).
+  if (persona?.fullDefense) {
+    const logic = hasMatrixQuality(actor, 'impenetrableLogic') && attr(actor, 'LOG') > attr(actor, 'WIL');
+    parts.push(logic ? part(tk('Full defense (LOG)'), attr(actor, 'LOG')) : part(tk('Full defense (WIL)'), attr(actor, 'WIL')));
+  }
   const w = derive(actor).woundModifier;
   if (w) parts.push(part(tk('Wounds'), w));
   return { pool: Math.max(0, parts.reduce((s, p) => s + p.value, 0)), parts };

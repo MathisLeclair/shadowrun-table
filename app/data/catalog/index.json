@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-03T20:38:13.024Z",
+ "generated": "2026-12-04T17:23:16.169Z",
  "source": "Chummer5.226.0",
  "files": [
   {
@@ -214,7 +214,7 @@
   {
    "name": "armor",
    "count": 186,
-   "bytes": 62605,
+   "bytes": 62740,
    "categories": [
     {
      "name": "Armor",
@@ -1000,7 +1000,7 @@
   {
    "name": "qualities",
    "count": 795,
-   "bytes": 259916,
+   "bytes": 264409,
    "categories": [
     {
      "name": "Negative",
