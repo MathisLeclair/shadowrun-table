@@ -59,7 +59,7 @@ const WALLISH = (c: string) => c === '#' || c === 'W' || c === ' ' || c === 'D';
 const OPEN_FOR_GLOW = (ch: string) => ch !== '#' && ch !== ' ';
 const OBJECT_CHARS = new Set(['T', 'b', 'v', 'm', 's', 'e', 'x']);
 /** Painted ground: how much of the theme colour is laid over each (daylight) texture. */
-const GROUND_DIM: Record<string, number> = { exterior: 0.42, sidewalk: 0.55, floor: 0.5, carpet: 0.35 };
+const GROUND_DIM: Record<string, number> = { exterior: 0.42, sidewalk: 0.55, floor: 0.5, carpet: 0.5 };
 
 /** A rectangle of cells to draw (x1 / y1 exclusive). */
 export interface CellRegion {
@@ -356,7 +356,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   const drawDecals = () => {
     const decals = painted!.decals;
     const clip = new Path2D();
-    for (const k of ['exterior', 'sidewalk', 'floor'] as const) if (groundPaths[k]) clip.addPath(groundPaths[k]!);
+    for (const k of ['exterior', 'sidewalk', 'floor', 'carpet'] as const) if (groundPaths[k]) clip.addPath(groundPaths[k]!);
     const nearVehicle = (x: number, y: number) => {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (T(x + dx, y + dy) === 'v') return true;
       return false;
@@ -402,20 +402,28 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
         ctx.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
         ctx.restore();
       }
-    // light on the ground, added: neon reflections on the road, holo ads projected on the sidewalk (rare)
+    // light on the ground, added: neon reflections on the road, holo ads projected on the sidewalk (rare), spotlights
+    // and lasers on a club's dance floor (carpet)
+    // [chance per cell, size range in cells, opacity range, free rotation]
+    const GLOW_LOOK: Partial<Record<PaintedGlow, [number, number, number, number, number, boolean]>> = {
+      neon: [0.03, 1.6, 2.8, 0.3, 0.5, true], holo: [0.012, 1.5, 2.2, 0.5, 0.5, false],
+      spotlight: [0.07, 1.8, 3, 0.3, 0.5, false], laser: [0.12, 2.5, 4, 0.35, 0.5, true],
+    };
     ctx.globalCompositeOperation = 'lighter';
     for (let y = Y0; y < Y1; y++)
       for (let x = X0; x < X1; x++) {
         const g = groundAt(x, y);
-        const kind: PaintedGlow | null = g === 1 ? 'neon' : g === 2 ? 'holo' : null;
+        const kind: PaintedGlow | null =
+          g === 1 ? 'neon' : g === 2 ? 'holo' : g === 5 ? (hash(x, y, 325) < 0.25 && painted!.glows.laser?.length ? 'laser' : 'spotlight') : null;
         const list = kind && painted!.glows[kind];
-        if (!list?.length || hash(x, y, 320) >= (kind === 'neon' ? 0.03 : 0.012)) continue;
+        const look = kind && GLOW_LOOK[kind];
+        if (!list?.length || !look || hash(x, y, 320) >= look[0]) continue;
         const img = list[Math.floor(hash(x, y, 321) * list.length) % list.length];
-        const size = kind === 'neon' ? 1.6 + hash(x, y, 322) * 1.2 : 1.5 + hash(x, y, 322) * 0.7, k = size / Math.max(img.width, img.height);
+        const size = look[1] + (look[2] - look[1]) * hash(x, y, 322), k = size / Math.max(img.width, img.height);
         ctx.save();
         ctx.translate(x + 0.5, y + 0.5);
-        ctx.rotate(kind === 'neon' ? hash(x, y, 323) * Math.PI * 2 : 0);
-        ctx.globalAlpha = kind === 'neon' ? 0.3 + hash(x, y, 324) * 0.2 : 0.5;
+        ctx.rotate(look[5] ? hash(x, y, 323) * Math.PI * 2 : 0);
+        ctx.globalAlpha = look[3] + (look[4] - look[3]) * hash(x, y, 324);
         ctx.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
         ctx.restore();
       }
@@ -528,7 +536,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.lineWidth = 0.03;
     ctx.stroke(shore);
   }
-  if (painted && (groundPaths.exterior || groundPaths.sidewalk || groundPaths.floor)) drawDecals();
+  if (painted && (groundPaths.exterior || groundPaths.sidewalk || groundPaths.floor || groundPaths.carpet)) drawDecals();
 
   // -------------------------------------------------------------------------
   // Ambient occlusion: floors darken toward the walls that enclose them
@@ -1292,9 +1300,11 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       return true;
     }
     const k = hash(x, y, 4);
-    const kind: PaintedProp = k < 0.5 ? 'crate' : k < 0.8 ? 'barrel' : 'trash';
-    const img = variant(kind, x, y);
-    if (!img) return false;
+    // a set may have only some of the three (a bar its kegs, a flat its moving boxes): fall back on the others
+    const order: PaintedProp[] = k < 0.5 ? ['crate', 'barrel', 'trash'] : k < 0.8 ? ['barrel', 'crate', 'trash'] : ['trash', 'crate', 'barrel'];
+    const kind = order.find((kd) => painted?.props[kd]?.length);
+    const img = kind ? variant(kind, x, y) : null;
+    if (!kind || !img) return false;
     if (kind === 'crate') sprite(img, x + 0.5, y + 0.5, 0.84, 0.84, (hash(x, y, 5) - 0.5) * 0.3);
     else if (kind === 'barrel') sprite(img, x + 0.5, y + 0.5, 0.78, 0.78, hash(x, y, 5) * Math.PI * 2, [0.12, 0.06, 0.55]);
     else sprite(img, x + 0.5, y + 0.5, 0.98, 0.98, hash(x, y, 5) * Math.PI * 2, [0.1, 0.04, 0.45]);
@@ -1361,7 +1371,9 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     if (L < Wd * 1.5) {
       const img = pick('table', 66);
       if (!img) return false;
-      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, r.w - 0.05, r.h - 0.05, Math.floor(hash(r.x0, r.y0, 67) * 4) * (Math.PI / 2), [0.14, 0.06, 0.5]);
+      // a lone table's sprite holds its chairs or stools: let them spill around the cell
+      const grow = r.w === 1 && r.h === 1 ? 0.35 : -0.05;
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, r.w + grow, r.h + grow, Math.floor(hash(r.x0, r.y0, 67) * 4) * (Math.PI / 2), [0.14, 0.06, 0.5]);
       return true;
     }
     if (Wd >= 2) {
@@ -1401,7 +1413,15 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     let back = sides[0];
     for (const sd of sides) if (sideScore(sd) > sideScore(back)) back = sd;
     const L = back === 0 || back === 2 ? r.w : r.h;
-    sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5]);
+    if (one || L <= 3) {
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5]);
+      return true;
+    }
+    // a long bench: several sofas side by side, about 3 cells each
+    pieces(r, Math.round(L / 3), (cx, cy, len, i) => {
+      const list = painted!.props.sofa!, im = list[Math.floor(hash(r.x0 + i, r.y0 + i, 14) * list.length) % list.length];
+      sprite(im, cx, cy, len - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5]);
+    });
     return true;
   };
   // counters (indoors): straight runs of `=` get the counter sprite stretched along them; corners and lone cells keep

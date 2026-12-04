@@ -1,0 +1,22 @@
+{
+  "style": {
+    "prop": "orthographic top-down view looking straight down from directly above, only the top of the object visible, no front or side faces, single object centred, game asset for a tabletop RPG battlemap, isolated on a plain flat light grey background, no cast shadow, even soft lighting, grungy Seattle dive bar, cyberpunk 2080, crisp painted style, high detail",
+    "tex": "seamless tileable texture, orthographic top-down view looking straight down, flat even lighting, no perspective, no horizon, no objects, no furniture, fills the whole frame, grungy dive bar, cyberpunk 2080, high detail"
+  },
+  "textures": {
+    "floor-planks": "dark stained wooden bar floor planks, worn and sticky, uniform",
+    "floor-checker": "worn black and white checkered floor tiles, scuffed, uniform",
+    "walltop-brick": "top of an old red brick wall, mortar lines, uniform"
+  },
+  "props": {
+    "counter": ["a long wooden bar counter with a polished dark top, beer taps, glasses and a cash register, lengthwise left to right", 1024, 384],
+    "table": ["a small round wooden bar table with two bar stools and two beer glasses", 1024, 1024],
+    "table-pool": ["a pool table with green felt, scattered balls and a cue, lengthwise left to right", 1024, 576],
+    "booth": ["a red leather booth bench seat, backrest along the top edge, lengthwise left to right", 1024, 384],
+    "armchair": ["a worn cracked leather club chair, backrest along the top edge", 1024, 1024],
+    "jukebox": ["a retro-futuristic jukebox seen from directly above, rounded top with glowing neon trim", 1024, 1024],
+    "arcade": ["an arcade game cabinet seen from directly above, rectangular top with a glowing marquee edge", 1024, 1024],
+    "shelf-bottles": ["a back-bar shelf with rows of colourful liquor bottles, lengthwise left to right", 1024, 320],
+    "kegs": ["three metal beer kegs standing together, round tops with taps", 1024, 1024]
+  }
+}

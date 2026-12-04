@@ -1,4 +1,4 @@
-"""Showcase maps for the painted tile sets: one street (street + tech folders), one corp, one lab map, with every tile
+"""Showcase maps for the painted tile sets: street (street + tech folders), corp, lab, apartment, bar and club, with every tile
 kind the painted art covers (cover, vehicles, machinery, pillars and lamps, hazards, furniture, counters, carpet,
 stairs, elevators, doors and shutters, water). Writes them into a table's state.json (stop the server first), in the
 « Painted showcase » folder; running it again replaces them.
@@ -104,6 +104,52 @@ def lab():
     return m
 
 
+def residential():
+    m = Grid(30, 20, '.')
+    m.room(0, 0, 29, 19)
+    m.rect(10, 0, 10, 10, '#'); m.rect(0, 10, 29, 10, '#'); m.rect(15, 10, 15, 19, '#')
+    m.door(10, 4); m.door(5, 10); m.door(20, 10); m.door(15, 14); m.door(25, 19)
+    # bedroom: double and single bed, wardrobe, rug, boxes
+    m.rect(4, 5, 8, 8, '_'); m.rect(1, 1, 3, 4, 'b'); m.rect(7, 1, 8, 4, 'b'); m.rect(1, 8, 3, 8, 'm'); m.cells('c', (9, 8), (9, 9))
+    # living room: rug, couch, armchair, coffee table, decker desk, bookshelf
+    m.rect(12, 5, 19, 9, '_'); m.rect(13, 9, 16, 9, 'b'); m.cells('b', (18, 7)); m.cells('T', (14, 7))
+    m.rect(23, 1, 26, 1, 'T'); m.rect(28, 3, 28, 6, 'm')
+    # kitchen: counter, fridge, dining table, washing machine
+    m.rect(2, 11, 8, 11, '='); m.cells('m', (1, 11), (13, 18)); m.rect(4, 14, 6, 15, 'T')
+    # studio: bed, table, armchair, moving boxes
+    m.rect(25, 15, 28, 17, 'b'); m.cells('T', (18, 13)); m.cells('b', (17, 17)); m.cells('c', (20, 18), (21, 18), (22, 18), (28, 11))
+    return m
+
+
+def bar():
+    m = Grid(32, 20, '.')
+    m.room(0, 0, 31, 19)
+    # bar: bottle shelves behind the counter, tables, booths, pool tables on the checkered floor, arcade and jukebox
+    m.rect(3, 1, 14, 1, 'm'); m.rect(3, 3, 14, 3, '=')
+    m.cells('T', (4, 8), (8, 8), (12, 8), (4, 12), (8, 12))
+    m.rect(1, 14, 1, 17, 'b'); m.rect(12, 18, 15, 18, 'b')
+    m.rect(18, 2, 29, 9, '_'); m.rect(20, 4, 22, 5, 'T'); m.rect(25, 4, 27, 5, 'T')
+    m.cells('b', (20, 13), (23, 13)); m.cells('m', (30, 11), (30, 12), (18, 1))
+    m.cells('c', (27, 16), (28, 16), (29, 16), (27, 17), (28, 17), (30, 18))
+    m.cells('o', (17, 11))
+    m.door(16, 19); m.door(17, 19)
+    return m
+
+
+def club():
+    m = Grid(36, 24, '.')
+    m.room(0, 0, 35, 23)
+    # dance floor (carpet) with spotlights and lasers, DJ booth and speakers, bar, lounge, neon columns
+    m.rect(10, 6, 25, 17, '_')
+    m.rect(15, 3, 20, 3, 'm'); m.rect(12, 2, 13, 3, 'm'); m.rect(22, 2, 23, 3, 'm')
+    m.rect(2, 3, 2, 12, '=')
+    m.rect(28, 1, 33, 1, 'b'); m.rect(34, 4, 34, 9, 'b'); m.cells('T', (30, 3), (32, 3), (31, 7))
+    m.rect(4, 22, 9, 22, 'b'); m.cells('T', (5, 20), (8, 20))
+    m.cells('o', (9, 5), (26, 5), (9, 18), (26, 18))
+    m.door(17, 23); m.door(18, 23)
+    return m
+
+
 def as_map(mid, name, theme, grid):
     return {
         'id': mid, 'name': name, 'folder': 'Painted showcase', 'width': grid.w, 'height': grid.h, 'metersPerCell': 1,
@@ -118,7 +164,10 @@ state_path = pathlib.Path(sys.argv[1])
 state = json.loads(state_path.read_text(encoding='utf-8'))
 for mid, name, theme, build in [('map_showcase_street', 'Showcase: street', 'street', street),
                                 ('map_showcase_corp', 'Showcase: corp', 'corp', corp),
-                                ('map_showcase_lab', 'Showcase: lab', 'lab', lab)]:
+                                ('map_showcase_lab', 'Showcase: lab', 'lab', lab),
+                                ('map_showcase_residential', 'Showcase: apartment', 'residential', residential),
+                                ('map_showcase_bar', 'Showcase: bar', 'bar', bar),
+                                ('map_showcase_club', 'Showcase: club', 'club', club)]:
     g = build()
     assert all(len(r) == g.w for r in g.tiles()) and len(g.tiles()) == g.h
     state['maps'][mid] = as_map(mid, name, theme, g)

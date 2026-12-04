@@ -3,7 +3,7 @@
     "sidewalk": "flat_seamless_zimage_tex_sidewalk-tech_42",
     "walltop": "flat_seamless_zimage_tex_walltop-tech_42",
     "door": "moss_tex_door-tech_42",
-    "shutter": "moss_tex_shutter-tech_11"
+    "shutter": "zimage_tex_shutter-amber_42"
   },
   "props": {
     "crate": [

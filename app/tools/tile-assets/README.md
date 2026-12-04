@@ -48,12 +48,16 @@ Surfaces: `exterior` (asphalt), `sidewalk`, `floor`, `water`, `walltop`, `door`,
 | `tech` | `tech-picks.json` (renders of `tech-street-jobs.json`) | street, industrial, on top of `street` |
 | `industrial` | `industrial-picks.json` | industrial |
 | `corp` | `corp-picks.json` (renders of `corp-jobs.json`, glows copied from the tech batch) | corp, lab |
-| `lab` | `lab-picks.json` | lab, on top of `corp` |
+| `lab` | `lab-picks.json` (benches and office floor from `fixes-jobs.json`) | lab, on top of `corp` |
+| `residential` | `residential-picks.json` | residential |
+| `bar` | `bar-picks.json` | bar |
+| `club` | `club-picks.json` | club |
 
 Z-Image draws upright things (barrels, columns, kiosks, plants, vending machines) at a 3/4 angle: take MOSS for
-those, Z-Image for flat ones (cars, desks, docks, generators).
+those, Z-Image for flat ones (cars, desks, docks, generators). Prompting "only the top of the object visible, no
+front or side faces" helps MOSS more than Z-Image.
 
 To review a set on maps, stop the test server and run `python showcase.py <runtime>/tables/<table>/state.json`: it
-writes « Showcase: street / corp / lab » (every tile kind the painted art covers) into the « Painted showcase » folder.
+writes « Showcase: street / corp / lab / apartment / bar / club » (every tile kind the painted art covers) into the « Painted showcase » folder.
 
 Batches take about 25 min per 100 images on an RTX 4080 (Z-Image ~6 s, MOSS ~15–30 s an image).

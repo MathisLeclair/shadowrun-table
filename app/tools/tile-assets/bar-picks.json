@@ -1,0 +1,17 @@
+{
+  "textures": {
+    "floor": "moss_tex_floor-planks_42",
+    "carpet": "flat_seamless_zimage_tex_floor-checker_42",
+    "walltop": "flat_seamless_zimage_tex_walltop-brick_42"
+  },
+  "props": {
+    "counter": ["zimage_prop_counter_42", "zimage_prop_counter_11", "moss_prop_counter_11"],
+    "table": ["moss_prop_table_42", "moss_prop_table_11"],
+    "conference": ["moss_prop_table-pool_42", "moss_prop_table-pool_11", "zimage_prop_table-pool_11"],
+    "sofa": ["moss_prop_booth_42", "zimage_prop_booth_42"],
+    "armchair": ["moss_prop_armchair_42", "moss_prop_armchair_11"],
+    "machine": ["zimage_prop_arcade_42", "moss_prop_jukebox_42", "moss_prop_arcade_42"],
+    "rack": ["moss_prop_shelf-bottles_42", "moss_prop_shelf-bottles_11", "zimage_prop_shelf-bottles_11"],
+    "barrel": ["moss_prop_kegs_11", "moss_prop_kegs_42"]
+  }
+}

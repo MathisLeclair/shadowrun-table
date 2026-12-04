@@ -10,7 +10,8 @@
 //                              table (1 cell), desk (long, 1 wide), conference (long, 2+ wide) for `T`; bed, sofa
 //                              (backrest at the top), armchair for `b`; counter for `=` indoors
 //   decal-<kind>-<n>.webp      ground mark, cut out: oil, tyre, crack, grime (dark marks), manhole, drain, litter, puddle
-//   glow-<kind>-<n>.webp       light on black, added to the map: electric, fire, toxic (hazards), holo, neon (ground), lane (kerbs)
+//   glow-<kind>-<n>.webp       light on black, added to the map: electric, fire, toxic (hazards), holo, neon (ground),
+//                              lane (kerbs), spotlight and laser (on carpet: a club's dance floor)
 // A theme reads the files of its folders in order, later folders overriding a key of earlier ones (variants replace),
 // except vehicles, which add up (a street keeps its older cars next to the newer ones).
 
@@ -22,7 +23,7 @@ export type PaintedProp =
   | 'crate' | 'barrel' | 'trash' | 'dumpster' | 'car' | 'van' | 'bike' | 'machine' | 'rack' | 'pillar' | 'lamp'
   | 'table' | 'desk' | 'conference' | 'bed' | 'sofa' | 'armchair' | 'counter';
 export type PaintedDecal = 'oil' | 'tyre' | 'crack' | 'grime' | 'manhole' | 'drain' | 'litter' | 'puddle';
-export type PaintedGlow = 'electric' | 'fire' | 'toxic' | 'holo' | 'neon' | 'lane';
+export type PaintedGlow = 'electric' | 'fire' | 'toxic' | 'holo' | 'neon' | 'lane' | 'spotlight' | 'laser';
 
 export interface PaintedTexture {
   img: HTMLImageElement;
@@ -46,6 +47,9 @@ const THEME_FOLDERS: Record<string, string[]> = {
   industrial: ['street', 'tech', 'industrial'],
   corp: ['corp'],
   lab: ['corp', 'lab'],
+  residential: ['residential'],
+  bar: ['bar'],
+  club: ['club'],
 };
 /** Prop kinds whose variants add up across a theme's folders instead of being replaced. */
 const ADD_UP = new Set(['car', 'van', 'bike']);
