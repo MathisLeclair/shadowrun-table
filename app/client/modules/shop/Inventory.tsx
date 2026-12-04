@@ -13,6 +13,7 @@ import type { OwnedItem, ShopCatalog } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { itemLabel, categoryLabel, modeLabel, damageLabel } from '../sheet/common.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import { armorDisplay } from '/shared/sr5.ts';
 
 const MOUNTS = MOUNT_LABELS as Record<string, string>;
 
@@ -32,7 +33,7 @@ const LISTS: ListDef[] = [
     id: 'armor',
     label: tk('pl::Armor'),
     sub: 'mods',
-    detail: (a) => (a.equipped ? t('{n} armor · worn', { n: `${a.stack ? '+' : ''}${a.rating ?? 0}` }) : t('{n} armor', { n: `${a.stack ? '+' : ''}${a.rating ?? 0}` })),
+    detail: (a) => (a.equipped ? t('{n} armor · worn', { n: armorDisplay(a) }) : t('{n} armor', { n: armorDisplay(a) })),
   },
   {
     id: 'augmentations',

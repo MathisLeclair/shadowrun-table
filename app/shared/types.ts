@@ -664,6 +664,13 @@ export interface Armor extends ItemBase {
   equipped: boolean;
   /** Helmet / shield: adds to the best armor. */
   stack?: boolean;
+  /**
+   * Custom Fit (Stack) (Run & Gun p. 59; Chummer <armoroverride> « +4 »): worn alone the piece gives `rating`; worn with another
+   * armor it adds this instead (shared/sr5.ts armorWorn).
+   */
+  stackRating?: number;
+  /** Implanted / natural armor stored as a stacking piece (NPC templates): no STR cap, no encumbrance. */
+  natural?: boolean;
   capacity?: number;
   mods?: ArmorMod[];
   location?: ItemLocation;

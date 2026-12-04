@@ -17,7 +17,7 @@ import type { RawData, WeaponLike } from '../client/modules/sheet/inventory.ts';
 import { attr } from '../shared/sr5.ts';
 import { normalizeActor, linkSubsystems } from '../client/modules/sheet/sheet-data.ts';
 import type { Actor, Container } from '../shared/types.ts';
-import { strDamageFormula } from '../shared/sr5.ts';
+import { strDamageFormula, armorWorn, armorTotal, armorDisplay } from '../shared/sr5.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_PORT = Number(process.env.SR_TEST_PORT) || 3443;
@@ -210,6 +210,32 @@ await test('normalizeActor runs the migration on the seed PCs (idempotent)', () 
 });
 
 
+await test('worn armor (SR5 p. 169, Run & Gun p. 59, as Chummer): best outfit, « + » pieces up to STR, Custom Fit (Stack), encumbrance', () => {
+  const who = (str: number, armor: unknown[]) => ({ attributes: { STR: str, AGI: 5, REA: 4 }, armor }) as unknown as Actor;
+  const jacket = { id: 'j', name: 'Armor Jacket', rating: 12, equipped: true };
+  const clothes = { id: 'c', name: 'Actioneer Business Clothes', rating: 8, equipped: true };
+  const helmet = { id: 'h', name: 'Helmet', rating: 2, equipped: true, stack: true };
+  const shield = { id: 's', name: 'Riot Shield', rating: 6, equipped: true, stack: true };
+  const coat = { id: 'k', name: 'Mortimer of London: Argentum Coat', rating: 12, stackRating: 4, equipped: true };
+  const suit = { id: 'u', name: 'Mortimer of London: Berwick Suit', rating: 9, equipped: true };
+  assert.equal(armorTotal(who(3, [jacket, clothes])), 12, 'one outfit: the best');
+  assert.equal(armorTotal(who(3, [jacket, helmet])), 14, 'helmet stacks');
+  // Caster, STR 2, riot shield +6 (SR5 p. 169 example): +2 counts, 4 points over → −2 AGI and REA.
+  const caster = who(2, [shield]);
+  assert.deepEqual([armorTotal(caster), armorWorn(caster).encumbrance], [2, -2]);
+  assert.deepEqual([attr(caster, 'AGI'), attr(caster, 'REA'), attr(caster, 'STR')], [3, 2, 2]);
+  assert.equal(armorWorn(who(2, [{ ...shield, rating: 3 }])).encumbrance, 0, '1 point over: no penalty');
+  // Custom Fit (Stack): alone 12; over the suit +4 (9 + 4 = 13); with the jacket: jacket 12 + 4.
+  assert.equal(armorTotal(who(5, [coat])), 12);
+  assert.equal(armorTotal(who(5, [coat, suit])), 13);
+  assert.equal(armorTotal(who(6, [coat, jacket, helmet])), 18, 'jacket 12 + coat +4 + helmet +2');
+  assert.equal(armorTotal(who(3, [coat, jacket, helmet])), 15, 'stack bonuses capped at STR 3');
+  assert.deepEqual(armorWorn(who(5, [coat, suit])).stacked.map((x) => [x.armor.id, x.value]), [['k', 4]]);
+  assert.deepEqual([armorDisplay(coat), armorDisplay(helmet), armorDisplay(jacket)], ['12 / +4', '+2', '12']);
+  // Implanted / natural armor stored as a stacking piece: full value, no cap, no encumbrance.
+  const troll = who(1, [{ id: 'd', name: 'Dermal Plating 3', rating: 3, equipped: true, stack: true, natural: true }, jacket]);
+  assert.deepEqual([armorTotal(troll), armorWorn(troll).encumbrance], [15, 0]);
+});
 await test('implant subsystems: linked from their « Subsystem of X » note (both languages), bad links dropped', () => {
   const augs: RawData[] = [
     { id: 'e1', name: 'Cybereyes Basic System' },

@@ -226,7 +226,7 @@ export function catalogToItem(catalog: string, entry: CatalogEntryData, rating?:
     case 'armor': {
       const raw = s.armor ?? s.rating ?? entry.armor ?? 0;
       const stack = s.stack === true || String(raw).trim().startsWith('+') || /helmet|shield|casque|bouclier/i.test(`${entry.name} ${entry.category || ''}`);
-      return { list: 'armor', item: { ...base, rating: Math.abs(num(String(raw).replace('+', ''), 0)), equipped: false, stack, ...(num(s.capacity) ? { capacity: num(s.capacity) } : {}) } };
+      return { list: 'armor', item: { ...base, rating: Math.abs(num(String(raw).replace('+', ''), 0)), equipped: false, stack, ...(num(s.capacity) ? { capacity: num(s.capacity) } : {}), ...(!stack && num(s.stackArmor) > 0 ? { stackRating: num(s.stackArmor) } : {}) } };
     }
     case 'cyberware':
     case 'bioware': {

@@ -175,11 +175,18 @@ export interface RollOptions {
 /** Derived numbers of a sheet (derive()). */
 export type Derived = ReturnType<typeof derive>;
 
-/** Effective (augmented) attribute value. Augmentation bonus is capped at +4 (SR5). */
+/**
+ * Effective (augmented) attribute value. Augmentation bonus is capped at +4 (SR5). Agility and Reaction lose the armor
+ * encumbrance (SR5 p. 169, armorWorn), never below 1.
+ */
 export function attr(actor: ActorLike | null | undefined, key: AttrKeyish): number {
   const base = Number((actor?.attributes as Record<string, number> | null | undefined)?.[key] ?? 0);
   if (key === 'ESS') return base;
   const aug = Math.min(4, Number((actor?.augmented as Record<string, number> | null | undefined)?.[key] ?? 0));
+  if ((key === 'AGI' || key === 'REA') && actor?.armor?.length) {
+    const enc = armorWorn(actor).encumbrance;
+    if (enc) return Math.max(Math.min(1, base + aug), base + aug + enc);
+  }
   return base + aug;
 }
 
@@ -193,12 +200,69 @@ export function armorValue(a: Partial<Armor> | null | undefined): number {
   return (Number(a?.rating) || 0) + armorModBonus(a);
 }
 
-/** Armor value: highest non-stacking equipped armor + all equipped stacking pieces (helmets, shields…), mods included. */
+/** Implanted / natural armor stored as a stacking piece (NPC templates: Dermal Plating, natural armor): no STR cap, no encumbrance. */
+const BODY_ARMOR_RE = /dermal|orthoskin|natural armor|armure naturelle|blindage dermique|implant/i;
+export const isBodyArmor = (a: Partial<Armor> | null | undefined): boolean => !!a && (!!(a as { natural?: boolean }).natural || BODY_ARMOR_RE.test(`${a.name || ''} ${a.nameEn || ''} ${a.nameFr || ''} ${a.notes || ''}`));
+
+/** What a stacking piece adds over the outfit: an accessory (« + »: helmet, shield) its whole value, a Custom Fit (Stack) piece its stack value. */
+function stackValue(a: Partial<Armor>): number {
+  if (a.stack) return armorValue(a);
+  return Number(a.stackRating) > 0 ? Number(a.stackRating) + armorModBonus(a) : 0;
+}
+
+/**
+ * The armor a character wears (SR5 p. 169, Run & Gun p. 59, as Chummer computes it): one outfit — the best total among the
+ * worn non-« + » pieces — plus what stacks over it: « + » accessories (helmets, shields…) and the stack bonus of the other
+ * worn pieces with one (Custom Fit (Stack): Argentum Coat 12 / +4 — full value alone, +4 over another armor). Those bonuses
+ * count up to STR at most; every 2 full points over STR are −1 AGI and −1 REA (`encumbrance`, ≤ 0; attr()). Implanted /
+ * natural armor (isBodyArmor) adds in full, with no cap and no encumbrance. No outfit: the « + » pieces alone (capped).
+ */
+export interface ArmorWorn {
+  total: number;
+  outfit: Armor | null;
+  /** Pieces stacking over the outfit, with what each adds. */
+  stacked: Array<{ armor: Armor; value: number }>;
+  /** Sum of the capped bonuses (before the cap) and the cap (STR). */
+  bonus: number;
+  cap: number;
+  /** AGI / REA penalty (≤ 0). */
+  encumbrance: number;
+}
+export function armorWorn(actor: ActorLike | null | undefined): ArmorWorn {
+  const eq = (actor?.armor || []).filter((a): a is Armor => !!a && !!a.equipped);
+  const str = Math.max(0, attr({ attributes: actor?.attributes, augmented: actor?.augmented } as ActorLike, 'STR'));
+  const body = eq.filter((a) => a.stack && isBodyArmor(a));
+  const bodyValue = body.reduce((s, a) => s + armorValue(a), 0);
+  const accessories = eq.filter((a) => a.stack && !isBodyArmor(a));
+  const outfits = eq.filter((a) => !a.stack);
+  let best: ArmorWorn | null = null;
+  for (const o of outfits) {
+    const stacked = [...accessories, ...outfits.filter((x) => x !== o && Number(x.stackRating) > 0)].map((a) => ({ armor: a, value: stackValue(a) }));
+    const bonus = stacked.reduce((s, x) => s + x.value, 0);
+    const total = armorValue(o) + Math.min(bonus, str) + bodyValue;
+    const enc = bonus > str + 1 ? Math.trunc((str - bonus) / 2) : 0;
+    if (!best || total > best.total || (total === best.total && enc > best.encumbrance)) {
+      best = { total, outfit: o, stacked: [...stacked, ...body.map((a) => ({ armor: a, value: armorValue(a) }))], bonus, cap: str, encumbrance: enc };
+    }
+  }
+  if (best) return best;
+  const bonus = accessories.reduce((s, a) => s + armorValue(a), 0);
+  return {
+    total: Math.min(bonus, str) + bodyValue, outfit: null, stacked: [...accessories, ...body].map((a) => ({ armor: a, value: armorValue(a) })),
+    bonus, cap: str, encumbrance: bonus > str + 1 ? Math.trunc((str - bonus) / 2) : 0,
+  };
+}
+
+/** An armor's value as Chummer shows it: « 12 », « +2 » (stacks), « 12 / +4 » (Custom Fit (Stack)). */
+export function armorDisplay(a: Partial<Armor> | null | undefined): string {
+  const r = Number(a?.rating) || 0;
+  if (a?.stack) return `+${r}`;
+  return Number(a?.stackRating) > 0 ? `${r} / +${a!.stackRating}` : String(r);
+}
+
+/** Armor value (armorWorn): the outfit + what stacks over it, STR-capped. */
 export function armorTotal(actor: ActorLike | null | undefined): number {
-  const eq = (actor?.armor || []).filter((a) => a && a.equipped);
-  const base = Math.max(0, ...eq.filter((a) => !a.stack).map(armorValue));
-  const extra = eq.filter((a) => a.stack).reduce((s, a) => s + armorValue(a), 0);
-  return base + extra;
+  return armorWorn(actor).total;
 }
 
 /** All derived numbers for a sheet, initiative and combat. */

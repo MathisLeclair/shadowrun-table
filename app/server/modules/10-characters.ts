@@ -702,6 +702,15 @@ function fillItemNames(a: Actor): boolean {
         it.categoryEn = e.category;
         if (!it.categoryFr) it.categoryFr = e.categoryFr || e.category;
       }
+      // Custom Fit (Stack) armor (Run & Gun p. 59) imported before the stack value was kept apart (Chummer « +4 », Foundry: its
+      // value flagged as stacking): not a « + » accessory but an outfit, its own value (Argentum Coat 12; « +4 » alone → the
+      // catalog's), the +4 as `stackRating` (shared/sr5.ts armorWorn). Idempotent.
+      const stackArmor = list === 'armor' && !e.stats?.stack ? Number(e.stats?.stackArmor) || 0 : 0;
+      if (stackArmor && !it.stackRating && Number(e.stats?.armor) > 0) {
+        if (it.stack && Number(it.rating) === stackArmor) it.rating = Number(e.stats.armor);
+        delete it.stack;
+        it.stackRating = stackArmor;
+      }
       // A melee weapon with its owner's Strength baked in (« 11P » for a (STR+5)P Nodachi at STR 6): the formula back, so
       // it follows STR (augmentations, drugs, injuries…).
       if (list === 'weapons' && it.catalogId && e.stats?.damage) {

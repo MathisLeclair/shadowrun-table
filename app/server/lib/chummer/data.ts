@@ -325,6 +325,7 @@ function catalogNode(kind: DataKind, e: AppCatalogEntry): Element {
   } else if (kind === 'armor') {
     if (rating?.max) add('rating', rating.max);
     add('armor', s.stack ? `+${s.armor ?? 0}` : (s.armor ?? 0));
+    if (Number(s.stackArmor) > 0) add('armoroverride', `+${s.stackArmor}`); // Custom Fit (Stack), Run & Gun p. 59
     add('armorcapacity', s.capacity ?? 0);
   } else if (kind === 'cyberware' || kind === 'bioware') {
     add('ess', e.essence ?? 0);
