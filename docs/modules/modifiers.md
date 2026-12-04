@@ -86,7 +86,10 @@ techniques, timed effects (`actor.effects`, list `effects`: drugs, slap patches,
 while `phase: 'active'`; their attribute / initiative dice bonuses are baked and recorded on `effect.bonus`, so
 `settleBaked` marks them `baked` — [gear-actions](gear-actions.md#timed-effects-actoreffects); Psyche's `stat
 sustainedPenalty` turns the −2 per sustained spell into −1), echoes (`actor.magic.echoes`, free names matched by `ECHOES`: NeuroFilter, Overclocking, Mathemagics…, SR5 258 /
-DT 58-59), and with `weaponId` that weapon's equipped accessories (`effects.dicePool` → `weaponPool`). Items are
+DT 58-59), and with `weaponId` that weapon's equipped accessories (`effects.dicePool` → `weaponPool`) and its smartgun
+bonuses (`smartgunModifiers`, below). Gear stored as a gear option of its own (older imports: a « Smartlink » item next
+to the glasses, category Vision Enhancements) is matched in `gearoptions` (`looseOption`) and gets the worn / on switch.
+Items are
 matched by `catalogId`, else by English / French name (Foundry imports), also without a trailing « (…) » / « R4 ».
 `Modifier = { id ('list:itemId[:subId]:i'), source: { list, itemId, subId?, name, nameFr?, parentName?, catalogId?,
 book, page }, type, target, value (number, Rating resolved), condition, wireless?, baked?, info?, needsChoice?, choice?,
@@ -100,7 +103,10 @@ shown, not applied.
 conditions, ignore, isGM })` → `{ lines: [{ mod, value, state: 'applied'|'off'|'ignored'|'info', toggles }], total,
 toggles }`; `limitFor(actor, name, mods, ctx, opts)` → `{ base, total, lines, toggles, alt, altConditions }`;
 `weaponAccuracy(actor, weapon, mods, ctx, opts)` (Accuracy or « Physical » + equipped accessories' `effects.accuracy` +
-accuracy effects); `derivedWithModifiers(actor, mods)` = `derive()` + monitors (physical / stun / overflow), wound
+accuracy effects; a laser sight's Accuracy is dropped while the smartgun +2 applies, SR5 p. 434); `smartlinkLevel(mods)`
+→ 2 implanted / 1 worn / 0 (the best `flag smartlink`); `smartgunModifiers(weapon, level)` → for a ranged smart weapon
+(`shared/matrix.ts isSmartWeapon`) with a smartlink: `accuracy` +2 (SR5 p. 433) and a `weaponPool` +1 worn / +2
+implanted flagged `wireless` (SR5 p. 178), none when the weapon's `wirelessOff`; `derivedWithModifiers(actor, mods)` = `derive()` + monitors (physical / stun / overflow), wound
 modifier (pain tolerance), armor (implants, powers: Mystic Armor), soak, defense, composure, judge intentions, memory,
 lift / carry, limits (unconditional) + `limitsAlt` / `limitsAltConditions` (value with the switches on), matrix
 initiative dice, and `sources[key]` (`limit.social`, `armor`, `physicalMonitor`, `initiative`, `attr.REA`…) for

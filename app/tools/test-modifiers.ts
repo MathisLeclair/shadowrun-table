@@ -9,7 +9,7 @@ import { startServer, login, client, settle } from './test-client.ts';
 import { normalizeBonus, entryEffects, effValue, conditionKey, skillIdOf } from './lib/bonus-effects.ts';
 import {
   collectModifiers, lookupFromIndex, poolModifiers, limitFor, rollContext, derivedWithModifiers, effectValue, cleanConditions,
-  weaponAccuracy, conditionState, CONDITIONS, gearHasEffects, bonusFromEffects, checkedTest, woundsApply, qualityAutomation,
+  weaponAccuracy, conditionState, CONDITIONS, gearHasEffects, bonusFromEffects, checkedTest, woundsApply, qualityAutomation, smartlinkLevel,
 } from '../shared/modifiers.ts';
 import { healthStatus } from '../client/modules/sheet/sheet-data.ts';
 import { tokenVision } from '../shared/vision.ts';
@@ -214,6 +214,38 @@ await test('Jane: weapon attack limit = Accuracy + Laser Sight (Enfield AS-7: 4 
   const mods = collectModifiers(jane, lookup, { weaponId: w.id });
   const acc = weaponAccuracy(jane, w, mods, rollContext(jane, { skillId: w.skill, weaponId: w.id }), {});
   assert.equal(acc.total, 5);
+});
+await test('smartgun (SR5 p. 433): Accuracy +2 with a smartlink, wireless dice +1 worn / +2 implanted, laser sight not cumulative', () => {
+  const chris = pc('pc_christopher');
+  const w = chris.weapons.find((x) => x.name === 'Ares Light Fire 75')!;
+  const colt = chris.weapons.find((x) => x.name === 'Colt Government 2066')!;
+  const ctx = rollContext(chris, { skillId: w.skill, weaponId: w.id });
+  const smart = (a: typeof chris, id = w.id) => collectModifiers(a, lookup, { weaponId: id }).filter((m) => m.id.includes(':smartgun:'));
+  // The loose « Smartlink » item (an older import: next to the glasses, not inside) is a gear option: a switch, off until worn.
+  const sl = chris.gear.find((g) => g.name === 'Smartlink')!;
+  assert.ok(gearHasEffects(sl, lookup), 'loose Smartlink: has effects (switch shown)');
+  assert.equal(smartlinkLevel(collectModifiers(chris, lookup)), 0);
+  assert.deepEqual(smart(chris), []);
+  sl.active = true;
+  assert.equal(smartlinkLevel(collectModifiers(chris, lookup)), 1);
+  const mods = collectModifiers(chris, lookup, { weaponId: w.id });
+  assert.deepEqual(smart(chris).map((m) => [m.type, m.value, !!m.wireless]), [['accuracy', 2, false], ['weaponPool', 1, true]]);
+  assert.equal(weaponAccuracy(chris, w, mods, ctx, {}).total, Number(w.accuracy) + 2);
+  // The dice are a wireless bonus: shown off without the « wireless » switch (the server sets it from the PAN: AR / VR).
+  const off = poolModifiers(mods, ctx, {}).lines.find((l) => l.mod.id.endsWith(':smartgun:pool'))!;
+  assert.equal(off.state, 'off');
+  assert.equal(poolModifiers(mods, ctx, { conditions: ['wireless'] }).total - poolModifiers(mods, ctx, {}).total, 1);
+  // Implanted smartlink: +2 dice (the best smartlink counts, not both).
+  chris.augmentations.push({ id: 'aug_sl', name: 'Smartlink', catalogId: '35dba0e2-1d3d-4386-a657-17fedca4622d', kind: 'cyberware', grade: 'Standard', essence: 0.2 } as unknown as (typeof chris.augmentations)[number]);
+  assert.deepEqual(smart(chris).map((m) => [m.type, m.value]), [['accuracy', 2], ['weaponPool', 2]]);
+  // A laser sight's +1 Accuracy is dropped while the smartgun +2 applies; it still counts on a weapon without smartgun.
+  w.accessories!.push({ id: 'acc_ls', name: 'Laser Sight', mount: 'Top', cost: 0, avail: '', effects: { accuracy: 1 } });
+  assert.equal(weaponAccuracy(chris, w, collectModifiers(chris, lookup, { weaponId: w.id }), ctx, {}).total, Number(w.accuracy) + 2);
+  assert.deepEqual(smart(chris, colt.id), [], 'Colt: no smartgun system');
+  assert.equal(weaponAccuracy(chris, colt, collectModifiers(chris, lookup, { weaponId: colt.id }), rollContext(chris, { skillId: colt.skill, weaponId: colt.id }), {}).total, Number(colt.accuracy) + 1);
+  // The weapon's own wireless off: Accuracy kept (cable), no dice.
+  (w as { wirelessOff?: boolean }).wirelessOff = true;
+  assert.deepEqual(smart(chris).map((m) => m.type), ['accuracy']);
 });
 await test('Ank’Lay: Muscle Replacement / Synaptic Booster are baked into the Foundry augmented values (not added twice)', () => {
   const ank = pc('pc_anklay');
@@ -740,6 +772,23 @@ try {
     const g = await gm.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'sneaking', conditions: ['in-host'] });
     // Bricks carries a deck: with no persona yet he is « On » (connection ladder), not in a host, whoever rolls.
     assert.ok(!g.mods.some((m) => m.name === 'Sloppy Code' && m.state === 'applied'), 'GM, no persona but a device: the ladder decides (On, not in a host)');
+  });
+  await test('smartgun dice follow the PAN: off while « On », applied in AR; the weapon’s wireless off drops them', async () => {
+    const w = gm.state.actors.pc_bricks.weapons.find((x) => x.name === 'Beretta Northstar')!;
+    await gm.send('actor/addItem', { actorId: 'pc_bricks', list: 'augmentations', item: { name: 'Smartlink', catalogId: '35dba0e2-1d3d-4386-a657-17fedca4622d', kind: 'cyberware', grade: 'Standard', essence: 0.2 } });
+    await settle();
+    const line = (r: Roll) => r.mods.find((m) => m.id.endsWith(':smartgun:pool'));
+    const r1 = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', weaponId: w.id, skillId: w.skill, conditions: ['wireless'] });
+    assert.deepEqual([line(r1)?.state, line(r1)?.value], ['off', 2], 'no persona, a deck: « On », the player cannot switch wireless on');
+    assert.equal(r1.limit, Number(w.accuracy) + 2, 'Accuracy +2 without wireless');
+    await bricks.send('matrix/connect', { actorId: 'pc_bricks', mode: 'ar' });
+    const r2 = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', weaponId: w.id, skillId: w.skill });
+    assert.equal(line(r2)?.state, 'applied');
+    assert.equal(r2.pool, r1.pool + 2);
+    await gm.send('actor/updateItem', { actorId: 'pc_bricks', list: 'weapons', itemId: w.id, patch: { wirelessOff: true } });
+    const r3 = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', weaponId: w.id, skillId: w.skill });
+    assert.equal(line(r3), undefined);
+    assert.equal(r3.pool, r1.pool);
   });
   await test('i18n: the stored limit labels of the server (sociale, mentale…) map to English keys that have a French entry', () => {
     // Rolls store the French limit label (limitLabel); the client renders it through the legacy key map.

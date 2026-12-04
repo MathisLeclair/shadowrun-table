@@ -7,9 +7,9 @@ import { accuracyLimit, signed, itemLabel, itemTitle, categoryLabel, modeLabel, 
 import { RollStat } from './tab-summary.tsx';
 import { ListEditor } from './editors.tsx';
 import { SubChips, weaponWithMods } from './sublists.tsx';
-import { rollContext } from '/shared/modifiers.ts';
+import { rollContext, smartgunModifiers, smartlinkLevel } from '/shared/modifiers.ts';
 import { LimitStat } from './tab-summary.tsx';
-import { sourcesTitle, sourceName, effectText, poolModsOf, accuracyOf } from './modifiers-ui.tsx';
+import { sourcesTitle, sourceName, effectText, poolModsOf, accuracyOf, wirelessBonusesOn } from './modifiers-ui.tsx';
 import { ruleRef } from '/shared/bookrefs.ts';
 import { AmmoCell, ReadyToggle, StrikeButton } from './weapon-ui.tsx';
 import { AccessoriesButton } from './accessories-ui.tsx';
@@ -74,6 +74,16 @@ export function Afflictions({ s }: { s: Pick<SheetCtx, 'actor' | 'game' | 'gm'> 
 }
 
 /** Weapons shown by default: the ready ones (« Mains nues » always). */
+/** Tooltip of the smartgun badge: what the smartgun gives, and why its wireless dice are off. */
+function smartgunTitle(linked: boolean, dice: number, wireless: boolean, weaponOff: boolean): string {
+  if (!linked) return t('Smartgun: needs a smartlink (implanted, or glasses / contacts with the Smartlink enhancement).');
+  const lines = [t('Smartgun: Accuracy +2 with the smartlink.')];
+  if (weaponOff) lines.push(t('Wireless off on the weapon: no smartgun dice.'));
+  else if (!wireless) lines.push(t('Wireless smartgun +{n} dice: off (the PAN must be in AR or VR).', { n: dice }));
+  else lines.push(t('Wireless smartgun: +{n} dice.', { n: dice }));
+  return lines.join('\n');
+}
+
 export const isReady = (w: Weapon): boolean => w.equipped !== false || isUnarmed(w);
 
 export function CombatTab({ s }: { s: SheetCtx }) {
@@ -83,6 +93,8 @@ export function CombatTab({ s }: { s: SheetCtx }) {
   const weapons = showAll ? all : all.filter(isReady);
   const stowed = all.length - all.filter(isReady).length;
   const ready = readyCount(actor);
+  const smartlink = smartlinkLevel(s.mods); // 2 implanted, 1 worn (glasses…), 0 none
+  const wireless = wirelessBonusesOn(actor, s.game, s.gm);
   // Attack: the server computes the limit (Accuracy + accessories + Accuracy modifiers), adds the accessories' dice and uses the rounds
   // of the fire mode chosen in the roll dialog (weaponId).
   const attack = (w: Weapon) => s.roll({ skillId: w.skill || 'exotic_weapon', weaponId: w.id, label: `Attack — ${w.nameFr || w.name}` }); // i18n-ignore: stored label, shown with rollLabel()
@@ -139,8 +151,13 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                 const wm = weaponWithMods(actor, w, accuracyLimit);
                 // Unconditional modifiers of the actor (skill / group / category dice, Accuracy qualities) — situational ones in the roll dialog.
                 const rctx = rollContext(actor, { skillId: w.skill || 'exotic_weapon', weaponId: w.id });
-                const pm = poolModsOf(s.mods, rctx, {});
-                const acc = accuracyOf(actor, w, s.mods, rctx, {});
+                // + the smartgun bonuses of this weapon (Accuracy +2, wireless dice: on while the PAN is in AR / VR).
+                const smart = smartgunModifiers(w, smartlink);
+                const wmods = smart.length ? [...s.mods, ...smart] : s.mods;
+                const wopts = { conditions: wireless ? ['wireless'] : [] };
+                const pm = poolModsOf(wmods, rctx, wopts);
+                const acc = accuracyOf(actor, w, wmods, rctx, wopts);
+                const smartDice = smart.find((m) => m.type === 'weaponPool');
                 const accMods = acc.lines.filter((l) => l.state === 'applied');
                 const accTitle = [wm.mods.accuracy ? t('Accuracy {base} {mod} (accessories)', { base: wm.baseAccuracy ?? w.accuracy, mod: signed(wm.mods.accuracy) }) : '',
                   ...accMods.map((l) => `${sourceName(l.mod.source)} : ${effectText(l.mod)}`)].filter(Boolean).join('\n');
@@ -156,10 +173,10 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                       {' '}
                       <ItemRef item={w} />
                       {w.kind === 'melee' && w.reach ? <>{' '}<span className="badge" title={t('Reach')}>{t('reach {n}', { n: w.reach })}</span></> : null}
-                      {wm.mods.smartgun ? <>
+                      {wm.mods.smartgun || smart.length ? <>
                         {' '}
-                        <span className="badge badge-cyan" title={t('Smartgun: +2 dice with a wireless smartlink (add it to the roll).')}>
-                          {t('smartgun')}
+                        <span className={'badge' + (smartDice && wireless ? ' badge-cyan' : '')} title={smartgunTitle(smart.length > 0, smartDice ? Number(smartDice.value) : 0, wireless, !!w.wirelessOff)}>
+                          {smartDice && wireless ? t('smartgun +{n}', { n: Number(smartDice.value) }) : t('smartgun')}
                         </span>
                       </> : null}
                     </div>
