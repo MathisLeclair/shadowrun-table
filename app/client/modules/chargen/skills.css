@@ -1,0 +1,27 @@
+/* Creator skills step: categories, invested / untouched rows, the « i » card (steps-skills.tsx, SkillInfo.tsx). */
+.cg-sk-cat { border-top: 1px solid var(--line); }
+.cg-sk-cat:first-child { border-top: none; }
+.cg-sk-cat > summary { cursor: pointer; padding: 7px 12px; font-weight: 600; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.06em; font-size: 12.5px; }
+.cg-sk-table { table-layout: fixed; width: 100%; min-width: 600px; }
+.cg-sk-c-name { width: 30%; }
+.cg-sk-c-pk { width: 172px; }
+.cg-sk-c-num { width: 50px; }
+.cg-sk-c-x { width: 34px; }
+.cg-sk-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 2px; }
+.cg-sk-table .cg-spec { min-width: 0; width: 100%; }
+/* A skill with points, a group rating, karma or a specialization stands out; the others fade. */
+.cg-sk-table tr.cg-sk-on td { background: #12302f55; }
+.cg-sk-table tr.cg-sk-on td:first-child { box-shadow: inset 3px 0 0 var(--cyan); }
+.cg-sk-table tr.cg-sk-on .cg-sk-name { color: var(--cyan); font-weight: 700; }
+.cg-sk-table tr.cg-sk-off .cg-sk-name { color: var(--dim); }
+.cg-sk-table tr.cg-sk-off td { opacity: 0.75; }
+.cg-sk-table tr.cg-sk-off:hover td, .cg-sk-table tr.cg-sk-off:focus-within td { opacity: 1; }
+.cg-sk-info { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--line2); color: var(--dim); font: italic 700 10px/1 Georgia, serif; cursor: help; vertical-align: 1px; }
+.cg-sk-info:hover, .cg-sk-info:focus { border-color: var(--cyan); color: var(--cyan); outline: none; }
+.cg-sk-card { position: fixed; z-index: 1000; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel2); box-shadow: 0 8px 24px #000a; font-size: 12.5px; pointer-events: none; }
+.cg-sk-card.up { transform: translateY(-100%); }
+.cg-sk-card-title { font-weight: 700; color: var(--cyan); margin-bottom: 4px; }
+.cg-sk-card-desc { margin-bottom: 6px; }
+.cg-sk-card-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.cg-sk-card-dl dt { color: var(--dim); }
+.cg-sk-card-dl dd { margin: 0; }
