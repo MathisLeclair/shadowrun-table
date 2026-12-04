@@ -125,7 +125,7 @@ Move a runner between tables and servers with everything this app keeps (`server
     files: { [url]: { name, data: base64 } } }   // uploads it shows: portrait, images in notes / bio / history
   ```
   Left out (`portableActor`): spells sustained on / by others (`magic.sustaining`, `magic.spellEffects`), the run log's
-  `questId` / `sessionId` (titles, dates, rewards stay). The Chummer file (`chummer.xml`) travels. Images: 15 MB at
+  `questId` / `sessionId` (titles, dates, rewards stay). The Chummer file (`chummer.xml`) travels. Images: 100 MB at
   most together (`RUNNER_FILES_MAX`, else 413).
 - **Import** (GM): Characters › « Import a runner » takes a runner file (or, as before, a .chum5 or JSON sheet: the
   Chummer import). The dialog shows the runner (name, metatype, karma, nuyen, where from, spirits, images, Chummer

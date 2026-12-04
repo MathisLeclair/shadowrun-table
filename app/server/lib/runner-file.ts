@@ -8,8 +8,8 @@ import type { Actor, TableState } from '../../shared/types.ts';
 
 export const RUNNER_FORMAT = 'shadowrun-table/runner';
 export const RUNNER_VERSION = 1;
-/** Embedded files, all together (bytes before base64). */
-export const RUNNER_FILES_MAX = 15 * 1024 * 1024;
+/** Embedded files, all together (bytes before base64). The import uploads them one by one (`/api/upload`, 80 MB each). */
+export const RUNNER_FILES_MAX = 100 * 1024 * 1024;
 
 export interface RunnerFile {
   format: typeof RUNNER_FORMAT;
