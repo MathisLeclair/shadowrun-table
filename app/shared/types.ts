@@ -239,6 +239,13 @@ export interface FireInfo {
   item?: string | boolean;
   /** Thrown item: the last one was used up and removed from the inventory. */
   removed?: boolean;
+  /**
+   * Recoil of a firearm attack (SR5 p. 175, shared/recoil.ts): compensation, rounds counted (this attack + the progressive
+   * count), the dice penalty (≤ 0) and the compensation's parts ([label, value]).
+   */
+  recoil?: { comp: number; fired: number; penalty: number; parts: Array<[string, number]> };
+  /** The weapon's bipod / tripod was deployed with this roll (its action counted in combat). */
+  deployed?: 'bipod' | 'tripod';
 }
 
 /** `roll.sinCheck` of an 'actor/sinCheck' roll. */
@@ -597,6 +604,8 @@ export interface Weapon extends ItemBase {
   mode: string;
   /** BASE recoil compensation. */
   rc: number;
+  /** Its bipod / tripod is deployed (shared/recoil.ts): counts in its RC until the character's token moves. */
+  deployed?: boolean;
   /** Magazine '15(c)'. */
   ammo: string;
   reach: number;
@@ -1592,6 +1601,11 @@ export interface CombatEntry {
   adjust?: number;
   /** Actions taken in the current Initiative Pass (emptied at every pass and Combat Turn). */
   spent?: SpentAction[];
+  /**
+   * Progressive recoil (SR5 p. 175, shared/recoil.ts): rounds fired since the last Simple / Complex Action other than shooting,
+   * across passes and Combat Turns.
+   */
+  recoil?: number;
   acted: boolean;
   delayed: boolean;
   /** GM only until revealed. */

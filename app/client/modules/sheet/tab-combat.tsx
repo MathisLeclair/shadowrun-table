@@ -8,6 +8,7 @@ import { RollStat } from './tab-summary.tsx';
 import { ListEditor } from './editors.tsx';
 import { SubChips, weaponWithMods } from './sublists.tsx';
 import { rollContext, smartgunModifiers, smartlinkLevel } from '/shared/modifiers.ts';
+import { weaponRc, deployableOf } from '/shared/recoil.ts';
 import { LimitStat } from './tab-summary.tsx';
 import { sourcesTitle, sourceName, effectText, poolModsOf, accuracyOf, wirelessBonusesOn } from './modifiers-ui.tsx';
 import { ruleRef } from '/shared/bookrefs.ts';
@@ -162,7 +163,12 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                 const accTitle = [wm.mods.accuracy ? t('Accuracy {base} {mod} (accessories)', { base: wm.baseAccuracy ?? w.accuracy, mod: signed(wm.mods.accuracy) }) : '',
                   ...accMods.map((l) => `${sourceName(l.mod.source)} : ${effectText(l.mod)}`)].filter(Boolean).join('\n');
                 const poolTitle = [`${def ? skillLabel(def.id) : w.skill} + ${attrShort(sk?.attr || def?.attr || 'AGI')}`, ...pm.lines.filter((l) => l.state === 'applied').map((l) => `${sourceName(l.mod.source)} : ${effectText(l.mod)}`)].join('\n');
-                const rcTitle = wm.mods.rc ? t('RC {base} {mod} (accessories)', { base: Number(w.rc) || 0, mod: signed(wm.mods.rc) }) : '';
+                // RC with its accessories (shared/recoil.ts: best of each group; a bipod / tripod only deployed — « 2 (4) » as the book).
+                const rcv = weaponRc(w);
+                const dep = deployableOf(w);
+                const rcTitle = [rcv.parts.length > 1 ? rcv.parts.map(([l, v], i) => (i ? `${l} ${signed(v)}` : `${t('RC')} ${v}`)).join(' ') : '',
+                  dep && !w.deployed ? t('({n}): with the {what} deployed', { n: rcv.deployedTotal, what: dep.kind === 'tripod' ? t('tripod') : t('bipod') }) : '',
+                  dep && w.deployed ? (dep.kind === 'tripod' ? t('Tripod deployed (folded when you move)') : t('Bipod deployed (folded when you move)')) : ''].filter(Boolean).join('\n');
                 const cat = categoryLabel(w);
                 const empty = isGrenade(w) && Number(w.qty ?? 1) <= 0;
                 return <tr key={w.id} className={w.equipped === false ? 'sh-stowed' : ''}>
@@ -195,7 +201,7 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                   <td className="mono" title={w.damage}>{damageLabel(damageText(actor, w.damage))}</td>
                   <td className="num-cell">{w.ap ?? 0}</td>
                   <td className="small" title={w.mode || ''}>{modeLabel(w.mode)}</td>
-                  <td className={'num-cell' + (wm.mods.rc ? ' cyan' : '')} title={rcTitle}>{wm.rc}</td>
+                  <td className={'num-cell' + (rcv.total !== rcv.base ? ' cyan' : '')} title={rcTitle}>{rcv.total}{rcv.deployedTotal !== rcv.total ? <span className="faint"> ({rcv.deployedTotal})</span> : null}</td>
                   <td><AmmoCell s={s} w={w} /></td>
                   <td>
                     <div className="sh-attack-cell">

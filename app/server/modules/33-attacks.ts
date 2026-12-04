@@ -33,6 +33,7 @@ import type {
   I18nEntry, I18nMessage, I18nParams, Point, ServerModule, SessionUser, TableState, Token, Vehicle,
 } from '../../shared/types.ts';
 import { findWeapon } from '../../shared/strikes.ts';
+import { hasGyroMount, GYRO_MOVEMENT, foldDeployed } from '../../shared/recoil.ts';
 
 /** Weapons / launcher profiles / catalog entries / player payloads of several shapes: read field by field. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -541,6 +542,7 @@ function moveAway(ctx: ActionContext, atk: Attack, fromId: ActorId, target: Acto
     tok.x = at.x;
     tok.y = at.y;
     tok.status = (tok.status || []).filter((x) => x !== IN_COVER_STATUS); // a token that moves loses its cover (SR5 p. 166)
+    foldDeployed(target); // and its bipod / tripod
   }
   return Math.round(moved * mpc * 10) / 10;
 }
@@ -1069,6 +1071,8 @@ function gunneryOptions(ctx: ActionContext, owner: Actor, weapon: Loose, passive
   if (plan.impossible) ctx.fail('{vehicle} has no Targeting autosoft for {weapon}', { vehicle: vehicle.name, weapon: weapon.name });
   const internal: RollInternal = {
     bonus: bonusOf(plan.bonus),
+    // A mounted weapon: the vehicle's Body instead of 1 + STR/3 for recoil (SR5 p. 176).
+    recoilMount: { label: tk('Body'), value: vehicleStats(vehicle).body },
     limitAdjust: { replace: plan.limitReplace, add: plan.limitAdd, max: plan.limitMax, ...(plan.limitLabel !== 'accuracy' ? { label: plan.limitLabel } : {}) },
   };
   const payload: Partial<RollPayload> = { skillId: null, attr: null };
@@ -1656,6 +1660,8 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   if (attackerAboard && !gun && weapon && ctx.state.chase?.active && targetAboard?.map.id !== attackerAboard.map.id
     && ctx.state.chase.vehicles.some((cv) => cv.actorId === attackerAboard.owner.id && cv.vehicleId === attackerAboard.vehicle.id && !cv.crashed)) {
     bonus.push({ label: tk('Firing from a vehicle in a chase'), value: -2 });
+    // A gyro mount neutralizes up to 6 points of movement modifiers (SR5 p. 432).
+    if (hasGyroMount(weapon)) bonus.push({ label: tk('Gyro mount'), value: Math.min(2, GYRO_MOVEMENT) });
   }
   if (calledShot) bonus.push({ label: calledShot.label, value: calledShot.mod });
   // The called shot's modifier (a location's for Specific Target), then the techniques that lower it (Run & Gun p. 135-141).
@@ -1730,7 +1736,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
       : { t: tk('Attack — {weapon}'), params: { weapon: biName(source!) } };
     // A drone firing on its own records on its own tracker entry.
     const droneEntry = gun?.internal.basePool ? ctx.state.combat?.entries.find((e) => e.kind === 'drone' && e.vehicleId === gun.vehicle.id && !e.out) : null;
-    recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type, label: what, attack: action?.kind !== 'test', auto: true });
+    recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type, label: what, attack: action?.kind !== 'test', auto: true, ...(roll.fire?.recoil ? { fire: true } : {}) });
     // Calling a shot is a Free Action on top of the attack (SR5 p. 163, 195).
     if (calledShot || charShot || action?.id === 'called-shot') {
       recordAction(ctx, droneEntry ? { entryId: droneEntry.id } : { actorId: actor.id }, { type: 'free', label: { t: 'Call a shot' }, actionId: 'call-shot', auto: true });

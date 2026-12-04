@@ -53,6 +53,30 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
   accessory on top of the weapon's own (as Chummer's ammo slots), each with its own rounds and ammunition. Switching the
   magazine fed to the weapon is a Free Action (table ruling); firing and reloading use the magazine in use.
 
+## Recoil (SR5 p. 175-176)
+
+`shared/recoil.ts`, applied by `performRoll` (10-characters) to every firearm roll (`dice/roll` with a weapon, `attack/roll`):
+- Compensation = 1 free point + STR/3 (rounded up) + the weapon's RC with its accessories (`weaponRc`: best one of each
+  `rcGroup` — Run & Gun p. 52 compatibility table: underbarrel bipod / tripod / gyro mount / foregrip / weight, stock shock
+  pad / folding stock / hip pad). A mounted weapon: the vehicle's Body + RC, no free point (p. 176; `recoilMount` from
+  `gunneryOptions`).
+- Rounds fired: this attack's (all of Multiple Attacks, counted before the pool is split, p. 175) + the **progressive
+  count** of the tracker entry (`CombatEntry.recoil`). Compensation − rounds below 0 = the « recoil −n » line. The count
+  lasts across passes and Combat Turns; a Simple or Complex Action other than shooting resets it (`recordAction`: every
+  action but those flagged `fire` — attacks that fired rounds, the tracker's « Fire weapon » entries). Single Shot (SS)
+  never accumulates (p. 176). Out of combat every roll starts over.
+- The roll keeps `fire.recoil { comp, fired, penalty, parts }`; the roll dialog previews it (« Recoil: compensation 4,
+  6 rounds (3 already fired) → −2 »).
+- **Bipod / tripod** (SR5 p. 431, 433): count only deployed (`weapon.deployed`). The roll dialog's « Bipod deployed »
+  switch (`payload.deploy`) deploys / folds it with the roll; in combat deploying counts its action — bipod Simple (Free
+  with its wireless on: connection ladder and the weapon's own wireless), tripod Free — and a Simple one resets the
+  recoil count. It stays deployed until the character's token moves (`maps/moveToken`, a push or throw: `foldDeployed`).
+  The posture (prone / sitting / kneeling) is not checked. The sheet's RC column shows « 1 (3) »: folded (deployed), as
+  the book prints integral accessories.
+- Folding stock and gyro mount: always counted (stock unfolded, harness worn while the weapon is ready — table ruling).
+  The gyro mount also neutralizes up to 6 points of movement modifiers: « Gyro mount +2 » against « Firing from a vehicle
+  in a chase −2 » (p. 432).
+
 ## Range and environment
 
 - Range (SR5 p. 185): ranged weapon + attacker token on the map → range modifier line « portée moyenne (18 m) −1 ».
@@ -312,4 +336,4 @@ attacks » are counted once. No called shot (it would be a second Free Action) a
 split. Each attack then waits for its own defense (`atk.multi`).
 
 Not implemented yet (left to the GM): Through and Through … and Into, the Sharpshooter quality (R&G p. 127) and Miracle Shot
-(Edge, R&G p. 125), Push as an Intercept, recoil (the app tracks none).
+(Edge, R&G p. 125), Push as an Intercept.
