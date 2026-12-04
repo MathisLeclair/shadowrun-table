@@ -10,7 +10,8 @@
 Targeted attacks resolved step by step. Every roll goes through the characters module's `performRoll(ctx, payload,
 internal)` ([dice.md](dice.md)) and the damage through `applyDamage(ctx, actor, n, type)` (body of `actor/damage`).
 Initiative costs: `spendInitiative(ctx, actorId, cost, label)` (combat module). The SR5 rules applied (range,
-environment, scatter, blast, toxins, defense, soak): [rules/combat.md](../rules/combat.md).
+environment, scatter, blast, toxins, defense, soak, recoil): [rules/combat.md](../rules/combat.md); recoil and bipods:
+[rules/combat.md](../rules/combat.md#recoil-sr5-p-175-176).
 
 > Combat spells (kind `'spell'`) are created by the magic module after a cast: see [magic.md](magic.md#combat-spells-attacks).
 > A resistance roll left with no dice (a badly wounded target) counts as 0 hits instead of blocking the spell.

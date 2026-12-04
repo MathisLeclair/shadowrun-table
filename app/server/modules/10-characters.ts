@@ -26,7 +26,8 @@ import { fillActorRefs } from '../lib/bookrefs.ts';
 import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from '../lib/runner-file.ts';
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
-import { recordAction } from '../lib/combat-actions.ts';
+import { recordAction, recoilEntry } from '../lib/combat-actions.ts';
+import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty } from '../../shared/recoil.ts';
 import { splitPool, fullDefenseChoices, fullDefenseLabel } from '../../shared/combat.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
@@ -47,7 +48,7 @@ import type {
   GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry, RunnerRequest,
 } from '../../shared/types.ts';
 import { panMaster, panDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
-import { findWeapon } from '../../shared/strikes.ts';
+import { findWeapon, STRIKE_SUFFIX } from '../../shared/strikes.ts';
 
 /**
  * Sheet items handled generically by list name (`a[list][idx]`, nested sub-items) and untrusted payload objects
@@ -1145,6 +1146,8 @@ export type RollPayload = {
   weaponId?: string | null;
   fireMode?: string | null;
   ammoOverride?: boolean;
+  /** Bipod / tripod (shared/recoil.ts): true deploys it before firing (its action counted in combat), false folds it. */
+  deploy?: boolean;
   skillId?: string | null;
   attr?: string | null;
   attr2?: string | null;
@@ -1186,6 +1189,8 @@ export type RollInternal = {
   limitName?: 'physical' | 'mental' | 'social' | 'astral';
   /** Named lines added to the computed limit (a crowd backing its leader, 37-social); nothing when the test has no limit. */
   limitBonus?: RollBonusLine[];
+  /** A mounted weapon's recoil compensation base instead of 1 + STR/3: the vehicle's Body (SR5 p. 176, 33-attacks gunneryOptions). */
+  recoilMount?: { label: string; value: number };
   /**
    * Multiple Attacks (SR5 p. 196): this roll is attack `index` (0-based) of `of`; the pool, every modifier and Edge counted, is
    * split as evenly as possible (shared/combat.ts splitPool). The Edge point is spent once, by the first attack.
@@ -1295,8 +1300,10 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   // their PAN is offline. The GM rolling a character with no persona and no device keeps the switches.
   const persona = actor ? ctx.state.matrix?.personas?.[actor.id] : null;
   const withDevice = !!actor && !!(actor.matrix || panMaster(actor) || panDevices(actor).length);
+  let wirelessLive = true; // wireless bonuses of gear actions (bipod deployed as a Free Action): the ladder, else on
   if (actor && (actor.type === 'npc' || persona || withDevice || !ctx.isGM)) {
     const conn = matrixConnection(actor, persona, withDevice);
+    wirelessLive = wirelessOn(conn);
     rctx.mode = conn === 'off' ? 'offline' : conn;
     conditions = conditions.filter((k) => k !== 'in-host' && k !== 'hot-sim' && k !== 'wireless');
     if (conn !== 'off' && persona?.hostId) conditions.push(...cleanConditions(mods, ['in-host']));
@@ -1372,6 +1379,34 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     if (w) {
       pool += w;
       parts.push(`wounds −${Math.abs(w)}`);
+    }
+  }
+  // Recoil (SR5 p. 175, shared/recoil.ts): a firearm attack. The bipod / tripod deployed first when asked (kept until the token
+  // moves; in combat its action is counted: bipod Simple, Free with wireless on; tripod Free). The rounds of this attack (all of
+  // Multiple Attacks) + the progressive count of the tracker entry against the recoil compensation; SS never accumulates.
+  let recoil: { comp: number; fired: number; penalty: number; parts: Array<[string, number]> } | null = null;
+  let recoilAfter: number | null = null;
+  let deployedNow: 'bipod' | 'tripod' | null = null;
+  if (actor && weapon && shot?.kind === 'ammo' && shot.rounds > 0 && !weapon.id.endsWith(STRIKE_SUFFIX)) {
+    const dep = deployableOf(weapon);
+    const own = (actor.weapons || []).find((x) => x?.id === weapon!.id);
+    if (dep && own && payload.deploy !== undefined && payload.deploy !== null && !!payload.deploy !== !!own.deployed) {
+      if (payload.deploy) {
+        own.deployed = true;
+        deployedNow = dep.kind;
+        const type = deployAction(dep.kind, wirelessLive && !own.wirelessOff);
+        // A Simple Action other than shooting: it also brings the recoil back under control (recordAction).
+        recordAction(ctx, { actorId: actor.id }, { type, label: { t: dep.kind === 'tripod' ? tk('Deploy tripod') : tk('Deploy bipod') }, auto: true });
+      } else delete own.deployed;
+    }
+    const entry = recoilEntry(ctx, actor.id);
+    const count = recoilCount({ before: Number(entry?.recoil) || 0, rounds: shot.rounds, single: shot.mode === 'SS', of: internal.split?.of, index: internal.split?.index });
+    const comp = recoilComp(actor, own || weapon, { deployed: !!(own || weapon).deployed, mount: internal.recoilMount || null });
+    recoil = { comp: comp.total, fired: count.fired, penalty: recoilPenalty(comp.total, count.fired), parts: comp.parts };
+    if (entry) recoilAfter = count.after;
+    if (recoil.penalty) {
+      pool += recoil.penalty;
+      parts.push(`recoil −${Math.abs(recoil.penalty)}`);
     }
   }
   const explode = !!payload.explode;
@@ -1455,7 +1490,15 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     } else limit = auto;
   }
   if (explode && !laterSplit) actor!.edge.current -= 1;
-  const fire = shot ? applyShot(actor!, weapon!, shot) : null;
+  const fire0 = shot ? applyShot(actor!, weapon!, shot) : null;
+  const fire = fire0 && recoil ? { ...fire0, recoil, ...(deployedNow ? { deployed: deployedNow } : {}) } : fire0;
+  if (recoilAfter !== null && actor) {
+    const entry = recoilEntry(ctx, actor.id);
+    if (entry) {
+      if (recoilAfter) entry.recoil = recoilAfter;
+      else delete entry.recoil;
+    }
+  }
   const r = rollDice(pool, { limit, explode, rng: internal.rng });
   if (!label) {
     label = `Roll of ${pool} dice`;

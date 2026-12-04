@@ -79,6 +79,7 @@ run at the same time.
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |
 | `test-runner-file.ts` | 3278 | [characters](modules/characters.md#runner-files) |
+| `test-recoil.ts` | 3279 | [rules/combat](rules/combat.md#recoil-sr5-p-175-176) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
 | `test-stealth.ts` | 3220 | [maps](modules/maps.md#sneaking) |
 | `test-shop.ts` | 3250 (fencing included) | [shop](modules/shop.md) |

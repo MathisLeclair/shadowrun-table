@@ -35,6 +35,8 @@ import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
 import { panMaster, panDevices, connectionOf, wirelessOn } from '/shared/matrix.ts';
 import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
+import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty } from '/shared/recoil.ts';
+import { vehicleStats } from '/shared/vehicles.ts';
 
 type TargetCandidate = ReturnType<typeof targetCandidates>[number];
 
@@ -182,6 +184,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // A vehicle-mounted weapon is fired with Gunnery (the server picks the attribute from the vehicle's control mode).
   const preset: RollPreset = weapon?.vehicleId ? { ...basePreset, skillId: 'gunnery' } : basePreset;
   const [fireMode, setFireMode] = useState<string | null>(null);
+  const [deploy, setDeploy] = useState<boolean | null>(null); // bipod / tripod switch (null: as the weapon is)
   const [ammoOverride, setAmmoOverride] = useState(false);
   // Target (map token), special action, launcher ammunition, aimed point — attacks module (attack/roll).
   const ui = useUI();
@@ -334,6 +337,23 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const woundMod = wounds && dm ? dm.woundModifier : 0;
   const soakArmor = test === 'soak' && dm ? dm.armor : 0;
   const extraParts: Array<[string, number]> = [];
+  // Recoil (SR5 p. 175, shared/recoil.ts — the server's rule): this attack's rounds (all of Multiple Attacks) + the progressive
+  // count of the tracker entry against the compensation (1 + STR/3 + RC; a mounted weapon: the vehicle's Body + RC).
+  const dep = fire && weapon && !weapon.id.endsWith(STRIKE_SUFFIX) ? deployableOf(weapon) : null;
+  const deployed = dep ? deploy ?? !!weapon!.deployed : false;
+  const wirelessLive = (personaRules ? wirelessOn(conn) : true) && !weapon?.wirelessOff;
+  const deployCost = dep && deployed && !weapon!.deployed ? deployAction(dep.kind, wirelessLive) : null;
+  const recoilInfo = (() => {
+    if (!fire || !weapon || !sheet || weapon.id.endsWith(STRIKE_SUFFIX) || (loaded < 1 && !ammoOverride)) return null;
+    const entry = game.combat?.active ? (game.combat.entries || []).find((e) => e.actorId === sheet.id && !e.out) : null;
+    // Deploying a bipod as a Simple Action is an action other than shooting: the count starts over.
+    const before = deployCost === 'simple' ? 0 : Number(entry?.recoil) || 0;
+    const v = weapon.vehicleId ? (sheet.vehicles || []).find((x) => x?.id === weapon.vehicleId) : null;
+    const comp = recoilComp(sheet, weapon, { deployed, mount: v ? { label: 'Body', value: vehicleStats(v).body } : null });
+    const count = recoilCount({ before, rounds: Math.min(fire.rounds, Math.max(1, loaded)), single: fire.id === 'SS', of: multi?.length || 1 });
+    return { comp, fired: count.fired, before, penalty: recoilPenalty(comp.total, count.fired) };
+  })();
+  if (recoilInfo?.penalty) extraParts.push([t('recoil'), recoilInfo.penalty]);
   if (env && !env.rangeOnly) {
     if (env.value) extraParts.push([t('environment'), env.value]);
   } else if (range?.mod) extraParts.push([`${t(range.label)} (${range.meters} m)`, range.mod]);
@@ -380,6 +400,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         modifier, applyWounds: wounds, explode, secret: gm && secret, bonus: preset.bonus,
         ...(test ? { test } : {}), ...(preset.weaponId ? { weaponId: preset.weaponId } : {}), ...(preset.matrixLimit ? { matrixLimit: preset.matrixLimit } : {}),
         ...(fire ? { fireMode: fire.id } : {}), ...(gm && ammoOverride && outOfAmmo ? { ammoOverride: true } : {}),
+        ...(dep ? { deploy: deployed } : {}),
         conditions: [...toggles], ignore: [...ignored],
       };
       // Limit: none, a value typed in the dialog, the caller's fixed value — otherwise the server computes it (the value shown).
@@ -453,7 +474,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
       {prev.impossible && !(result && !weapon) && <div className="error small">{t('Untrained skill: it can\'t be used by defaulting.')}</div>}
       {initialPreset.weaponId && sheet && <div className="col gap-s sh-rd-weapon">
         <div className="row wrap gap-s">
-          <Select value={weaponId || ''} onChange={(v) => { setWeaponId(v); setFireMode(null); setAmmoOverride(false); }} options={(sheet.weapons || []).filter((w) => w.id === weaponId || weaponId === w.id + STRIKE_SUFFIX || (!isLauncherProfile(w) && (allWeapons || w.equipped !== false || isUnarmed(w))))
+          <Select value={weaponId || ''} onChange={(v) => { setWeaponId(v); setFireMode(null); setAmmoOverride(false); setDeploy(null); }} options={(sheet.weapons || []).filter((w) => w.id === weaponId || weaponId === w.id + STRIKE_SUFFIX || (!isLauncherProfile(w) && (allWeapons || w.equipped !== false || isUnarmed(w))))
             .flatMap((w) => [w, ...(strikeOf(w) ? [strikeWeapon(w)!] : [])])
             .map((w) => ({ value: w.id, label: itemLabel(w) + (w.equipped === false && !isUnarmed(w) ? ` (${t('stowed')})` : '') }))} />
           <Toggle value={allWeapons} onChange={setAllWeapons} label={t('show all')} title={t('Also show stowed weapons')} />
@@ -465,6 +486,19 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
             {loaded}/{weapon.ammoMax}
           </span>
           {ownsActor(game, sheet.id) && <Button small variant="ghost" onClick={() => setReloading(true)}>↻ {t('Reload')}</Button>}{shownDefense ? <span className="faint small">{t('Target defense {n}', { n: shownDefense })} · {actionLabel(fire.action)}</span> : <span className="faint small">{actionLabel(fire.action)}</span>}
+        </div>}
+        {dep && fire && <div className="row wrap gap-s">
+          <Toggle value={deployed} onChange={setDeploy}
+            label={dep.kind === 'tripod' ? t('Tripod deployed') : t('Bipod deployed')}
+            title={dep.kind === 'tripod'
+              ? t('Tripod: +{rc} RC, kneeling or sitting (SR5 p. 433). Deploying it is a Free Action; it stays deployed until you move.', { rc: Number(dep.acc.effects?.rc) || 0 })
+              : t('Bipod: +{rc} RC, prone or sitting (SR5 p. 431). Deploying it is a Simple Action (Free with wireless on); it stays deployed until you move.', { rc: Number(dep.acc.effects?.rc) || 0 })} />
+          {deployCost && game.combat?.active ? <span className="faint small">{deployCost === 'simple' ? t('+ Simple Action to deploy') : t('+ Free Action to deploy')}</span> : null}
+        </div>}
+        {recoilInfo && <div className={'small ' + (recoilInfo.penalty ? 'amber' : 'faint')} title={recoilInfo.comp.parts.map(([l, v]) => `${tIfKnown(l)} ${v}`).join(' + ')}>
+          {recoilInfo.before
+            ? t('Recoil: compensation {comp}, {fired} rounds ({before} already fired) → {penalty}', { comp: recoilInfo.comp.total, fired: recoilInfo.fired, before: recoilInfo.before, penalty: recoilInfo.penalty ? `−${Math.abs(recoilInfo.penalty)}` : '0' })
+            : t('Recoil: compensation {comp}, {fired} rounds → {penalty}', { comp: recoilInfo.comp.total, fired: recoilInfo.fired, penalty: recoilInfo.penalty ? `−${Math.abs(recoilInfo.penalty)}` : '0' })}
         </div>}
         {short > 0 && <div className="amber small">
           {fire.defense === null
@@ -635,10 +669,11 @@ export function fireText(f: FireInfo | null | undefined): string {
   if (!f) return '';
   if (f.item) return f.removed ? t('last one used') : t('{n} left', { n: f.left });
   const base = t('{rounds} · {left}/{max} left', { rounds: tn(f.rounds, '{n} round', '{n} rounds'), left: f.left, max: f.max });
-  if (!f.short) return base;
+  const dep = f.deployed ? ` · ${f.deployed === 'tripod' ? t('tripod deployed') : t('bipod deployed')}` : '';
+  if (!f.short) return base + dep;
   // Short burst (SR5 p. 180): the reduced defense modifier / narrower suppressive area.
   const extra = f.narrower !== undefined ? t('area {m} m narrower', { m: f.narrower }) : t('target defense {n}', { n: f.defense ?? 0 });
-  return `${base} · ${extra}`;
+  return `${base} · ${extra}${dep}`;
 }
 
 /** Rule (shared/bookrefs.js RULE_REFS) of each ROLL_TESTS test. */

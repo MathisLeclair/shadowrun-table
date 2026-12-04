@@ -11,7 +11,8 @@ const tk = (s: string): string => s;
 
 /** Who took the action: an actor (first entry of that actor still in the fight) or an entry (Matrix entries have no actor). */
 export type ActionTaker = { actorId?: ActorId | null; entryId?: string | null; matrixKey?: string | null };
-export type ActionSpec = { type: PhaseActionType; label: string | I18nMessage; attack?: boolean; auto?: boolean; cost?: number; actionId?: string };
+/** `fire`: the action fired rounds (a ranged attack with ammunition): it keeps the progressive recoil count (SR5 p. 175). */
+export type ActionSpec = { type: PhaseActionType; label: string | I18nMessage; attack?: boolean; auto?: boolean; cost?: number; actionId?: string; fire?: boolean };
 
 /** The tracker entry of an actor / entry in the running combat (null outside combat, or not rolled yet). */
 export function trackerEntry(ctx: ActionContext, who: ActionTaker): CombatEntry | null {
@@ -56,6 +57,8 @@ export function recordAction(ctx: ActionContext, who: ActionTaker, spec: ActionS
   };
   list.push(action);
   if (list.length > MAX_SPENT) list.splice(0, list.length - MAX_SPENT);
+  // A Simple or Complex Action other than shooting brings the gun back under control: the recoil count starts over (SR5 p. 175).
+  if ((spec.type === 'simple' || spec.type === 'complex') && !spec.fire && e.recoil) delete e.recoil;
   for (const fn of actionHooks) {
     try {
       fn(ctx, e, spec);
@@ -64,4 +67,14 @@ export function recordAction(ctx: ActionContext, who: ActionTaker, spec: ActionS
     }
   }
   return { entry: e, action, reason };
+}
+
+/**
+ * The entry whose progressive recoil count an actor's attack uses (SR5 p. 175): the actor's entry in the running fight, even
+ * before its initiative is rolled (the count lasts across Combat Turns). null out of combat: every attack starts over.
+ */
+export function recoilEntry(ctx: ActionContext, actorId: ActorId): CombatEntry | null {
+  const c = ctx.state.combat;
+  if (!c?.active) return null;
+  return c.entries.find((x) => x.actorId === actorId && !x.out) || null;
 }

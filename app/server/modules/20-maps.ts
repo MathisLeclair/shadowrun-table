@@ -6,6 +6,7 @@ import path from 'node:path';
 import { uid, deepClone } from '../../shared/util.ts';
 import { derive } from '../../shared/sr5.ts';
 import { IN_COVER_STATUS, holdOn } from '../../shared/combat.ts';
+import { foldDeployed } from '../../shared/recoil.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { aboardOf, interiorShownTo, syncDriverSeat } from '../lib/interiors.ts';
 import { displayEyes } from '../../shared/display.ts';
@@ -531,6 +532,8 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
   }
   // Leaving the cell leaves the cover a Take Cover action gave (SR5 p. 166).
   if ((to.x !== token.x || to.y !== token.y) && token.status?.includes(IN_COVER_STATUS)) token.status = token.status.filter((x) => x !== IN_COVER_STATUS);
+  // …and folds a deployed bipod / tripod (shared/recoil.ts).
+  if ((to.x !== token.x || to.y !== token.y) && !token.vehicleId && token.actorId) foldDeployed(ctx.state.actors?.[token.actorId]);
   token.x = to.x;
   token.y = to.y;
   token.lastMove = { path: compactPath(pathCells), ts: ctx.now };

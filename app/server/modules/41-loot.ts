@@ -79,7 +79,7 @@ function listedItemIds(state: TableState): Set<string> {
 /** A clean copy of an item for a pool: no location / readiness / links to the NPC's other items. */
 function snapshot(list: LootList, item: Loose): Loose {
   const c = deepClone(item);
-  for (const k of ['location', 'augId', 'vehicleId', 'active', 'bonded', 'wirelessOff', 'chummerGuid']) delete c[k];
+  for (const k of ['location', 'augId', 'vehicleId', 'active', 'bonded', 'wirelessOff', 'deployed', 'chummerGuid']) delete c[k];
   if (list === 'weapons' || list === 'armor') c.equipped = false;
   return c;
 }
