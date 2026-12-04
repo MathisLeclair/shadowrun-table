@@ -1,13 +1,14 @@
 // Wizard steps: Compétences (active skills, groups, specializations) and Contacts & connaissances.
 import { useState } from 'react';
 import { Button, Select, TextInput, NumberInput, Badge, Panel, IconButton, Field, Toggle, cx } from '../../lib/ui.tsx';
-import { SKILLS, SKILL_GROUPS, SKILL_CATEGORIES, type SkillDef, type SkillCategory } from '/shared/sr5.ts';
+import { SKILLS, SKILL_CATEGORIES, type SkillDef, type SkillCategory } from '/shared/sr5.ts';
 import { t, tn, getLang, attrShort, skillLabel, skillGroupLabel, skillCategoryLabel } from '../../lib/i18n.ts';
 import { KNOWLEDGE_TYPES, skillAllowed, rowId, LIMITS } from '/shared/chargen.ts';
 import { Budget, PointsKarma, StepIssues } from './common.tsx';
 import type { DraftData, KnowledgeType } from '../../../shared/types.ts';
 import type { StepProps } from './types.ts';
-import { SkillRef } from '../books/BookRef.tsx';
+import { BookRef } from '../books/BookRef.tsx';
+import { skillRef } from '/shared/bookrefs.ts';
 import { SkillInfo } from './SkillInfo.tsx';
 import { SKILL_SPECS } from './skill-info.ts';
 import './skills.css';
@@ -22,6 +23,8 @@ type ContactRow = DraftData['contacts'][number];
 export function StepSkills({ data, update, result, issues }: StepProps) {
   const r = result;
   const freeIds: string[] = r.magic.freeSkillIds;
+  const freeGroupId: string = r.magic.freeGroupId || '';
+  const freeGroupRating: number = r.magic.row?.group?.rating || 0;
   const groupR: Record<string, number> = r.groups;
   const [investedOnly, setInvestedOnly] = useState(false);
   const ensure = (d: DraftData, id: string): SkillRow => {
@@ -32,51 +35,182 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
     }
     return s;
   };
-  // Every skill is listed: a row with nothing bought is dropped from the draft.
-  const prune = (d: DraftData) => (d.skills = d.skills.filter((x) => x.points || x.karma || x.spec || freeIds.includes(x.id)));
+  // Every skill and group is listed: a row with nothing bought is dropped from the draft.
+  const prune = (d: DraftData) => {
+    d.skills = d.skills.filter((x) => x.points || x.karma || x.spec || freeIds.includes(x.id));
+    d.groups = d.groups.filter((g) => g.points || g.karma);
+  };
   const setField = <K extends keyof SkillRow>(id: string, k: K, v: SkillRow[K]) =>
     update((d) => {
       ensure(d, id)[k] = v;
       prune(d);
     });
+  const setGroup = (id: string, k: 'points' | 'karma', v: number) =>
+    update((d) => {
+      let g = d.groups.find((x) => x.id === id);
+      if (!g) {
+        g = { id, points: 0, karma: 0 };
+        d.groups.push(g);
+      }
+      g[k] = v;
+      prune(d);
+    });
   const reset = (id: string) => update((d) => (d.skills = d.skills.filter((s) => s.id !== id)));
-  const groupOpts = [
-    { value: '', label: t('+ Add a group…') },
-    ...Object.keys(SKILL_GROUPS)
-      .filter((gid) => !data.groups.some((g) => g.id === gid) && SKILLS.filter((s) => s.group === gid).every((s) => skillAllowed(data, s.id)))
-      .map((value) => ({ value, label: skillGroupLabel(value) as string })),
-  ];
+  const resetGroup = (id: string) => update((d) => (d.groups = d.groups.filter((g) => g.id !== id)));
   const attrVal = (k: string): number => (r.final as Record<string, number>)[k] ?? 0;
   // A skill listed in the draft stays visible even when no longer allowed (the check reports it).
   const inDraft = new Set([...freeIds, ...data.skills.map((s) => s.id)]);
   const rowOf = (def: SkillDef) => {
-    const s = data.skills.find((x) => x.id === def.id) || {
-      points: 0,
-      karma: 0,
-      spec: '',
-      specKarma: false,
-    };
+    const s = data.skills.find((x) => x.id === def.id) || { points: 0, karma: 0, spec: '', specKarma: false };
     const free: number = freeIds.includes(def.id) ? (r.magic.row?.skills?.rating ?? 0) : 0;
     const grp = def.group && groupR[def.group] ? groupR[def.group] : 0;
     const base = Math.max(free, grp);
     const invested = !!(s.points || s.karma || s.spec || base);
-    return {
-      def,
-      s,
-      free,
-      grp,
-      base,
-      rating: base + s.points + s.karma,
-      invested,
-    };
+    return { def, s, free, grp, base, rating: base + s.points + s.karma, invested };
   };
+  type Row = ReturnType<typeof rowOf>;
+  const groupOf = (gid: string, rows: Row[]) => {
+    const g = data.groups.find((x) => x.id === gid) || { points: 0, karma: 0 };
+    const free = gid === freeGroupId ? freeGroupRating : 0;
+    // A group can be bought only when all its skills are allowed (Magic or Resonance skills).
+    const allowed = SKILLS.filter((s) => s.group === gid).every((s) => skillAllowed(data, s.id));
+    return { gid, g, free, rating: free + g.points + g.karma, allowed, rows };
+  };
+  // Per category, skills in their book order; a group's skills are gathered at its first skill.
   const cats = (Object.keys(SKILL_CATEGORIES) as SkillCategory[])
-    .map((cat) => ({
-      cat,
-      rows: SKILLS.filter((d) => d.cat === cat && (inDraft.has(d.id) || skillAllowed(data, d.id))).map(rowOf),
-    }))
+    .map((cat) => {
+      const rows = SKILLS.filter((d) => d.cat === cat && (inDraft.has(d.id) || skillAllowed(data, d.id))).map(rowOf);
+      const blocks: Array<{ group: ReturnType<typeof groupOf> | null; rows: Row[] }> = [];
+      for (const row of rows) {
+        const gid = row.def.group;
+        if (!gid) blocks.push({ group: null, rows: [row] });
+        else if (!blocks.some((b) => b.group?.gid === gid)) blocks.push({ group: groupOf(gid, rows.filter((x) => x.def.group === gid)), rows: [] });
+      }
+      for (const b of blocks) if (b.group) b.rows = b.group.rows;
+      return { cat, rows, blocks };
+    })
     .filter((c) => c.rows.length);
   const investedCount = cats.reduce((n, c) => n + c.rows.filter((x) => x.invested).length, 0);
+
+  const skillRow = ({ def, s, free, grp, rating, invested, base }: Row, inGroupBlock: boolean) => {
+    const id = def.id;
+    // In a group bought at creation: no skill points; karma and a karma specialization break the group.
+    const inGroup = grp > 0;
+    const broken = inGroup && (s.karma > 0 || !!s.spec);
+    const pool = rating + attrVal(def.attr);
+    const specHint = SKILL_SPECS[id]?.[0];
+    const book = skillRef(id); // core rulebook pages show the page only
+    return (
+      <tr key={id} className={cx('cg-sk-row', invested ? 'cg-sk-on' : 'cg-sk-off', inGroupBlock && 'cg-sk-member', rating > 6 && 'over')}>
+        <td className="cg-sk-namecell">
+          {broken && (
+            <span className="cg-sk-broken" title={t('Raised or specialized with karma on its own: the group is broken (SR5 p. 89)')} aria-label={t('group broken')}>
+              ⚠{' '}
+            </span>
+          )}
+          <span className="cg-sk-name">{skillLabel(def)}</span> <SkillInfo id={id} /> <span className="faint small mono">{attrShort(def.attr)}</span>
+          {free > 0 && (
+            <>
+              {' '}
+              <Badge color="magenta" title={t('Free rating from the Magic or Resonance priority')}>
+                {t('{n} magic', { n: free })}
+              </Badge>
+            </>
+          )}
+        </td>
+        <td>
+          <PointsKarma
+            points={s.points}
+            karma={s.karma}
+            pointsDisabled={inGroup && !s.points}
+            maxPoints={inGroup ? s.points : Math.max(0, 7 - base)}
+            maxKarma={Math.max(0, 7 - base)}
+            onPoints={(v) => setField(id, 'points', v)}
+            onKarma={(v) => setField(id, 'karma', v)}
+          />
+        </td>
+        <td>
+          <span className="row gap-s">
+            <TextInput
+              className="cg-spec"
+              value={s.spec}
+              placeholder={specHint ? t('e.g. {spec}', { spec: getLang() === 'fr' ? specHint[1] : specHint[0] }) : t('Specialization')}
+              onChange={(v) =>
+                update((d) => {
+                  const x = ensure(d, id);
+                  x.spec = v;
+                  if (inGroup && v) x.specKarma = true; // no skill point on a grouped skill: 7 karma
+                  prune(d);
+                })
+              }
+            />
+            {s.spec && !inGroup && (
+              <label className="small muted cg-nowrap" title={t('Pay 7 karma for the specialization instead of 1 point')}>
+                <input type="checkbox" checked={s.specKarma} onChange={(e) => setField(id, 'specKarma', e.target.checked)} /> 7 K
+              </label>
+            )}
+            {s.spec && inGroup && (
+              <span className="small muted cg-nowrap" title={t('In a group: the specialization is paid with karma')}>
+                7 K
+              </span>
+            )}
+          </span>
+        </td>
+        <td className="num-cell">
+          <span className="cg-sk-rating">{rating}</span>
+        </td>
+        <td className="num-cell cyan" title={s.spec ? t('Rating + attribute; {n} with the specialization', { n: pool + 2 }) : t('Rating + attribute')}>
+          {rating ? pool : <span className="faint">{def.def ? Math.max(0, attrVal(def.attr) - 1) : '—'}</span>}
+          {s.spec && rating ? <sup className="faint">+2</sup> : null}
+        </td>
+        <td className="cg-sk-book">{book && <BookRef source={book.source} page={book.page} label={book.source === 'SR5' ? String(book.page) : undefined} />}</td>
+        <td>{!free && (s.points || s.karma || s.spec) ? <IconButton icon="✕" title={t('Reset')} onClick={() => reset(id)} /> : null}</td>
+      </tr>
+    );
+  };
+
+  const groupHeader = ({ gid, g, free, rating, allowed, rows }: ReturnType<typeof groupOf>) => {
+    const on = rating > 0;
+    return (
+      <tr key={'g:' + gid} className={cx('cg-sk-grp', on && 'on')}>
+        <td className="cg-sk-namecell">
+          <span className="cg-sk-grp-name" title={t('1 group point per rating, for all its skills')}>
+            {t('{group} group', { group: skillGroupLabel(gid) })}
+          </span>{' '}
+          <span className="faint small">{tn(rows.length, '{n} skill', '{n} skills')}</span>
+          {free > 0 && (
+            <>
+              {' '}
+              <Badge color="magenta" title={t('Free rating from the Magic or Resonance priority')}>
+                {t('{n} magic', { n: free })}
+              </Badge>
+            </>
+          )}
+        </td>
+        <td>
+          {allowed || g.points || g.karma ? (
+            <PointsKarma
+              points={g.points}
+              karma={g.karma}
+              maxPoints={Math.max(0, 6 - free - g.karma)}
+              maxKarma={Math.max(0, 6 - free - g.points)}
+              onPoints={(v) => setGroup(gid, 'points', v)}
+              onKarma={(v) => setGroup(gid, 'karma', v)}
+            />
+          ) : (
+            <span className="small faint">{t('not available')}</span>
+          )}
+        </td>
+        <td></td>
+        <td className="num-cell">
+          <span className="cg-sk-rating">{rating}</span>
+        </td>
+        <td></td>
+        <td></td>
+        <td>{g.points || g.karma ? <IconButton icon="✕" title={t('Reset')} onClick={() => resetGroup(gid)} /> : null}</td>
+      </tr>
+    );
+  };
 
   return (
     <div className="cg-step">
@@ -100,9 +234,11 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
           </>
         }
       >
-        {cats.map(({ cat, rows }) => {
-          const shown = investedOnly ? rows.filter((x) => x.invested) : rows;
+        {cats.map(({ cat, rows, blocks }) => {
           const n = rows.filter((x) => x.invested).length;
+          const shown = blocks
+            .map((b) => ({ ...b, rows: investedOnly ? b.rows.filter((x) => x.invested) : b.rows }))
+            .filter((b) => b.rows.length || (b.group && b.group.rating > 0 && !investedOnly));
           if (investedOnly && !shown.length) return null;
           return (
             <details key={cat} className="cg-sk-cat" open>
@@ -120,6 +256,7 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
                     <col className="cg-sk-c-spec" />
                     <col className="cg-sk-c-num" />
                     <col className="cg-sk-c-num" />
+                    <col className="cg-sk-c-book" />
                     <col className="cg-sk-c-x" />
                   </colgroup>
                   <thead>
@@ -127,184 +264,31 @@ export function StepSkills({ data, update, result, issues }: StepProps) {
                       <th>{t('Skill')}</th>
                       <th>{t('Points · Karma')}</th>
                       <th>{t('Specialization')}</th>
-                      <th className="right">{t('Rating')}</th>
+                      <th className="right" title={t('Rating')}>
+                        {t('Rtg')}
+                      </th>
                       <th className="right" title={t('Rating + attribute')}>
                         {t('Pool')}
                       </th>
+                      <th>{t('Book')}</th>
                       <th></th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {shown.map(({ def, s, free, grp, base, rating, invested }) => {
-                      const id = def.id;
-                      // In a group bought at creation: no skill points; karma and a karma specialization break the group.
-                      const inGroup = grp > 0;
-                      const broken = inGroup && (s.karma > 0 || !!s.spec);
-                      const pool = rating + attrVal(def.attr);
-                      return (
-                        <tr key={id} className={cx(invested ? 'cg-sk-on' : 'cg-sk-off', rating > 6 && 'over')}>
-                          <td>
-                            <div>
-                              <span className="cg-sk-name">{skillLabel(def)}</span> <SkillInfo id={id} /> <span className="faint small mono">{attrShort(def.attr)}</span>
-                            </div>
-                            <div className="cg-sk-sub">
-                              <SkillRef id={id} />
-                              {free || grp ? free ? <Badge color="magenta">{t('{n} magic', { n: free })}</Badge> : <Badge color="cyan">{t('{n} group', { n: grp })}</Badge> : null}
-                              {def.group && (
-                                <>
-                                  {' '}
-                                  <span className="faint small">{skillGroupLabel(def.group)}</span>
-                                  {broken && (
-                                    <>
-                                      {' '}
-                                      <Badge color="amber" title={t('Raised or specialized with karma on its own: the group is broken (SR5 p. 89)')}>
-                                        {t('group broken')}
-                                      </Badge>
-                                    </>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <PointsKarma
-                              points={s.points}
-                              karma={s.karma}
-                              pointsDisabled={inGroup && !s.points}
-                              maxPoints={inGroup ? s.points : Math.max(0, 7 - base)}
-                              maxKarma={Math.max(0, 7 - base)}
-                              onPoints={(v) => setField(id, 'points', v)}
-                              onKarma={(v) => setField(id, 'karma', v)}
-                            />
-                          </td>
-                          <td>
-                            <span className="row gap-s">
-                              <TextInput
-                                className="cg-spec"
-                                value={s.spec}
-                                placeholder={
-                                  SKILL_SPECS[id]?.[0]
-                                    ? t('e.g. {spec}', {
-                                        spec: getLang() === 'fr' ? SKILL_SPECS[id][0][1] : SKILL_SPECS[id][0][0],
-                                      })
-                                    : t('Specialization')
-                                }
-                                onChange={(v) =>
-                                  update((d) => {
-                                    const x = ensure(d, id);
-                                    x.spec = v;
-                                    if (inGroup && v) x.specKarma = true; // no skill point on a grouped skill: 7 karma
-                                    prune(d);
-                                  })
-                                }
-                              />
-                              {s.spec && !inGroup && (
-                                <label className="small muted cg-nowrap" title={t('Pay 7 karma for the specialization instead of 1 point')}>
-                                  <input type="checkbox" checked={s.specKarma} onChange={(e) => setField(id, 'specKarma', e.target.checked)} /> 7 K
-                                </label>
-                              )}
-                              {s.spec && inGroup && (
-                                <span className="small muted cg-nowrap" title={t('In a group: the specialization is paid with karma')}>
-                                  7 K
-                                </span>
-                              )}
-                            </span>
-                          </td>
-                          <td className="num-cell">
-                            <strong>{rating}</strong>
-                          </td>
-                          <td className="num-cell cyan">
-                            {rating ? pool : <span className="faint">{def.def ? Math.max(0, attrVal(def.attr) - 1) : '—'}</span>}
-                            {s.spec ? <span className="faint small"> ({pool + 2})</span> : ''}
-                          </td>
-                          <td>{!free && (s.points || s.karma || s.spec) ? <IconButton icon="✕" title={t('Reset')} onClick={() => reset(id)} /> : null}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
+                  {shown.map((b) =>
+                    b.group ? (
+                      <tbody key={'g:' + b.group.gid} className={cx('cg-sk-block', b.group.rating > 0 && 'on')}>
+                        {groupHeader(b.group)}
+                        {b.rows.map((row) => skillRow(row, true))}
+                      </tbody>
+                    ) : (
+                      <tbody key={b.rows[0].def.id}>{b.rows.map((row) => skillRow(row, false))}</tbody>
+                    )
+                  )}
                 </table>
               </div>
             </details>
           );
         })}
-      </Panel>
-
-      <Panel title={t('Skill Groups')} pad={false} className="cg-mt">
-        <table className="sr cg-skill-table">
-          <tbody>
-            {data.groups.map((g) => {
-              const free: number = g.id === r.magic.freeGroupId ? r.magic.row?.group?.rating || 0 : 0;
-              const rating = free + g.points + g.karma;
-              return (
-                <tr key={g.id}>
-                  <td>
-                    <strong>{skillGroupLabel(g.id)}</strong>
-                    <div className="small faint">
-                      {SKILLS
-                        .filter((s) => s.group === g.id)
-                        .map((s) => skillLabel(s))
-                        .join(', ')}
-                    </div>
-                  </td>
-                  <td className="mono small">{free ? <Badge color="magenta">{t('{n} magic', { n: free })}</Badge> : ''}</td>
-                  <td>
-                    <PointsKarma
-                      points={g.points}
-                      karma={g.karma}
-                      maxPoints={6}
-                      maxKarma={6}
-                      onPoints={(v) =>
-                        update((d) => {
-                          const x = d.groups.find((y) => y.id === g.id);
-                          if (x) x.points = v;
-                        })
-                      }
-                      onKarma={(v) =>
-                        update((d) => {
-                          const x = d.groups.find((y) => y.id === g.id);
-                          if (x) x.karma = v;
-                        })
-                      }
-                    />
-                  </td>
-                  <td className="num-cell">
-                    <strong>{rating}</strong>
-                  </td>
-                  <td>{!free && <IconButton icon="✕" title={t('Remove')} onClick={() => update((d) => (d.groups = d.groups.filter((x) => x.id !== g.id)))} />}</td>
-                </tr>
-              );
-            })}
-            {r.magic.freeGroupId && !data.groups.some((g) => g.id === r.magic.freeGroupId) && (
-              <tr>
-                <td>
-                  <strong>{skillGroupLabel(r.magic.freeGroupId)}</strong>
-                </td>
-                <td>
-                  <Badge color="magenta">{t('{n} magic', { n: r.magic.row?.group?.rating })}</Badge>
-                </td>
-                <td>
-                  <Button small variant="ghost" onClick={() => update((d) => d.groups.push({ id: r.magic.freeGroupId, points: 0, karma: 0 }))}>
-                    {t('Raise')}
-                  </Button>
-                </td>
-                <td className="num-cell">
-                  <strong>{r.magic.row?.group?.rating}</strong>
-                </td>
-                <td></td>
-              </tr>
-            )}
-            {!data.groups.length && !r.magic.freeGroupId && (
-              <tr>
-                <td colSpan={5} className="muted center">
-                  {t('A group costs 1 group point per rating for all its skills.')}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        <div className="cg-pad">
-          <Select className="cg-add-select" value="" options={groupOpts} onChange={(v) => v && update((d) => d.groups.push({ id: v, points: 1, karma: 0 }))} />
-        </div>
       </Panel>
       <StepIssues issues={issues} />
     </div>

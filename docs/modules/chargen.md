@@ -30,13 +30,17 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,
   type, assignTo?, force?}`, `chargen/settings`. Players only receive their own drafts. Transient event
   `chargen:resolved { draftId, status, note, actorId? }` to the owner + GM.
-- Skills step (`steps-skills.tsx` StepSkills): every allowed active skill, by category (collapsible, with the number
-  invested; « Invested only » hides the rest). A skill with skill points, a group rating, a free Magic-priority
-  rating, karma or a specialization is highlighted; the others are dimmed. Setting everything back to 0 drops the row
-  from the draft. Each row has the 📖 chip (`SkillRef`) and an « i » card (`SkillInfo.tsx`, hover or focus):
-  description, attribute, category, group, limit, defaulting, common specializations and book page. Descriptions are
-  written for the app (`skill-info.ts` SKILL_DESC); specializations come from Chummer5.226.0 `skills.xml` (French:
-  `lang/fr-fr_data.xml`).
+- Skills step (`steps-skills.tsx` StepSkills): every allowed active skill, one lean row each, by category (collapsible,
+  with the number invested; « Invested only » hides the rest). In a category, a group's skills are gathered under a
+  **group header** where the group is bought (points / karma, its free Magic-priority rating as a badge; not offered
+  when one of its skills is not allowed); a separate group panel no longer exists. A skill with skill points, a group
+  rating, a free Magic rating, karma or a specialization is highlighted (cyan bar, tinted row, filled rating); a
+  bought group's header is magenta; untouched skills are faded. A skill raised or specialized on its own inside a
+  bought group shows ⚠ (group broken, SR5 p. 89). Setting everything back to 0 drops the skill or group from the draft.
+  Each row has an « i » card (`SkillInfo.tsx`, hover or focus: description, attribute, category, group, limit,
+  defaulting, common specializations, book page) and a 📖 chip in the Book column (core rulebook: page only).
+  Descriptions are written for the app (`skill-info.ts` SKILL_DESC); specializations come from Chummer5.226.0
+  `skills.xml` (French: `lang/fr-fr_data.xml`).
 - Qualities step (`steps-traits.tsx` StepQualities, `QualityFilters.tsx`): Positive / Negative tabs, then
   - **books** (collapsible): every book that adds qualities, with its description and one 📖 chip per qualities
     section (`QUALITY_BOOKS` of `chargen/quality-tags.ts`: printed pages; a book without sections opens at its first
