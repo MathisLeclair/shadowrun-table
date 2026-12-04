@@ -116,7 +116,6 @@
   "{type} is not offered at priority {letter}: pick another option.": "{type} n’est pas proposé avec la priorité {letter} : choisis une autre option.",
   "{type}: {parts}": "{type} : {parts}",
   "{user} submits a character to the GM: {name}": "{user} soumet un personnage au MJ : {name}",
-  "+ Add a group…": "+ Ajouter un groupe…",
   "+1 (PR {pr})": "+1 (PR {pr})",
   "1 magical skill group at {r}": "1 groupe magique à {r}",
   "1 point": "1 point",
@@ -128,7 +127,6 @@
   "5 karma per point, Magic maximum": "5 karma par point, maximum Magie",
   "5 karma per spell.": "5 karma par sort.",
   "A contact has no name.": "Un contact n’a pas de nom.",
-  "A group costs 1 group point per rating for all its skills.": "Un groupe coûte 1 point de groupe par indice pour toutes ses compétences.",
   "A knowledge skill has no name.": "Une connaissance n’a pas de nom.",
   "A new runner for the Seattle shadows": "Un nouveau runner pour les Ombres de Seattle",
   "A PR +1 leader with Edge, on top of the chosen count": "Un chef PR +1 avec sa Chance, en plus du nombre choisi",
@@ -531,7 +529,6 @@
   "Questions, special requests, ties to the team…": "Questions, demandes particulières, liens avec l’équipe…",
   "Racial trait": "Trait racial",
   "Racial trait ({meta})": "Trait racial ({meta})",
-  "Raise": "Augmenter",
   "Random": "Aléatoire",
   "Rating + attribute": "Indice + attribut",
   "Ratings bought with karma, after the points": "Indices achetés en karma, après les points",
@@ -849,5 +846,13 @@
   "{n} invested": "{n} investie(s)",
   "Reset": "Réinitialiser",
   "e.g. {spec}": "ex. {spec}",
-  "Specialization": "Spécialisation"
+  "Specialization": "Spécialisation",
+  "{group} group": "Groupe {group}",
+  "{n} skill": "{n} compétence",
+  "{n} skills": "{n} compétences",
+  "not available": "indisponible",
+  "1 group point per rating, for all its skills": "1 point de groupe par indice, pour toutes ses compétences",
+  "Free rating from the Magic or Resonance priority": "Indice gratuit de la priorité Magie ou Résonance",
+  "Rtg": "Ind.",
+  "Rating + attribute; {n} with the specialization": "Indice + attribut ; {n} avec la spécialisation"
 }
