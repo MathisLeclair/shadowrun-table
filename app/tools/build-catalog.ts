@@ -14,6 +14,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { evalFormula } from '../client/modules/shop/rules.ts';
 import { entryEffects, conditionKey } from './lib/bonus-effects.ts';
 import { effectOverride, EFFECT_OVERRIDES } from './lib/effect-overrides.ts';
+import { qualityTags, QUALITY_TAGS } from './lib/quality-tags.ts';
 import { CONDITIONS, conditionToggle } from '../shared/modifiers.ts';
 import { stripContext } from '../client/i18n/format.ts';
 import type { CatalogItem, Effect, Formula } from '../shared/types.ts';
@@ -846,6 +847,7 @@ function buildMartialArts(): BuiltItem[] {
  */
 const METATYPE_SENSES: Record<string, string[]> = { 'Low-Light Vision': ['Vision nocturne'], 'Thermographic Vision': [] };
 const indexOnlyQualities: BuiltItem[] = [];
+const untaggedQualities: string[] = [];
 function buildQualities(): BuiltItem[] {
   const x = readXml(path.join(CHUMMER, 'qualities.xml'));
   const out: BuiltItem[] = [];
@@ -868,8 +870,13 @@ function buildQualities(): BuiltItem[] {
       metagenic: q.metagenic !== undefined || undefined,
     };
     withEffects('qualities', it, q);
+    const tags = qualityTags(it.name as string, q, it.effects);
+    if (tags.length) it.stats.tags = tags;
+    else untaggedQualities.push(it.name as string);
     out.push(it);
   }
+  for (const n of Object.keys(QUALITY_TAGS)) if (!out.some((it) => it.name === n)) console.warn(`quality-tags: no quality named « ${n} »`);
+  if (untaggedQualities.length) console.warn(`quality-tags: ${untaggedQualities.length} qualities without tag: ${untaggedQualities.join(', ')}`);
   return out;
 }
 

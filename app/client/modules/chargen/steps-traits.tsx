@@ -1,6 +1,6 @@
 // Wizard step: Qualités (catalog qualities.json, karma costs, positive / negative caps).
 import { useMemo, useState } from 'react';
-import { Select, TextInput, NumberInput, Panel, IconButton, Toggle, Tabs } from '../../lib/ui.tsx';
+import { Select, TextInput, NumberInput, Panel, IconButton, Tabs } from '../../lib/ui.tsx';
 import { SKILLS } from '/shared/sr5.ts';
 import { t, getLang, attrLabel, skillLabel, itemName } from '../../lib/i18n.ts';
 import { MAGIC_QUALITY_NAMES, LIMITS, rowId } from '/shared/chargen.ts';
@@ -9,6 +9,8 @@ import Picker from './Picker.tsx';
 import type { DraftData } from '../../../shared/types.ts';
 import type { LooseCatalogItem, StepProps } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { QualityTagChips, QualityBooks } from './QualityFilters.tsx';
+import { hasAllTags, qualityTagsOf, QUALITY_TAG_LABEL } from './quality-tags.ts';
 
 const CHOICE_ATTRS = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'MAG', 'RES'];
 const NEEDS_CHOICE: Record<string, 'attr' | 'skill'> = {
@@ -31,13 +33,17 @@ type QualityRow = DraftData['qualities'][number];
 export function StepQualities({ data, update, result, issues, rc }: StepProps) {
   const r = result;
   const [tab, setTab] = useState<'positive' | 'negative'>('positive');
-  const [coreOnly, setCoreOnly] = useState(true);
+  const [tags, setTags] = useState<string[]>([]);
+  const [book, setBook] = useState('SR5');
   const selected = useMemo(() => new Set(data.qualities.map((q) => q.catalogId)), [data.qualities]);
   const qualities = r.qualities as QualityState[];
   const positive = qualities.filter((q) => q.positive).reduce((s, q) => s + q.cost, 0);
   const negative = qualities.filter((q) => !q.positive).reduce((s, q) => s + q.cost, 0);
   const items = useMemo(() => rc.qualities.filter((q) => !MAGIC_QUALITY_NAMES.has(q.name) && !q.stats?.metagenic && !/^Infected /.test(q.name)), [rc.qualities]);
-  const filter = (q: LooseCatalogItem) => (tab === 'positive' ? q.stats?.positive !== false : q.stats?.positive === false) && (!coreOnly || q.source === 'SR5');
+  const inTab = (q: LooseCatalogItem) => (tab === 'positive' ? q.stats?.positive !== false : q.stats?.positive === false);
+  // Tag chips count what the tab and the book leave (and what the selected tags already keep).
+  const tagBase = useMemo(() => items.filter((q) => inTab(q) && (!book || q.source === book) && hasAllTags(q, tags)), [items, tab, book, tags]);
+  const filter = (q: LooseCatalogItem) => inTab(q) && (!book || q.source === book) && hasAllTags(q, tags);
   const setQ = <K extends keyof QualityRow>(id: string, k: K, v: QualityRow[K]) =>
     update((d) => {
       const x = d.qualities.find((y) => y.id === id);
@@ -130,6 +136,12 @@ export function StepQualities({ data, update, result, issues, rc }: StepProps) {
           value={tab}
           onChange={setTab}
         />
+        {rc.qualities.length > 0 && (
+          <>
+            <QualityBooks items={items} value={book} onChange={setBook} />
+            <QualityTagChips items={tagBase} value={tags} onChange={setTags} />
+          </>
+        )}
         {!rc.qualities.length ? (
           <div className="cg-loading">{t('Loading the catalog…')}</div>
         ) : (
@@ -138,10 +150,12 @@ export function StepQualities({ data, update, result, issues, rc }: StepProps) {
             name={itemName}
             placeholder={t('Search a quality…')}
             extraFilter={filter}
-            toolbar={<Toggle value={coreOnly} onChange={setCoreOnly} label={t('Core rulebook')} title={t('Only the SR5 core rulebook qualities')} />}
-            meta={(it) =>
-              `${it.stats?.maxLevels ? t('{n} karma per level (max {max})', { n: Math.abs(it.stats?.karma || 0), max: it.stats.maxLevels }) : t('{n} karma', { n: Math.abs(it.stats?.karma || 0) })} · ${it.source} p.${it.page}${it.stats?.chargenOnly ? ` · ${t('creation only')}` : ''}`
-            }
+            meta={(it) => {
+              const tagText = qualityTagsOf(it)
+                .map((x) => (QUALITY_TAG_LABEL[x] ? t(QUALITY_TAG_LABEL[x]) : x))
+                .join(', ');
+              return `${it.stats?.maxLevels ? t('{n} karma per level (max {max})', { n: Math.abs(it.stats?.karma || 0), max: it.stats.maxLevels }) : t('{n} karma', { n: Math.abs(it.stats?.karma || 0) })} · ${it.source} p.${it.page}${it.stats?.chargenOnly ? ` · ${t('creation only')}` : ''}${tagText ? ` · ${tagText}` : ''}`;
+            }}
             selected={selected}
             onAdd={(it) => update((d) => d.qualities.push({ id: rowId('q'), catalogId: it.id, name: it.nameFr || it.name, level: 1, choice: '', notes: '' }))}
           />

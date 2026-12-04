@@ -3811,6 +3811,8 @@ export interface QualityStats {
   maxLevels?: number;
   metagenic?: boolean;
   chargenOnly?: boolean;
+  /** What the quality is about (tools/lib/quality-tags.ts QUALITY_TAG_IDS): the creator's tag filter. */
+  tags?: string[];
 }
 
 export interface SpellStats {
