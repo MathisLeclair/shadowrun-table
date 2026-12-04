@@ -46,7 +46,7 @@ const clone = (v: unknown) => JSON.parse(JSON.stringify(v));
 // Catalog context (same shape the server builds)
 // ---------------------------------------------------------------------------
 const INDEX = new Map<string, { item: CatalogItem; file: CatalogFile }>();
-for (const f of ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'lifestyles', 'qualities', 'spells', 'powers'] as const) {
+for (const f of ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'lifestyles', 'qualities', 'spells', 'powers', 'martialarts'] as const) {
   for (const it of JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'catalog', `${f}.json`), 'utf8'))) INDEX.set(it.id, { item: it, file: f });
 }
 const id = (file: string, name: string) => {
@@ -237,6 +237,24 @@ function unitTests() {
   ok(r.karma.total === 30 && r.karma.parts.qualities === 9 && r.karma.parts.contacts === 1, `karma: 25 + 5 negative, 9 positive, 1 over the free contact karma (${JSON.stringify(r.karma.parts)})`);
   ok(r.karma.kept === 7 && r.warnings.some((w) => /only 7/.test(w.text)), 'only 7 karma kept (warning)');
   ok(r.nuyen.total === 50000 && r.nuyen.left === 50000 - r.nuyen.spent && r.nuyen.kept === 5000, 'nuyen budget and 5 000¥ carry-over');
+  {
+    // Martial arts at creation (Run & Gun p. 128): one style, first technique included, +5 per technique, 5 at most.
+    const style = INDEX.get(id('martialarts', 'Krav Maga'))!.item;
+    const techs = ((style.stats as { techniques: Array<{ id: string; name: string }> }).techniques).map((x) => x.id);
+    const withMa = (n: number) => ({ ...clone(legal), martialArt: { catalogId: style.id, techniques: techs.slice(0, n) } });
+    const m3 = compute(withMa(3), ctx);
+    ok(m3.karma.parts.martialArts === 17 && m3.karma.spent === r.karma.spent + 17, `style 7 + 2 techniques × 5 = 17 karma (${m3.karma.parts.martialArts})`);
+    ok(compute(withMa(5), ctx).karma.parts.martialArts === 27, '5 techniques: 27 karma');
+    ok(compute(withMa(6), ctx).errors.some((e) => e.step === 'martial' && e.key === '{n} techniques: {max} at most at creation.'), 'a 6th technique is refused');
+    ok(compute(withMa(0), ctx).warnings.some((w) => w.step === 'martial'), 'a style without technique: warning');
+    ok(compute({ ...withMa(1), martialArt: { catalogId: style.id, techniques: ['nope'] } }, ctx).errors.some((e) => e.step === 'martial'), 'a technique of another style is refused');
+    const unified = INDEX.get(id('martialarts', 'Way of Unified Mana (Hapsum-Do)'))!.item;
+    ok(compute({ ...clone(legal), martialArt: { catalogId: unified.id, techniques: [] } }, ctx).errors.some((e) => e.key === '{name} is for adepts and mystic adepts.'), 'Way of Unified Mana: adepts only');
+    const built = buildActor(withMa(2), ctx, {}).actor;
+    ok(built.martialArts?.length === 1 && built.martialArts[0].catalogId === style.id && built.martialArts[0].techniques.length === 2 && built.martialArts[0].techniques[0].catalogId === techs[0], 'buildActor: the style and its techniques');
+    ok(normalizeDraft({ martialArt: { catalogId: style.id, techniques: [techs[0], techs[0], 5] } }).martialArt?.techniques.length === 1, 'normalizeDraft: unique technique ids');
+    ok(buildActor(legal, ctx, {}).actor.martialArts === undefined, 'no style: no martialArts');
+  }
   const ra = compute(adept, ctx);
   ok(ra.ok, `legal magician has no error: ${ra.errors.map((e) => e.text).join(' | ')}`);
   ok(ra.attrs.MAG.value === 6 && ra.budgets.freeSpells === 10, 'magician A: MAG 6, 10 free spells');

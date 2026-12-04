@@ -1,0 +1,6 @@
+/* Creator martial arts step (steps-martial.tsx). */
+.cg-ma-techs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; }
+.cg-ma-tech { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); cursor: pointer; }
+.cg-ma-tech.on { border-color: var(--cyan); background: #1a4a4766; }
+.cg-ma-tech.on .grow { color: var(--cyan); font-weight: 600; }
+.cg-ma-tech.off { opacity: 0.45; cursor: default; }

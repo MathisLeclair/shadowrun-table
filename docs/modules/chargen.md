@@ -54,6 +54,14 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   Social, Combat, Melee, Ranged, Martial Arts, Attributes, Physical & senses, Skills & knowledge, Adept, Magician,
   Technomancer, Matrix, Rigger & vehicles, Gear, Cyberware, Metahuman, Mental & health, Background. The build warns
   about a quality without tag and about a `QUALITY_TAGS` name that matches nothing; `test-chargen` checks both lists.
+- Martial arts step (`steps-martial.tsx`, step id `martial`, after Qualities): draft `martialArt: { catalogId,
+  techniques: [catalog ids] } | null` (`data/catalog/martialarts.json`). Run & Gun p. 128: **one style** at creation,
+  bought with karma; the style's karma (`stats.karma`: 7, Way of Unified Mana 15) includes its first technique, each
+  further one costs `stats.techniqueKarma` (5), **5 techniques** at most (27 karma). `compute()` adds
+  `karma.parts.martialArts` and checks: unknown style, a technique of another style, more than 5 techniques, Way of
+  Unified Mana without the adept or mystic adept type (Chummer `<required>`); no technique is a warning.
+  `buildActor()` writes `actor.martialArts` in the same shape as a style learned in play (Training,
+  [rules/advancement.md](../rules/advancement.md#martial-arts-rg-p-128)).
 
 ## Enemy generator
 

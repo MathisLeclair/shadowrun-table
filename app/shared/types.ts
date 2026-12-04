@@ -3606,6 +3606,8 @@ export interface DraftData {
     target?: string;
     mount?: string;
   }>;
+  /** Martial art style bought at creation (Run & Gun p. 128: one style), with its technique catalog ids. */
+  martialArt: { catalogId: string; techniques: string[] } | null;
   lifestyle: { catalogId: string; months: number } | null;
   rollStartingNuyen: boolean;
   karmaToNuyen: number;

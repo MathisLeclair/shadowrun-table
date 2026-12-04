@@ -32,7 +32,7 @@ type Loose = Record<string, any>;
 const tk = (s: string): string => s;
 
 const CATALOG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'catalog');
-const FILES = ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'lifestyles', 'qualities', 'spells', 'powers', 'accessories', 'armormods'];
+const FILES = ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'lifestyles', 'qualities', 'spells', 'powers', 'accessories', 'armormods', 'martialarts'];
 const STATUSES = ['draft', 'pending', 'approved', 'rejected'];
 const MAX_DRAFTS_PER_PLAYER = 8;
 const MAX_DRAFTS = 150;

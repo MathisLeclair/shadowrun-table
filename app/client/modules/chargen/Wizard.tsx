@@ -12,6 +12,7 @@ import { StepMagic } from './steps-magic.tsx';
 import { StepSkills, StepContacts } from './steps-skills.tsx';
 import { StepQualities } from './steps-traits.tsx';
 import { StepGear } from './steps-gear.tsx';
+import { StepMartialArts } from './steps-martial.tsx';
 import DraftSummary from './Summary.tsx';
 import type { ChargenDraft, DraftData, GameView } from '../../../shared/types.ts';
 import type { ChargenResult, RulesCtx, StepProps } from './types.ts';
@@ -25,6 +26,7 @@ const COMPONENTS: Record<string, ComponentType<StepProps>> = {
   magic: StepMagic,
   skills: StepSkills,
   qualities: StepQualities,
+  martial: StepMartialArts,
   gear: StepGear,
   contacts: StepContacts,
 };

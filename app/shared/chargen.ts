@@ -28,7 +28,7 @@ import type { AttrKeyish, MetatypeDef, SkillDef } from './sr5.ts';
 import type {
   Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, CatalogBonus, CatalogFile, CatalogItem,
   CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBonus,
-  KnowledgeSkill, KnowledgeType, Legality, Lifestyle, MagicType, MartialArt, MountPoint, PriorityColumn, PriorityLetter, Quality, Skill,
+  KnowledgeSkill, KnowledgeType, Legality, Lifestyle, MagicType, MartialArt, MartialArtCatalogTechnique, MartialArtStats, MountPoint, PriorityColumn, PriorityLetter, Quality, Skill,
   Weapon, WareGrade, WareKind,
 } from './types.ts';
 
@@ -47,6 +47,15 @@ export type DraftGearRow = DraftData['gear'][number];
 type Loose = Record<string, any>;
 
 /** ctx.lookup(id): catalog entry by id with its file. */
+/** Styles Chummer reserves to adepts and mystic adepts (martialarts.xml <required>). */
+const ADEPT_STYLES = new Set(['Way of Unified Mana (Hapsum-Do)']);
+/** Martial art style bought at creation (compute() result). */
+export interface MartialChoice {
+  item: CatalogItem;
+  name: string;
+  techniques: MartialArtCatalogTechnique[];
+  karma: number;
+}
 export type ChargenLookup = (id: string) => { item: CatalogItem; file: CatalogFile } | null;
 /** Price sheet of one unit (client/modules/shop/rules.js quote()). */
 export interface Quote {
@@ -216,7 +225,7 @@ export interface ChargenLifestyle {
   dice: number;
   multiplier: number;
 }
-/** The actor built by buildActor() (no id yet; lifestyles only when one was chosen, no martial arts). */
+/** The actor built by buildActor() (no id yet; lifestyles and martial arts only when chosen). */
 export type ChargenActor = Omit<Actor, 'id' | 'lifestyles' | 'martialArts'> & { lifestyles?: Lifestyle[]; martialArts?: MartialArt[]; _programs?: string[] };
 export interface BuildActorOptions {
   makeId?: (prefix: string) => string;
@@ -392,6 +401,10 @@ export const LIMITS = {
   contactConnectionMax: 12,
   contactLoyaltyMax: 6,
   gearLines: 200,
+  // Run & Gun p. 128: one style at creation, 5 techniques at most; style 7 karma (first technique included), technique 5.
+  martialTechniques: 5,
+  martialStyleKarma: 7,
+  martialTechniqueKarma: 5,
 };
 
 export const STEPS: Array<{ id: string; label: string }> = [
@@ -402,6 +415,7 @@ export const STEPS: Array<{ id: string; label: string }> = [
   { id: 'magic', label: tk('Magic / Resonance') },
   { id: 'skills', label: tk('Skills') },
   { id: 'qualities', label: tk('Qualities') },
+  { id: 'martial', label: tk('Martial arts') },
   { id: 'gear', label: tk('Gear') },
   { id: 'contacts', label: tk('Contacts & knowledge') },
   { id: 'summary', label: tk('Summary') },
@@ -531,6 +545,13 @@ export function normalizeDraft(raw: unknown): DraftData {
         ...(str(g.mount, 20) ? { mount: str(g.mount, 20) } : {}),
       };
     }),
+    martialArt:
+      isObj(d.martialArt) && str(d.martialArt.catalogId, 80)
+        ? {
+            catalogId: str(d.martialArt.catalogId, 80),
+            techniques: [...new Set((Array.isArray(d.martialArt.techniques) ? d.martialArt.techniques : []).filter((x: unknown) => typeof x === 'string').map((x: string) => str(x, 80)).filter(Boolean))].slice(0, 12) as string[],
+          }
+        : null,
     lifestyle: isObj(d.lifestyle) && str(d.lifestyle.catalogId, 80) ? { catalogId: str(d.lifestyle.catalogId, 80), months: int(d.lifestyle.months, 1, 1, 12) } : null,
     rollStartingNuyen: d.rollStartingNuyen !== false,
     karmaToNuyen: int(d.karmaToNuyen, 0, 0, LIMITS.karmaToNuyenMax),
@@ -1035,6 +1056,29 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
   if (negative > LIMITS.negativeQualities) err('qualities', tk('Negative qualities: {n} karma (maximum {max}).'), { n: negative, max: LIMITS.negativeQualities });
   if (qualityRows.some((q) => q.en === 'Exceptional Attribute' && !(CORE_ATTRS as string[]).concat(['MAG', 'RES']).includes(q.choice))) warn('qualities', tk('Exceptional Attribute: pick the attribute it applies to.'));
 
+  // ---- Martial arts (Run & Gun p. 128): one style at creation, its first technique included in the style's karma,
+  // each further technique 5 karma, 5 techniques at most (27 karma for a 7-karma style).
+  let martialKarma = 0;
+  let martial: MartialChoice | null = null;
+  if (data.martialArt) {
+    const e = ctx.lookup ? ctx.lookup(data.martialArt.catalogId) : null;
+    if (!e || e.file !== 'martialarts') {
+      if (ctx.lookup) err('martial', tk('Martial art style not found in the catalog.'));
+    } else {
+      const st = (e.item.stats || {}) as Partial<MartialArtStats>;
+      const all: MartialChoice['techniques'] = Array.isArray(st.techniques) ? st.techniques : [];
+      if (ADEPT_STYLES.has(e.item.name) && mtype !== 'adept' && mtype !== 'mystic') err('martial', tk('{name} is for adepts and mystic adepts.'), { name: e.item.nameFr || e.item.name }, { name: e.item.name });
+      const techniques = data.martialArt.techniques.map((id) => all.find((x) => x.id === id)).filter((x): x is MartialArtCatalogTechnique => !!x);
+      if (techniques.length < data.martialArt.techniques.length) err('martial', tk('{name}: a technique is not part of this style.'), { name: e.item.nameFr || e.item.name }, { name: e.item.name });
+      if (!techniques.length) warn('martial', tk('{name}: pick the technique that comes with the style.'), { name: e.item.nameFr || e.item.name }, { name: e.item.name });
+      if (techniques.length > LIMITS.martialTechniques) err('martial', tk('{n} techniques: {max} at most at creation.'), { n: techniques.length, max: LIMITS.martialTechniques });
+      const styleKarma = Number(st.karma) || LIMITS.martialStyleKarma;
+      const techKarma = Number(st.techniqueKarma) || LIMITS.martialTechniqueKarma;
+      martialKarma = styleKarma + Math.max(0, techniques.length - 1) * techKarma;
+      martial = { item: e.item, name: e.item.nameFr || e.item.name, techniques, karma: martialKarma };
+    }
+  }
+
   // ---- Spells / powers / complex forms
   const effMAG = awakened ? final.MAG : 0;
   const canCast = mtype === 'magician' || mtype === 'mystic' || (mtype === 'aspected' && aspectGroup(data.magic.aspect) === 'sorcery');
@@ -1124,6 +1168,7 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
   const karmaTotal = karmaBase + negative;
   const karmaParts = {
     qualities: positive,
+    martialArts: martialKarma,
     attributes: attrKarma,
     skills: skillKarma,
     specializations: specKarma,
@@ -1154,6 +1199,7 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     groups: groupRating,
     brokenGroups: [...brokenGroups],
     qualities: qualityRows,
+    martial,
     spells: spellRows,
     powers: powerRows,
     forms: formRows,
@@ -1527,6 +1573,14 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
       id: makeId('ls'), name: result.lifestyle.name, base, ...(it.id ? { catalogId: it.id } : {}), baseCost: Math.round(Number(it.cost) || 0),
       ...(LIFESTYLE_MULT[data.metatype] ? { metatypePct: Math.round((LIFESTYLE_MULT[data.metatype] - 1) * 100) } : {}), monthsPaid: result.lifestyle.months,
       primary: true, qualities: [], monthlyCost: result.lifestyle.monthly, notes: '',
+    }];
+  }
+  if (result.martial) {
+    // Same shape as a style learned in play (shared/advancement.ts applyTraining 'martialArt', server/modules/40-shop.ts).
+    const it = result.martial.item;
+    actor.martialArts = [{
+      id: makeId('ma'), catalogId: it.id, name: it.name, ...(it.nameFr ? { nameFr: it.nameFr } : {}), source: it.source, page: it.page, rating: 1,
+      techniques: result.martial.techniques.map((x) => ({ id: makeId('tec'), catalogId: x.id, name: x.name, ...(x.nameFr ? { nameFr: x.nameFr } : {}), source: x.source, page: x.page })),
     }];
   }
   for (const k of data.contacts) {
