@@ -23,7 +23,9 @@ xml, mugshots, diff, summary, warnings, status }] }` (`ChummerState`, `ChummerRe
   grenades still export without a sourceid there.
 - Actor fields: `actor.chummer = { xml, fileName, importedAt, syncedAt, exportedAt?, updatedAt?, sourceHash, created,
   appVersion, lang?, bags?, mugshots? }` (xml stripped from the GM view by `gmFilter`), `item.chummerGuid`, `actor.realName`,
-  `actor.metavariant`. Chummer mugshots go to the current table's uploads.
+  `actor.metavariant`. Chummer mugshots go to the current table's uploads; the browser scales them down first (over 2048 px or
+  1 MB; a BMP always re-encoded: the server keeps PNG / JPEG / GIF / WebP only) — `client/lib/images.ts` `shrinkMugshots`,
+  on every .chum5 import / update. The 20 MB limit applies to the file after that.
 
 ## Import, export, re-import
 

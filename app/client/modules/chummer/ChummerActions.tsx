@@ -12,6 +12,7 @@ import { Overlay } from '../sheet/common.tsx';
 import type { ViewActor, I18nMessage } from '../../../shared/types.ts';
 import type { ChummerDiff, ChummerPreview, ChummerRequestView } from './types.ts';
 import './chummer.css';
+import { shrinkMugshots } from '../../lib/images.ts';
 
 const isGM = (game: GameView | null | undefined) => game?.me?.role === 'gm';
 
@@ -42,9 +43,12 @@ function useFilePicker(onFile: (file: File, text: string) => void): [ReactNode, 
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
-        if (file.size > 20e6) return toast(t('File too large (20 MB max)'), 'error');
+        if (file.size > 200e6) return toast(t('File too large ({mb} MB max)', { mb: 200 }), 'error');
         try {
-          onFile(file, await file.text());
+          // Portraits (mugshots) scaled down first (client/lib/images.ts): what is left must fit the server's 20 MB.
+          const text = await shrinkMugshots(await file.text());
+          if (text.length > 20e6) return toast(t('File too large (20 MB max)'), 'error');
+          onFile(file, text);
         } catch (err) {
           toast((err as Error).message || t('Could not read the file'), 'error');
         }

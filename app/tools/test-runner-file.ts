@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import type { Actor } from '../shared/types.ts';
 import { localChanges } from '../shared/runner-sync.ts';
+import { fitSize, renamed, mapMugshots } from '../client/lib/images.ts';
 
 const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3278 });
 let failures = 0;
@@ -35,6 +36,16 @@ const uploadAs = async (token: string, name: string, bytes: Buffer) => {
   return ((await r.json()) as { url: string }).url;
 };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+await test('imported images (client/lib/images.ts): fit in 2048 px, renamed to their new type, every mugshot mapped', async () => {
+  assert.deepEqual(fitSize(4000, 3000), { w: 2048, h: 1536 });
+  assert.deepEqual(fitSize(800, 600), { w: 800, h: 600 }, 'never enlarged');
+  assert.equal(renamed('portrait.bmp', 'image/jpeg'), 'portrait.jpg');
+  assert.equal(renamed('jane', 'image/png'), 'jane.png');
+  const xml = '<character><mugshots><mugshot>AAA</mugshot><mugshot>BBB</mugshot></mugshots><name>X</name></character>';
+  assert.equal(await mapMugshots(xml, async (b) => b.toLowerCase()), '<character><mugshots><mugshot>aaa</mugshot><mugshot>bbb</mugshot></mugshots><name>X</name></character>');
+  assert.equal(await mapMugshots(xml, async (b) => { if (b === 'AAA') throw new Error('x'); return 'C'; }), xml.replace('BBB', 'C'), 'a failure keeps the original');
+});
 
 try {
   const admin = await srv.admin();

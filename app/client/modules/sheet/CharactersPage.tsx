@@ -13,6 +13,7 @@ import type { GameProps } from '../../lib/net.ts';
 import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
 import { RunnerImportDialog, RunnerRequestsPanel, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
+import { shrinkMugshots } from '../../lib/images.ts';
 
 function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
   const d = derive(actor);
@@ -192,7 +193,9 @@ export default function CharactersPage({ game }: GameProps) {
         } catch {}
         if (isRunnerFile(json)) return setRunnerFile(json);
       }
-      const res = await api<{ actorId: string; warnings?: string[] }>(`/api/chummer/import?type=pc&fileName=${encodeURIComponent(file.name)}`, { method: 'POST', body: new Blob([text], { type: 'text/plain' }), headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      // A .chum5: its portraits scaled down first (client/lib/images.ts).
+      const sheet = await shrinkMugshots(text);
+      const res = await api<{ actorId: string; warnings?: string[] }>(`/api/chummer/import?type=pc&fileName=${encodeURIComponent(file.name)}`, { method: 'POST', body: new Blob([sheet], { type: 'text/plain' }), headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       toast(t('Sheet imported: {name}', { name: game.actors?.[res.actorId]?.name || file.name }), 'success');
       if (res.warnings?.length) toast(tIfKnown(res.warnings[0]), 'warn', 7000);
       openSheet(res.actorId);

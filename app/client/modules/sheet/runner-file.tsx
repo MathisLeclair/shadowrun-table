@@ -10,6 +10,7 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Badge, Button, Select, Toggle } from '../../lib/ui.tsx';
 import { runnerSummary, runnerDiff, localChanges, diffIsEmpty, type RunnerDiff } from '/shared/runner-sync.ts';
 import { api, send, upload, type GameView } from '../../lib/net.ts';
+import { shrinkImage } from '../../lib/images.ts';
 import { openSheet, toast } from '../../lib/ui-store.ts';
 import { t, tn, fmtNuyen, fmtDate, metatypeLabel } from '../../lib/i18n.ts';
 import { Overlay } from './common.tsx';
@@ -68,7 +69,9 @@ async function withUploads(file: RunnerFileData): Promise<Omit<RunnerFileData, '
   const map: Record<string, string> = {};
   for (const [url, f] of Object.entries(file.files || {})) {
     const bin = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
-    const res = await upload(new File([bin], f.name || 'image', { type: mimeOf(f.name || '') }));
+    // Heavy / huge images scaled down first (client/lib/images.ts): the runner stays light enough to export again.
+    const img = await shrinkImage(new Blob([bin], { type: mimeOf(f.name || '') }), f.name || 'image');
+    const res = await upload(new File([img.blob], img.name, { type: img.blob.type || mimeOf(img.name) }));
     map[url] = res.url;
   }
   const { files: _files, ...rest } = file;

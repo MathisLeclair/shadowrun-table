@@ -130,7 +130,8 @@ Move a runner between tables and servers with everything this app keeps (`server
 - **Import** (GM): Characters › « Import a runner » takes a runner file (or, as before, a .chum5 or JSON sheet: the
   Chummer import). The dialog shows the runner (name, metatype, karma, nuyen, where from, spirits, images, Chummer
   file) and the player who gets it (the only player without a runner by default; « nobody yet »). The client uploads
-  each embedded file (`/api/upload`), writes the new URLs where the old ones were, then sends
+  each embedded file (`/api/upload`; images over 2048 px or 1 MB scaled down first, `client/lib/images.ts`
+  `shrinkImage`: JPEG, PNG when transparent, so the runner stays light enough to export again), writes the new URLs where the old ones were, then sends
   `actor/import { file, userId? } → { id, spirits }`: a **new** character (new id; nothing on the table is replaced),
   built field by field as a GM edit builds one (`actorFrom`: `sanitizeTop`, `normalizeActor`), « Imported from
   {table} » in its history, its bound spirits created and re-linked, given to `userId`. Refused: not a runner file, a
