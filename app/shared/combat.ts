@@ -1281,10 +1281,24 @@ export const CALLED_SHOT_EASE: Array<{ shot: CalledShotId; techniques: string[];
  * Dice lines of a called shot for this attacker: the shot's (or the location's) modifier, then each technique that lowers it
  * (+1, never above 0). location: Specific Target's; holdKind: the hold a Reversal breaks.
  */
-export function calledShotLines(def: CalledShotDef, actor: ActorLike | null | undefined, o: { location?: HitLocationDef | null; holdKind?: string | null } = {}): Array<{ label: string; value: number; technique?: boolean }> {
+/**
+ * Qualities that lower the penalty of called shots with a ranged weapon: Sharpshooter (Run & Gun p. 127: −2) and Strive For
+ * Perfection (Assassin's Primer p. 17: −2 instead of −4). One applies (the better), never past the shot's penalty.
+ */
+export const CALLED_SHOT_QUALITIES: Array<{ label: string; ease: number; unlock: string[]; unlockIds: string[] }> = [
+  { label: tk('Sharpshooter'), ease: 2, unlock: ['Sharpshooter', 'Tireur d’élite', "Tireur d'élite"], unlockIds: ['1675810d-0f77-42f9-848a-eaa929cb3a20'] },
+  { label: tk('Strive For Perfection'), ease: 2, unlock: ['Strive For Perfection', 'Recherche de la perfection'], unlockIds: ['03d5c621-7883-492e-988b-5aafdebc855d'] },
+];
+/** Sharpshooter (Run & Gun p. 127): −1 die on every other ranged attack (one without a called shot). null when it does not apply. */
+export function sharpshooterLine(actor: ActorLike | null | undefined, o: { ranged: boolean; called: boolean }): { label: string; value: number } | null {
+  if (!o.ranged || o.called || !isUnlocked(CALLED_SHOT_QUALITIES[0], actor)) return null;
+  return { label: CALLED_SHOT_QUALITIES[0].label, value: -1 };
+}
+
+export function calledShotLines(def: CalledShotDef, actor: ActorLike | null | undefined, o: { location?: HitLocationDef | null; holdKind?: string | null; ranged?: boolean } = {}): Array<{ label: string; value: number; technique?: boolean; quality?: boolean }> {
   const base = def.location && o.location ? o.location.mod : def.mod;
   // One dictionary key per roll line (sheet/common.tsx rollBreakdown translates it): the location's name for a Specific Target.
-  const lines: Array<{ label: string; value: number; technique?: boolean }> = [{ label: def.location && o.location ? o.location.name : def.name, value: base }];
+  const lines: Array<{ label: string; value: number; technique?: boolean; quality?: boolean }> = [{ label: def.location && o.location ? o.location.name : def.name, value: base }];
   const names = unlockNames(actor);
   let ease = 0;
   for (const e of CALLED_SHOT_EASE) {
@@ -1295,6 +1309,11 @@ export function calledShotLines(def: CalledShotDef, actor: ActorLike | null | un
     if (!known) continue;
     ease += 1;
     lines.push({ label: e.techniques[0], value: 1, technique: true });
+  }
+  if (o.ranged && base < 0) {
+    const q = CALLED_SHOT_QUALITIES.filter((x) => isUnlocked(x, actor, names)).sort((a, b) => b.ease - a.ease)[0];
+    const v = q ? Math.min(q.ease, -base - ease) : 0;
+    if (q && v > 0) lines.push({ label: q.label, value: v, quality: true });
   }
   return lines;
 }

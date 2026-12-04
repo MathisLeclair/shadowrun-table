@@ -8,7 +8,7 @@ import { collectModifiers, poolModifiers, rollContext, derivedWithModifiers } fr
 import { rollScatter, blastOf, blastDvAt, blastReach, rangeFor, defenseLines, actionsForWeapon, unlockedActions, finalDamageType, fullDefenseChoices } from '../shared/combat.ts';
 import { CALLED_SHOT_DEF_BY_ID, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy } from '../shared/combat.ts';
 import {
-  calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction, afflictionDice, extendUntil, escapeTestOf,
+  calledShotUnlocked, calledShotLines, sharpshooterLine, HIT_LOCATIONS, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction, afflictionDice, extendUntil, escapeTestOf,
   breakableStats, isUnlocked, ACTION_BY_ID, holdsOn,
   ammoTypesOf, splitPool, maxMultipleAttacks, throwDistance, pushLanding, multipleOpponentBonus, CALLED_SHOTS,
 } from '../shared/combat.ts';
@@ -230,6 +230,14 @@ try {
     assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.vitals, randori).map((l) => [l.label, l.value]), [['Vitals', -4], ['Randori (Vitals)', 1]]);
     assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.specific, randori, { location: L.knee }).map((l) => [l.label, l.value]), [['Knee', -8], ['Dim Mak', 1]]);
     assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.specific, randori, { location: L.gut }).map((l) => l.value), [-6], 'Dim Mak: arms and legs only');
+    const sharp = { qualities: [{ id: 'q1', name: 'Sharpshooter', karma: 8 }] } as unknown as ActorLike; // partial actor fixture
+    const strive = { qualities: [{ id: 'q1', name: 'Strive For Perfection', karma: 4 }] } as unknown as ActorLike;
+    assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.vitals, sharp, { ranged: true }).map((l) => [l.label, l.value]), [['Vitals', -4], ['Sharpshooter', 2]], 'Sharpshooter: called shots at −2 (R&G p. 127)');
+    assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.vitals, sharp).map((l) => l.value), [-4], 'Sharpshooter: ranged only');
+    assert.deepEqual(calledShotLines(CALLED_SHOT_DEF_BY_ID.vitals, strive, { ranged: true }).map((l) => l.value), [-4, 2], 'Strive For Perfection (AP p. 17)');
+    assert.deepEqual(sharpshooterLine(sharp, { ranged: true, called: false }), { label: 'Sharpshooter', value: -1 }, 'Sharpshooter: −1 on other ranged attacks');
+    assert.equal(sharpshooterLine(sharp, { ranged: true, called: true }), null);
+    assert.equal(sharpshooterLine(strive, { ranged: true, called: false }), null);
   });
   await test('called shot afflictions: paired organs, no doubling, longer when hit again, dice (R&G p. 112-115)', () => {
     const combat = { active: true, startedAt: 7, round: 2 };

@@ -202,6 +202,16 @@ process.env.SR_MATRIX_TEST = '1';
   ok(convergenceAt(bricks) === OS_MAX && convergenceAt(withQ(['Wanted by GOD'])) === 30, 'Wanted by GOD: convergence at 30');
   ok(deckStats(withQ(['Faraday Himself']), plain).noise === 2 && deckStats(withQ(['Faraday Himself']), { ...plain, loadedPrograms: ['Signal Scrub'] }).noise === 0, 'Faraday Himself: +2 Noise, reduced by Signal Scrub');
   ok(hasMatrixQuality(withQ(['Virtual Stability (AI)']), 'virtualStability'), 'quality names match without a trailing « (…) »');
+  // Kill Code qualities (issue #147)
+  ok(convergenceAt(withQ(['Data Hog'])) === 30, 'Data Hog: convergence at 30');
+  ok(markPenalty(withQ(['Lazy Fingers']), 2) === -6 && markPenalty(withQ(['Lazy Fingers']), 3) === -15 && markPenalty(withQ(['Lazy Fingers']), 1) === 0, 'Lazy Fingers: 2 marks at −6, 3 at −15');
+  ok(deckStats(withQ(['Silence is Golden']), { ...plain, noise: 3 }).noise === 1 && deckStats(withQ(['Silence is Golden']), plain).noise === 0, 'Silence is Golden: Noise −2, not below 0');
+  {
+    const logical = withQ(['Impenetrable Logic'], { attributes: { ...bricks.attributes, LOG: 6, WIL: 3 } });
+    const fd = personaDefensePool(logical, { ...plain, fullDefense: true }, ACTION_BY_ID.dataSpike.defense, 'dataSpike')!;
+    const plainFd = personaDefensePool(withQ([], { attributes: logical.attributes }), { ...plain, fullDefense: true }, ACTION_BY_ID.dataSpike.defense, 'dataSpike')!;
+    ok(fd.parts.some((x) => x.label === 'Full defense (LOG)' && x.value === 6) && fd.pool === plainFd.pool + 3, 'Impenetrable Logic: Matrix Full Defense adds Logic instead of Willpower');
+  }
   const crash = actionPool(bricks, { ...plain, loadedPrograms: ['Crash (Program)'] }, ACTION_BY_ID.rebootDevice, {});
   ok(crash.limitParts.some((p) => p.value === 2), 'Crash program: +2 limit on Reboot Device');
   const base = actionPool(bricks, plain, ACTION_BY_ID.crashProgram, {});

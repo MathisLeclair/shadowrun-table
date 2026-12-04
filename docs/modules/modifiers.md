@@ -45,7 +45,8 @@ formula with Rating: 'Rating', '-Rating', 'FixedValues(1,2,3)', 'Rating * 2'), c
 `tools/lib/effect-overrides.ts` = `{ [file]: { [English name]: { effects?, replace?, partial?, gm?, handled? } } }`: effects
 written from the book (tag `hand`, the entry's own `source` / `page`) for entries Chummer has no data for (Guts, Unsteady
 Hands, Allergy, Prejudiced, Accident Prone, Data Trails qualities…), `partial` / `gm` = what stays with the GM (text for
-the report), `handled` = applied elsewhere (Agile Defender, Too Pretty to Hit…: Full Defense variants, [rules/combat.md](../rules/combat.md#defense-sr5-p-188); Wanted by GOD: the Matrix cockpit).
+the report), `handled` = applied elsewhere (Agile Defender, Too Pretty to Hit…: Full Defense variants, [rules/combat.md](../rules/combat.md#defense-sr5-p-188); Wanted by GOD, Data Hog…: the Matrix cockpit; Sharpshooter: called shots).
+Every quality without Chummer data has been reviewed (issue #147; Run Faster still pending): an effect, `handled` or a `gm` reason.
 Their conditions are `q-…` keys of `CONDITIONS`. A name that matches no entry is reported by the build.
 
 Each quality gets an automation status (`automationOf()` in the build): **automated**, **partly** (`manual: 'some'`),

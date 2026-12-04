@@ -9,7 +9,7 @@ import {
   cellDistance, isAreaWeapon, scatterDice, rollScatter, blastOf, blastDvAt, blastReach, defenseLines,
   finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType, coverSituation, PRONE_STATUS,
   CALLED_SHOT_DEF_BY_ID, CALLED_SHOTS, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy,
-  SUPERIOR_POSITION, SUBDUED_STATUS, type CalledShotDef, calledShotUnlocked, calledShotLines, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction,
+  SUPERIOR_POSITION, SUBDUED_STATUS, type CalledShotDef, calledShotUnlocked, calledShotLines, sharpshooterLine, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction,
   stillActive, isGrapple, holdsOn, escapeTestOf, breakableStats, WEAPON_BARRIER, BREAK_ACCURACY_FLOOR, CALLED_SHOT_EASE, unlockNames,
   norm, HIT_EFFECTS, weaponBaseAccuracy, type HitLocationDef, type HitEffectId,
   IN_COVER_STATUS, pushLanding, rootedTree, throwDistance, ammoTypesOf, UP_THE_ANTE_AMMO, HIT_THE_SPOT_AMMO, maxMultipleAttacks, MULTI_ATTACK_ACTIONS,
@@ -1668,8 +1668,11 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   }
   if (calledShot) bonus.push({ label: calledShot.label, value: calledShot.mod });
   // The called shot's modifier (a location's for Specific Target), then the techniques that lower it (Run & Gun p. 135-141).
-  const shotLines = charShot ? calledShotLines(charShot, actor, { location, holdKind: target ? holdBy(slice(ctx.state).holds, target.id, actor.id)?.kind : null }) : [];
+  const shotLines = charShot ? calledShotLines(charShot, actor, { location, holdKind: target ? holdBy(slice(ctx.state).holds, target.id, actor.id)?.kind : null, ranged: weapon?.kind === 'ranged' }) : [];
   for (const l of shotLines) bonus.push({ label: l.label, value: l.value });
+  // Sharpshooter (Run & Gun p. 127): −1 on the ranged attacks without a called shot.
+  const sharp = sharpshooterLine(actor, { ranged: weapon?.kind === 'ranged' && !gun, called: !!charShot || !!calledShot || action?.id === 'called-shot' });
+  if (sharp) bonus.push(sharp);
   if (superior) bonus.push({ label: tk('Superior Position'), value: SUPERIOR_POSITION });
   // Yielding Force (Throw): +1 die to the throws (Run & Gun p. 141). Multiple Opponent Combat: +1 / +2 before the split (p. 139).
   if ((action?.move === 'throw' || action?.move === 'sacrifice-throw') && yieldingForceThrow(actor)) bonus.push({ label: 'Yielding Force (Throw)', value: 1 });

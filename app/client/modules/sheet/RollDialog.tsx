@@ -24,7 +24,7 @@ import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
 import { ReloadDialog, fireSelectOptions, ammoKindLabel, actionLabel } from './weapon-ui.tsx';
 import { useUI, setUI, toast } from '../../lib/ui-store.ts';
 import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION,
-  calledShotUnlocked, calledShotLines, HIT_LOCATIONS, HIT_LOCATION_BY_ID, HIT_EFFECTS, type CalledShotContext,
+  calledShotUnlocked, calledShotLines, sharpshooterLine, HIT_LOCATIONS, HIT_LOCATION_BY_ID, HIT_EFFECTS, type CalledShotContext,
   maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
@@ -235,7 +235,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   };
   // Break Weapon (Run & Gun p. 111): the target's weapon loses Accuracy or Reach, the attacker's choice.
   const [breakWhat, setBreakWhat] = useState<'accuracy' | 'reach'>('accuracy');
-  const shotLines = cShot ? calledShotLines(cShot, sheet, { location, holdKind: targetHolds?.kind }) : [];
+  const shotLines = cShot ? calledShotLines(cShot, sheet, { location, holdKind: targetHolds?.kind, ranged: weapon?.kind === 'ranged' }) : [];
   // Superior Position (Run & Gun p. 119): a melee attack at a character this one holds / clinches, +2 dice.
   const holdsTarget = (actorId: string | null | undefined) => !!(actorId && sheet && weapon?.kind === 'melee' && holdBy(game.attacks?.holds, sheet.id, actorId));
   const superior = !(multiOk && multiOn) && holdsTarget(target?.token.actorId);
@@ -368,6 +368,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   if (action?.dice) extraParts.push([t(action.name), action.dice]);
   if (vShot) extraParts.push([t(vShot.label), vShot.mod]);
   for (const l of shotLines) extraParts.push([l.technique ? l.label : t(l.label), l.value]);
+  // Sharpshooter (Run & Gun p. 127): −1 on the ranged attacks without a called shot (the server's rule).
+  const sharp = sharpshooterLine(sheet, { ranged: !!target && weapon?.kind === 'ranged' && !weapon?.vehicleId, called: !!cShot || !!vShot || action?.id === 'called-shot' });
+  if (sharp) extraParts.push([t(sharp.label), sharp.value]);
   // Multiple Opponent Combat (Run & Gun p. 139): +1 / +2 before the split.
   const opponentsBonus = multi ? multipleOpponentBonus(sheet, multi.length) : 0;
   if (opponentsBonus) extraParts.push(['Multiple Opponent Combat', opponentsBonus]);

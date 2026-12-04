@@ -7,101 +7,92 @@ no effect data, only unsupported Chummer tags, or a narrative effect), **creatio
 nothing to do at the table). The sheet shows a marker on « partly » and « not automated » qualities. ✍ = hand-written effect
 (`tools/lib/effect-overrides.ts`). Unsupported tags: see [effects-coverage.md](effects-coverage.md).
 
-Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70; with hand-written data: 108.
+Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70; with hand-written data: 303.
 
 ## By book
 
 | book | automated | partly | not automated | creation only |
 |---|---:|---:|---:|---:|
-| AP | 1 | 0 | 4 | 0 |
+| AP | 1 | 1 | 3 | 0 |
 | BB | 1 | 0 | 3 | 0 |
 | BTB | 4 | 0 | 7 | 3 |
-| CA | 8 | 0 | 18 | 0 |
-| CF | 10 | 1 | 31 | 4 |
+| CA | 9 | 6 | 11 | 0 |
+| CF | 11 | 1 | 30 | 4 |
 | DT | 13 | 5 | 24 | 1 |
 | DTR | 0 | 2 | 26 | 1 |
-| FA | 23 | 0 | 57 | 17 |
+| FA | 23 | 1 | 56 | 17 |
 | HS | 0 | 4 | 1 | 0 |
-| HT | 2 | 2 | 5 | 0 |
-| KC | 13 | 2 | 41 | 3 |
+| HT | 3 | 3 | 3 | 0 |
+| KC | 22 | 7 | 27 | 3 |
 | NF | 0 | 0 | 1 | 3 |
 | R5 | 7 | 0 | 2 | 0 |
 | RF | 75 | 29 | 167 | 18 |
-| RG | 2 | 2 | 11 | 1 |
+| RG | 5 | 5 | 5 | 1 |
 | SAG | 0 | 0 | 3 | 0 |
 | SASS | 1 | 0 | 0 | 1 |
-| SG | 2 | 0 | 6 | 7 |
-| SL | 4 | 0 | 10 | 0 |
-| SR5 | 27 | 24 | 33 | 8 |
+| SG | 2 | 1 | 5 | 7 |
+| SL | 4 | 6 | 4 | 0 |
+| SR5 | 28 | 24 | 32 | 8 |
 | TCT | 5 | 1 | 5 | 2 |
 | TSG | 0 | 0 | 0 | 1 |
 
-## Not automated (455)
+## Not automated (415)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
 | Consummate Professional | AP 17 | -3 |  | `streetcredmultiplier` |
-| Deus Vult! | AP 16 | 4 |  | no effect data |
-| My Country, Right or Wrong | AP 17 | 4 |  |  |
-| Strive For Perfection | AP 17 | 12 |  | no effect data |
-| Gifted Healer | BB 11 | 2 |  |  |
-| Illness | BB 12 | -5 |  | no effect data |
-| Pregnant | BB 12 | -9 |  | no effect data |
+| Deus Vult! | AP 16 | 4 |  | GM: code: eliminate the enemies of the faith |
+| My Country, Right or Wrong | AP 17 | 4 |  | GM: Willpower test to ignore wound penalties after a wound |
+| Gifted Healer | BB 11 | 2 |  | GM: +1 on one Care Under Fire test (optional rules) |
+| Illness | BB 12 | -5 |  | GM: periodic BOD + BOD test, penalties while it flares |
+| Pregnant | BB 12 | -9 |  | GM: trimester penalties |
 | Dead SIN | BTB 162 | -20 |  | GM: the SIN of a dead person: who notices, and when, is the GM’s call |
-| Elemental Attunement | BTB 161 | 5 |  | no effect data |
-| Hair Trigger | BTB 160 | 2 |  | no effect data |
-| Hard Luck | BTB 162 | -5 |  | no effect data |
-| Instinctive Hack | BTB 160 | 2 |  | no effect data |
-| Prototype Materials | BTB 160 | 5 |  | no effect data |
-| Shoot First, Don't Ask Questions | BTB 161 | 2 |  | no effect data |
-| Alpha Junkie | CA 151 | -12 |  | no effect data |
-| Cynic | CA 150 | 6 |  | no effect data |
-| Disheveled | CA 152 | -5 |  | no effect data |
+| Elemental Attunement | BTB 161 | 5 |  | GM: Elemental Body drain: 1 box per Combat Turn |
+| Hair Trigger | BTB 160 | 2 |  | GM: jumping back into the Matrix (action economy) |
+| Hard Luck | BTB 162 | -5 |  | GM: lifestyle costs one level higher |
+| Instinctive Hack | BTB 160 | 2 |  | GM: one Matrix action before the first Initiative roll |
+| Prototype Materials | BTB 160 | 5 |  | GM: one more Special Modifications rating |
+| Shoot First, Don't Ask Questions | BTB 161 | 2 |  | GM: Initiative Score + Surprise hits, Quick Draw threshold −1 |
+| Alpha Junkie | CA 151 | -12 |  | GM: Charisma test when someone else takes charge |
+| Cynic | CA 150 | 6 |  | GM: changes other characters’ Social tests (−1) |
+| Disheveled | CA 152 | -5 |  | GM: no Social bonus from clothing |
 | Empathic Listener | CA 150 | 10 |  | `swapskillattribute` |
-| Favored (Common Target, Biased) | CA 152 | -5 |  |  |
-| Favored (Common Target, Fanatic) | CA 152 | -10 |  |  |
-| Favored (Common Target, Outspoken) | CA 152 | -7 |  |  |
-| Favored (Specific Target, Biased) | CA 152 | -3 |  |  |
-| Favored (Specific Target, Fanatic) | CA 152 | -8 |  |  |
-| Favored (Specific Target, Outspoken) | CA 152 | -5 |  |  |
-| Good Looking and Knows It | CA 150 | 10 | stat:notoriety +1 |  |
-| Groupthink | CA 150 | 5 |  | no effect data |
+| Good Looking and Knows It | CA 150 | 10 | stat:notoriety +1 | GM: others remember the character, ignores 2 points of negative Social modifiers |
+| Groupthink | CA 150 | 5 |  | GM: Social teamwork |
 | Master Debater | CA 151 | 10 |  | `swapskillspecattribute` |
-| Method Actor | CA 151 | 7 |  | no effect data |
-| Mnemonic Vault | CA 151 | 8 |  | no effect data |
-| One Born Every Minute | CA 152 | -5 |  | no effect data |
-| The Goat | CA 152 | -8 |  | no effect data |
-| Watch the Suit | CA 151 | 3 |  | no effect data |
-| AIPS | CF 57 | -10 |  | no effect data |
-| Antipathy | CF 57 | -8 |  | no effect data |
-| Better to be Feared Than Loved | CF 54 | 5 |  | no effect data |
-| Blank Slate | CF 57 | -15 |  | no effect data |
+| Method Actor | CA 151 | 7 |  | GM: +1 per day of immersion on Impersonation, up to Willpower |
+| Mnemonic Vault | CA 151 | 8 |  | GM: memories locked away; +2 to resist interrogation |
+| The Goat | CA 152 | -8 |  | GM: NPC attitudes |
+| Watch the Suit | CA 151 | 3 |  | GM: clothes stay clean in a fight |
+| AIPS | CF 57 | -10 |  | GM: Perception −1 per Noise level in spam zones (max −6), Composure tests |
+| Better to be Feared Than Loved | CF 54 | 5 |  | GM: blackmailed contacts |
+| Blank Slate | CF 57 | -15 |  | GM: no personality without a personasoft |
 | Cyber-Singularity Seeker | CF 54 | 12 |  | `cyberseeker` |
-| Cyberpsychosis | CF 57 | -10 |  | no effect data |
-| Dead Emotion | CF 57 | -5 |  |  |
+| Cyberpsychosis | CF 57 | -10 |  | GM: glitches on Social tests |
+| Dead Emotion | CF 57 | -5 |  | GM: narrative |
 | Drug Tolerant | CF 54 | 6 |  | `physiologicaladdictionfirsttime`, `psychologicaladdictionfirsttime` |
-| Dry Addict (Burnout) | CF 57 | -13 |  |  |
-| Dry Addict (Mild) | CF 57 | -2 |  |  |
-| Dry Addict (Moderate) | CF 57 | -5 |  |  |
-| Dry Addict (Severe) | CF 57 | -10 |  |  |
+| Dry Addict (Burnout) | CF 57 | -13 |  | GM: Composure tests the GM calls |
+| Dry Addict (Mild) | CF 57 | -2 |  | GM: Composure tests the GM calls |
+| Dry Addict (Moderate) | CF 57 | -5 |  | GM: Composure tests the GM calls |
+| Dry Addict (Severe) | CF 57 | -10 |  | GM: Composure tests the GM calls |
 | Family Curse | CF 58 | -5 |  | `physiologicaladdictionalreadyaddicted`, `physiologicaladdictionfirsttime`, `psychologicaladdictionalreadyaddicted`, `psychologicaladdictionfirsttime` |
 | Lack of Focus | CF 58 | -6 |  | GM: Composure tests during long extended tests, cumulative penalty |
 | Lightweight | CF 58 | -6 |  | GM: Addiction Ratings +2 |
-| One of Them | CF 58 | -7 |  | no effect data |
-| Phenotypic Variation - Cosmetic Alteration | CF 158 | 21 |  |  |
-| Phenotypic Variation - Genewipe | CF 157 | 32 |  | no effect data |
-| Phenotypic Variation - Masque | CF 157 | 23 |  | no effect data |
-| Phenotypic Variation - Metaposeur | CF 158 | 22 |  |  |
-| Phenotypic Variation - Print Removal | CF 158 | 12 |  | no effect data |
-| Phenotypic Variation - Reprint | CF 157 | 18 |  | no effect data |
-| Phenotypic Variation - Shuffle | CF 157 | 13 |  | no effect data |
-| Poor Self Control (Attention-Seeking) | CF 58 | -5 |  | no effect data |
-| Poor Self Control (Sadistic) | CF 58 | -8 |  | no effect data |
+| One of Them | CF 58 | -7 |  | GM: Addiction tests −2 (rolled by the GM) |
+| Phenotypic Variation - Cosmetic Alteration | CF 158 | 21 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Phenotypic Variation - Genewipe | CF 157 | 32 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Phenotypic Variation - Masque | CF 157 | 23 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Phenotypic Variation - Metaposeur | CF 158 | 22 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Phenotypic Variation - Print Removal | CF 158 | 12 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Phenotypic Variation - Reprint | CF 157 | 18 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Phenotypic Variation - Shuffle | CF 157 | 13 |  | GM: genetic identity change (DNA, prints, looks): changes how others identify the character |
+| Poor Self Control (Attention-Seeking) | CF 58 | -5 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Sadistic) | CF 58 | -8 |  | GM: Composure tests the GM calls |
 | Redliner | CF 55 | 10 |  | `cyberseeker` |
 | Revels in Murder | CF 56 | 8 |  | GM: Edge refund |
-| So Jacked Up | CF 59 | -10 |  | no effect data |
-| TLE-X | CF 59 | -15 |  | no effect data |
-| Tough and Targeted | CF 60 | -10 |  | no effect data |
+| So Jacked Up | CF 59 | -10 |  | GM: « up » or « down » mood (REA and LOG ±1), switching takes 30 minutes |
+| TLE-X | CF 59 | -15 |  | GM: BOD + WIL (4) test against seizures under stress |
+| Tough and Targeted | CF 60 | -10 |  | GM: rivals attack |
 | Uncanny Healer | CF 56 | 12 |  | `addesstophysicalcmrecovery`, `addesstostuncmrecovery` |
 | Code of Honor: Like a Boss | DT 46 | -15 |  | GM: never deals Matrix damage; Karma loss |
 | Corrupter | DT 151 | -10 |  | GM: Gremlins level 2 |
@@ -120,7 +111,7 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Munge | DT 149 | 15 |  | GM: eats data to regain Essence |
 | Ninja Vanish | DT 44 | 5 |  | GM: spend 1 Edge: one opponent loses its marks (the GM removes them) |
 | Pain is Gain | DT 45 | 5 |  | GM: +2 Initiative Score in a turn with biofeedback damage |
-| Persnickety Renter | DT 152 | -6 |  |  |
+| Persnickety Renter | DT 152 | -6 |  | GM: home devices limited to one type |
 | Pilot Origins | DT 150 | 8 |  | GM: jumps into one vehicle class like a control rig |
 | Prank Warrior | DT 49 | -15 |  | GM: rival hacker |
 | Profiler | DT 46 | 3 |  | GM: bonus from a dossier on one person (net hits of a Matrix Search, max 3) |
@@ -150,114 +141,97 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Free Insect Spirit: Tropical Centipede | DTR 151 | 42 |  | `critterpowers` |
 | Free Insect Spirit: Vampire Mosquito | DTR 151 | 42 |  | `critterpowers` |
 | Free Insect Spirit: Water Beetle | DTR 151 | 42 |  | `critterpowers` |
-| It Works If You Work It | DTR 164 | 5 |  | no effect data |
-| Metaviral Attunement | DTR 164 | 5 |  |  |
-| Soul Swallower | DTR 164 | 7 |  | no effect data |
-| Adept Healer | FA 31 | 10 |  | no effect data |
-| Alchemical Bomb Maker | FA 31 | 10 |  | no effect data |
-| Animal Familiar | FA 31 | 5 |  | no effect data |
-| Apt Pupil | FA 32 | 5 |  | no effect data |
-| Arcane Bodyguard | FA 32 | 20 |  | no effect data |
-| Arcane Improviser | FA 32 | 5 |  | no effect data |
-| Archivist | FA 32 | 10 |  | no effect data |
-| Astral Bouncer | FA 32 | 10 |  | no effect data |
-| Astral Infiltrator | FA 32 | 15 |  | no effect data |
-| Blood Necromancer | FA 33 | 15 |  | no effect data |
-| Chakra Interrupter | FA 34 | 10 |  | no effect data |
-| Charlatan | FA 34 | 10 |  | no effect data |
-| Chosen Follower | FA 35 | 10 |  | no effect data |
-| Close Combat Mage | FA 35 | 5 |  |  |
-| Crystalline Blade | FA 133 | 10 |  | no effect data |
-| Crystalline Claws | FA 133 | 5 |  | no effect data |
-| Crystalline Diver | FA 133 | 10 |  | no effect data |
-| Crystalline Grace | FA 134 | 10 |  | no effect data |
-| Crystalline Shards | FA 134 | 10 |  | no effect data |
+| It Works If You Work It | DTR 164 | 5 |  | GM: +2 against Essence Drain addiction |
+| Metaviral Attunement | DTR 164 | 5 |  | GM: +2 on spells or conjuring tied to the HMHVV strain |
+| Soul Swallower | DTR 164 | 7 |  | GM: Essence Drain twice as fast |
+| Adept Healer | FA 31 | 10 |  | GM: Empathic Healing: 3 boxes healed and 2 taken per net hit |
+| Alchemical Bomb Maker | FA 31 | 10 |  | GM: alchemical preparations are the GM’s |
+| Animal Familiar | FA 31 | 5 |  | GM: a bonded animal |
+| Apt Pupil | FA 32 | 5 |  | GM: magical training times −25% |
+| Arcane Bodyguard | FA 32 | 20 |  | GM: spell defense dice doubled (others’ protection) |
+| Arcane Improviser | FA 32 | 5 |  | GM: spends Edge to cast an unlearned spell |
+| Archivist | FA 32 | 10 |  | GM: research and training |
+| Astral Bouncer | FA 32 | 10 |  | GM: Assensing reveals more per net hits |
+| Astral Infiltrator | FA 32 | 15 |  | GM: lowers astral barriers |
+| Blood Necromancer | FA 33 | 15 |  | GM: revives the recently dead |
+| Chakra Interrupter | FA 34 | 10 |  | GM: lowers the target’s Magic |
+| Charlatan | FA 34 | 10 |  | GM: hides magic from others’ perception |
+| Chosen Follower | FA 35 | 10 |  | GM: mentor spirit instruction |
+| Close Combat Mage | FA 35 | 5 |  | GM: Spell Shaping options |
+| Crystalline Blade | FA 133 | 10 |  | GM: a natural weapon: add it as a weapon |
+| Crystalline Claws | FA 133 | 5 |  | GM: claws (STR + 1)P, AP −1: add them as a weapon |
+| Crystalline Diver | FA 133 | 10 |  | GM: breathes underwater |
+| Crystalline Shards | FA 134 | 10 |  | GM: a thrown attack (STR + 3)P, AP +4: add it as a weapon |
 | Death Dealer | FA 35 | 15 |  | `spellcategorydamage`, `spellcategorydrain` |
 | Death Dealer (Adept) | FA 35 | 15 |  | `spellcategorydamage`, `spellcategorydrain`, `weaponcategorydv` |
-| Dual-Natured Defender | FA 36 | 5 |  | no effect data |
-| Durable Preparations | FA 36 | 5 |  | no effect data |
-| Elemental Master | FA 36 | 20 |  | no effect data |
-| Flesh Sculpter | FA 37 | 10 |  | no effect data |
-| Healer | FA 37 | 10 |  | no effect data |
+| Dual-Natured Defender | FA 36 | 5 |  | GM: stops astral perception |
+| Durable Preparations | FA 36 | 5 |  | GM: alchemical preparations are the GM’s |
+| Elemental Master | FA 36 | 20 |  | GM: halves damage of the chosen element |
+| Flesh Sculpter | FA 37 | 10 |  | GM: wider Shapechange forms |
+| Healer | FA 37 | 10 |  | GM: health spells: faster, smaller Essence penalty |
 | Hedge Witch/Wizard | FA 43 | 0 |  | `spellcategorydrain` |
-| Illusionist | FA 37 | 10 |  |  |
-| Items of Power | FA 38 | 25 |  | no effect data |
-| Mage Hunter I | FA 38 | 15 |  | no effect data |
-| Mage Hunter II | FA 38 | 15 |  | no effect data |
-| Mage Hunter III | FA 38 | 15 |  | no effect data |
+| Illusionist | FA 37 | 10 |  | GM: no sustaining penalty to cancel in the app |
+| Items of Power | FA 38 | 25 |  | GM: focus addiction threshold |
+| Mage Hunter I | FA 38 | 15 |  | GM: lowers Counterspelling against the character’s Combat spells |
+| Mage Hunter II | FA 38 | 15 |  | GM: lowers Counterspelling against the character’s Combat spells |
+| Mage Hunter III | FA 38 | 15 |  | GM: lowers Counterspelling against the character’s Combat spells |
 | Mentor's Mask | FA 182 | 0 |  | `drainvalue` |
-| Missile Deflector | FA 38 | 10 |  | no effect data |
-| Mystic Foreman | FA 38 | 10 |  | no effect data |
-| Mystic Pitcher | FA 38 | 10 |  | no effect data |
-| Pacifist Adept | FA 39 | 5 |  | no effect data |
-| Potion Maker | FA 39 | 15 |  | no effect data |
-| Practiced Alchemist | FA 39 | 5 |  | no effect data |
-| Puppet Master | FA 39 | 10 |  | no effect data |
-| Reckless Spell Master | FA 39 | 10 |  | no effect data |
-| Renaissance Ritualist | FA 40 | 8 |  | no effect data |
-| Revenant Adept | FA 40 | 5 |  | no effect data |
-| Shock Mage | FA 40 | 15 |  | no effect data |
-| Skinwalker | FA 40 | 5 |  | no effect data |
-| Spectral Warden | FA 40 | 15 |  | no effect data |
-| Spell Jammer | FA 40 | 20 |  | no effect data |
-| Spirit Hunter I | FA 40 | 20 |  | no effect data |
-| Spirit Hunter II | FA 40 | 20 |  | no effect data |
-| Spirit Hunter III | FA 40 | 20 |  | no effect data |
-| Spiritual Lodge | FA 41 | 5 |  | no effect data |
-| Spiritual Pilgrim | FA 41 | 5 |  | no effect data |
-| Sprawl Tamer | FA 41 | 10 |  | no effect data |
-| Stalwart Ally | FA 42 | 15 |  | no effect data |
-| Taboo Transformer | FA 42 | 15 |  | no effect data |
-| Vexcraft | FA 42 | 7 |  | no effect data |
-| Worship Leader | FA 42 | 5 |  | no effect data |
-| Latent Dracomorphosis | HS 164 | 5 |  | no effect data |
-| Barrens Rat | HT 191 | 5 |  | no effect data |
-| Code of Honor: Avenging Angel | HT 191 | -8 |  | no effect data |
-| Elemental Focus | HT 191 | 10 |  |  |
-| Faceless | HT 191 | -6 |  | no effect data |
-| Poisoner | HT 191 | 5 |  | no effect data |
-| AVRse | KC 76 | -9 |  | no effect data |
-| Big Baby | KC 77 | -4 |  | no effect data |
-| Brilliant Heuristics | KC 96 | 5 |  | no effect data |
-| Buddy System | KC 77 | -9 |  | no effect data |
-| Code of Honor: Black Hat | KC 99 | -15 |  | no effect data |
-| Data Hog | KC 99 | -10 |  | no effect data |
-| Deck Builder | KC 76 | 4 |  | no effect data |
-| Discombobulated | KC 77 | -12 |  | no effect data |
-| Dissonant Stream: Apophenian | KC 133 | 20 |  | no effect data |
-| Dissonant Stream: Erisian | KC 134 | 20 |  | no effect data |
-| Dissonant Stream: Morphinae | KC 132 | 20 |  | no effect data |
-| Down the Rabbit Hole | KC 77 | -2 |  | no effect data |
-| Echo Chamber | KC 78 | -10 |  | no effect data |
-| Escaped Custody | KC 99 | -5 |  |  |
-| Fractal Punch | KC 96 | 5 |  | no effect data |
-| Groveler | KC 96 | 10 |  | no effect data |
-| Hold the Door | KC 96 | 7 |  | no effect data |
-| Impenetrable Logic | KC 76 | 3 |  | no effect data |
-| Information Auctioneer | KC 78 | -4 |  | no effect data |
-| Know Your Limit | KC 99 | -4 |  | no effect data |
-| Lazy Fingers | KC 79 | -10 |  | no effect data |
-| Lone Wolf | KC 96 | 5 |  | no effect data |
-| Matrix Troll | KC 79 | -7 |  | no effect data |
-| Natural Hacker | KC 97 | 14 |  |  |
-| On the Wagon | KC 99 | -5 |  | no effect data |
-| One With the Matrix I | KC 97 | 2 |  | no effect data |
-| One With the Matrix II | KC 97 | 8 |  | no effect data |
-| One With the Matrix III | KC 97 | 10 |  | no effect data |
+| Missile Deflector | FA 38 | 10 |  | GM: Counterstrike after a Missile Parry |
+| Mystic Foreman | FA 38 | 10 |  | GM: Shape [Material] spells |
+| Mystic Pitcher | FA 38 | 10 |  | GM: Fling spell range and called shots |
+| Pacifist Adept | FA 39 | 5 |  | GM: limits of attacks nearby |
+| Potion Maker | FA 39 | 15 |  | GM: alchemical preparations are the GM’s |
+| Practiced Alchemist | FA 39 | 5 |  | GM: alchemical preparations are the GM’s |
+| Puppet Master | FA 39 | 10 |  | GM: no sustaining penalty to cancel in the app |
+| Reckless Spell Master | FA 39 | 10 |  | GM: Reckless Spellcasting without extra drain, once a day per level |
+| Renaissance Ritualist | FA 40 | 8 |  | GM: ritual participants of other traditions |
+| Revenant Adept | FA 40 | 5 |  | GM: Regeneration four times a year |
+| Shock Mage | FA 40 | 15 |  | GM: Combat spells lower the target’s Initiative Score |
+| Skinwalker | FA 40 | 5 |  | GM: (Critter) Form range |
+| Spectral Warden | FA 40 | 15 |  | GM: binding: more optional powers |
+| Spell Jammer | FA 40 | 20 |  | GM: opposed test that penalizes others’ Spellcasting |
+| Spirit Hunter I | FA 40 | 20 |  | GM: spirits lose their powers for a while |
+| Spirit Hunter II | FA 40 | 20 |  | GM: spirits lose their powers for a while |
+| Spirit Hunter III | FA 40 | 20 |  | GM: spirits lose their powers for a while |
+| Spiritual Lodge | FA 41 | 5 |  | GM: a lodge by meditation |
+| Spiritual Pilgrim | FA 41 | 5 |  | GM: background count acclimation |
+| Sprawl Tamer | FA 41 | 10 |  | GM: critter training |
+| Stalwart Ally | FA 42 | 15 |  | GM: Edge and drain help with the ally spirit |
+| Taboo Transformer | FA 42 | 15 |  | GM: Shapechange on unwilling targets |
+| Vexcraft | FA 42 | 7 |  | GM: Disenchanting rituals |
+| Worship Leader | FA 42 | 5 |  | GM: mundane ritual participants |
+| Latent Dracomorphosis | HS 164 | 5 |  | GM: later drake transformation |
+| Barrens Rat | HT 191 | 5 |  | GM: Concealability −1 on items hidden on the character |
+| Code of Honor: Avenging Angel | HT 191 | -8 |  | GM: only kills those who deserve it; Karma loss |
+| Poisoner | HT 191 | 5 |  | GM: the toxins used get Power +1 |
+| Brilliant Heuristics | KC 96 | 5 |  | GM: Data Processing actions take half the time |
+| Code of Honor: Black Hat | KC 99 | -15 |  | GM: never gives paydata away; Karma loss |
+| Deck Builder | KC 76 | 4 |  | GM: one more cyberdeck module |
+| Dissonant Stream: Apophenian | KC 133 | 20 |  | GM: Dissonant stream: its fading attribute and sprites (technomancer tradition) |
+| Dissonant Stream: Erisian | KC 134 | 20 |  | GM: Dissonant stream: its fading attribute and sprites (technomancer tradition) |
+| Dissonant Stream: Morphinae | KC 132 | 20 |  | GM: Dissonant stream: its fading attribute and sprites (technomancer tradition) |
+| Down the Rabbit Hole | KC 77 | -2 |  | GM: glitches on Matrix Searches with fewer 1s |
+| Fractal Punch | KC 96 | 5 |  | GM: optional −4 dice for +2 DV on a Data / Resonance Spike |
+| Groveler | KC 96 | 10 |  | GM: destroys datachips to lower Fading |
+| Hold the Door | KC 96 | 7 |  | GM: +2 on the next attack after crashing a persona, cumulative |
+| Information Auctioneer | KC 78 | -4 |  | GM: extra earnings; NPCs may recognize the persona |
+| Lone Wolf | KC 96 | 5 |  | GM: +2 Initiative Score when alone in the Matrix |
+| Matrix Troll | KC 79 | -7 |  | GM: Composure tests the GM calls |
+| Natural Hacker | KC 97 | 14 |  | GM: Resonance instead of the mental attribute on one chosen Matrix action |
+| One With the Matrix I | KC 97 | 2 |  | GM: living persona joins a PAN as a slave |
+| One With the Matrix II | KC 97 | 8 |  | GM: living persona acts as a PAN master |
+| One With the Matrix III | KC 97 | 10 |  | GM: living persona joins or masters a PAN |
 | Paragon | KC 102 | 0 |  | `selectparagon` |
 | Resonant Stream: Sourceror | KC 91 | 20 |  | `fadingvalue` |
 | Resonant Stream: Technoshaman | KC 91 | 20 |  | `allowspritefettering` |
-| Reverberant | KC 97 | 5 |  | no effect data |
-| Rootkit | KC 76 | 8 |  | no effect data |
-| Silence is Golden | KC 76 | 9 |  | no effect data |
-| Taint of Dissonance | KC 100 | -5 |  | no effect data |
-| Team Player | KC 97 | 5 |  | no effect data |
-| Trust Data, Not Lore | KC 97 | 5 |  | no effect data |
-| Trust Lore, Not Data | KC 97 | 5 |  | no effect data |
-| Unique Avatar | KC 98 | 5 |  | no effect data |
-| Well, Actually... | KC 79 | -12 |  | no effect data |
-| Wired User | KC 100 | -5 |  | no effect data |
-| Candle in the Darkness | NF 177 | 5 |  | no effect data |
+| Rootkit | KC 76 | 8 |  | GM: optional −8 dice for + Device Rating DV on a Data / Resonance Spike |
+| Taint of Dissonance | KC 100 | -5 |  | GM: limit −1 in opposed tests with Resonance entities |
+| Team Player | KC 97 | 5 |  | GM: teamwork Brute Force / Hack on the Fly |
+| Trust Data, Not Lore | KC 97 | 5 |  | GM: Logic instead of Intuition on eight Matrix actions |
+| Trust Lore, Not Data | KC 97 | 5 |  | GM: Intuition instead of Logic on ten Matrix actions |
+| Well, Actually... | KC 79 | -12 |  | GM: distracted while settling an argument on the Matrix |
+| Wired User | KC 100 | -5 |  | GM: the GM applies it (Kill Code p. 100) |
+| Candle in the Darkness | NF 177 | 5 |  | GM: the GM applies it (No Future p. 177) |
 | Dealer Connection | R5 33 | 3 |  | `dealerconnection` |
 | Motion Sickness | R5 33 | -4 |  | GM: Nausea while in a fast vehicle (SR5 p. 409) |
 | 360-degree Eyesight | RF 111 | 4 |  | no effect data |
@@ -427,36 +401,23 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Vestigial Tail | RF 123 | -6 |  | no effect data |
 | Wanted | RF 159 | -10 |  |  |
 | Witness My Hate | RF 151 | 7 |  | `spelldescriptordamage`, `spelldescriptordrain` |
-| Blighted (12 Months) | RG 169 | -10 |  | no effect data |
-| Blighted (24 Months) | RG 169 | -15 |  | no effect data |
-| Blighted (6 Months) | RG 169 | -5 |  | no effect data |
 | Brand Loyalty (Manufacturer) | RG 127 | 3 |  | GM: +1 die with gear of the brand, −1 with any other maker’s |
 | Brand Loyalty (Product) | RG 127 | 3 |  | GM: +1 die with that one product, −1 with others of the same type |
 | Combat Junkie | RG 127 | -7 |  | GM: Composure / INT + LOG tests the GM calls |
-| Earther | RG 169 | -3 |  | no effect data |
-| Rad-Tolerant | RG 169 | 3 |  | no effect data |
-| Radiation Sponge | RG 169 | 5 |  | no effect data |
-| Sharpshooter | RG 127 | 4 |  | no effect data |
-| Spacer | RG 169 | 3 |  | no effect data |
-| Arcology Tantrum | SAG 147 | -10 |  | no effect data |
-| People's SIN | SAG 148 | -3 |  | no effect data |
-| People's SIN (Criminal) | SAG 148 | -10 |  | no effect data |
+| Rad-Tolerant | RG 169 | 3 |  | GM: Blighted twice as slow, one less Fatigue step in radiation |
+| Radiation Sponge | RG 169 | 5 |  | GM: one less Fatigue step in radiation, carries it twice as long |
+| Arcology Tantrum | SAG 147 | -10 |  | GM: the GM applies it (State of the Art ADL p. 147) |
+| People's SIN | SAG 148 | -3 |  | GM: a legal SIN: who checks it, and what it costs, is the GM’s call |
+| People's SIN (Criminal) | SAG 148 | -10 |  | GM: a legal SIN: who checks it, and what it costs, is the GM’s call |
 | Conjuring Geas | SG 199 | -5 |  | `astralreputation` |
-| Spirit Champion | SG 199 | 14 |  | no effect data |
-| Spirit Pariah | SG 199 | -14 |  | no effect data |
-| Tattoo Magic | SG 131 | 5 |  | no effect data |
+| Spirit Champion | SG 199 | 14 |  | GM: the GM applies it (Street Grimoire p. 199) |
+| Tattoo Magic | SG 131 | 5 |  | GM: group bond by tattoo |
 | The Burnout's Way | SG 177 | 15 |  | `burnoutsway` |
-| The Twisted Way | SG 85 | 20 |  | no effect data |
-| Battle Hardened | SL 181 | 2 |  | no effect data |
-| Corporate Loyalist | SL 126 | 7 |  |  |
-| Every Man For Himself | SL 181 | -5 |  | no effect data |
-| Location Attunement I | SL 126 | 5 |  |  |
-| Location Attunement II | SL 126 | 7 |  |  |
-| Location Attunement III | SL 126 | 9 |  |  |
-| No Man Left Behind | SL 181 | -7 |  | no effect data |
-| Observant | SL 127 | 5 |  | no effect data |
-| Stay Out of My Way | SL 127 | -9 |  | no effect data |
-| This Is Your Last Chance | SL 127 | -3 |  | no effect data |
+| The Twisted Way | SG 85 | 20 |  | GM: toxic tradition |
+| Every Man For Himself | SL 181 | -5 |  | GM: Composure tests the GM calls |
+| No Man Left Behind | SL 181 | -7 |  | GM: Composure tests the GM calls |
+| Observant | SL 127 | 5 |  | GM: Observe in Detail as a Free Action (action economy) |
+| This Is Your Last Chance | SL 127 | -3 |  | GM: corporate stigma: the GM applies it (Street Lethal p. 127) |
 | Addiction (Mild) | SR5 77 | -4 | stat:notoriety +1 | GM: withdrawal penalties on Mental or Physical tests (depends on the dependency) |
 | Addiction (Moderate) | SR5 78 | -9 | stat:notoriety +1 | GM: withdrawal penalties on Mental or Physical tests (depends on the dependency) |
 | Astral Beacon | SR5 78 | -10 |  | GM: changes other characters’ assensing tests |
@@ -464,42 +425,48 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Bad Luck | SR5 79 | -12 | stat:notoriety +1 | GM: Edge may backfire once per session |
 | Bad Rep | SR5 79 | -7 | stat:notoriety +3 | GM: reputation (starting Notoriety 3) |
 | Blandness | SR5 72 | 8 | stat:notoriety -1 | GM: hinders others identifying or locating the character |
-| Code of Honor | SR5 79 | -15 |  |  |
-| Codeblock | SR5 80 | -10 |  |  |
-| Dependent (Demanding) | SR5 80 | -9 | stat:lifestyleCost +30 |  |
-| Dependent (Inconvenience) | SR5 80 | -6 | stat:lifestyleCost +20 |  |
-| Dependent (Nuisance) | SR5 80 | -3 | stat:lifestyleCost +10 |  |
+| Code of Honor | SR5 79 | -15 |  | GM: never kills (or lets others kill) the chosen group; Karma loss |
+| Dependent (Demanding) | SR5 80 | -9 | stat:lifestyleCost +30 | GM: time and money spent on the dependent |
+| Dependent (Inconvenience) | SR5 80 | -6 | stat:lifestyleCost +20 | GM: time and money spent on the dependent |
+| Dependent (Nuisance) | SR5 80 | -3 | stat:lifestyleCost +10 | GM: time and money spent on the dependent |
 | Distinctive Style | SR5 80 | -5 |  | GM: helps others identify or locate the character |
 | Elf Poser | SR5 81 | -6 | stat:notoriety +1 | GM: NPC attitudes |
 | Focused Concentration | SR5 74 | 4 |  | GM: no sustaining penalty to cancel in the app |
 | Gremlins | SR5 81 | -4 |  | GM: glitches with fewer 1s on gear tests |
-| Home Ground | SR5 74 | 10 |  |  |
+| Home Ground | SR5 74 | 10 |  | GM: one bonus chosen among six, on the character’s home ground only |
 | Human-Looking | SR5 75 | 6 |  | GM: NPC attitudes |
 | Infected Advanced Optional Power: Mimicry | SR5 398 | 9 |  | `critterpowers` |
 | Infected Advanced Optional Power: Psychokinesis | SR5 400 | 9 |  | `critterpowers` |
 | Insomnia (Basic) | SR5 81 | -10 |  | GM: Stun recovery time and Edge refresh |
 | Insomnia (Full) | SR5 81 | -15 |  | GM: Stun recovery time and Edge refresh |
 | Mentor Spirit | SR5 76 | 5 |  | `selectmentorspirit` |
-| Natural Immunity (Natural) | SR5 76 | 4 |  |  |
-| Natural Immunity (Synthetic) | SR5 76 | 10 |  |  |
+| Natural Immunity (Natural) | SR5 76 | 4 |  | GM: immune to one chosen natural disease or toxin |
+| Natural Immunity (Synthetic) | SR5 76 | 10 |  | GM: immune to one chosen synthetic disease or toxin |
 | Ork Poser | SR5 82 | -6 | stat:notoriety +1 | GM: NPC attitudes |
-| SINner (Corporate Limited) | SR5 84 | -15 |  |  |
-| SINner (Corporate) | SR5 85 | -25 |  |  |
-| SINner (Criminal) | SR5 84 | -10 | stat:notoriety +1 |  |
-| SINner (National) | SR5 84 | -5 |  |  |
+| SINner (Corporate Limited) | SR5 84 | -15 |  | GM: a legal SIN: who checks it, and what it costs, is the GM’s call |
+| SINner (Corporate) | SR5 85 | -25 |  | GM: a legal SIN: who checks it, and what it costs, is the GM’s call |
+| SINner (Criminal) | SR5 84 | -10 | stat:notoriety +1 | GM: a legal SIN: who checks it, and what it costs, is the GM’s call |
+| SINner (National) | SR5 84 | -5 |  | GM: a legal SIN: who checks it, and what it costs, is the GM’s call |
 | Social Stress | SR5 85 | -8 |  | GM: glitches on Social tests tied to the trigger (fewer 1s needed) |
 | Uneducated | SR5 87 | -8 | stat:notoriety +1 | `blockskillcategorydefaulting` |
 | Weak Immune System | SR5 87 | -10 | stat:notoriety +1 | GM: raises the Power of diseases |
-| Community Connection | TCT 188 | 5 | stat:lifestyleCost -50; stat:lifestyleCost -100 |  |
-| Delicate Fingers | TCT 188 | 5 |  | no effect data |
-| Force of Chaos | TCT 189 | -4 |  | no effect data |
-| Human Lifespan | TCT 188 | 10 |  | no effect data |
-| Trog Traitor | TCT 189 | -5 |  | no effect data |
+| Community Connection | TCT 188 | 5 | stat:lifestyleCost -50; stat:lifestyleCost -100 | GM: Squatter lifestyle free, Low at half price |
+| Delicate Fingers | TCT 188 | 5 |  | GM: no penalty for gear not adapted to trolls |
+| Force of Chaos | TCT 189 | -4 |  | GM: half the bonus of tactics and group maneuvers |
+| Human Lifespan | TCT 188 | 10 |  | GM: narrative |
+| Trog Traitor | TCT 189 | -5 |  | GM: Notoriety +5 in ork and troll neighborhoods |
 
-## Partly automated (72)
+## Partly automated (96)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
+| Strive For Perfection | AP 17 | 12 |  | GM: must make called shots |
+| Favored (Common Target, Biased) | CA 152 | -5 | skillCategory:social -2 (if q-target-group) ✍ | GM: the favored group gets the same bonus in negotiations |
+| Favored (Common Target, Fanatic) | CA 152 | -10 | skillCategory:social -6 (if q-target-group) ✍ | GM: the favored group gets the same bonus in negotiations |
+| Favored (Common Target, Outspoken) | CA 152 | -7 | skillCategory:social -4 (if q-target-group) ✍ | GM: the favored group gets the same bonus in negotiations |
+| Favored (Specific Target, Biased) | CA 152 | -3 | skillCategory:social -2 (if q-target-group) ✍ | GM: the favored group gets the same bonus in negotiations |
+| Favored (Specific Target, Fanatic) | CA 152 | -8 | skillCategory:social -6 (if q-target-group) ✍ | GM: the favored group gets the same bonus in negotiations |
+| Favored (Specific Target, Outspoken) | CA 152 | -5 | skillCategory:social -4 (if q-target-group) ✍ | GM: the favored group gets the same bonus in negotiations |
 | Implant-induced Immune Deficiency | CF 58 | -5 | resist:pathogencontactresist -2; resist:pathogeningestionresist -2; resist:pathogeninhalationresist -2; resist:pathogeninjectionresist -2; resist:toxincontactresist -2; resist:toxiningestionresist -2; resist:toxininhalationresist -2; resist:toxininjectionresist -2 | `physiologicaladdictionalreadyaddicted`, `physiologicaladdictionfirsttime` |
 | Decaying Dissonance | DT 47 | -25 | skillCategory:social -1 (if q-out-of-combat) ✍ | GM: gibberish under stress, Memory glitches, scrambling data in hosts |
 | Faraday Himself | DT 48 | -7 |  | GM: the Noise on other people within 10 m |
@@ -508,14 +475,21 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Online Fame | DT 45 | 4 | skillCategory:social +2 (if q-online-fame) ✍; limit:social +2 (if q-online-fame) ✍ | GM: meeting a fan in person (1D6: +3 or −4) |
 | Free Insect Spirit: Goliath Beetle | DTR 151 | 42 | stat:soak +4 | `critterpowers` |
 | Free Insect Spirit: Subterranean Termite | DTR 151 | 42 | stat:soak +2 | `critterpowers` |
+| Crystalline Grace | FA 134 | 10 | skill:gymnastics +2 (if q-jumping) ✍ | GM: runs twice as long before fatigue |
 | Dracoform (Eastern Drake) | HS 163 | 75 | attribute:BOD +1; attribute:STR +2; attribute:AGI +1; attribute:LOG +1 | `critterpowers` |
 | Dracoform (Feathered Drake) | HS 163 | 75 | attribute:BOD +1; attribute:STR +1; attribute:AGI +1; attribute:REA +1; attribute:WIL +1 | `critterpowers` |
 | Dracoform (Sea Drake) | HS 163 | 75 | attribute:BOD +1; attribute:STR +1; attribute:REA +2; attribute:INT +1 | `critterpowers` |
 | Dracoform (Western Drake) | HS 163 | 75 | attribute:BOD +2; attribute:STR +2; attribute:CHA +1 | `critterpowers` |
+| Elemental Focus | HT 191 | 10 | skill:spellcasting +2 (if q-element) ✍ | GM: drain and secondary effects of the element |
 | Infected: Sukuyan (Human) | HT 127 | 27 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
 | Infected: Sukuyan (Non-Human) | HT 127 | 37 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
+| Big Baby | KC 77 | -4 | skillCategory:combat -1 (if q-hurt-by-foe) ✍ | GM: defense tests |
+| Buddy System | KC 77 | -9 | allTests -2 (if q-matrix-alone) ✍ | GM: −1 instead with an agent or sprite |
+| Echo Chamber | KC 78 | -10 | matrixAction:matrixSearch +2 ✍ | GM: glitches with one fewer 1 |
 | Resonant Stream: Cyberadept | KC 89 | 20 | skill:compiling +2 (if t-fault-sprite); skill:compiling +2 (if t-companion-sprite); skill:decompiling +2 (if t-fault-sprite); skill:decompiling +2 (if t-companion-sprite) | `cyberadeptdaemon` |
 | Resonant Stream: Machinist | KC 90 | 20 | skill:compiling +2 (if t-machine-sprite); skill:compiling +2 (if t-generalist-sprite); skill:decompiling +2 (if t-machine-sprite); skill:decompiling +2 (if t-generalist-sprite) | `fadingvalue` |
+| Silence is Golden | KC 76 | 9 |  | GM: the Noise of other people within 10 m |
+| Unique Avatar | KC 98 | 5 | skillCategory:social +2 (if q-persona-visible) ✍ | GM: others remember the persona more easily |
 | Adiposis | RF 119 | -10 | skillCategory:physical -1 | `movementreplace` |
 | Dimmer Bulb | RF 154 | -5 | skillAttribute:LOG -Rating; skillAttribute:INT -Rating; stat:judgeIntentions -Rating; stat:memory -Rating; resist:mentalmanipulationresist -Rating; resist:manaillusionresist -Rating; resist:physicalillusionresist -Rating; resist:decreaselogresist -Rating; resist:decreaseintresist -Rating; resist:detectionspellresist -Rating; stat:defense -Rating; stat:surprise -Rating | `physiologicaladdictionfirsttime`, `physiologicaladdictionalreadyaddicted` |
 | Driven | RF 154 | -2 | skillAttribute:WIL +1 (if q-driven) ✍ | GM: WIL + LOG (4) test not to drop everything for a lead |
@@ -546,7 +520,17 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Low-Light Vision (Feline) | RF 116 | 2 | flag:lowLightVision +1 ✍ | GM: social modifiers of the reflective slit eyes (Freaks sidebar, p. 123) |
 | Night Vision | RF 148 | 2 | flag:lowLightVision +1 ✍ | GM: sun glare (Blinding on a clear day, Moderate when overcast) unless the character wears sunglasses |
 | Acrobatic Defender | RG 127 | 4 |  | GM: the Physical limit on that defense test |
+| Blighted (12 Months) | RG 169 | -10 | allTests -1 (if q-blighted) ✍ | GM: the Edge (3) test at the start of each session |
+| Blighted (24 Months) | RG 169 | -15 | skillAttribute:BOD -1 (if q-blighted) ✍; skillAttribute:AGI -1 (if q-blighted) ✍; skillAttribute:REA -1 (if q-blighted) ✍; skillAttribute:STR -1 (if q-blighted) ✍; allTests -1 (if q-blighted) ✍ | GM: the Edge (3) test at the start of each session |
+| Blighted (6 Months) | RG 169 | -5 | skillAttribute:BOD -1 (if q-blighted) ✍; skillAttribute:AGI -1 (if q-blighted) ✍; skillAttribute:REA -1 (if q-blighted) ✍; skillAttribute:STR -1 (if q-blighted) ✍ | GM: the Edge (3) test at the start of each session |
 | Perceptive Defender | RG 127 | 4 |  | GM: the Mental limit on that defense test |
+| Spirit Pariah | SG 199 | -14 | skill:binding -1 ✍ | GM: reagents needed to summon and bind |
+| Battle Hardened | SL 181 | 2 | stat:composure +1 (if q-hostile) ✍ | GM: up to three levels, +1 each |
+| Corporate Loyalist | SL 126 | 7 | skillCategory:social +1 (if q-own-corp) ✍; stat:composure +1 (if q-own-corp) ✍ | GM: +2 to resist acting against the corporation |
+| Location Attunement I | SL 126 | 5 | skill:perception +2 (if q-attuned-location) ✍ | GM: Surprise tests there, and the bonus fading when away |
+| Location Attunement II | SL 126 | 7 | skill:perception +2 (if q-attuned-location) ✍ | GM: Surprise tests there, and the bonus fading when away |
+| Location Attunement III | SL 126 | 9 | skill:perception +2 (if q-attuned-location) ✍ | GM: Surprise tests there, and the bonus fading when away |
+| Stay Out of My Way | SL 127 | -9 | skillCategory:social -1 (if q-not-superiors) ✍ | GM: Composure tests the GM calls |
 | Addiction (Burnout) | SR5 78 | -25 | stat:notoriety +1; skillCategory:social -3 | GM: withdrawal penalties on Mental or Physical tests (depends on the dependency) |
 | Addiction (Severe) | SR5 78 | -20 | stat:notoriety +1; skillCategory:social -2 ✍ | GM: withdrawal penalties on Mental or Physical tests (depends on the dependency) |
 | Allergy (Common, Extreme) | SR5 78 | -25 | allTests -6 (if q-allergen) ✍; stat:toxinResist -4 (if q-allergen) ✍ | GM: damage boxes while exposed; penalties on Physical attribute-only tests |
@@ -573,7 +557,7 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Unsteady Hands | SR5 87 | -7 | skillAttribute:AGI -2 (if q-symptoms) ✍ | GM: AGI + BOD (4) test after each stressful encounter |
 | Elevated Stress | TCT 189 | -8 | resist:toxincontactresist -1; resist:toxiningestionresist -1; resist:toxininhalationresist -1; resist:toxininjectionresist -1 | `physiologicaladdictionalreadyaddicted`, `physiologicaladdictionfirsttime`, `psychologicaladdictionalreadyaddicted`, `psychologicaladdictionfirsttime` |
 
-## Automated (198)
+## Automated (214)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -589,8 +573,10 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Honest Face | CA 151 | 5 | stat:judgeIntentionsDefense +2 |  |
 | Innocuous | CA 151 | 5 | skill:sneaking +2 (if t-hiding-in-a-crowd) |  |
 | Memory Palace | CA 151 | 6 | stat:memory +1 |  |
+| One Born Every Minute | CA 152 | -5 | allTests -2 (if q-resist-con) ✍ |  |
 | Social Appearance Anxiety | CA 152 | -3 | skillCategory:social -Rating (if t-when-not-looking-your-best) |  |
 | Ugly And Doesn't Care | CA 152 | -10 | attributeMax:CHA -1 |  |
+| Antipathy | CF 57 | -8 | skillCategory:social -2 (if q-opposed-social) ✍ |  |
 | Phenotypic Variation - Genetic Optimization (Agility) | CF 157 | 27 | attributeMax:AGI +1 |  |
 | Phenotypic Variation - Genetic Optimization (Body) | CF 157 | 27 | attributeMax:BOD +1 |  |
 | Phenotypic Variation - Genetic Optimization (Charisma) | CF 157 | 27 | attributeMax:CHA +1 |  |
@@ -637,8 +623,10 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Crystal Limb (Leg) | FA 133 | 10 | armor +1; monitor:physical -1; monitor:stun -1 |  |
 | Crystal Spine | FA 133 | 10 | armor +1; monitor:physical -1; monitor:stun -1; initiative +2 |  |
 | Crystalline Reflexes | FA 134 | 15 | stat:defense +2 |  |
+| Faceless | HT 191 | -6 | skillCategory:social -2 (if q-face-uncovered) ✍ |  |
 | Impassive | HT 191 | -7 | limit:social -1 (if exclude-intimidation) |  |
 | Practice, Practice, Practice | HT 191 | 2 | accuracy:$choice +1 |  |
+| AVRse | KC 76 | -9 | allTests -4 (if q-vr-unsecured) ✍ |  |
 | Basement Dweller | KC 77 | -8 | skillCategory:social -2 (if t-meeting-people-the-first-time) |  |
 | Better on the Net [Attack] | KC 96 | 9 | personaAttribute:attack +2 |  |
 | Better on the Net [Data Processing] | KC 96 | 9 | personaAttribute:dataProcessing +2 |  |
@@ -648,8 +636,16 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Brittle [Data Processing] | KC 99 | -5 | personaAttribute:dataProcessing -1 |  |
 | Brittle [Firewall] | KC 99 | -5 | personaAttribute:firewall -1 |  |
 | Brittle [Sleaze] | KC 99 | -5 | personaAttribute:sleaze -1 |  |
+| Data Hog | KC 99 | -10 |  | elsewhere: convergence at Overwatch Score 30 (shared/matrix.ts convergenceAt) |
+| Discombobulated | KC 77 | -12 | allTests -2 (if q-outside-ar-vr) ✍ |  |
+| Escaped Custody | KC 99 | -5 | stat:composure -2 (if q-target-corp) ✍ |  |
 | Frostbite | KC 78 | -3 | choice |  |
+| Impenetrable Logic | KC 76 | 3 |  | elsewhere: Matrix Full Defense with Logic instead of Willpower (shared/matrix.ts defensePool) |
+| Know Your Limit | KC 99 | -4 | stat:drainResist -2 (if q-physical-fade) ✍ |  |
+| Lazy Fingers | KC 79 | -10 |  | elsewhere: Brute Force / Hack on the Fly: 2 marks at −6, 3 at −15 (shared/matrix.ts markPenalty) |
 | Malware Infection | KC 79 | -5 | skill:computer -2 (if t-matrix-perception) |  |
+| On the Wagon | KC 99 | -5 | allTests -2 (if q-not-sober) ✍ |  |
+| Reverberant | KC 97 | 5 | allTests +1 (if q-vs-resonance) ✍ |  |
 | Sloppy Code | KC 79 | -3 | skillGroup:stealth -2 (if t-when-in-hosts) |  |
 | Sprite Combustion | KC 99 | -13 | skill:registering -1 |  |
 | Accident Prone | R5 33 | -4 | skillCategory:vehicle -2 ✍ |  |
@@ -735,6 +731,9 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Water Sprite | RF 151 | 6 | skill:diving +2; skill:swimming +2 |  |
 | Webbed Digits | RF 119 | 4 | skill:swimming +2 |  |
 | Agile Defender | RG 127 | 3 |  | elsewhere: Full Defense with Agility instead of Willpower (shared/combat.ts fullDefenseChoices) |
+| Earther | RG 169 | -3 | skillAttribute:BOD -2 (if q-other-gravity) ✍; skillAttribute:AGI -2 (if q-other-gravity) ✍; skillAttribute:REA -2 (if q-other-gravity) ✍; skillAttribute:STR -2 (if q-other-gravity) ✍ |  |
+| Sharpshooter | RG 127 | 4 |  | elsewhere: called shots −2 penalty, other ranged attacks −1 (shared/combat.ts calledShotLines, sharpshooterLine) |
+| Spacer | RG 169 | 3 | skillAttribute:BOD +1 (if q-other-gravity) ✍; skillAttribute:AGI +1 (if q-other-gravity) ✍; skillAttribute:REA +1 (if q-other-gravity) ✍; skillAttribute:STR +1 (if q-other-gravity) ✍ |  |
 | Too Pretty To Hit | RG 127 | 3 |  | elsewhere: Full Defense with Charisma instead of Willpower (shared/combat.ts fullDefenseChoices) |
 | College Education | SASS 31 | 2 | limit:mental +1 (if skills-knowledge-academic) |  |
 | The Beast's Way | SG 176 | 20 | skill:animal_handling +1 |  |
@@ -747,6 +746,7 @@ Qualities: 795 — automated 198, partly 72, not automated 455, creation only 70
 | Analytical Mind | SR5 72 | 5 | skillAttribute:LOG +2 (if t-involving-pattern-recognition-evidence-analysis-clue-hunting) |  |
 | Aptitude | SR5 72 | 14 | choice +1 |  |
 | Catlike | SR5 72 | 7 | skill:sneaking +2 |  |
+| Codeblock | SR5 80 | -10 | matrixAction:$choice -2 ✍ |  |
 | Codeslinger | SR5 72 | 10 | matrixAction:$choice +2 |  |
 | Combat Paralysis | SR5 80 | -12 | stat:notoriety +1; stat:surprise -3 |  |
 | Double Jointed | SR5 72 | 6 | skill:escape_artist +2 |  |
