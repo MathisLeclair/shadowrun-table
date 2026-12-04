@@ -43,3 +43,4 @@
 .cg-sk-card-dl dt { color: var(--dim); }
 .cg-sk-card-dl dd { margin: 0; }
 .cg-sk-broken { color: var(--amber); cursor: help; }
+.cg-q-text { max-height: 46vh; overflow: hidden; line-height: 1.45; }
