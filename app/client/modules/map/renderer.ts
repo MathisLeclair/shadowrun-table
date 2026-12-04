@@ -9,7 +9,8 @@ import { vehicleDamage, vehicleMonitor } from '/shared/vehicles.ts';
 import { derive } from '/shared/sr5.ts';
 import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
-import { drawDetailedMap } from './tileart.ts';
+import { drawDetailedMap, type CellRegion } from './tileart.ts';
+import { paintedSet, texturePattern, type PaintedTexture } from './painted.ts';
 import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
 import type { FittingInfo } from '/shared/interiors.ts';
 import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
@@ -53,7 +54,7 @@ export interface TileMap {
   /** A vehicle's inside (GameMap.interior): drawn as the vehicle seen from above (vehicle-art.ts). */
   interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null; fittings?: FittingInfo[] } | null;
 }
-export type TileStyle = 'detailed' | 'classic';
+export type TileStyle = 'detailed' | 'painted';
 /** 'wall' (blocks both) | 'window' (move only) | 'curtain' (sight only) | 'ethereal' (nothing) */
 export type WallKind = 'wall' | 'window' | 'curtain' | 'ethereal';
 /** Pan / zoom: CSS px per cell and CSS px offset of cell 0,0. */
@@ -379,19 +380,26 @@ function doorHorizontal(T: (x: number, y: number) => string, x: number, y: numbe
   return lr >= ud;
 }
 
-// Tile art style, per browser: 'detailed' (textured floors, furniture as objects — tileart.js) or 'classic'.
+// Tile art style, per browser: 'detailed' (textured floors, furniture as objects — tileart.ts), 'painted' (detailed +
+// AI-generated textures and prop sprites where the theme has them — painted.ts, beta). The old 'classic' style is gone:
+// a saved 'classic' reads as 'detailed'.
 const TILE_STYLE_KEY = 'sr.map.tileStyle';
+const asTileStyle = (v: string | null): TileStyle => (v === 'painted' ? v : 'detailed');
 export function getTileStyle(): TileStyle {
   try {
-    return localStorage.getItem(TILE_STYLE_KEY) === 'classic' ? 'classic' : 'detailed';
+    return asTileStyle(localStorage.getItem(TILE_STYLE_KEY));
   } catch {
     return 'detailed';
   }
 }
 export function setTileStyle(style: string): void {
   try {
-    localStorage.setItem(TILE_STYLE_KEY, style === 'classic' ? 'classic' : 'detailed');
+    localStorage.setItem(TILE_STYLE_KEY, asTileStyle(style));
   } catch {}
+  redrawTileArt();
+}
+/** Throw away every cached tile picture (static layers, swatches): the art changed. */
+function redrawTileArt(): void {
   tileSwatchCache.clear();
   for (const r of LIVE_RENDERERS) {
     r.keys.static = null;
@@ -404,357 +412,12 @@ export function setTileStyle(style: string): void {
  * Draw every tile of the map into ctx (current transform = pixels; S = pixels per cell).
  * Returns the list of machinery cells (for animated LEDs).
  */
-export function drawStaticMap(ctx: CanvasRenderingContext2D, map: TileMap, S: number, style: string = getTileStyle()): Cell[] {
+export function drawStaticMap(ctx: CanvasRenderingContext2D, map: TileMap, S: number, style: string = getTileStyle(), region: CellRegion | null = null): Cell[] {
   const th = THEMES[map.theme ?? ''] || THEMES.street;
-  if (style !== 'classic') return drawDetailedMap(ctx, map, S, th, map.theme && THEMES[map.theme] ? map.theme : 'street');
-  const w = map.width, h = map.height;
-  const T = (x: number, y: number): string => (x < 0 || y < 0 || x >= w || y >= h ? ' ' : (map.tiles[y] || '')[x] ?? ' ');
-  const machinery: Cell[] = [];
-  ctx.save();
-  ctx.scale(S, S);
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  const px = 1 / S;
-  const outdoorish = (ch: string) => ch === ',' || ch === 'g' || ch === 't' || ch === '~';
-  const groundOf = (x: number, y: number) => {
-    let o = 0, i = 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const c = T(x + dx, y + dy);
-      if (outdoorish(c)) o++;
-      else if (c === '.' || c === '_') i++;
-    }
-    return o > i ? th.ext : th.floor;
-  };
-
-  // Pass 1: ground
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const ch = T(x, y);
-      if (EMPTY.has(ch)) continue;
-      let base;
-      if (ch === '#') base = th.wall;
-      else if (ch === '.') base = th.floor;
-      else if (ch === ',') base = th.ext;
-      else if (ch === 'g' || ch === 't') base = '#132619';
-      else if (ch === '~') base = '#0a2130';
-      else if (ch === '_') base = th.carpet;
-      else base = groundOf(x, y);
-      ctx.fillStyle = base;
-      ctx.fillRect(x, y, 1 + px, 1 + px);
-      const n = hash(x, y) - 0.5;
-      if (ch !== '#') {
-        ctx.fillStyle = n > 0 ? `rgba(255,255,255,${n * 0.045})` : `rgba(0,0,0,${-n * 0.12})`;
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-
-  // Pass 2: features
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const ch = T(x, y);
-      const same = (dx: number, dy: number) => T(x + dx, y + dy) === ch;
-      const conn = (inset: number, rad: number) => {
-        const l = same(-1, 0) ? 0 : inset, r = same(1, 0) ? 0 : inset, t = same(0, -1) ? 0 : inset, b = same(0, 1) ? 0 : inset;
-        const R = [!l || !t ? 0 : rad, !r || !t ? 0 : rad, !r || !b ? 0 : rad, !l || !b ? 0 : rad];
-        return { l, r, t, b, R, x0: x + l, y0: y + t, w: 1 - l - r, h: 1 - t - b };
-      };
-      switch (ch) {
-        case ',': {
-          ctx.fillStyle = 'rgba(255,255,255,0.05)';
-          for (let k = 0; k < 3; k++) ctx.fillRect(x + hash(x, y, k) * 0.9, y + hash(x, y, k + 7) * 0.9, 0.05, 0.05);
-          if (hash(x, y, 99) > 0.93) {
-            ctx.fillStyle = 'rgba(0,0,0,0.25)';
-            ctx.beginPath();
-            ctx.ellipse(x + 0.5, y + 0.5, 0.3, 0.18, hash(x, y, 3) * 3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          break;
-        }
-        case '_': {
-          ctx.strokeStyle = rgba(th.accent, 0.45);
-          ctx.lineWidth = 0.06;
-          ctx.beginPath();
-          if (!same(0, -1)) { ctx.moveTo(x, y + 0.1); ctx.lineTo(x + 1, y + 0.1); }
-          if (!same(0, 1)) { ctx.moveTo(x, y + 0.9); ctx.lineTo(x + 1, y + 0.9); }
-          if (!same(-1, 0)) { ctx.moveTo(x + 0.1, y); ctx.lineTo(x + 0.1, y + 1); }
-          if (!same(1, 0)) { ctx.moveTo(x + 0.9, y); ctx.lineTo(x + 0.9, y + 1); }
-          ctx.stroke();
-          ctx.fillStyle = rgba(th.accent, 0.12);
-          ctx.beginPath();
-          ctx.moveTo(x + 0.5, y + 0.3); ctx.lineTo(x + 0.7, y + 0.5); ctx.lineTo(x + 0.5, y + 0.7); ctx.lineTo(x + 0.3, y + 0.5);
-          ctx.fill();
-          break;
-        }
-        case 'g': {
-          ctx.strokeStyle = '#2a5534';
-          ctx.lineWidth = 0.05;
-          ctx.beginPath();
-          for (let k = 0; k < 4; k++) {
-            const gx = x + 0.15 + hash(x, y, k) * 0.7, gy = y + 0.25 + hash(x, y, k + 9) * 0.65;
-            ctx.moveTo(gx, gy); ctx.lineTo(gx - 0.06, gy - 0.16);
-            ctx.moveTo(gx, gy); ctx.lineTo(gx + 0.06, gy - 0.15);
-          }
-          ctx.stroke();
-          break;
-        }
-        case '~': {
-          ctx.strokeStyle = 'rgba(92,200,255,0.22)';
-          ctx.lineWidth = 0.045;
-          ctx.beginPath();
-          for (let k = 0; k < 2; k++) {
-            const wy = y + 0.3 + k * 0.4 + (hash(x, y, k) - 0.5) * 0.1;
-            ctx.moveTo(x + 0.1, wy);
-            ctx.quadraticCurveTo(x + 0.3, wy - 0.1, x + 0.5, wy);
-            ctx.quadraticCurveTo(x + 0.7, wy + 0.1, x + 0.9, wy);
-          }
-          ctx.stroke();
-          break;
-        }
-        case 'r': {
-          for (let k = 0; k < 4; k++) {
-            const rx = x + 0.12 + hash(x, y, k) * 0.7, ry = y + 0.12 + hash(x, y, k + 5) * 0.7, s = 0.1 + hash(x, y, k + 11) * 0.14;
-            ctx.fillStyle = k % 2 ? '#4a5059' : '#363b43';
-            ctx.beginPath();
-            ctx.moveTo(rx, ry); ctx.lineTo(rx + s, ry + s * 0.3); ctx.lineTo(rx + s * 0.7, ry + s); ctx.lineTo(rx - s * 0.2, ry + s * 0.7);
-            ctx.closePath();
-            ctx.fill();
-          }
-          break;
-        }
-        case 'x': {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(x, y, 1, 1);
-          ctx.clip();
-          ctx.fillStyle = '#2a1608';
-          ctx.fillRect(x, y, 1, 1);
-          ctx.strokeStyle = 'rgba(224,166,63,0.6)';
-          ctx.lineWidth = 0.13;
-          ctx.beginPath();
-          for (let k = -1; k < 4; k++) { ctx.moveTo(x + k * 0.33, y + 1); ctx.lineTo(x + k * 0.33 + 1, y); }
-          ctx.stroke();
-          ctx.restore();
-          ctx.strokeStyle = 'rgba(224,92,92,0.55)';
-          ctx.lineWidth = 0.05;
-          ctx.beginPath();
-          if (!same(0, -1)) { ctx.moveTo(x, y + 0.03); ctx.lineTo(x + 1, y + 0.03); }
-          if (!same(0, 1)) { ctx.moveTo(x, y + 0.97); ctx.lineTo(x + 1, y + 0.97); }
-          if (!same(-1, 0)) { ctx.moveTo(x + 0.03, y); ctx.lineTo(x + 0.03, y + 1); }
-          if (!same(1, 0)) { ctx.moveTo(x + 0.97, y); ctx.lineTo(x + 0.97, y + 1); }
-          ctx.stroke();
-          break;
-        }
-        case 's': {
-          const horiz = (same(-1, 0) ? 1 : 0) + (same(1, 0) ? 1 : 0) >= (same(0, -1) ? 1 : 0) + (same(0, 1) ? 1 : 0);
-          ctx.fillStyle = 'rgba(0,0,0,0.25)';
-          ctx.fillRect(x, y, 1, 1);
-          ctx.strokeStyle = 'rgba(200,215,230,0.28)';
-          ctx.lineWidth = 0.05;
-          ctx.beginPath();
-          for (let k = 1; k < 5; k++) {
-            if (horiz) { ctx.moveTo(x + k * 0.2, y + 0.06); ctx.lineTo(x + k * 0.2, y + 0.94); }
-            else { ctx.moveTo(x + 0.06, y + k * 0.2); ctx.lineTo(x + 0.94, y + k * 0.2); }
-          }
-          ctx.stroke();
-          break;
-        }
-        case 'e': {
-          ctx.fillStyle = '#28303b';
-          ctx.fillRect(x, y, 1, 1);
-          ctx.strokeStyle = 'rgba(160,180,200,0.35)';
-          ctx.lineWidth = 0.04;
-          ctx.strokeRect(x + 0.08, y + 0.08, 0.84, 0.84);
-          ctx.beginPath();
-          ctx.moveTo(x + 0.08, y + 0.08); ctx.lineTo(x + 0.92, y + 0.92);
-          ctx.moveTo(x + 0.92, y + 0.08); ctx.lineTo(x + 0.08, y + 0.92);
-          ctx.strokeStyle = 'rgba(160,180,200,0.12)';
-          ctx.stroke();
-          break;
-        }
-        case '=': {
-          const c = conn(0.22, 0.08);
-          ctx.fillStyle = th.wood;
-          ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.fill();
-          ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.04; ctx.stroke();
-          ctx.strokeStyle = rgba(th.glow, 0.35); ctx.lineWidth = 0.035;
-          ctx.beginPath(); rrect(ctx, c.x0 + 0.06, c.y0 + 0.06, c.w - 0.12, c.h - 0.12, 0.03); ctx.stroke();
-          break;
-        }
-        case 'T': {
-          const c = conn(0.14, 0.12);
-          ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.beginPath(); rrect(ctx, c.x0 + 0.05, c.y0 + 0.07, c.w, c.h, c.R); ctx.fill();
-          ctx.fillStyle = th.wood;
-          ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.06)';
-          ctx.beginPath(); rrect(ctx, c.x0 + 0.05, c.y0 + 0.05, c.w - 0.1, c.h * 0.4, 0.05); ctx.fill();
-          break;
-        }
-        case 'c': {
-          const metal = hash(x, y, 4) > 0.65;
-          const ins = 0.08 + hash(x, y, 6) * 0.06;
-          ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.fillRect(x + ins + 0.05, y + ins + 0.06, 1 - ins * 2, 1 - ins * 2);
-          ctx.fillStyle = metal ? th.metal : '#5a4528';
-          ctx.fillRect(x + ins, y + ins, 1 - ins * 2, 1 - ins * 2);
-          ctx.strokeStyle = metal ? 'rgba(200,220,240,0.25)' : 'rgba(30,20,10,0.8)';
-          ctx.lineWidth = 0.05;
-          ctx.strokeRect(x + ins, y + ins, 1 - ins * 2, 1 - ins * 2);
-          ctx.beginPath();
-          if (metal) { ctx.moveTo(x + ins, y + 0.5); ctx.lineTo(x + 1 - ins, y + 0.5); }
-          else { ctx.moveTo(x + ins, y + ins); ctx.lineTo(x + 1 - ins, y + 1 - ins); ctx.moveTo(x + 1 - ins, y + ins); ctx.lineTo(x + ins, y + 1 - ins); }
-          ctx.stroke();
-          break;
-        }
-        case 'o': {
-          ctx.fillStyle = 'rgba(0,0,0,0.4)';
-          ctx.beginPath(); ctx.arc(x + 0.55, y + 0.57, 0.38, 0, Math.PI * 2); ctx.fill();
-          const g = ctx.createRadialGradient(x + 0.4, y + 0.38, 0.05, x + 0.5, y + 0.5, 0.4);
-          g.addColorStop(0, '#8a96a6'); g.addColorStop(1, th.wall);
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(x + 0.5, y + 0.5, 0.38, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = rgba(th.glow, 0.5); ctx.lineWidth = 0.04; ctx.stroke();
-          break;
-        }
-        case 'm': {
-          machinery.push([x, y]);
-          const c = conn(0.05, 0.05);
-          ctx.fillStyle = '#141a21';
-          ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.fill();
-          ctx.strokeStyle = '#3a4656'; ctx.lineWidth = 0.04; ctx.stroke();
-          ctx.strokeStyle = 'rgba(120,140,160,0.18)'; ctx.lineWidth = 0.03;
-          ctx.beginPath();
-          for (let k = 1; k < 5; k++) { ctx.moveTo(x + 0.15, y + k * 0.2); ctx.lineTo(x + 0.85, y + k * 0.2); }
-          ctx.stroke();
-          break;
-        }
-        case 'v': {
-          const c = conn(0.07, 0.22);
-          const palette = ['#5a6b82', '#7a3a4a', '#3a5a4a', '#5a5a5a', '#6a5a30', '#2a3a5a'];
-          // colour by the top-left cell of the vehicle run, so a car keeps one colour
-          let ox = x, oy = y;
-          while (T(ox - 1, oy) === 'v') ox--;
-          while (T(ox, oy - 1) === 'v') oy--;
-          ctx.fillStyle = 'rgba(0,0,0,0.4)';
-          ctx.beginPath(); rrect(ctx, c.x0 + 0.04, c.y0 + 0.06, c.w, c.h, c.R); ctx.fill();
-          ctx.fillStyle = palette[Math.floor(hash(ox, oy, 2) * palette.length)];
-          ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.fill();
-          ctx.fillStyle = 'rgba(120,200,255,0.18)';
-          ctx.beginPath(); rrect(ctx, c.x0 + 0.14, c.y0 + 0.14, Math.max(0, c.w - 0.28), Math.max(0, c.h - 0.28), 0.06); ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 0.03;
-          ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.stroke();
-          break;
-        }
-        case 'h': {
-          // Vehicle seat (interiors): cushion facing the front (top), backrest behind.
-          ctx.fillStyle = th.fabric;
-          ctx.beginPath(); rrect(ctx, x + 0.16, y + 0.14, 0.68, 0.72, 0.14); ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.12)';
-          ctx.beginPath(); rrect(ctx, x + 0.22, y + 0.2, 0.56, 0.42, 0.1); ctx.fill();
-          ctx.fillStyle = 'rgba(0,0,0,0.25)';
-          ctx.beginPath(); rrect(ctx, x + 0.18, y + 0.66, 0.64, 0.16, 0.06); ctx.fill();
-          break;
-        }
-        case 'b': {
-          const c = conn(0.1, 0.14);
-          ctx.fillStyle = th.fabric;
-          ctx.beginPath(); rrect(ctx, c.x0, c.y0, c.w, c.h, c.R); ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.08)';
-          ctx.beginPath(); rrect(ctx, c.x0 + 0.08, c.y0 + 0.08, Math.max(0, c.w - 0.16), Math.max(0, c.h - 0.16), 0.1); ctx.fill();
-          if (!same(-1, 0) && !same(0, -1)) {
-            ctx.fillStyle = 'rgba(255,255,255,0.18)';
-            ctx.beginPath(); rrect(ctx, x + 0.18, y + 0.18, 0.3, 0.22, 0.06); ctx.fill();
-          }
-          break;
-        }
-        case 'W': {
-          const hz = doorHorizontal(T, x, y);
-          ctx.fillStyle = '#0e1318';
-          if (hz) ctx.fillRect(x, y + 0.32, 1, 0.36);
-          else ctx.fillRect(x + 0.32, y, 0.36, 1);
-          ctx.save();
-          ctx.shadowColor = '#5cc8ff';
-          ctx.shadowBlur = S * 0.25;
-          ctx.strokeStyle = '#7fd8ff';
-          ctx.lineWidth = 0.07;
-          ctx.beginPath();
-          if (hz) { ctx.moveTo(x, y + 0.5); ctx.lineTo(x + 1, y + 0.5); }
-          else { ctx.moveTo(x + 0.5, y); ctx.lineTo(x + 0.5, y + 1); }
-          ctx.stroke();
-          ctx.restore();
-          break;
-        }
-        default:
-          break;
-      }
-    }
-  }
-
-  // Trees on top of their neighbours
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      if (T(x, y) !== 't') continue;
-      const ox = (hash(x, y, 1) - 0.5) * 0.2, oy = (hash(x, y, 2) - 0.5) * 0.2;
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath(); ctx.arc(x + 0.58 + ox, y + 0.62 + oy, 0.58, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#183a20';
-      ctx.beginPath(); ctx.arc(x + 0.5 + ox, y + 0.5 + oy, 0.58, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#22512c';
-      ctx.beginPath(); ctx.arc(x + 0.42 + ox, y + 0.42 + oy, 0.36, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(79,209,122,0.18)';
-      ctx.beginPath(); ctx.arc(x + 0.36 + ox, y + 0.34 + oy, 0.14, 0, Math.PI * 2); ctx.fill();
-    }
-
-  // Walls: top bevel + glowing faces toward open cells
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      if (T(x, y) !== '#') continue;
-      ctx.fillStyle = th.wall;
-      ctx.fillRect(x, y, 1 + px, 1 + px);
-      ctx.fillStyle = th.wallTop;
-      const l = T(x - 1, y) === '#' ? 0 : 0.12, r = T(x + 1, y) === '#' ? 0 : 0.12, t = T(x, y - 1) === '#' ? 0 : 0.12, b = T(x, y + 1) === '#' ? 0 : 0.12;
-      ctx.fillRect(x + l, y + t, 1 - l - r + px, 1 - t - b + px);
-      if (hash(x, y, 8) > 0.6) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-        ctx.lineWidth = 0.04;
-        ctx.beginPath(); ctx.moveTo(x + 0.2, y + 0.8); ctx.lineTo(x + 0.8, y + 0.2); ctx.stroke();
-      }
-    }
-  const faces = new Path2D();
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      if (T(x, y) !== '#') continue;
-      if (OPEN_FOR_GLOW(T(x, y - 1))) { faces.moveTo(x, y); faces.lineTo(x + 1, y); }
-      if (OPEN_FOR_GLOW(T(x, y + 1))) { faces.moveTo(x, y + 1); faces.lineTo(x + 1, y + 1); }
-      if (OPEN_FOR_GLOW(T(x - 1, y))) { faces.moveTo(x, y); faces.lineTo(x, y + 1); }
-      if (OPEN_FOR_GLOW(T(x + 1, y))) { faces.moveTo(x + 1, y); faces.lineTo(x + 1, y + 1); }
-    }
-  ctx.save();
-  ctx.lineCap = 'square';
-  ctx.shadowColor = th.glow;
-  ctx.shadowBlur = Math.max(2, S * 0.35);
-  ctx.strokeStyle = rgba(th.glow, 0.55);
-  ctx.lineWidth = 0.08;
-  ctx.stroke(faces);
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = rgba(th.glow, 0.9);
-  ctx.lineWidth = Math.max(px, 0.03);
-  ctx.stroke(faces);
-  ctx.restore();
-
-  // Grid over walkable-ish cells
-  const grid = new Path2D();
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const ch = T(x, y);
-      if (ch !== '#' && ch !== ' ') grid.rect(x, y, 1, 1);
-    }
-  ctx.strokeStyle = th.grid || 'rgba(170,200,220,0.07)';
-  ctx.lineWidth = px;
-  ctx.stroke(grid);
-  ctx.restore();
-  return machinery;
+  const themeKey = map.theme && THEMES[map.theme] ? map.theme : 'street';
+  // painted: until the theme's images are loaded, draw the detailed art and redraw once they arrive
+  const painted = style === 'painted' ? paintedSet(themeKey, redrawTileArt) : null;
+  return drawDetailedMap(ctx, map, S, th, themeKey, { region, painted });
 }
 
 /** Segment walls / doors on a thumbnail (s = px per cell). Image maps: only doors (the art shows the walls). */
@@ -852,7 +515,7 @@ export function tileSwatch(ch: string, theme: string = 'street', size = 30): str
       tiles: ch === 'D' || ch === 'W' ? [around.repeat(3), '#' + ch + '#', around.repeat(3)] : [around.repeat(3), around + ch + around, around.repeat(3)],
     };
     ctx.save();
-    if (ch === 'v' && getTileStyle() === 'detailed') {
+    if (ch === 'v') {
       // a lone vehicle cell draws a motorbike: show a whole car, scaled down
       drawStaticMap(ctx, { width: 4, height: 4, theme, tiles: [',,,,', 'vvvv', 'vvvv', ',,,,'] }, S / 4);
     } else {
@@ -917,6 +580,13 @@ export class MapRenderer {
   raf: number;
   gridPath?: Path2D;
   gridPathKey?: string;
+  /** Pixels per cell of layers.static. */
+  staticS = 0;
+  /** Sharp copy of the visible tile art at screen resolution (layers.static is capped at 48 px per cell). */
+  sharp: { canvas: HTMLCanvasElement; region: CellRegion; P: number; key: string } | null = null;
+  /** View signature waiting for a sharp layer, and since when (it is built once the view has been still a moment). */
+  sharpWant: string | null = null;
+  sharpWantAt = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -1284,6 +954,7 @@ export class MapRenderer {
         this.machinery = [];
       } else {
         const S = staticCellPx(map.width, map.height);
+        this.staticS = S;
         const c = makeCanvas(map.width * S, map.height * S);
         this.machinery = drawStaticMap(c.getContext('2d')!, map, S);
         this.layers.static = c;
@@ -1306,6 +977,61 @@ export class MapRenderer {
       this.keys.unseenObj = sc.unseen;
       this.layers.unseen = sc.unseen ? this.buildMaskLayer(map, sc.unseen, [40, 10, 70, 95], true) : null;
     }
+  }
+
+  /** Cells on screen, widened by `margin` (fraction of the screen) on each side, clamped to the map. */
+  visibleRegion(margin: number): CellRegion | null {
+    const map = this.scene?.map;
+    if (!map) return null;
+    const { scale, x: vx, y: vy } = this.view;
+    const mx = (this.cssW / scale) * margin, my = (this.cssH / scale) * margin;
+    const r = {
+      x0: Math.max(0, Math.floor(-vx / scale - mx)),
+      y0: Math.max(0, Math.floor(-vy / scale - my)),
+      x1: Math.min(map.width, Math.ceil((this.cssW - vx) / scale + mx)),
+      y1: Math.min(map.height, Math.ceil((this.cssH - vy) / scale + my)),
+    };
+    return r.x1 > r.x0 && r.y1 > r.y0 ? r : null;
+  }
+  /** Ask for a sharp layer when the screen shows the tile art bigger than layers.static holds it (built in loop()). */
+  trackSharp(now: number): void {
+    const need = this.view.scale * this.dpr;
+    if (!this.staticS || need <= this.staticS * 1.15) {
+      this.sharp = null;
+      this.sharpWant = null;
+      return;
+    }
+    const sh = this.sharp, vr = this.visibleRegion(0);
+    if (!vr) return;
+    const covered = sh && sh.key === this.keys.static && sh.P >= need * 0.9 && sh.P <= need * 2.5 &&
+      vr.x0 >= sh.region.x0 && vr.y0 >= sh.region.y0 && vr.x1 <= sh.region.x1 && vr.y1 <= sh.region.y1;
+    if (covered) {
+      this.sharpWant = null;
+      return;
+    }
+    const want = `${this.keys.static}|${this.view.scale}|${this.view.x}|${this.view.y}|${this.cssW}x${this.cssH}`;
+    if (want !== this.sharpWant) {
+      this.sharpWant = want;
+      this.sharpWantAt = now;
+    }
+  }
+  /** Redraw the visible tile art (+ a margin for small pans) at screen resolution. */
+  buildSharp(): void {
+    const map = this.scene?.map;
+    const region = this.visibleRegion(0.15);
+    if (!map || !region || !this.keys.static || isImageMap(map)) return;
+    const rw = region.x1 - region.x0, rh = region.y1 - region.y0;
+    // screen resolution, within a canvas budget (6144 px a side, 24 M pixels)
+    const P = Math.min(256, this.view.scale * this.dpr, 6144 / rw, 6144 / rh, Math.sqrt(24e6 / (rw * rh)));
+    if (P <= this.staticS * 1.05) {
+      this.sharp = null;
+      return;
+    }
+    const c = makeCanvas(Math.round(rw * P), Math.round(rh * P));
+    const cctx = c.getContext('2d')!;
+    cctx.translate(-region.x0 * P, -region.y0 * P);
+    drawStaticMap(cctx, map, P, getTileStyle(), region);
+    this.sharp = { canvas: c, region, P, key: this.keys.static };
   }
 
   buildLightLayers(map: GameMap, darkFactor: number): void {
@@ -1434,6 +1160,16 @@ export class MapRenderer {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.loop);
     if (this.tween) this.stepTween(now);
+    if (this.sharpWant && now - this.sharpWantAt > 160) {
+      this.sharpWant = null;
+      try {
+        this.buildSharp();
+      } catch (err) {
+        console.error('[map] sharp layer failed', err);
+        this.sharp = null;
+      }
+      this.dirty = true;
+    }
     const anim = this.needsAnimation(now);
     if (this.dirty || anim === 'fast' || (anim === 'slow' && now - this.lastAmbient > 66)) {
       this.dirty = false;
@@ -1497,7 +1233,12 @@ export class MapRenderer {
         }
       }
     } else {
-      if (this.layers.static) ctx.drawImage(this.layers.static, 0, 0, map.width, map.height);
+      if (this.layers.static) {
+        ctx.drawImage(this.layers.static, 0, 0, map.width, map.height);
+        const sh = this.sharp;
+        if (sh && sh.key === this.keys.static) ctx.drawImage(sh.canvas, sh.region.x0, sh.region.y0, sh.region.x1 - sh.region.x0, sh.region.y1 - sh.region.y0);
+        this.trackSharp(now);
+      }
       if (bg?.url) {
         const img = this.image(bg.url);
         if (img) {
@@ -1928,6 +1669,16 @@ export class MapRenderer {
     const secret = d.kind === 'secret';
     if (secret && !gm && d.state !== 'open') return;
     const color = secret ? '#e0468f' : d.kind === 'shutter' ? '#e0a63f' : d.kind === 'gate' ? '#9aa8b6' : th.glow;
+    // painted style: textured sliding doors and shutters (gates and secret doors keep the drawn look)
+    const map = this.scene?.map;
+    if (!secret && d.kind !== 'gate' && getTileStyle() === 'painted' && map && !map.interior) {
+      const ps = paintedSet(map.theme && THEMES[map.theme] ? map.theme : 'street');
+      const tex = d.kind === 'shutter' ? ps?.tex.shutter : ps?.tex.door;
+      if (tex) {
+        this.drawPaintedDoor(ctx, d, horiz, th, tex);
+        return;
+      }
+    }
     ctx.save();
     ctx.translate(x + 0.5, y + 0.5);
     if (!horiz) ctx.rotate(Math.PI / 2);
@@ -2004,6 +1755,65 @@ export class MapRenderer {
         ctx.fillStyle = '#1a1206';
         ctx.fillRect(-0.02, -0.02, 0.04, 0.08);
       }
+    }
+    ctx.restore();
+  }
+
+  /** Painted door: a textured slab that slides into the wall when open (a shutter rolls up into a thin housing), with a
+   * status light on the jamb (green open, amber closed, red locked) and the padlock when locked. */
+  drawPaintedDoor(ctx: CanvasRenderingContext2D, d: MapDoor, horiz: boolean, th: ThemeColors, tex: PaintedTexture): void {
+    const open = d.state === 'open';
+    ctx.save();
+    ctx.translate(d.x + 0.5, d.y + 0.5);
+    if (!horiz) ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = th.wall;
+    ctx.fillRect(-0.5, -0.2, 0.1, 0.4);
+    ctx.fillRect(0.4, -0.2, 0.1, 0.4);
+    const pat = texturePattern(ctx, tex);
+    const slab = (x: number, y: number, w: number, h: number, dim: number) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(x + 0.02, y + 0.03, w, h);
+      ctx.fillStyle = pat || '#4a525c';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = rgba(th.wall, dim);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.lineWidth = 0.025;
+      ctx.strokeRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(220,230,240,0.18)';
+      ctx.beginPath(); ctx.moveTo(x, y + 0.012); ctx.lineTo(x + w, y + 0.012); ctx.stroke();
+    };
+    if (d.kind === 'shutter') {
+      if (open) slab(-0.42, -0.05, 0.84, 0.1, 0.35); // rolled up in its housing
+      else slab(-0.42, -0.13, 0.84, 0.26, 0.2);
+    } else {
+      // sliding slab, clipped to the opening: open, only its edge shows at the jamb
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-0.4, -0.5, 0.8, 1);
+      ctx.clip();
+      slab(-0.42 + (open ? 0.66 : 0), -0.1, 0.84, 0.2, 0.15);
+      ctx.restore();
+    }
+    const led = open ? '#4fd17a' : d.state === 'locked' ? '#e05c5c' : '#e0a63f';
+    ctx.shadowColor = led;
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = led;
+    ctx.beginPath();
+    ctx.arc(0.45, -0.13, 0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (d.state === 'locked') {
+      if (!horiz) ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#e0a63f';
+      ctx.strokeStyle = '#e0a63f';
+      ctx.lineWidth = 0.05;
+      ctx.beginPath();
+      ctx.arc(0, -0.08, 0.09, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillRect(-0.13, -0.08, 0.26, 0.2);
+      ctx.fillStyle = '#1a1206';
+      ctx.fillRect(-0.02, -0.02, 0.04, 0.08);
     }
     ctx.restore();
   }

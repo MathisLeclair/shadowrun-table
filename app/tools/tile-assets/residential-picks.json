@@ -1,0 +1,19 @@
+{
+  "textures": {
+    "floor": "moss_tex_floor-wood_42",
+    "carpet": "moss_tex_carpet-rug_11",
+    "walltop": "moss_tex_walltop-plaster_42"
+  },
+  "props": {
+    "bed": ["zimage_prop_bed_11", "moss_prop_bed_42", "moss_prop_bed-single_42"],
+    "sofa": ["moss_prop_sofa_42", "zimage_prop_sofa_11"],
+    "armchair": ["moss_prop_armchair_42", "moss_prop_armchair_11"],
+    "table": ["moss_prop_table_42", "moss_prop_table_11"],
+    "conference": ["moss_prop_table-dining_42", "zimage_prop_table-dining_42"],
+    "desk": ["moss_prop_desk_11", "moss_prop_desk_42", "zimage_prop_desk_42"],
+    "counter": ["moss_prop_counter_11", "moss_prop_counter_42"],
+    "machine": ["moss_prop_fridge_42", "moss_prop_washer_42"],
+    "rack": ["moss_prop_bookshelf_42", "moss_prop_wardrobe_11", "zimage_prop_wardrobe_42"],
+    "crate": ["moss_prop_boxes_42", "moss_prop_boxes_11"]
+  }
+}

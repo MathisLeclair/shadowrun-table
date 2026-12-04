@@ -1,0 +1,14 @@
+{
+  "style": {
+    "prop": "orthographic top-down view looking straight down from directly above, only the top of the object visible, no front or side faces, single object centred, game asset for a tabletop RPG battlemap, isolated on a plain flat light grey background, no cast shadow, even soft lighting, high-tech laboratory, cyberpunk 2080, crisp painted style, high detail",
+    "tex": "seamless tileable texture, orthographic top-down view looking straight down, flat even lighting, no perspective, no horizon, no objects, no furniture, fills the whole frame, cyberpunk 2080, high detail"
+  },
+  "textures": {
+    "shutter-amber": "dark armored roll-up shutter, narrow horizontal metal slats, a thin glowing amber light strip along every fourth slat, uniform",
+    "floor-office": "light grey office floor, large square matte tiles with thin dark seams, faint scuff marks, uniform"
+  },
+  "props": {
+    "lab-bench": ["a laboratory workbench seen from directly above, white rectangular worktop with a microscope, test tube racks, petri dishes and a slim tablet lying flat, lengthwise left to right", 1024, 384],
+    "lab-table": ["a stainless steel laboratory table seen from directly above, glass beakers, flasks and a small centrifuge on it, lengthwise left to right", 1024, 448]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "textures": {
+    "floor": "moss_tex_floor-office_42",
+    "walltop": "zimage_tex_walltop-glass_42"
+  },
+  "props": {
+    "desk": [
+      "zimage_prop_lab-bench_42",
+      "zimage_prop_lab-bench_11",
+      "zimage_prop_lab-table_42",
+      "zimage_prop_workstation_42"
+    ]
+  }
+}

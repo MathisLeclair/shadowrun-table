@@ -68,6 +68,46 @@ types don't say:
 | `t` | trees / dense bushes | no | yes |
 | `_` | carpet / special floor (stage, rug, dance floor) | no | no |
 
+## Tile art (client)
+
+The tiles are drawn in the browser (`renderer.ts` → `drawStaticMap`), in one of two styles chosen per browser
+(`localStorage` `sr.map.tileStyle`, map toolbar selector; the old flat-colour `classic` style was removed and a saved
+`classic` reads as `detailed`): `detailed` (procedural: textured
+floors, a rectangle of identical object tiles is one object — 4×2 `v` a car, 1×3 `b` a sofa — `tileart.ts`) and
+`painted` (beta): `detailed` plus AI-generated art wherever the map's theme has a painted set (`painted.ts`, images
+in `client/modules/map/painted/<folder>/` found by file name, made with ComfyUI by
+[tools/tile-assets/](../../app/tools/tile-assets/README.md)). Themes with a set: street and industrial (folders
+`street` + `tech`, industrial adds its own wall tops), corp, lab (corp + its own floor, glass wall tops, lab benches),
+residential, bar and club (each its own folder; they keep the drawn doors):
+- ground textures: `,` asphalt, the `,` strip along buildings a sidewalk with a kerb (a cyan LED strip on the road
+  side), `.` concrete / marble / lab floor, `_` carpet, `~` water with a shoreline; seeded **decals** on top (oil, tyre
+  marks, cracks, grime, puddles, litter, manholes, drains by the kerb), clipped to the painted ground, so the textures
+  don't visibly repeat; now and then a holo ad projected on the sidewalk; a club's carpet is its dance floor, with
+  spotlight pools and laser fans on it (a bar's carpet is its checkered floor, a flat's a rug);
+- **glows** (light on black, drawn with `lighter`): `x` hazard zones get fire, a chemical spill or live wires (picked
+  per zone) over scorched ground, the warning sign stays;
+- props: `c` crates / barrels / trash bags (two `c` side by side outdoors may become a dumpster), `v` motorbikes
+  (1 wide), cars (2 wide, 3-5 long), vans (3+ wide, 5+ long) — vehicles of all the theme's folders mix; `m` a
+  machine per cell or 2×2 block (vending machine, fan, drone dock, server cabinet…) or racks along long runs
+  (generators, server racks, shelves), no animated LEDs; `o` a street lamp outdoors, else a column (corp: a planter);
+  `T` a small table (one cell or a square block; its chairs spill around), desks along 1-wide runs, a conference /
+  dining / pool table on 2+-wide runs; `b` a bed (2+ both ways, head against the wall), a sofa (several along a long
+  run) or an armchair (backrest against the wall); a set with only some of crate / barrel / trash uses those for
+  every `c` (bar: kegs, flat: moving boxes); sprites vary by mirroring, never by being turned upside down (most
+  show a hint of perspective and light from above); straight indoor
+  `=` runs a stretched counter (corners keep the drawn one); props get a soft contact shadow and a drop shadow;
+- `s` stairs and `e` elevators: one image per flight / cabin, the drawn chevron and arrows on top;
+- walls: textured tops and a quieter neon edge; doors and shutters: textured slabs that slide into the wall / roll up
+  when open, with a status light on the jamb (green open, amber closed, red locked) — drawn each frame by
+  `MapRenderer.drawPaintedDoor`; gates and secret doors keep the drawn look;
+- everything else stays procedural, and vehicle interiors keep their own art. Until the images are loaded the
+  detailed art shows, then the map redraws. `tools/tile-assets/showcase.py` writes six maps using every kind
+  into a test table, to review a new set.
+
+The tile art is pre-rendered into `layers.static` (at most 48 px per cell). When the view shows cells bigger than that,
+the renderer redraws just the visible area (+15 % margin) at screen resolution once the view has been still for
+160 ms (`MapRenderer.sharp`, `drawStaticMap(…, region)`), so zoomed-in art stays crisp in every style.
+
 ## Vision
 
 `shared/vision.ts`, maps module: line of sight from a token's cell; closed doors and opaque tiles block. Light:

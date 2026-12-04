@@ -1,0 +1,74 @@
+{
+  "textures": {
+    "floor": "flat_seamless_zimage_tex_floor-marble_42",
+    "carpet": "flat_seamless_zimage_tex_carpet_42",
+    "walltop": "flat_seamless_zimage_tex_walltop-corp_42",
+    "stairs": "moss_tex_stairs_42",
+    "elevator": "moss_tex_elevator_42",
+    "door": "moss_tex_door-tech_42",
+    "shutter": "zimage_tex_shutter-amber_42"
+  },
+  "props": {
+    "table": [
+      "moss_prop_table-round_42",
+      "moss_prop_table-round_11",
+      "zimage_prop_table-low_11",
+      "moss_prop_table-low_42"
+    ],
+    "desk": [
+      "zimage_prop_desk_11",
+      "zimage_prop_desk_42",
+      "zimage_prop_workstation_42",
+      "zimage_prop_workstation_11"
+    ],
+    "conference": [
+      "zimage_prop_conference_42",
+      "moss_prop_conference_11"
+    ],
+    "sofa": [
+      "zimage_prop_sofa_11",
+      "moss_prop_sofa_11"
+    ],
+    "armchair": [
+      "moss_prop_armchair_42",
+      "moss_prop_armchair_11"
+    ],
+    "bed": [
+      "zimage_prop_bed_11",
+      "zimage_prop_bed_42"
+    ],
+    "counter": [
+      "moss_prop_counter_11",
+      "zimage_prop_counter_42"
+    ],
+    "machine": [
+      "moss_prop_server-1_42",
+      "moss_prop_server-1_11",
+      "moss_prop_terminal_42"
+    ],
+    "rack": [
+      "moss_prop_server_42",
+      "moss_prop_server_11",
+      "zimage_prop_shelves_11",
+      "moss_prop_shelves_11"
+    ],
+    "pillar": [
+      "moss_prop_plant_42",
+      "moss_prop_plant_11"
+    ]
+  },
+  "glows": {
+    "electric": [
+      "zimage_glow_electric_11",
+      "moss_glow_electric_42"
+    ],
+    "fire": [
+      "zimage_glow_fire_11",
+      "zimage_glow_fire_42"
+    ],
+    "toxic": [
+      "moss_glow_toxic_42",
+      "moss_glow_toxic_11"
+    ]
+  }
+}

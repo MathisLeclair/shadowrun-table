@@ -1,0 +1,14 @@
+{
+  "textures": {
+    "asphalt": "dark wet asphalt, absolutely no road markings and no painted lines, shallow puddles, black oil stains, grime, tiny litter specks",
+    "concrete": "heavily stained dirty industrial concrete floor, dark oil stains, rust streaks, faint tyre marks, grime and dust",
+    "sidewalk": "grimy concrete sidewalk slabs with joints, cracks, chewing gum spots, cigarette butts, dirt in the seams"
+  },
+  "props": {
+    "crate": ["a battered wooden shipping crate seen from above, stencilled corp logo on the lid", 1024, 1024],
+    "barrel": ["a rusty steel oil drum, bird's eye view from straight overhead so only the round lid is visible, bung caps", 1024, 1024],
+    "trash": ["a pile of black garbage bags and loose trash seen from above", 1024, 1024],
+    "dumpster": ["a large rectangular industrial steel dumpster, bird's eye view from straight overhead so only its flat closed lid is visible, dented dark green paint, rust, graffiti tag on the lid", 1024, 512],
+    "car": ["a compact futuristic sedan car seen from directly above, roof and windshield visible, lengthwise left to right, dark red paint", 1024, 512]
+  }
+}

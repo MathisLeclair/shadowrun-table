@@ -1,0 +1,89 @@
+{
+  "textures": {
+    "sidewalk": "flat_seamless_zimage_tex_sidewalk-tech_42",
+    "walltop": "flat_seamless_zimage_tex_walltop-tech_42",
+    "door": "moss_tex_door-tech_42",
+    "shutter": "zimage_tex_shutter-amber_42"
+  },
+  "props": {
+    "crate": [
+      "moss_prop_crate_42",
+      "moss_prop_crate-case_42",
+      "zimage_prop_crate-case_42"
+    ],
+    "barrel": [
+      "moss_prop_barrel_11",
+      "moss_prop_barrel_42",
+      "moss_prop_barrel-cell_42",
+      "zimage_prop_barrel-cell_11"
+    ],
+    "trash": [
+      "moss_prop_trash_42",
+      "moss_prop_trash_11"
+    ],
+    "dumpster": [
+      "zimage_prop_dumpster_11",
+      "moss_prop_dumpster_11"
+    ],
+    "car": [
+      "moss_prop_car-cab_11",
+      "zimage_prop_car-cab_11",
+      "zimage_prop_car-gang_11",
+      "moss_prop_car-gang_42",
+      "zimage_prop_car-luxury_42",
+      "moss_prop_car-luxury_11",
+      "zimage_prop_car-suv_11",
+      "moss_prop_car-suv_11"
+    ],
+    "van": [
+      "moss_prop_van_42",
+      "zimage_prop_van_11"
+    ],
+    "bike": [
+      "zimage_prop_bike_11",
+      "moss_prop_bike_42"
+    ],
+    "machine": [
+      "moss_prop_vending_11",
+      "moss_prop_vending_42",
+      "moss_prop_junction_11",
+      "zimage_prop_junction_42",
+      "moss_prop_hvac_42",
+      "moss_prop_hvac_11",
+      "zimage_prop_drone-dock_11",
+      "zimage_prop_drone-dock_42"
+    ],
+    "rack": [
+      "zimage_prop_generator_11",
+      "moss_prop_generator_42"
+    ],
+    "pillar": [
+      "moss_prop_column_42"
+    ],
+    "lamp": [
+      "moss_prop_streetlight_42",
+      "moss_prop_streetlight_11"
+    ]
+  },
+  "glows": {
+    "electric": [
+      "zimage_glow_electric_11",
+      "moss_glow_electric_42"
+    ],
+    "fire": [
+      "zimage_glow_fire_11",
+      "zimage_glow_fire_42"
+    ],
+    "toxic": [
+      "moss_glow_toxic_42",
+      "moss_glow_toxic_11"
+    ],
+    "holo": [
+      "zimage_glow_holo-ad_11",
+      "zimage_glow_holo-ad_42"
+    ],
+    "lane": [
+      "zimage_glow_lane_11"
+    ]
+  }
+}

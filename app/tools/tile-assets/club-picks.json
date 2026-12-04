@@ -1,0 +1,19 @@
+{
+  "textures": {
+    "floor": "moss_tex_floor-club_11",
+    "carpet": "zimage_tex_floor-dance_42",
+    "walltop": "moss_tex_walltop-club_42"
+  },
+  "props": {
+    "counter": ["moss_prop_counter_11", "moss_prop_counter_42"],
+    "sofa": ["moss_prop_sofa_11", "moss_prop_sofa_42", "zimage_prop_sofa_11"],
+    "table": ["moss_prop_table_11", "moss_prop_table_42"],
+    "rack": ["zimage_prop_dj-booth_11", "moss_prop_dj-booth_11"],
+    "machine": ["moss_prop_speaker_42", "zimage_prop_speaker_42"],
+    "pillar": ["moss_prop_column_42", "moss_prop_column_11"]
+  },
+  "glows": {
+    "spotlight": ["moss_glow_spotlight_11", "moss_glow_spotlight_42", "zimage_glow_spotlight_42"],
+    "laser": ["moss_glow_laser_42", "moss_glow_laser_11"]
+  }
+}

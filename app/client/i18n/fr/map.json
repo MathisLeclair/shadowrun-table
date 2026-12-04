@@ -495,7 +495,6 @@
   "Tailor shop": "Atelier de tailleur",
   "Tattoo parlor": "Salon de tatouage",
   "Television studio": "Studio de télévision",
-  "Textured floors and drawn furniture (cars, beds, sofas…) — this browser only": "Sols texturés et mobilier dessiné (voitures, lits, canapés…) — réglage de ce navigateur",
   "The back of a warehouse at night: a lit loading dock with a semi-trailer backed up to it, a narrow alley lined with neon shops, a street and sidewalk facing industrial rooftops, a fenced yard. Perfect for hijacking a delivery, intercepting a contraband shipment or setting an ambush.": "Arrière d'un entrepôt la nuit : quai de chargement éclairé où un semi-remorque est à quai, ruelle étroite bordée de boutiques à néons, rue et trottoir face à des toits industriels, cour grillagée. Parfait pour détourner une livraison, intercepter une cargaison de contrebande ou tendre une embuscade.",
   "The GM has locked movement": "Le MJ a verrouillé les déplacements",
   "The GM hasn't shown a map yet": "Le MJ n'a pas encore affiché de carte",
@@ -753,5 +752,7 @@
   "This drawing is too small": "Ce dessin est trop petit",
   "A device on the grid, outside any host (Matrix tab › Grid)": "Un appareil sur la grille, hors de tout hôte (onglet Matrice › Grille)",
   "Add Matrix device here": "Ajouter un appareil matriciel ici",
-  "Seat (vehicle)": "Siège (véhicule)"
+  "Seat (vehicle)": "Siège (véhicule)",
+  "Painted scenery (beta)": "Décor peint (bêta)",
+  "Scenery style — this browser only. Detailed: textured floors and drawn furniture (cars, beds, sofas…). Painted (beta): AI-painted ground and props (street, industrial, corp, lab, residential, bar and club themes), detailed elsewhere.": "Style du décor — réglage de ce navigateur. Détaillé : sols texturés et mobilier dessiné (voitures, lits, canapés…). Peint (bêta) : sols et objets peints par IA (thèmes rue, industriel, corpo, labo, résidentiel, bar et boîte de nuit), détaillé ailleurs."
 }

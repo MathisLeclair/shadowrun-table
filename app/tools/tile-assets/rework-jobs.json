@@ -1,0 +1,29 @@
+{
+  "textures": {
+    "asphalt": "dark wet asphalt road surface, fine uniform aggregate, subtle damp sheen, evenly worn, absolutely no stains, no puddles, no road markings, no cracks",
+    "concrete": "plain grey poured concrete floor, subtle uniform mottling, lightly worn, no stains, no joints, no cracks",
+    "water": "dark murky rain water surface seen from above, gentle uniform ripples, oily film, faint pink and cyan neon light reflections, no objects, no shore",
+    "walltop-concrete": "top of a thick weathered concrete wall, rough cast concrete, small chips, uniform grey, no objects",
+    "walltop-metal": "dark grey metal wall cladding panels with seams and rivets, industrial, worn paint, uniform pattern",
+    "door-steel": "brushed dark steel security door surface, scratches, worn yellow and black hazard stripes along one edge, uniform",
+    "shutter": "corrugated galvanised steel roll-up shutter surface, parallel horizontal ribs, grime and rust streaks, uniform"
+  },
+  "props": {
+    "car-corp": ["a sleek black futuristic corporate limousine, angular armored body, tinted roof glass, cyberpunk 2080, lengthwise left to right", 1024, 512],
+    "car-street": ["a beat-up boxy futuristic street car, mismatched rusty body panels, cracked windshield, roof rack, cyberpunk 2080, lengthwise left to right", 1024, 512],
+    "car-security": ["a white and blue futuristic security patrol car, armored angular body, light bar on the roof, cyberpunk 2080, lengthwise left to right", 1024, 512],
+    "car-sport": ["a low futuristic sports car, wedge shaped body, glossy teal paint, glowing neon trim, cyberpunk 2080, lengthwise left to right", 1024, 512],
+    "van": ["a large boxy futuristic delivery van, flat roof with vents and solar panels, dirty grey paint, cyberpunk 2080, lengthwise left to right", 1024, 608],
+    "bike": ["a futuristic heavy motorcycle, angular fairing, single seat, cyberpunk 2080, lengthwise left to right", 1024, 512],
+    "manhole": ["a round cast iron manhole cover set in the ground, embossed pattern", 1024, 1024],
+    "drain": ["a rectangular storm drain grate in the ground, rusty iron bars", 1024, 1024],
+    "litter": ["scattered street litter, crumpled paper, crushed soda cans, a takeaway noodle box", 1024, 1024],
+    "puddle": ["a shallow irregular rain puddle on the ground, reflective dark water", 1024, 1024]
+  },
+  "decals": {
+    "oil": ["a single irregular black motor oil stain splotch", 1024, 1024],
+    "tyre": ["two curved black rubber tyre skid marks", 1024, 1024],
+    "crack": ["a branching thin black crack line", 1024, 1024],
+    "grime": ["a soft irregular patch of dark grime and dirt", 1024, 1024]
+  }
+}
