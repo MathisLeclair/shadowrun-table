@@ -4,7 +4,7 @@
 // returns the machinery cells that get animated LEDs.
 import type { ThemeColors, TileMap, Cell } from './renderer.ts';
 import { vehicleArt } from './vehicle-art.ts';
-import type { PaintedSet, PaintedGround, PaintedProp } from './painted.ts';
+import { texturePattern, type PaintedSet, type PaintedGround, type PaintedProp, type PaintedDecal } from './painted.ts';
 
 /** A rectangle of identical object tiles (cells). */
 interface ObjRect {
@@ -60,8 +60,6 @@ const OPEN_FOR_GLOW = (ch: string) => ch !== '#' && ch !== ' ';
 const OBJECT_CHARS = new Set(['T', 'b', 'v', 'm', 's', 'e', 'x']);
 /** Painted ground: how much of the theme colour is laid over each (daylight) texture. */
 const GROUND_DIM: Record<string, number> = { exterior: 0.42, sidewalk: 0.55, floor: 0.5 };
-/** Painted props: opacity of the neon rim that marks them as cover. */
-const COVER_RIM = 0.75;
 
 /** A rectangle of cells to draw (x1 / y1 exclusive). */
 export interface CellRegion {
@@ -334,22 +332,78 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   // Painted ground: cells of one material are gathered into one path, filled with its texture (anchored to the map,
   // so the texture runs across cells and regions without seams).
   const groundPaths: Partial<Record<PaintedGround, Path2D>> = {};
-  const sideMask = new Uint8Array(painted ? w * h : 0), roadMask = new Uint8Array(painted ? w * h : 0);
+  // which painted ground each cell got (1 road, 2 sidewalk, 3 floor, 4 water): kerbs, decals, shorelines
+  const groundMask = new Uint8Array(painted ? w * h : 0);
+  const GROUND_CODE: Record<PaintedGround, number> = { exterior: 1, sidewalk: 2, floor: 3, water: 4 };
   const nearBuilding = (x: number, y: number) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = T(x + dx, y + dy); if (c === '#' || c === 'W' || c === 'D') return true; }
     return false;
   };
   const paintGround = (x: number, y: number, kind: PaintedGround): boolean => {
-    const tex = painted?.ground[kind] ?? (kind === 'sidewalk' ? painted?.ground.exterior : undefined);
+    const tex = painted?.tex[kind] ?? (kind === 'sidewalk' ? painted?.tex.exterior : undefined);
     if (!tex) return false;
-    const k = painted?.ground[kind] ? kind : 'exterior';
+    const k = painted?.tex[kind] ? kind : 'exterior';
     (groundPaths[k] ??= new Path2D()).rect(x, y, 1 + px, 1 + px);
-    if (k === 'sidewalk') sideMask[y * w + x] = 1;
-    else if (k === 'exterior') roadMask[y * w + x] = 1;
+    groundMask[y * w + x] = GROUND_CODE[k];
     return true;
   };
+  const groundAt = (x: number, y: number) => (x >= 0 && y >= 0 && x < w && y < h ? groundMask[y * w + x] : 0);
   const extGround = (x: number, y: number) => paintGround(x, y, nearBuilding(x, y) ? 'sidewalk' : 'exterior') || asphaltCell(x, y);
   const intGround = (x: number, y: number) => paintGround(x, y, 'floor') || floorCell(x, y);
+
+  // Ground decals (painted): oil, tyre marks, cracks, grime, litter, puddles, manholes and drains, seeded per cell and
+  // clipped to the painted ground (never on walls or grass). They hide the texture's repeat and make each map different.
+  const drawDecals = () => {
+    const decals = painted!.decals;
+    const clip = new Path2D();
+    for (const k of ['exterior', 'sidewalk', 'floor'] as const) if (groundPaths[k]) clip.addPath(groundPaths[k]!);
+    const nearVehicle = (x: number, y: number) => {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (T(x + dx, y + dy) === 'v') return true;
+      return false;
+    };
+    // [kind, weight] per ground: 1 road, 2 sidewalk, 3 floor
+    const table = (g: number, x: number, y: number): Array<[PaintedDecal, number]> =>
+      g === 1
+        ? [['oil', 4 + (nearVehicle(x, y) ? 4 : 0)], ['tyre', 1.5 + (nearVehicle(x, y) ? 3 : 0)], ['crack', 2], ['grime', 2], ['puddle', 2], ['litter', 1],
+           ['manhole', 0.4], ['drain', groundAt(x + 1, y) === 2 || groundAt(x - 1, y) === 2 || groundAt(x, y + 1) === 2 || groundAt(x, y - 1) === 2 ? 1.5 : 0]]
+        : g === 2
+          ? [['litter', 3], ['grime', 3], ['crack', 3], ['oil', 0.5], ['puddle', 1]]
+          : [['grime', 4], ['crack', 3], ['oil', 2], ['litter', 1]];
+    const DENSITY = [0, 0.2, 0.14, 0.1];
+    // size range in cells, opacity range, free rotation
+    const LOOK: Record<PaintedDecal, [number, number, number, number, boolean]> = {
+      oil: [0.7, 1.5, 0.6, 0.9, true], tyre: [1.6, 2.6, 0.35, 0.55, true], crack: [0.8, 1.6, 0.5, 0.75, true], grime: [1.2, 2.4, 0.35, 0.55, true],
+      puddle: [1.0, 2.0, 0.45, 0.65, true], litter: [0.5, 0.9, 1, 1, true], manhole: [0.85, 0.85, 1, 1, true], drain: [0.8, 0.8, 1, 1, false],
+    };
+    ctx.save();
+    ctx.clip(clip);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    for (let y = Y0; y < Y1; y++)
+      for (let x = X0; x < X1; x++) {
+        const g = groundAt(x, y);
+        if (!g || g === 4 || hash(x, y, 300) >= DENSITY[g]) continue;
+        const opts = table(g, x, y).filter(([k, wgt]) => wgt > 0 && decals[k]?.length);
+        const total = opts.reduce((a, [, wgt]) => a + wgt, 0);
+        if (!total) continue;
+        let r = hash(x, y, 301) * total, kind = opts[0][0];
+        for (const [k, wgt] of opts) if ((r -= wgt) < 0) { kind = k; break; }
+        const list = decals[kind]!, img = list[Math.floor(hash(x, y, 302) * list.length) % list.length];
+        const [s0, s1, a0, a1, free] = LOOK[kind];
+        const size = s0 + (s1 - s0) * hash(x, y, 303), k = size / Math.max(img.width, img.height);
+        const fixedPos = kind === 'manhole' || kind === 'drain';
+        const cx = x + 0.5 + (fixedPos ? 0 : (hash(x, y, 304) - 0.5) * 0.6), cy = y + 0.5 + (fixedPos ? 0 : (hash(x, y, 305) - 0.5) * 0.6);
+        let ang = free ? hash(x, y, 306) * Math.PI * 2 : 0;
+        if (kind === 'drain') ang = groundAt(x, y - 1) === 2 || groundAt(x, y + 1) === 2 ? 0 : Math.PI / 2; // along the kerb
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        ctx.globalAlpha = a0 + (a1 - a0) * hash(x, y, 307);
+        ctx.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
+        ctx.restore();
+      }
+    ctx.restore();
+  };
 
   for (let y = Y0; y < Y1; y++)
     for (let x = X0; x < X1; x++) {
@@ -365,33 +419,31 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       } else if (ch === '.') intGround(x, y);
       else if (ch === ',') extGround(x, y);
       else if (ch === 'g' || ch === 't') grassCell(x, y);
-      else if (ch === '~') waterCell(x, y);
+      else if (ch === '~') paintGround(x, y, 'water') || waterCell(x, y);
       else if (ch === '_') carpetCell(x, y);
       else if (isExt(x, y)) extGround(x, y);
       else intGround(x, y);
     }
   for (const [kind, path] of Object.entries(groundPaths) as Array<[PaintedGround, Path2D]>) {
-    const tex = painted!.ground[kind]!;
-    const pat = ctx.createPattern(tex.img, 'repeat');
+    const pat = texturePattern(ctx, painted!.tex[kind]!);
     if (!pat) continue;
-    pat.setTransform(new DOMMatrix().scale(tex.span / tex.img.width));
     ctx.fillStyle = pat;
     ctx.fill(path);
-    // sink the (daylight) photo texture into the theme's night palette
-    ctx.fillStyle = rgba(kind === 'floor' ? th.floor : th.ext, GROUND_DIM[kind]);
+    // sink the (daylight) photo texture into the theme's night palette; water into a deep blue, so it reads as water
+    ctx.fillStyle = kind === 'water' ? 'rgba(8,40,62,0.55)' : rgba(kind === 'floor' ? th.floor : th.ext, GROUND_DIM[kind]);
     ctx.fill(path);
   }
   if (groundPaths.sidewalk) {
     // kerb where the sidewalk meets the road
     const kerb = new Path2D();
-    const at = (m: Uint8Array, x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x] === 1;
+    const road = (x: number, y: number) => groundAt(x, y) === 1;
     for (let y = Y0; y < Y1; y++)
       for (let x = X0; x < X1; x++) {
-        if (!at(sideMask, x, y)) continue;
-        if (at(roadMask, x + 1, y)) { kerb.moveTo(x + 1, y); kerb.lineTo(x + 1, y + 1); }
-        if (at(roadMask, x - 1, y)) { kerb.moveTo(x, y); kerb.lineTo(x, y + 1); }
-        if (at(roadMask, x, y + 1)) { kerb.moveTo(x, y + 1); kerb.lineTo(x + 1, y + 1); }
-        if (at(roadMask, x, y - 1)) { kerb.moveTo(x, y); kerb.lineTo(x + 1, y); }
+        if (groundAt(x, y) !== 2) continue;
+        if (road(x + 1, y)) { kerb.moveTo(x + 1, y); kerb.lineTo(x + 1, y + 1); }
+        if (road(x - 1, y)) { kerb.moveTo(x, y); kerb.lineTo(x, y + 1); }
+        if (road(x, y + 1)) { kerb.moveTo(x, y + 1); kerb.lineTo(x + 1, y + 1); }
+        if (road(x, y - 1)) { kerb.moveTo(x, y); kerb.lineTo(x + 1, y); }
       }
     ctx.strokeStyle = 'rgba(0,0,0,0.55)';
     ctx.lineWidth = 0.09;
@@ -400,6 +452,26 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.lineWidth = 0.03;
     ctx.stroke(kerb);
   }
+
+  if (groundPaths.water) {
+    // shoreline: a dark lip and a thin wet highlight where the water meets anything else
+    const shore = new Path2D();
+    for (let y = Y0; y < Y1; y++)
+      for (let x = X0; x < X1; x++) {
+        if (groundAt(x, y) !== 4) continue;
+        if (T(x, y - 1) !== '~') { shore.moveTo(x, y); shore.lineTo(x + 1, y); }
+        if (T(x, y + 1) !== '~') { shore.moveTo(x, y + 1); shore.lineTo(x + 1, y + 1); }
+        if (T(x - 1, y) !== '~') { shore.moveTo(x, y); shore.lineTo(x, y + 1); }
+        if (T(x + 1, y) !== '~') { shore.moveTo(x + 1, y); shore.lineTo(x + 1, y + 1); }
+      }
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 0.12;
+    ctx.stroke(shore);
+    ctx.strokeStyle = 'rgba(150,215,235,0.22)';
+    ctx.lineWidth = 0.03;
+    ctx.stroke(shore);
+  }
+  if (painted && (groundPaths.exterior || groundPaths.sidewalk || groundPaths.floor)) drawDecals();
 
   // -------------------------------------------------------------------------
   // Ambient occlusion: floors darken toward the walls that enclose them
@@ -1072,25 +1144,14 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.rotate(ang);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    // cover must read at a glance against the busy painted ground: a strong drop shadow lifts the prop off the floor,
-    // then a faint rim in the theme's neon (the colour the walls use for « solid ») outlines it
-    // then a thin neon outline with a soft glow (the colour the walls use for « solid »), like an AR cover tag
+    // cover must read at a glance against the busy painted ground: a wide soft contact shadow hugging the silhouette
+    // (anchors the prop like the walls' ambient occlusion), then the directional drop shadow
     const draw = () => ctx.drawImage(img, -sw / 2, -shh / 2, sw, shh);
-    shadow(sh[0] * 1.3, sh[1] * 1.2, Math.min(0.85, sh[2] + 0.2));
-    draw();
-    const o = Math.max(1, S * 0.03); // outline thickness in device px (shadow offsets ignore the transform)
-    ctx.shadowBlur = 0;
-    ctx.shadowColor = rgba(th.glow, COVER_RIM);
-    for (let k = 0; k < 8; k++) {
-      ctx.shadowOffsetX = Math.cos((k * Math.PI) / 4) * o;
-      ctx.shadowOffsetY = Math.sin((k * Math.PI) / 4) * o;
-      draw();
-    }
     ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
-    ctx.shadowColor = rgba(th.glow, COVER_RIM * 0.6);
-    ctx.shadowBlur = Math.max(2, S * 0.14);
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur = Math.max(2, S * 0.24);
     draw();
-    noShadow();
+    shadow(sh[0] * 1.3, sh[1] * 1.2, Math.min(0.85, sh[2] + 0.2));
     draw();
     ctx.restore();
   };
@@ -1129,9 +1190,12 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   const paintedVehicle = (r: ObjRect): boolean => {
     const vertical = r.h > r.w;
     const L = vertical ? r.h : r.w, Wd = vertical ? r.w : r.h;
-    const img = Wd === 2 && L >= 3 && L <= 5 ? variant('car', r.x0, r.y0) : null;
+    // motorbike (1 wide), car (2 wide, 3-5 long), van / truck (3+ wide, 5+ long)
+    const kind: PaintedProp | null = Wd === 1 && L >= 2 ? 'bike' : Wd === 2 && L >= 3 && L <= 5 ? 'car' : Wd >= 3 && L >= 5 ? 'van' : null;
+    const img = kind ? variant(kind, r.x0, r.y0) : null;
     if (!img) return false;
-    sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.15, Wd - 0.2, (vertical ? Math.PI / 2 : 0) + (hash(r.x0, r.y0, 12) > 0.5 ? Math.PI : 0), [0.22, 0.1, 0.6]);
+    const pad = kind === 'bike' ? [0.3, 0.1] : [0.15, 0.2];
+    sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - pad[0], Wd - pad[1], (vertical ? Math.PI / 2 : 0) + (hash(r.x0, r.y0, 12) > 0.5 ? Math.PI : 0), [0.22, 0.1, 0.6]);
     return true;
   };
 
@@ -1185,6 +1249,8 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   // -------------------------------------------------------------------------
   // Walls: top bevel + glowing faces toward open cells (signature neon look)
   // -------------------------------------------------------------------------
+  const wallTopTex = painted?.tex.walltop;
+  const wallTops = new Path2D(); // painted: the wall tops, filled with the wall texture after the loop
   for (let y = Y0; y < Y1; y++)
     for (let x = X0; x < X1; x++) {
       if (T(x, y) !== '#') continue;
@@ -1192,6 +1258,10 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       ctx.fillRect(x, y, 1 + px, 1 + px);
       ctx.fillStyle = th.wallTop;
       const l = T(x - 1, y) === '#' ? 0 : 0.12, r = T(x + 1, y) === '#' ? 0 : 0.12, t = T(x, y - 1) === '#' ? 0 : 0.12, b = T(x, y + 1) === '#' ? 0 : 0.12;
+      if (wallTopTex) {
+        wallTops.rect(x + l, y + t, 1 - l - r + px, 1 - t - b + px);
+        continue;
+      }
       ctx.fillRect(x + l, y + t, 1 - l - r + px, 1 - t - b + px);
       ctx.strokeStyle = 'rgba(255,255,255,0.035)';
       ctx.lineWidth = 0.03;
@@ -1204,6 +1274,15 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       ctx.stroke();
       ctx.restore();
     }
+  if (wallTopTex) {
+    const pat = texturePattern(ctx, wallTopTex);
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fill(wallTops);
+      ctx.fillStyle = rgba(th.wallTop, 0.4);
+      ctx.fill(wallTops);
+    }
+  }
   const faces = new Path2D();
   for (let y = Y0; y < Y1; y++)
     for (let x = X0; x < X1; x++) {
@@ -1215,13 +1294,14 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     }
   ctx.save();
   ctx.lineCap = 'square';
+  // painted: a quieter neon, the textures carry the look
   ctx.shadowColor = th.glow;
-  ctx.shadowBlur = Math.max(2, S * 0.35);
-  ctx.strokeStyle = rgba(th.glow, 0.55);
+  ctx.shadowBlur = Math.max(2, S * (painted ? 0.2 : 0.35));
+  ctx.strokeStyle = rgba(th.glow, painted ? 0.3 : 0.55);
   ctx.lineWidth = 0.08;
   ctx.stroke(faces);
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = rgba(th.glow, 0.9);
+  ctx.strokeStyle = rgba(th.glow, painted ? 0.55 : 0.9);
   ctx.lineWidth = Math.max(px, 0.03);
   ctx.stroke(faces);
   ctx.restore();

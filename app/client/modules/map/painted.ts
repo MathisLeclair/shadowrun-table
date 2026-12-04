@@ -1,80 +1,92 @@
-// Painted tile set (« Painted » tile style): AI-generated textures and prop sprites (ComfyUI, see
-// tools/tile-assets/README.md) drawn by tileart.ts in place of the procedural art. Everything without an image here
-// keeps the detailed procedural drawing, so a theme can be painted bit by bit.
-import streetAsphalt from './painted/street/asphalt.webp';
-import streetConcrete from './painted/street/concrete.webp';
-import streetSidewalk from './painted/street/sidewalk.webp';
-import crate1 from './painted/street/crate-1.webp';
-import crate2 from './painted/street/crate-2.webp';
-import barrel1 from './painted/street/barrel-1.webp';
-import barrel2 from './painted/street/barrel-2.webp';
-import barrel3 from './painted/street/barrel-3.webp';
-import trash1 from './painted/street/trash-1.webp';
-import trash2 from './painted/street/trash-2.webp';
-import dumpster1 from './painted/street/dumpster-1.webp';
-import car1 from './painted/street/car-1.webp';
-import car2 from './painted/street/car-2.webp';
+// Painted tile set (« Painted » tile style): AI-generated textures, prop sprites and ground decals (ComfyUI, see
+// tools/tile-assets/README.md) drawn by tileart.ts / renderer.ts in place of the procedural art. Everything without an
+// image here keeps the detailed procedural drawing, so a theme can be painted bit by bit.
+//
+// Files are found by name (Vite glob), in painted/<folder>/:
+//   tex-<surface>.webp         seamless texture: exterior (asphalt), sidewalk, floor, water, walltop, door, shutter
+//   prop-<kind>-<n>.webp       sprite, cut out, long props lying left to right: crate, barrel, trash, dumpster, car, van, bike
+//   decal-<kind>-<n>.webp      ground mark, cut out: oil, tyre, crack, grime (dark marks), manhole, drain, litter, puddle
+// A theme reads the files of its folders in order, later folders overriding a key of earlier ones (variants replace).
 
-/** Ground materials: `,` exterior (asphalt), the strip of `,` along buildings (sidewalk), `.` interior floor. */
-export type PaintedGround = 'exterior' | 'sidewalk' | 'floor';
-/** Props: crates / barrels / trash for `c` cells, dumpsters over two `c` cells outside, cars for 2-wide `v`. */
-export type PaintedProp = 'crate' | 'barrel' | 'trash' | 'dumpster' | 'car';
+/** Textured surfaces. */
+export type PaintedSurface = 'exterior' | 'sidewalk' | 'floor' | 'water' | 'walltop' | 'door' | 'shutter';
+/** Ground surfaces (tileart's ground pass). */
+export type PaintedGround = 'exterior' | 'sidewalk' | 'floor' | 'water';
+export type PaintedProp = 'crate' | 'barrel' | 'trash' | 'dumpster' | 'car' | 'van' | 'bike';
+export type PaintedDecal = 'oil' | 'tyre' | 'crack' | 'grime' | 'manhole' | 'drain' | 'litter' | 'puddle';
 
 export interface PaintedTexture {
   img: HTMLImageElement;
   /** Cells covered by one repeat of the texture. */
   span: number;
 }
-/** A loaded tile set for one theme. Props: variants, long props lie lengthwise left to right. */
+/** A loaded tile set for one theme. */
 export interface PaintedSet {
-  ground: Partial<Record<PaintedGround, PaintedTexture>>;
+  tex: Partial<Record<PaintedSurface, PaintedTexture>>;
   props: Partial<Record<PaintedProp, HTMLImageElement[]>>;
+  decals: Partial<Record<PaintedDecal, HTMLImageElement[]>>;
 }
+
+/** Cells per texture repeat. */
+const SPAN: Record<PaintedSurface, number> = { exterior: 6, sidewalk: 4, floor: 6, water: 4, walltop: 3, door: 1, shutter: 1 };
+/** Theme → folders under painted/ (base first). */
+const THEME_FOLDERS: Record<string, string[]> = { street: ['street'], industrial: ['street', 'industrial'] };
+export const PAINTED_THEMES = Object.keys(THEME_FOLDERS);
+
+const FILES = import.meta.glob('./painted/*/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 interface SetSource {
-  ground: Partial<Record<PaintedGround, { url: string; span: number }>>;
+  tex: Partial<Record<PaintedSurface, string>>;
   props: Partial<Record<PaintedProp, string[]>>;
+  decals: Partial<Record<PaintedDecal, string[]>>;
 }
-const STREET: SetSource = {
-  ground: {
-    exterior: { url: streetAsphalt, span: 6 },
-    sidewalk: { url: streetSidewalk, span: 4 },
-    floor: { url: streetConcrete, span: 6 },
-  },
-  props: {
-    crate: [crate1, crate2],
-    barrel: [barrel1, barrel2, barrel3],
-    trash: [trash1, trash2],
-    dumpster: [dumpster1],
-    car: [car1, car2],
-  },
-};
-/** Themes with a painted set (others draw exactly like « Detailed »). */
-const SOURCES: Record<string, SetSource> = { street: STREET, industrial: STREET };
-export const PAINTED_THEMES = Object.keys(SOURCES);
+function sourceFor(theme: string): SetSource | null {
+  const folders = THEME_FOLDERS[theme];
+  if (!folders) return null;
+  const src: SetSource = { tex: {}, props: {}, decals: {} };
+  for (const folder of folders) {
+    const lists: { props: Record<string, string[]>; decals: Record<string, string[]> } = { props: {}, decals: {} };
+    for (const [path, url] of Object.entries(FILES).sort(([a], [b]) => a.localeCompare(b))) {
+      const m = /^\.\/painted\/([^/]+)\/(tex|prop|decal)-([a-z]+)(?:-\d+)?\.webp$/.exec(path);
+      if (!m || m[1] !== folder) continue;
+      const [, , kind, key] = m;
+      if (kind === 'tex') src.tex[key as PaintedSurface] = url;
+      else (lists[kind === 'prop' ? 'props' : 'decals'][key] ??= []).push(url);
+    }
+    Object.assign(src.props, lists.props);
+    Object.assign(src.decals, lists.decals);
+  }
+  return src;
+}
 
-const loaded = new Map<SetSource, PaintedSet | 'loading' | 'failed'>();
+const loaded = new Map<string, PaintedSet | 'loading' | 'failed'>();
 const waiters = new Set<() => void>();
 
-function load(src: SetSource): void {
-  loaded.set(src, 'loading');
-  const urls = [...Object.values(src.ground).map((g) => g!.url), ...Object.values(src.props).flat() as string[]];
+function load(theme: string, src: SetSource): void {
+  loaded.set(theme, 'loading');
+  const urls = [...new Set([...Object.values(src.tex), ...Object.values(src.props).flat(), ...Object.values(src.decals).flat()] as string[])];
   const imgs = new Map<string, HTMLImageElement>();
   let left = urls.length;
   const done = () => {
     if (--left > 0) return;
     if ([...imgs.values()].some((i) => !i.naturalWidth)) {
-      loaded.set(src, 'failed');
-      console.warn('[map] painted tile set failed to load');
+      loaded.set(theme, 'failed');
+      console.warn('[map] painted tile set failed to load', theme);
     } else {
-      const set: PaintedSet = { ground: {}, props: {} };
-      for (const [k, g] of Object.entries(src.ground)) set.ground[k as PaintedGround] = { img: imgs.get(g!.url)!, span: g!.span };
+      const set: PaintedSet = { tex: {}, props: {}, decals: {} };
+      for (const [k, url] of Object.entries(src.tex)) set.tex[k as PaintedSurface] = { img: imgs.get(url!)!, span: SPAN[k as PaintedSurface] };
       for (const [k, list] of Object.entries(src.props)) set.props[k as PaintedProp] = (list as string[]).map((u) => imgs.get(u)!);
-      loaded.set(src, set);
+      for (const [k, list] of Object.entries(src.decals)) set.decals[k as PaintedDecal] = (list as string[]).map((u) => imgs.get(u)!);
+      loaded.set(theme, set);
     }
     for (const f of waiters) f();
     waiters.clear();
   };
+  if (!left) {
+    left = 1;
+    done();
+    return;
+  }
   for (const url of urls) {
     const img = new Image();
     img.decoding = 'async';
@@ -89,12 +101,25 @@ function load(src: SetSource): void {
  * failure): draw the detailed art then. onReady runs once when a set that was loading arrives.
  */
 export function paintedSet(theme: string, onReady?: () => void): PaintedSet | null {
-  const src = SOURCES[theme];
-  if (!src) return null;
-  const st = loaded.get(src);
+  const st = loaded.get(theme);
   if (st && typeof st === 'object') return st;
   if (st === 'failed') return null;
+  const src = st ? null : sourceFor(theme);
+  if (!st && !src) return null;
   if (onReady) waiters.add(onReady);
-  if (!st) load(src);
+  if (!st) load(theme, src!);
   return null;
+}
+
+/** Repeating pattern of a texture, anchored to cell (0, 0) in a context whose unit is one cell. Cached per context. */
+const patterns = new WeakMap<CanvasRenderingContext2D, Map<HTMLImageElement, CanvasPattern | null>>();
+export function texturePattern(ctx: CanvasRenderingContext2D, tex: PaintedTexture): CanvasPattern | null {
+  let m = patterns.get(ctx);
+  if (!m) patterns.set(ctx, (m = new Map()));
+  if (!m.has(tex.img)) {
+    const pat = ctx.createPattern(tex.img, 'repeat');
+    pat?.setTransform(new DOMMatrix().scale(tex.span / tex.img.width));
+    m.set(tex.img, pat);
+  }
+  return m.get(tex.img)!;
 }

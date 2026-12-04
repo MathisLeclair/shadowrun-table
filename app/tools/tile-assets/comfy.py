@@ -10,6 +10,8 @@ STYLE_TEX = ('seamless tileable texture, orthographic top-down view looking stra
 STYLE_PROP = ('orthographic top-down view looking straight down from directly above, single object centred, '
               'game asset for a tabletop RPG battlemap, isolated on a plain flat light grey background, no cast shadow, '
               'even soft lighting, gritty realistic painted style, high detail, cyberpunk 2080')
+STYLE_DECAL = ('orthographic top-down view looking straight down, isolated on a pure white background, flat, no shadow, '
+               'no perspective, high detail, gritty realistic')
 NEG_MOSS = 'perspective, three-quarter view, side view, isometric, horizon, cast shadow, text, watermark, blurry, low quality'
 
 

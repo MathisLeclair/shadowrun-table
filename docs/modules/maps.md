@@ -73,13 +73,19 @@ types don't say:
 The tiles are drawn in the browser (`renderer.ts` → `drawStaticMap`), in one of three styles chosen per browser
 (`localStorage` `sr.map.tileStyle`, map toolbar selector): `classic` (flat colours), `detailed` (procedural: textured
 floors, a rectangle of identical object tiles is one object — 4×2 `v` a car, 1×3 `b` a sofa — `tileart.ts`) and
-`painted` (beta): `detailed` plus AI-generated textures and prop sprites where the map's theme has a painted set
-(`painted.ts`, images in `client/modules/map/painted/<theme>/`, made with ComfyUI by
-[tools/tile-assets/](../../app/tools/tile-assets/README.md)). Street and industrial themes for now: `,` asphalt, the
-`,` strip along buildings a sidewalk with a kerb, `.` concrete, `c` crates / barrels / trash bags (two `c` side by side
-outdoors may become a dumpster), 2-wide `v` of length 3-5 a car; everything else stays procedural. Painted props get a strong
-drop shadow and a thin outline in the theme's neon (the walls' « solid » colour) so cover reads at a glance against the
-busy textures. Until the images are loaded the detailed art shows, then the map redraws.
+`painted` (beta): `detailed` plus AI-generated art wherever the map's theme has a painted set (`painted.ts`, images
+in `client/modules/map/painted/<folder>/` found by file name, made with ComfyUI by
+[tools/tile-assets/](../../app/tools/tile-assets/README.md)). Street and industrial themes for now:
+- ground textures: `,` asphalt, the `,` strip along buildings a sidewalk with a kerb, `.` concrete, `~` water with a
+  shoreline; seeded **decals** on top (oil, tyre marks, cracks, grime, puddles, litter, manholes, drains by the kerb),
+  clipped to the painted ground, so the textures don't visibly repeat;
+- props: `c` crates / barrels / trash bags (two `c` side by side outdoors may become a dumpster), `v` motorbikes
+  (1 wide), cars (2 wide, 3-5 long), vans (3+ wide, 5+ long); props get a soft contact shadow and a drop shadow;
+- walls: textured tops and a quieter neon edge; doors and shutters: textured slabs that slide into the wall / roll up
+  when open, with a status light on the jamb (green open, amber closed, red locked) — drawn each frame by
+  `MapRenderer.drawPaintedDoor`; gates and secret doors keep the drawn look;
+- everything else stays procedural, and vehicle interiors keep their own art. Until the images are loaded the
+  detailed art shows, then the map redraws.
 
 The tile art is pre-rendered into `layers.static` (at most 48 px per cell). When the view shows cells bigger than that,
 the renderer redraws just the visible area (+15 % margin) at screen resolution once the view has been still for

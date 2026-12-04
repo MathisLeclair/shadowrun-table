@@ -10,7 +10,7 @@ import { derive } from '/shared/sr5.ts';
 import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
 import { drawDetailedMap, type CellRegion } from './tileart.ts';
-import { paintedSet } from './painted.ts';
+import { paintedSet, texturePattern, type PaintedTexture } from './painted.ts';
 import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
 import type { FittingInfo } from '/shared/interiors.ts';
 import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
@@ -2018,6 +2018,16 @@ export class MapRenderer {
     const secret = d.kind === 'secret';
     if (secret && !gm && d.state !== 'open') return;
     const color = secret ? '#e0468f' : d.kind === 'shutter' ? '#e0a63f' : d.kind === 'gate' ? '#9aa8b6' : th.glow;
+    // painted style: textured sliding doors and shutters (gates and secret doors keep the drawn look)
+    const map = this.scene?.map;
+    if (!secret && d.kind !== 'gate' && getTileStyle() === 'painted' && map && !map.interior) {
+      const ps = paintedSet(map.theme && THEMES[map.theme] ? map.theme : 'street');
+      const tex = d.kind === 'shutter' ? ps?.tex.shutter : ps?.tex.door;
+      if (tex) {
+        this.drawPaintedDoor(ctx, d, horiz, th, tex);
+        return;
+      }
+    }
     ctx.save();
     ctx.translate(x + 0.5, y + 0.5);
     if (!horiz) ctx.rotate(Math.PI / 2);
@@ -2094,6 +2104,65 @@ export class MapRenderer {
         ctx.fillStyle = '#1a1206';
         ctx.fillRect(-0.02, -0.02, 0.04, 0.08);
       }
+    }
+    ctx.restore();
+  }
+
+  /** Painted door: a textured slab that slides into the wall when open (a shutter rolls up into a thin housing), with a
+   * status light on the jamb (green open, amber closed, red locked) and the padlock when locked. */
+  drawPaintedDoor(ctx: CanvasRenderingContext2D, d: MapDoor, horiz: boolean, th: ThemeColors, tex: PaintedTexture): void {
+    const open = d.state === 'open';
+    ctx.save();
+    ctx.translate(d.x + 0.5, d.y + 0.5);
+    if (!horiz) ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = th.wall;
+    ctx.fillRect(-0.5, -0.2, 0.1, 0.4);
+    ctx.fillRect(0.4, -0.2, 0.1, 0.4);
+    const pat = texturePattern(ctx, tex);
+    const slab = (x: number, y: number, w: number, h: number, dim: number) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(x + 0.02, y + 0.03, w, h);
+      ctx.fillStyle = pat || '#4a525c';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = rgba(th.wall, dim);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.lineWidth = 0.025;
+      ctx.strokeRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(220,230,240,0.18)';
+      ctx.beginPath(); ctx.moveTo(x, y + 0.012); ctx.lineTo(x + w, y + 0.012); ctx.stroke();
+    };
+    if (d.kind === 'shutter') {
+      if (open) slab(-0.42, -0.05, 0.84, 0.1, 0.35); // rolled up in its housing
+      else slab(-0.42, -0.13, 0.84, 0.26, 0.2);
+    } else {
+      // sliding slab, clipped to the opening: open, only its edge shows at the jamb
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-0.4, -0.5, 0.8, 1);
+      ctx.clip();
+      slab(-0.42 + (open ? 0.66 : 0), -0.1, 0.84, 0.2, 0.15);
+      ctx.restore();
+    }
+    const led = open ? '#4fd17a' : d.state === 'locked' ? '#e05c5c' : '#e0a63f';
+    ctx.shadowColor = led;
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = led;
+    ctx.beginPath();
+    ctx.arc(0.45, -0.13, 0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (d.state === 'locked') {
+      if (!horiz) ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = '#e0a63f';
+      ctx.strokeStyle = '#e0a63f';
+      ctx.lineWidth = 0.05;
+      ctx.beginPath();
+      ctx.arc(0, -0.08, 0.09, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillRect(-0.13, -0.08, 0.26, 0.2);
+      ctx.fillStyle = '#1a1206';
+      ctx.fillRect(-0.02, -0.02, 0.04, 0.08);
     }
     ctx.restore();
   }

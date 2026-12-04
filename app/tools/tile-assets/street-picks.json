@@ -1,14 +1,31 @@
 {
   "textures": {
-    "asphalt": "flat_seamless_moss30_tex_asphalt",
-    "concrete": "flat_seamless_moss_tex_concrete",
-    "sidewalk": "flat_seamless_moss_tex_sidewalk"
+    "exterior": "flat_seamless_moss_tex_asphalt_42",
+    "floor": "flat_seamless_moss_tex_concrete_42",
+    "water": "flat_seamless_moss_tex_water_42",
+    "walltop": "flat_seamless_zimage_tex_walltop-concrete_11",
+    "door": "moss_tex_door-steel_11",
+    "shutter": "zimage_tex_shutter_11"
   },
   "props": {
     "crate": ["prop_crate_11", "moss_prop_crate"],
     "barrel": ["prop2_barrel_7", "moss_prop_barrel", "prop_barrel_11"],
     "trash": ["prop_trash_11", "moss30_prop_trash"],
     "dumpster": ["moss30_prop_dumpster"],
-    "car": ["moss30_prop_car", "prop_car_11"]
-  }
+    "car": ["zimage_prop_car-sport_11", "zimage_prop_car-security_42", "zimage_prop_car-street_11",
+            "moss_prop_car-security_11", "moss_prop_car-street_42", "moss_prop_car-corp_11"],
+    "van": ["moss_prop_van_11", "moss_prop_van_42"],
+    "bike": ["moss_prop_bike_11", "moss_prop_bike_42"]
+  },
+  "decals": {
+    "oil": ["proc_decal_oil_1", "proc_decal_oil_2", "proc_decal_oil_3"],
+    "tyre": ["proc_decal_tyre_1", "proc_decal_tyre_2", "proc_decal_tyre_3"],
+    "crack": ["proc_decal_crack_1", "proc_decal_crack_2", "proc_decal_crack_3"],
+    "grime": ["proc_decal_grime_1", "proc_decal_grime_2", "proc_decal_grime_3"],
+    "manhole": ["zimage_prop_manhole_11", "moss_prop_manhole_42"],
+    "drain": ["moss_prop_drain_11", "moss_prop_drain_42rot", "zimage_prop_drain_11rot"],
+    "litter": ["moss_prop_litter_11", "zimage_prop_litter_11"],
+    "puddle": ["proc_decal_puddle_1", "proc_decal_puddle_2", "proc_decal_puddle_3"]
+  },
+  "luma": ["oil", "tyre", "crack", "grime", "puddle"]
 }
