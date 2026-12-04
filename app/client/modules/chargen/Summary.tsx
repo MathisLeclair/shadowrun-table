@@ -12,6 +12,7 @@ import type { ChargenIssue, ChargenResult, RulesCtx } from './types.ts';
 
 const KARMA_LABELS: Record<string, string> = {
   qualities: tk('Positive Qualities'),
+  martialArts: tk('Martial arts'),
   attributes: tk('Attributes'),
   skills: tk('Skills'),
   specializations: tk('Specializations'),

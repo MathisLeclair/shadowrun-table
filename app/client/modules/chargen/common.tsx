@@ -5,7 +5,7 @@ import { useCatalog } from '../../lib/net.ts';
 import { t, tk, getLang, fmtNumber, fmtNuyen, fmtDate, metatypeLabel } from '../../lib/i18n.ts';
 import { compute, normalizeDraft, issuesByStep, issueText as sharedIssueText, MAGIC_TYPES } from '/shared/chargen.ts';
 import * as rules from '../shop/rules.ts';
-import { useShopCatalog } from '../shop/common.tsx';
+import { useShopCatalog, useMartialCatalog } from '../shop/common.tsx';
 import type { CatalogFile, ChargenDraft, DraftData, DraftStatus, GameView } from '../../../shared/types.ts';
 /** MAGIC_TYPES of shared/chargen.js, indexed by any magic type id. */
 const MAGIC_TYPE_DEFS = MAGIC_TYPES as Record<string, { label: string }>;
@@ -59,14 +59,16 @@ export function useRulesCtx(game: GameView | null | undefined): RulesCtx {
   const qualities = useCatalog<LooseCatalogItem>('qualities');
   const spells = useCatalog<LooseCatalogItem>('spells');
   const powers = useCatalog<LooseCatalogItem>('powers');
+  const martial = useMartialCatalog<LooseCatalogItem>();
   const settings = game?.chargen?.settings;
   return useMemo(() => {
-    const ready = !!shop && qualities.length > 0 && spells.length > 0 && powers.length > 0;
+    const ready = !!shop && qualities.length > 0 && spells.length > 0 && powers.length > 0 && !!martial;
     const extra = new Map<string, { item: LooseCatalogItem; file: CatalogFile }>();
     for (const [file, list] of [
       ['qualities', qualities],
       ['spells', spells],
       ['powers', powers],
+      ['martialarts', martial || []],
     ] as const)
       for (const it of list) extra.set(it.id, { item: it, file });
     const lookup = (id: string) => {
@@ -76,8 +78,8 @@ export function useRulesCtx(game: GameView | null | undefined): RulesCtx {
     };
     const ctx: RulesCtx['ctx'] = { rules, settings: settings || {} };
     if (ready) ctx.lookup = lookup;
-    return { ctx, ready, shop, qualities, spells, powers, lookup };
-  }, [shop, qualities, spells, powers, settings]);
+    return { ctx, ready, shop, qualities, spells, powers, martial: martial || [], lookup };
+  }, [shop, qualities, spells, powers, martial, settings]);
 }
 
 /** compute() memoized on the data object. */

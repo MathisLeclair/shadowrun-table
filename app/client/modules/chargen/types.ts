@@ -38,6 +38,8 @@ export interface RulesCtx {
   qualities: LooseCatalogItem[];
   spells: LooseCatalogItem[];
   powers: LooseCatalogItem[];
+  /** Martial art styles (data/catalog/martialarts.json). */
+  martial: LooseCatalogItem[];
   lookup: (id: string) => { item: LooseCatalogItem; file: CatalogFile } | null;
 }
 

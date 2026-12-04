@@ -16,6 +16,9 @@ power point 5. Initiation options (group, ordeal, schooling) each lower the karm
 Kind `martialArt` (`MARTIAL_RULES`, `costFor` / `timeFor` / `martialInstructionCost`). `from` / `to` = techniques known in
 the style before / after the training; `CostOptions.style` = the style itself is new.
 
+At character creation (same page): one style only, 5 techniques at most, same karma; see
+[modules/chargen.md](../modules/chargen.md) (Martial arts step).
+
 | | Karma | Time | Instruction |
 |---|---|---|---|
 | New style (first technique included) | catalog `stats.karma` (7; Way of Unified Mana 15) | 1 month | 2,500¥ |
