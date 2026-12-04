@@ -1079,6 +1079,9 @@ function gunneryOptions(ctx: ActionContext, owner: Actor, weapon: Loose, passive
   if (plan.roller.kind === 'pilot') {
     internal.basePool = { pool: plan.roller.pool, parts: plan.roller.lines.map((l) => `${l.label} ${l.value}`) };
     internal.author = vehicle.name;
+    // Its own recoil count (SR5 p. 175: recoil is the shooter's), on its tracker entry.
+    const droneEntry = ctx.state.combat?.active ? ctx.state.combat.entries.find((e) => e.kind === 'drone' && e.vehicleId === vehicle.id && !e.out) : null;
+    if (droneEntry) internal.recoilEntryId = droneEntry.id;
     payload.explode = false; // a drone has no Edge
   } else {
     payload.attr = plan.roller.attr;

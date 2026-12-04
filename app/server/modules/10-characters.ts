@@ -27,7 +27,7 @@ import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
 import { recordAction, recoilEntry } from '../lib/combat-actions.ts';
-import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty } from '../../shared/recoil.ts';
+import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, ignoresRecoil } from '../../shared/recoil.ts';
 import { splitPool, fullDefenseChoices, fullDefenseLabel } from '../../shared/combat.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
@@ -1148,6 +1148,8 @@ export type RollPayload = {
   ammoOverride?: boolean;
   /** Bipod / tripod (shared/recoil.ts): true deploys it before firing (its action counted in combat), false folds it. */
   deploy?: boolean;
+  /** Take Aim (SR5 p. 166): how many of the entry's aim bonuses go to the Accuracy (the rest: dice). */
+  aimAccuracy?: number;
   skillId?: string | null;
   attr?: string | null;
   attr2?: string | null;
@@ -1191,6 +1193,8 @@ export type RollInternal = {
   limitBonus?: RollBonusLine[];
   /** A mounted weapon's recoil compensation base instead of 1 + STR/3: the vehicle's Body (SR5 p. 176, 33-attacks gunneryOptions). */
   recoilMount?: { label: string; value: number };
+  /** The tracker entry for the recoil count and Take Aim: a drone firing by itself uses its own (33-attacks gunneryOptions). */
+  recoilEntryId?: string;
   /**
    * Multiple Attacks (SR5 p. 196): this roll is attack `index` (0-based) of `of`; the pool, every modifier and Edge counted, is
    * split as evenly as possible (shared/combat.ts splitPool). The Edge point is spent once, by the first attack.
@@ -1387,7 +1391,9 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   let recoil: { comp: number; fired: number; penalty: number; parts: Array<[string, number]> } | null = null;
   let recoilAfter: number | null = null;
   let deployedNow: 'bipod' | 'tripod' | null = null;
-  if (actor && weapon && shot?.kind === 'ammo' && shot.rounds > 0 && !weapon.id.endsWith(STRIKE_SUFFIX)) {
+  // The tracker entry whose count this attack uses: the actor's, or the drone's own when it fires by itself (33-attacks).
+  const trackEntry = () => (internal.recoilEntryId ? ctx.state.combat?.entries.find((e) => e.id === internal.recoilEntryId && !e.out) || null : actor ? recoilEntry(ctx, actor.id) : null);
+  if (actor && weapon && shot?.kind === 'ammo' && shot.rounds > 0 && !weapon.id.endsWith(STRIKE_SUFFIX) && !ignoresRecoil(shot.mode)) {
     const dep = deployableOf(weapon);
     const own = (actor.weapons || []).find((x) => x?.id === weapon!.id);
     if (dep && own && payload.deploy !== undefined && payload.deploy !== null && !!payload.deploy !== !!own.deployed) {
@@ -1399,7 +1405,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
         recordAction(ctx, { actorId: actor.id }, { type, label: { t: dep.kind === 'tripod' ? tk('Deploy tripod') : tk('Deploy bipod') }, auto: true });
       } else delete own.deployed;
     }
-    const entry = recoilEntry(ctx, actor.id);
+    const entry = trackEntry();
     const count = recoilCount({ before: Number(entry?.recoil) || 0, rounds: shot.rounds, single: shot.mode === 'SS', of: internal.split?.of, index: internal.split?.index });
     const comp = recoilComp(actor, own || weapon, { deployed: !!(own || weapon).deployed, mount: internal.recoilMount || null });
     recoil = { comp: comp.total, fired: count.fired, penalty: recoilPenalty(comp.total, count.fired), parts: comp.parts };
@@ -1407,6 +1413,18 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     if (recoil.penalty) {
       pool += recoil.penalty;
       parts.push(`recoil −${Math.abs(recoil.penalty)}`);
+    }
+  }
+  // Take Aim (SR5 p. 166): the Take Aim actions in a row of the tracker entry, at most WIL/2, on the dice (`aimAccuracy` of
+  // them on the Accuracy) of a ranged weapon attack (firearm, bow, throwing weapon). Used up by this attack (all of Multiple
+  // Attacks share it: before the split).
+  let aim: { dice: number; accuracy: number } | null = null;
+  const aimEntry = actor && weapon && weapon.kind === 'ranged' && !base ? trackEntry() : null;
+  if (aimEntry?.aim) {
+    aim = aimBonus(aimEntry.aim, attr(actor, 'WIL'), clampInt(payload.aimAccuracy, 0, 20));
+    if (aim.dice) {
+      pool += aim.dice;
+      parts.push(`Take Aim +${aim.dice}`);
     }
   }
   const explode = !!payload.explode;
@@ -1459,6 +1477,10 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
         if (applied.length) limitBreakdown = [`${LIMIT_LABEL[defaultLimit]} ${lim.base}`, ...applied.map((l: Loose) => `${l.mod.source.name} ${l.value >= 0 ? '+' : '−'}${Math.abs(l.value)}`)].join(' + ');
       }
     }
+    if (auto !== null && weapon && aim?.accuracy) {
+      limitBreakdown = `${limitBreakdown || `Accuracy ${auto}`} + Take Aim +${aim.accuracy}`;
+      auto += aim.accuracy;
+    }
     // Vehicle limits (34-vehicles, trusted): Handling / Speed / Sensor in place of the computed limit, + control rig, max Data Processing.
     const adj = internal.limitAdjust;
     if (adj) {
@@ -1492,8 +1514,9 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   if (explode && !laterSplit) actor!.edge.current -= 1;
   const fire0 = shot ? applyShot(actor!, weapon!, shot) : null;
   const fire = fire0 && recoil ? { ...fire0, recoil, ...(deployedNow ? { deployed: deployedNow } : {}) } : fire0;
+  if (aimEntry?.aim && (!internal.split || internal.split.index === internal.split.of - 1)) delete aimEntry.aim;
   if (recoilAfter !== null && actor) {
-    const entry = recoilEntry(ctx, actor.id);
+    const entry = trackEntry();
     if (entry) {
       if (recoilAfter) entry.recoil = recoilAfter;
       else delete entry.recoil;

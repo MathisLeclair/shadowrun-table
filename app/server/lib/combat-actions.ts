@@ -59,6 +59,9 @@ export function recordAction(ctx: ActionContext, who: ActionTaker, spec: ActionS
   if (list.length > MAX_SPENT) list.splice(0, list.length - MAX_SPENT);
   // A Simple or Complex Action other than shooting brings the gun back under control: the recoil count starts over (SR5 p. 175).
   if ((spec.type === 'simple' || spec.type === 'complex') && !spec.fire && e.recoil) delete e.recoil;
+  // Take Aim (SR5 p. 166): counted; any other action, a Free one included, loses the aim (an attack uses it first: performRoll).
+  if (spec.actionId === 'take-aim') e.aim = Math.min(20, (Number(e.aim) || 0) + 1);
+  else if (e.aim) delete e.aim;
   for (const fn of actionHooks) {
     try {
       fn(ctx, e, spec);

@@ -126,3 +126,18 @@ export function foldDeployed(actor: { weapons?: Array<Partial<Weapon> | null> } 
   }
   return changed;
 }
+
+/** Most Take Aim bonus (SR5 p. 166): half Willpower, rounded up. */
+export const aimCap = (wil: number): number => Math.ceil(Math.max(0, wil) / 2);
+/**
+ * Take Aim bonus of an attack (SR5 p. 166): `aims` actions in a row, capped at WIL/2; `onAccuracy` of them go to the Accuracy,
+ * the rest to the dice pool.
+ */
+export function aimBonus(aims: number, wil: number, onAccuracy = 0): { dice: number; accuracy: number } {
+  const n = Math.min(Math.max(0, Math.round(aims) || 0), aimCap(wil));
+  const accuracy = Math.min(n, Math.max(0, Math.round(onAccuracy) || 0));
+  return { dice: n - accuracy, accuracy };
+}
+
+/** Suppressive fire ignores recoil (SR5 p. 179, Firing Mode Table « No Recoil »): no penalty, nothing counted. */
+export const ignoresRecoil = (mode: string | null | undefined): boolean => mode === 'SUP';
