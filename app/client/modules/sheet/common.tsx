@@ -129,7 +129,7 @@ export function Overlay({ title, onClose, width = 560, children, actions, classN
 // Roll labels and breakdowns are stored as text ('Defense', 'Agility + Logic', 'Pistols 4 + AGI 5 + spec. +2', older French
 // entries 'Défense', '6 dés', 'Pistolets 4 + AGI 5 + spé. +2'): every viewer sees them in their own language through these helpers.
 // Terms the server/dialogs put in breakdowns (UI keys, translated when shown).
-export const ROLL_TERMS = [tk('spec.'), tk('mod.'), tk('wounds'), tk('defaulting'), tk('bonus'), tk('recoil'), tk('armor'), tk('accessories'),
+export const ROLL_TERMS = [tk('spec.'), tk('mod.'), tk('wounds'), tk('defaulting'), tk('bonus'), tk('recoil'), tk('Take Aim'), tk('armor'), tk('accessories'),
   tk('AP'), tk('bought dice'), tk('overpay'), tk('Loyalty'), tk('Connection'), tk('Etiquette'), tk('Negotiation'),
   // environment modifier of an attack: « env. (range, light) −6 »
   tk('env.'), tk('range'), tk('visibility'), tk('light'), tk('wind'), tk('blind fire'),

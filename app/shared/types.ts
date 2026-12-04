@@ -1606,6 +1606,11 @@ export interface CombatEntry {
    * across passes and Combat Turns.
    */
   recoil?: number;
+  /**
+   * Take Aim actions in a row (SR5 p. 166): +1 die or +1 Accuracy each on the next weapon attack, at most WIL/2 (rounded up).
+   * Any other action (a Free one too) loses them; the attack uses them up (shared/recoil.ts aimBonus).
+   */
+  aim?: number;
   acted: boolean;
   delayed: boolean;
   /** GM only until revealed. */

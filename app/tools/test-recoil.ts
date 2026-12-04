@@ -3,7 +3,7 @@
 // count on the tracker entry, the reset by an action other than shooting, a bipod deployed / folded when the token moves.
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
-import { weaponRc, recoilComp, recoilCount, recoilPenalty, deployableOf, deployAction, hasGyroMount } from '../shared/recoil.ts';
+import { weaponRc, recoilComp, recoilCount, recoilPenalty, deployableOf, deployAction, hasGyroMount, aimBonus, aimCap, ignoresRecoil } from '../shared/recoil.ts';
 import type { Actor, FireInfo } from '../shared/types.ts';
 
 let failures = 0;
@@ -61,6 +61,14 @@ await test('book examples (SR5 p. 176): Wombat, Full Deck, Twin-Gun Teddy', () =
   assert.deepEqual(recoilCount({ before: 5, rounds: 1, single: true }), { fired: 1, after: 5 });
   // A mounted weapon: the vehicle's Body + RC (p. 176), no free point, no STR.
   assert.deepEqual(recoilComp(strActor(9), { rc: 2 }, { mount: { label: 'Body', value: 12 } }).parts, [['Body', 12], ['RC', 2]]);
+});
+
+await test('Take Aim (SR5 p. 166): +1 per action, at most WIL/2, dice or Accuracy; suppressive fire ignores recoil (p. 179)', () => {
+  assert.deepEqual([aimCap(3), aimCap(4), aimCap(5)], [2, 2, 3]);
+  assert.deepEqual(aimBonus(3, 3), { dice: 2, accuracy: 0 }, 'capped at WIL/2');
+  assert.deepEqual(aimBonus(2, 6, 1), { dice: 1, accuracy: 1 });
+  assert.deepEqual(aimBonus(1, 6, 5), { dice: 0, accuracy: 1 });
+  assert.ok(ignoresRecoil('SUP') && !ignoresRecoil('FA') && !ignoresRecoil('SS'));
 });
 
 console.log('Server (port 3279)');
@@ -139,6 +147,45 @@ try {
     assert.equal(w().deployed, undefined, 'moving folds it');
     const folded = await jane.send<Roll>('dice/roll', { actorId: 'pc_jane', weaponId: strike.id, skillId: strike.skill, fireMode: 'SA' });
     assert.equal(folded.fire!.recoil!.comp, 3, 'folded: shock pad only');
+  });
+  await test('Take Aim: +1 die per action (Jane WIL 3: at most 2), or Accuracy; used up by the attack; any other action, a Free one too, loses it', async () => {
+    const take = () => jane.send('combat/spend', { entryId: entry().id, actionId: 'take-aim' });
+    await jane.send('combat/spend', { entryId: entry().id, actionId: 'take-cover' }); // recoil count back to 0: same footing for both rolls
+    const plain = await jane.send<Roll & { limit: number }>('dice/roll', { actorId: 'pc_jane', weaponId: strike.id, skillId: strike.skill, fireMode: 'SA' });
+    await take();
+    await take();
+    await take();
+    await settle();
+    assert.equal(entry().aim, 3);
+    assert.equal(entry().recoil, undefined, 'Take Aim also resets the recoil count');
+    const r = await jane.send<Roll & { limit: number }>('dice/roll', { actorId: 'pc_jane', weaponId: strike.id, skillId: strike.skill, fireMode: 'SA', aimAccuracy: 1 });
+    assert.match(r.breakdown, /Take Aim \+1/);
+    assert.equal(r.pool, plain.pool + 1);
+    assert.equal(r.limit, plain.limit + 1, '+1 Accuracy');
+    await settle();
+    assert.equal(entry().aim, undefined, 'used up');
+    await take();
+    await jane.send('combat/spend', { entryId: entry().id, actionId: 'drop-prone' });
+    await settle();
+    assert.equal(entry().aim, undefined, 'a Free Action loses it');
+  });
+
+  await test('Quick Draw (draw and fire) keeps the recoil count; suppressive fire neither pays nor adds recoil', async () => {
+    await gm.send('weapon/reload', { actorId: 'pc_jane', weaponId: enfield.id, free: true });
+    await fireEnfield();
+    await settle();
+    const before = entry().recoil!;
+    assert.ok(before > 0);
+    await jane.send('combat/spend', { entryId: entry().id, actionId: 'quick-draw' });
+    await settle();
+    assert.equal(entry().recoil, before);
+    const alpha = gm.state.actors.pc_anthony.weapons.find((w) => w.name === 'Ares Alpha')!;
+    const { fireOptions } = await import('../client/modules/sheet/inventory.ts');
+    if (fireOptions(alpha).some((o) => o.id === 'SUP')) {
+      const sup = await gm.send<Roll>('dice/roll', { actorId: 'pc_anthony', weaponId: alpha.id, skillId: alpha.skill, fireMode: 'SUP', ammoOverride: true });
+      assert.equal(sup.fire!.recoil, undefined);
+      assert.ok(!/recoil/.test(sup.breakdown));
+    } else throw new Error('Ares Alpha: no suppressive fire option');
   });
 } finally {
   srv.stop();

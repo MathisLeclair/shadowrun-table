@@ -1855,5 +1855,10 @@
   "Bipod deployed (folded when you move)": "Bipied déployé (replié quand vous vous déplacez)",
   "Deploy tripod": "Déployer le trépied",
   "Deploy bipod": "Déployer le bipied",
-  "free point": "point gratuit"
+  "free point": "point gratuit",
+  "Take Aim": "Viser",
+  "Take Aim (SR5 p. 166): +1 die or +1 Accuracy per Take Aim action in a row, at most half Willpower. Any other action loses it; this attack uses it up.": "Viser (SR5 p. 166) : +1 dé ou +1 en Précision par action Viser d’affilée, au plus la moitié de la Volonté. Toute autre action le fait perdre ; cette attaque le consomme.",
+  "+{n} Accuracy": "+{n} en Précision",
+  "+{d} dice, +{a} Accuracy": "+{d} dés, +{a} en Précision",
+  "Take Aim ×{n}:": "Viser ×{n} :"
 }

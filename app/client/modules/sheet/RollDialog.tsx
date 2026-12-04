@@ -35,7 +35,7 @@ import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
 import { panMaster, panDevices, connectionOf, wirelessOn } from '/shared/matrix.ts';
 import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
-import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty } from '/shared/recoil.ts';
+import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, aimCap, ignoresRecoil } from '/shared/recoil.ts';
 import { vehicleStats } from '/shared/vehicles.ts';
 
 type TargetCandidate = ReturnType<typeof targetCandidates>[number];
@@ -317,8 +317,19 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   }
   const opts = { conditions: conds, ignore: [...ignored], isGM: gm };
   const pm = sheet ? poolModsOf(mods, rctx, opts) : { lines: [] as ModLine[], total: 0 };
+  const dep = fire && weapon && !weapon.id.endsWith(STRIKE_SUFFIX) ? deployableOf(weapon) : null;
+  const deployed = dep ? deploy ?? !!weapon!.deployed : false;
+  const wirelessLive = (personaRules ? wirelessOn(conn) : true) && !weapon?.wirelessOff;
+  const deployCost = dep && deployed && !weapon!.deployed ? deployAction(dep.kind, wirelessLive) : null;
+  // Take Aim (SR5 p. 166, the server's rule): the tracker entry's aims, at most WIL/2, on a ranged weapon attack; deploying the
+  // bipod first is another action (the aim is lost).
+  const myEntry = sheet && game.combat?.active ? (game.combat.entries || []).find((e) => e.actorId === sheet.id && !e.out) : null;
+  const aims = weapon && weapon.kind === 'ranged' && sheet && !deployCost ? Math.min(Number(myEntry?.aim) || 0, aimCap(attr(sheet, 'WIL'))) : 0;
+  const [aimAcc, setAimAcc] = useState(0);
+  const takeAim = aimBonus(aims, sheet ? attr(sheet, 'WIL') : 0, aimAcc);
   const lim = computeLimit(sheet, preset, prev, mods, rctx, opts);
-  const autoLimit = lim ? (lim.fixed || lim.total === null ? lim.total : Math.max(1, lim.total)) : null; // server: a computed limit is ≥ 1
+  const autoLimit0 = lim ? (lim.fixed || lim.total === null ? lim.total : Math.max(1, lim.total)) : null; // server: a computed limit is ≥ 1
+  const autoLimit = autoLimit0 !== null && autoLimit0 !== undefined && weapon && takeAim.accuracy && !lim?.fixed ? autoLimit0 + takeAim.accuracy : autoLimit0;
   const [wantNoLimit, setNoLimit] = useState(autoLimit === null || autoLimit === undefined);
   // Players cannot remove a computed limit (the server keeps it); a fixed or absent one is theirs to set.
   const canRemoveLimit = gm || autoLimit === null || autoLimit === undefined || !!lim?.fixed;
@@ -339,12 +350,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const extraParts: Array<[string, number]> = [];
   // Recoil (SR5 p. 175, shared/recoil.ts — the server's rule): this attack's rounds (all of Multiple Attacks) + the progressive
   // count of the tracker entry against the compensation (1 + STR/3 + RC; a mounted weapon: the vehicle's Body + RC).
-  const dep = fire && weapon && !weapon.id.endsWith(STRIKE_SUFFIX) ? deployableOf(weapon) : null;
-  const deployed = dep ? deploy ?? !!weapon!.deployed : false;
-  const wirelessLive = (personaRules ? wirelessOn(conn) : true) && !weapon?.wirelessOff;
-  const deployCost = dep && deployed && !weapon!.deployed ? deployAction(dep.kind, wirelessLive) : null;
   const recoilInfo = (() => {
-    if (!fire || !weapon || !sheet || weapon.id.endsWith(STRIKE_SUFFIX) || (loaded < 1 && !ammoOverride)) return null;
+    if (!fire || !weapon || !sheet || weapon.id.endsWith(STRIKE_SUFFIX) || ignoresRecoil(fire.id) || (loaded < 1 && !ammoOverride)) return null;
     const entry = game.combat?.active ? (game.combat.entries || []).find((e) => e.actorId === sheet.id && !e.out) : null;
     // Deploying a bipod as a Simple Action is an action other than shooting: the count starts over.
     const before = deployCost === 'simple' ? 0 : Number(entry?.recoil) || 0;
@@ -354,6 +361,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
     return { comp, fired: count.fired, before, penalty: recoilPenalty(comp.total, count.fired) };
   })();
   if (recoilInfo?.penalty) extraParts.push([t('recoil'), recoilInfo.penalty]);
+  if (takeAim.dice) extraParts.push([t('Take Aim'), takeAim.dice]);
   if (env && !env.rangeOnly) {
     if (env.value) extraParts.push([t('environment'), env.value]);
   } else if (range?.mod) extraParts.push([`${t(range.label)} (${range.meters} m)`, range.mod]);
@@ -400,7 +408,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         modifier, applyWounds: wounds, explode, secret: gm && secret, bonus: preset.bonus,
         ...(test ? { test } : {}), ...(preset.weaponId ? { weaponId: preset.weaponId } : {}), ...(preset.matrixLimit ? { matrixLimit: preset.matrixLimit } : {}),
         ...(fire ? { fireMode: fire.id } : {}), ...(gm && ammoOverride && outOfAmmo ? { ammoOverride: true } : {}),
-        ...(dep ? { deploy: deployed } : {}),
+        ...(dep ? { deploy: deployed } : {}), ...(takeAim.accuracy ? { aimAccuracy: takeAim.accuracy } : {}),
         conditions: [...toggles], ignore: [...ignored],
       };
       // Limit: none, a value typed in the dialog, the caller's fixed value — otherwise the server computes it (the value shown).
@@ -494,6 +502,11 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
               ? t('Tripod: +{rc} RC, kneeling or sitting (SR5 p. 433). Deploying it is a Free Action; it stays deployed until you move.', { rc: Number(dep.acc.effects?.rc) || 0 })
               : t('Bipod: +{rc} RC, prone or sitting (SR5 p. 431). Deploying it is a Simple Action (Free with wireless on); it stays deployed until you move.', { rc: Number(dep.acc.effects?.rc) || 0 })} />
           {deployCost && game.combat?.active ? <span className="faint small">{deployCost === 'simple' ? t('+ Simple Action to deploy') : t('+ Free Action to deploy')}</span> : null}
+        </div>}
+        {aims > 0 && <div className="row wrap gap-s small">
+          <span title={t('Take Aim (SR5 p. 166): +1 die or +1 Accuracy per Take Aim action in a row, at most half Willpower. Any other action loses it; this attack uses it up.')}>{t('Take Aim ×{n}:', { n: aims })}</span>
+          <Select value={String(takeAim.accuracy)} onChange={(v) => setAimAcc(Number(v))}
+            options={Array.from({ length: aims + 1 }, (_, k) => ({ value: String(k), label: k === 0 ? t('+{n} dice', { n: aims }) : k === aims ? t('+{n} Accuracy', { n: aims }) : t('+{d} dice, +{a} Accuracy', { d: aims - k, a: k }) }))} />
         </div>}
         {recoilInfo && <div className={'small ' + (recoilInfo.penalty ? 'amber' : 'faint')} title={recoilInfo.comp.parts.map(([l, v]) => `${tIfKnown(l)} ${v}`).join(' + ')}>
           {recoilInfo.before

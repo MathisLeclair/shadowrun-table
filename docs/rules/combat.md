@@ -63,8 +63,10 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
 - Rounds fired: this attack's (all of Multiple Attacks, counted before the pool is split, p. 175) + the **progressive
   count** of the tracker entry (`CombatEntry.recoil`). Compensation − rounds below 0 = the « recoil −n » line. The count
   lasts across passes and Combat Turns; a Simple or Complex Action other than shooting resets it (`recordAction`: every
-  action but those flagged `fire` — attacks that fired rounds, the tracker's « Fire weapon » entries). Single Shot (SS)
-  never accumulates (p. 176). Out of combat every roll starts over.
+  action but those flagged `fire` — attacks that fired rounds, the tracker's « Fire weapon » and « Quick draw » (draw and
+  fire, p. 165) entries). Free Actions and interrupts (dodge, full defense) keep it. Single Shot (SS) never accumulates
+  (p. 176); suppressive fire ignores recoil (p. 179: no penalty, nothing counted). Out of combat every roll starts over. A
+  drone firing by itself counts on its own tracker entry (`recoilEntryId`), not its owner's.
 - The roll keeps `fire.recoil { comp, fired, penalty, parts }`; the roll dialog previews it (« Recoil: compensation 4,
   6 rounds (3 already fired) → −2 »).
 - **Bipod / tripod** (SR5 p. 431, 433): count only deployed (`weapon.deployed`). The roll dialog's « Bipod deployed »
@@ -76,6 +78,16 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
 - Folding stock and gyro mount: always counted (stock unfolded, harness worn while the weapon is ready — table ruling).
   The gyro mount also neutralizes up to 6 points of movement modifiers: « Gyro mount +2 » against « Firing from a vehicle
   in a chase −2 » (p. 432).
+
+## Take Aim (SR5 p. 166)
+
+- Each « Take aim » of the tracker (+ Action menu, a Simple Action) adds 1 to `CombatEntry.aim`; any other action, a Free
+  one included, loses it (`recordAction`). Like any action other than shooting, it also resets the recoil count.
+- The next ranged weapon attack (firearm, bow, throwing weapon; `performRoll`) gets +1 die or +1 Accuracy per aim, at most
+  half Willpower rounded up (`shared/recoil.ts aimBonus`): the roll dialog chooses the split (« +2 dice », « +1 dice, +1
+  Accuracy »…, payload `aimAccuracy`); the attack uses it up (Multiple Attacks: all of them, before the split). Deploying a
+  bipod first is another action: the aim is lost. The tracker shows « aim ×n » and « recoil n » on the entry.
+- Not done: image magnification / scopes needing a first Take Aim (the app has no image magnification yet).
 
 ## Range and environment
 

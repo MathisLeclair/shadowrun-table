@@ -104,6 +104,8 @@ export default function ActionCounter({ e, canControl, menu = false }: ActionCou
           </span>
         );
       })}
+      {e.aim ? <span className="cbt-state badge badge-cyan" title={t('Take Aim (SR5 p. 166): bonus for the next ranged attack; any other action loses it.')}>{t('aim ×{n}', { n: e.aim })}</span> : null}
+      {e.recoil ? <span className="cbt-state badge badge-amber" title={t('Rounds fired since the last action other than shooting (progressive recoil, SR5 p. 175).')}>{t('recoil {n}', { n: e.recoil })}</span> : null}
       {menu && canControl && <ActionMenu e={e} />}
     </div>
   );
