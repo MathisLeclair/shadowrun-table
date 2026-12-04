@@ -17,6 +17,7 @@ import type { RawData, WeaponLike } from '../client/modules/sheet/inventory.ts';
 import { attr } from '../shared/sr5.ts';
 import { normalizeActor, linkSubsystems } from '../client/modules/sheet/sheet-data.ts';
 import type { Actor, Container } from '../shared/types.ts';
+import { strDamageFormula } from '../shared/sr5.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_PORT = Number(process.env.SR_TEST_PORT) || 3443;
@@ -297,6 +298,20 @@ try {
   await settle();
   const J = () => gm.state.actors.pc_jane;
   const weapon = (re: RegExp) => J().weapons.find((w) => re.test(w.nameEn || w.name))!;
+
+  await test('melee damage with STR baked in (Foundry): the catalog formula back at boot, typed values kept', async () => {
+    const w = (actor: string, name: string) => (gm.state.actors[actor].weapons as Array<{ name: string; damage: string }>).find((x) => x.name === name)?.damage;
+    assert.equal(w('pc_anthony', 'Nodachi'), '(STR+5)P', 'Nodachi 11P at STR 6');
+    assert.equal(w('pc_anklay', 'Couteau'), '(STR+1)P', 'knife 11P at STR 6 + 4 augmented');
+    assert.equal(w('pc_anklay', 'Crosse de fusil'), '(STR+3)S');
+    assert.equal(w('pc_christopher', 'Couteau de combat'), '(STR+2)P', 'already a formula');
+    assert.match(String(w('pc_anthony', 'Électro-gants (Paire)')), /^8S/, 'fixed damage stays');
+    assert.equal(strDamageFormula('11P', '(STR+5)P', [6]), '(STR+5)P');
+    assert.equal(strDamageFormula('12P', '(STR+5)P', [6]), null, 'a value the GM typed');
+    assert.equal(strDamageFormula('11S', '(STR+5)P', [6]), null, 'another damage type');
+    assert.equal(strDamageFormula('8S(e)', '(STR+2)S(e)', [6]), '(STR+2)S(e)', 'element kept');
+    assert.equal(strDamageFormula('9S(e)', '9S(e)', [6]), null, 'catalog without STR');
+  });
 
   await test('seed: Christopher’s cybereye subsystems linked once the catalog names are filled (boot)', async () => {
     const augs = gm.state.actors.pc_christopher.augmentations;

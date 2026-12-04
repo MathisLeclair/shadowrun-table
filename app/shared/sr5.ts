@@ -317,6 +317,22 @@ export function parseDamage(dmg: unknown, actor?: ActorLike | null): { value: nu
   return { value, type, raw };
 }
 
+/**
+ * A melee weapon's damage stored as a number with the owner's Strength baked in (« 11P » for a Nodachi, (STR+5)P, at
+ * STR 6: some Foundry worlds and imports did that), back to its catalog formula. Only when the formula gives exactly the
+ * stored value at one of `strs` (natural / augmented STR) and the same damage type and element: a value the GM typed
+ * stays. Null when there is nothing to restore.
+ */
+export function strDamageFormula(stored: unknown, catalogDamage: unknown, strs: number[]): string | null {
+  const cat = String(catalogDamage || '');
+  const m = /^\(STR\s*([+-]\s*\d+)?\)\s*([PS])(\(e\))?$/i.exec(cat.trim());
+  const n = /^(\d+)\s*([PS])(\(e\))?$/i.exec(String(stored ?? '').trim());
+  if (!m || !n) return null;
+  if (m[2].toUpperCase() !== n[2].toUpperCase() || !!m[3] !== !!n[3]) return null;
+  const str = Number(n[1]) - Number((m[1] || '0').replace(/\s/g, ''));
+  return strs.includes(str) ? cat : null;
+}
+
 const CAT_DEFAULT_LIMIT: Record<string, LimitKey> = { combat: 'physical', physical: 'physical', vehicle: 'physical', technical: 'mental', magic: 'mental', resonance: 'mental', social: 'social' };
 /**
  * Default limit of a skill test: the skill's own `limit` when defined (null = none), else its category's,

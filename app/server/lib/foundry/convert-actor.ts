@@ -1,6 +1,6 @@
 // Foundry shadowrun5e actors → app Actor / bestiary Template / vehicle items (see ARCHITECTURE.md "Actors").
 // Pure functions: assets are not copied here, ctx.asset(src, kind) only returns the future URL and records the copy.
-import { SKILL_BY_ID, METATYPES } from '../../../shared/sr5.ts';
+import { SKILL_BY_ID, METATYPES, strDamageFormula } from '../../../shared/sr5.ts';
 import { findCatalog, norm } from './catalog.ts';
 import { htmlToMarkdown } from './html2md.ts';
 import { monthlyCost } from '../../../shared/lifestyle.ts';
@@ -168,7 +168,8 @@ function knownBoosts(items: FoundryDoc[]): { rea: number; dice: number } {
   return { rea, dice };
 }
 
-function weaponOf(it: FoundryDoc, physical: number | null = null, tr: ImportTranslator = importText().tr): FoundryWeapon {
+/** `strs`: the owner's STR (natural, augmented), to recognise a melee damage with it baked in (strDamageFormula). */
+function weaponOf(it: FoundryDoc, physical: number | null = null, tr: ImportTranslator = importText().tr, strs: number[] = []): FoundryWeapon {
   const s = it.system || {};
   const a = s.action || {};
   const cat = String(s.category || '');
@@ -184,7 +185,7 @@ function weaponOf(it: FoundryDoc, physical: number | null = null, tr: ImportTran
   const isUnarmedDmg = /^unarmed attack$/i.test(it.name) && !dmg.attribute;
   if (isUnarmedDmg) damage = '(STR)S'; // Foundry keeps a placeholder base; SR5 unarmed = STR stun
   else if (dmg.attribute === 'strength') damage = `(STR${base ? (base > 0 ? '+' : '') + base : ''})${typeLetter}`;
-  else if (base > 0) damage = `${base}${typeLetter}`;
+  else if (base > 0) damage = (melee && strDamageFormula(`${base}${typeLetter}`, cs.damage, strs)) || `${base}${typeLetter}`; // STR baked in: the formula
   else if (cs.damage) damage = String(cs.damage);
   else damage = melee ? `(STR)${typeLetter}` : tr(tk('Special')); // launchers, flash-paks: damage comes from the ammo (shown translated either way, sheet/common.tsx)
   const elem = dmg.element?.base || dmg.element?.value;
@@ -430,7 +431,8 @@ export function convertSheet(fa: FoundryDoc, ctx: ActorContext = {}): ConvertedS
   // Physical limit (SR5 p. 46) with the augmented attributes (+4 max), for the thrown weapons' « Physical » accuracy.
   const effAttr = (k: AttrKey): number => (attributes[k] || 1) + Math.min(4, augmented[k] || 0);
   const physicalLimit = Math.ceil((effAttr('STR') * 2 + effAttr('BOD') + effAttr('REA')) / 3);
-  const weapons = items.filter((x) => x.type === 'weapon').map((x) => weaponOf(x, physicalLimit, tr));
+  const strs = [...new Set([attributes.STR || 1, effAttr('STR')])];
+  const weapons = items.filter((x) => x.type === 'weapon').map((x) => weaponOf(x, physicalLimit, tr, strs));
   const armor: FoundryArmor[] = [];
   const gear: Gear[] = [];
   for (const it of items.filter((x) => x.type === 'armor')) {
