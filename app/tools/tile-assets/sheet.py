@@ -1,12 +1,13 @@
 """Contact sheet of generate.py output: one row per asset, one column per model × seed, labelled with the file stem.
-Props are shown cut out (BiRefNet mask) on a dark checker, decals luminance-keyed, textures tiled 2×2 (seams show).
-Usage: python sheet.py <work dir> <out.jpg> [kind ...]   (kinds: tex prop decal; default all)"""
+Props are shown cut out (BiRefNet mask) on a dark checker, decals luminance-keyed, glows as rendered (on black),
+textures tiled 2×2 (seams show).
+Usage: python sheet.py <work dir> <out.jpg> [kind ...]   (kinds: tex prop decal glow; default all)"""
 import re, sys, pathlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 work, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-kinds = set(sys.argv[3:]) or {'tex', 'prop', 'decal'}
+kinds = set(sys.argv[3:]) or {'tex', 'prop', 'decal', 'glow'}
 TH = 220
 try:
     font = ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf', 13)
@@ -15,7 +16,7 @@ except OSError:
 
 rows: dict[str, list[pathlib.Path]] = {}
 for p in sorted(work.glob('*.png')):
-    m = re.match(r'^(zimage|moss|proc)_(tex|prop|decal)_(.+)_(\d+)$', p.stem)
+    m = re.match(r'^(zimage|moss|proc)_(tex|prop|decal|glow)_(.+)_(\d+)$', p.stem)
     if m and m.group(2) in kinds:
         rows.setdefault(f'{m.group(2)}_{m.group(3)}', []).append(p)
 cols = max((len(v) for v in rows.values()), default=1)
@@ -33,6 +34,11 @@ def tile(p, kind):
         cell = Image.new('RGB', (TH, TH))
         for i in range(2):
             for j in range(2): cell.paste(t, (i * TH // 2, j * TH // 2))
+        return cell
+    if kind == 'glow':
+        im.thumbnail((TH, TH))
+        cell = Image.new('RGB', (TH, TH))
+        cell.paste(im, ((TH - im.width) // 2, (TH - im.height) // 2))
         return cell
     if kind == 'decal':
         a = np.asarray(im).astype(np.float32)

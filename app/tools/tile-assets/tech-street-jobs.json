@@ -1,0 +1,41 @@
+{
+  "style": {
+    "prop": "orthographic top-down view looking straight down from directly above, single object centred, game asset for a tabletop RPG battlemap, isolated on a plain flat light grey background, no cast shadow, even soft lighting, sleek high-tech cyberpunk 2080 design, glowing LED accents, crisp painted style, high detail",
+    "tex": "seamless tileable texture, orthographic top-down view looking straight down, flat even lighting, no perspective, no horizon, no objects, fills the whole frame, high-tech cyberpunk Seattle 2080, high detail"
+  },
+  "textures": {
+    "sidewalk-tech": "dark grey composite sidewalk paving slabs in a regular grid with thin seams, a few slabs with tiny embedded light dots, uniform, no stains",
+    "walltop-tech": "top of a high-tech wall, dark gunmetal composite panels with thin glowing cyan seam lines, uniform pattern",
+    "door-tech": "smooth dark composite sliding door panel, thin glowing cyan light strip seams, brushed metal frame, uniform",
+    "shutter-tech": "dark armored roll-up shutter, narrow horizontal metal slats, thin glowing amber light line along every fourth slat, uniform"
+  },
+  "props": {
+    "crate": ["a sturdy high-tech cargo crate, matte dark composite shell, glowing cyan LED strip along the edges, heavy latches, small status light", 1024, 1024],
+    "crate-case": ["a rugged hard-shell transport case, carbon fibre panels, orange hazard trim, glowing green status lights", 1024, 1024],
+    "barrel": ["a sealed cylindrical chemical drum, round lid with a valve, glowing yellow hazard light ring around the rim, metal bands", 1024, 1024],
+    "barrel-cell": ["a round high-tech fuel cell canister, circular top with valves and connectors, glowing cyan indicator ring", 1024, 1024],
+    "trash": ["a heap of black garbage bags mixed with broken electronics, a cracked tablet, tangled cables, a dead drone", 1024, 1024],
+    "dumpster": ["a large rectangular armored smart waste container, sliding lid, dark green plated panels, small glowing status display, lengthwise left to right", 1024, 608],
+    "car-luxury": ["a sleek futuristic luxury sedan, smooth pearl white body, continuous glowing light strip around the body, panoramic glass roof, four wheels, lengthwise left to right", 1024, 512],
+    "car-cab": ["a futuristic autonomous taxi, rounded pod shaped body, yellow and black livery, glowing roof sensor dome, four wheels, lengthwise left to right", 1024, 512],
+    "car-gang": ["a heavily modified street racer, mismatched armor plates, glowing magenta underglow and neon stripes, roof spoiler, four wheels, lengthwise left to right", 1024, 512],
+    "car-suv": ["an armored black corporate SUV, angular plated body, red glowing light bars, roof sensor pod, four wheels, lengthwise left to right", 1024, 512],
+    "van": ["a futuristic armored delivery van, white composite panels, glowing cyan side light strips, roof drone landing pad, lengthwise left to right", 1024, 608],
+    "bike": ["a futuristic sport motorcycle, angular black fairing, glowing red light strips along the body, lengthwise left to right", 1024, 512],
+    "vending": ["a futuristic street vending machine, rectangular box top with vents, glowing pink and cyan light panel along the front edge", 1024, 1024],
+    "junction": ["an electrical power junction box, thick cables going into the ground, warning stripes, glowing blue indicator lights", 1024, 1024],
+    "generator": ["an industrial power generator unit, rectangular housing with two cooling fan grilles and vents, glowing status lights, lengthwise left to right", 1024, 608],
+    "hvac": ["a rooftop air conditioning unit, square metal housing with one big circular fan grille", 1024, 1024],
+    "drone-dock": ["a delivery drone docking station, square landing pad with glowing landing lights, a small quadcopter drone parked on it", 1024, 1024],
+    "streetlight": ["the top of a futuristic street lamp post, round base plate with a glowing cyan light ring", 1024, 1024],
+    "column": ["the top of a round concrete support column with a metal band and a small LED light ring", 1024, 1024]
+  },
+  "glows": {
+    "lane": ["a straight glowing cyan LED lane marking line with small embedded light studs, lengthwise left to right", 1024, 256],
+    "holo-ad": ["a circular holographic advertisement projected on the ground, glowing magenta and cyan abstract geometric emblem, no text, no letters", 1024, 1024],
+    "neon-reflection": ["a soft blurry smear of pink and cyan neon light, like a reflection on wet ground", 1024, 1024],
+    "electric": ["crackling blue-white electric arcs and sparks spreading out from the centre", 1024, 1024],
+    "toxic": ["a glowing acid green chemical spill splash with bubbles", 1024, 1024],
+    "fire": ["a burning patch of orange flames and glowing embers", 1024, 1024]
+  }
+}

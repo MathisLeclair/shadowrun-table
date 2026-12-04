@@ -12,6 +12,8 @@ STYLE_PROP = ('orthographic top-down view looking straight down from directly ab
               'even soft lighting, gritty realistic painted style, high detail, cyberpunk 2080')
 STYLE_DECAL = ('orthographic top-down view looking straight down, isolated on a pure white background, flat, no shadow, '
                'no perspective, high detail, gritty realistic')
+STYLE_GLOW = ('orthographic top-down view looking straight down, glowing emissive light effect isolated on a pure black '
+              'background, nothing else in the frame, no perspective, high detail, cyberpunk 2080')
 NEG_MOSS = 'perspective, three-quarter view, side view, isometric, horizon, cast shadow, text, watermark, blurry, low quality'
 
 

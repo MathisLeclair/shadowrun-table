@@ -1,0 +1,33 @@
+{
+  "style": {
+    "prop": "orthographic top-down view looking straight down from directly above, single object centred, game asset for a tabletop RPG battlemap, isolated on a plain flat light grey background, no cast shadow, even soft lighting, sleek high-tech corporate interior design, cyberpunk 2080, crisp painted style, high detail",
+    "tex": "seamless tileable texture, orthographic top-down view looking straight down, flat even lighting, no perspective, no horizon, no objects, no furniture, fills the whole frame, high-tech corporate interior, cyberpunk 2080, high detail"
+  },
+  "textures": {
+    "floor-office": "polished light grey office floor, large square tiles with thin seams, subtle soft reflections, clean, uniform",
+    "floor-marble": "polished dark grey marble floor with faint white veins, luxury corporate lobby, uniform",
+    "carpet": "corporate office carpet tiles, dark blue-grey low pile with a subtle geometric pattern, uniform",
+    "floor-lab": "clean white epoxy laboratory floor, subtle fine speckle, uniform",
+    "walltop-corp": "top of a clean modern interior wall, white composite panel with a thin brushed steel cap and a faint cyan light line, uniform",
+    "walltop-glass": "top edge of a frosted glass partition wall in a thin aluminium frame, uniform",
+    "stairs": "metal stair treads seen from above, parallel steps with anti-slip grooves and yellow nosing edges, uniform",
+    "elevator": "brushed steel elevator floor plate with a diamond tread pattern, uniform"
+  },
+  "props": {
+    "desk": ["a modern executive office desk, dark glass top with a thin holographic display and a keyboard, an ergonomic office chair, lengthwise left to right", 1024, 512],
+    "workstation": ["an open-plan office workstation, white desk with two slim monitors, a chair, cables, lengthwise left to right", 1024, 512],
+    "conference": ["a long conference table with a glowing holographic projector in the middle, office chairs all around, lengthwise left to right", 1024, 448],
+    "table-round": ["a small round white cafe table with two chairs", 1024, 1024],
+    "table-low": ["a square low coffee table with a data tablet and a cup on it", 1024, 1024],
+    "sofa": ["a modern corporate lobby sofa, grey leather, lengthwise left to right", 1024, 512],
+    "armchair": ["a modern lounge armchair, grey leather", 1024, 1024],
+    "bed": ["a modern bed with white sheets and a grey blanket, two pillows at the left end, lengthwise left to right", 1024, 512],
+    "counter": ["a long reception counter, white top, glowing blue light strip along the front edge, lengthwise left to right", 1024, 384],
+    "plant": ["a large indoor potted plant in a square white planter", 1024, 1024],
+    "server": ["a server rack, rectangular top with a ventilation grille, cables, glowing blue and green status LEDs, lengthwise left to right", 1024, 512],
+    "server-1": ["a single server cabinet, square top with a ventilation grille, glowing blue status LEDs", 1024, 1024],
+    "shelves": ["tall metal storage shelves loaded with boxes and equipment, lengthwise left to right", 1024, 384],
+    "terminal": ["a standing security terminal kiosk with a glowing screen and a card reader", 1024, 1024],
+    "lab-bench": ["a laboratory workbench with a white top, microscopes, sample racks and glowing screens, lengthwise left to right", 1024, 448]
+  }
+}

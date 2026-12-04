@@ -37,3 +37,20 @@ Surfaces: `exterior` (asphalt), `sidewalk`, `floor`, `water`, `walltop`, `door`,
 - Textures: plain and calm — no stains, markings or objects that would repeat visibly (the decals add those); flat
   lighting (the map's lights do the lighting).
 - Only generated or own art: never Fragmaps or other paid/licensed images (see AGENTS.md « Content »).
+- Glows (`glows` in a jobs file): light only, on pure black; meant to be drawn additively (brightness = opacity).
+- No text, letters or real brands (generated cans and signs can come out looking like real ones: drop those).
+
+## Queued batches
+
+Jobs files ready to render (both models, seeds 11 and 42; re-running the same command resumes):
+
+| File | What | Images |
+|---|---|---|
+| `tech-street-jobs.json` | futuristic pass on the street set (LED crates, drums, smart dumpster, cars, van, bike), `m` machinery (vending machine, junction box, generator, HVAC, drone dock), `o` street light / column, tech wall tops / doors / shutter, glows (lane lights, holo-ad, neon reflection, electric / toxic / fire hazards) | 116 |
+| `corp-jobs.json` | corp interior set: office / marble / lab floors, carpet, wall tops, stairs, elevator; desks, workstation, conference table, tables, sofa, armchair, bed, reception counter, plant, server racks, shelves, terminal, lab bench | 92 |
+
+    python generate.py <work>/tech tech-street-jobs.json
+    python generate.py <work>/corp corp-jobs.json
+
+About 25 min per file on an RTX 4080 (Z-Image ~6 s, MOSS ~15–30 s an image). Not yet used by the app: `m`, `o`,
+furniture, glows and interior floors need renderer code before their exports show on a map.
