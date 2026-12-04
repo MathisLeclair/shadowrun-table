@@ -14,6 +14,7 @@ import { BOOKS_DIR, signLink, verifyLink, sessionTag, sessionAlive, LINK_TTL } f
 import { readLibrary, loadIndex, allowedFor, cleanCode, pdfFile, knownBooks, type LibraryBook } from '../lib/books/library.ts';
 import { parseQuery, searchPages, queryHeadline } from '../lib/books/search.ts';
 import { pdfToPrinted, printedToPdf } from '../lib/books/offsets.ts';
+import { findEntry } from '../lib/books/entries.ts';
 import type { ServerModule } from '../../shared/types.ts';
 
 // No Express types in the app yet (@types/express arrives with the server-core conversion): loose local aliases.
@@ -172,6 +173,23 @@ const mod: ServerModule<HttpApp> = {
       const idx = loadIndex(BOOKS_DIR, b.code);
       if (!pdfPage || !idx) return res.status(404).json(errorBody('Page not found'));
       res.json({ code: b.code, page: pdfToPrinted(b, pdfPage), pdfPage, pages: b.pages, text: idx.texts[pdfPage - 1] || '' });
+    });
+
+    /**
+     * Text of one entry (a quality…) read from the indexed book: /api/books/RF/entry?page=145&name=Adrenaline%20Surge
+     * (printed page, English catalog name). From its heading to the next one (lib/books/entries.ts). Not found → 404.
+     */
+    app.get('/api/books/:code/entry', requireUser, (req: Req, res: Res) => {
+      const b = tableBook(req, req.params.code);
+      if (!b) return res.status(404).json(errorBody(NOT_HERE));
+      const name = String(req.query.name || '').trim().slice(0, 120);
+      const pdfPage = printedToPdf(b, Math.round(Number(req.query.page)));
+      const idx = loadIndex(BOOKS_DIR, b.code);
+      if (!name || !pdfPage || !idx) return res.status(404).json(errorBody('Page not found'));
+      const e = findEntry(idx.texts, pdfPage - 1, name);
+      if (!e) return res.status(404).json(errorBody('Entry not found'));
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.json({ code: b.code, page: pdfToPrinted(b, e.pdfIndex + 1), pdfPage: e.pdfIndex + 1, heading: e.heading, text: e.text, cut: e.cut });
     });
 
     /** Fresh signed URL for one book (the list already carries one; this renews it). */

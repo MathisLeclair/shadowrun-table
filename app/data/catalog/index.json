@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-04T17:55:48.827Z",
+ "generated": "2026-12-04T23:04:32.849Z",
  "source": "Chummer5.226.0",
  "files": [
   {
@@ -1000,7 +1000,7 @@
   {
    "name": "qualities",
    "count": 795,
-   "bytes": 285228,
+   "bytes": 285225,
    "categories": [
     {
      "name": "Negative",

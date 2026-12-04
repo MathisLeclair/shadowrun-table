@@ -187,3 +187,25 @@ export function searchBooks(q: string, code?: string | null): Promise<SearchResu
   if (code) qs.set('code', code);
   return api<SearchResult>(`/api/books/search?${qs}`);
 }
+
+/** An entry of a book (quality…) as the server reads it from the indexed PDF: GET /api/books/:code/entry. */
+export interface BookEntryText {
+  code: string;
+  page: number | null;
+  pdfPage: number;
+  heading: string;
+  text: string;
+  cut: boolean;
+}
+const entryCache = new Map<string, Promise<BookEntryText | null>>();
+/** Text of an entry (cached per book, page and name); null when the book is not here or the entry is not found. */
+export function fetchBookEntry(code: string, page: number | string, name: string): Promise<BookEntryText | null> {
+  const key = `${code}|${page}|${name}`;
+  let p = entryCache.get(key);
+  if (!p) {
+    const qs = new URLSearchParams({ page: String(page), name });
+    p = api<BookEntryText>(`/api/books/${encodeURIComponent(code)}/entry?${qs}`).catch(() => null);
+    entryCache.set(key, p);
+  }
+  return p;
+}

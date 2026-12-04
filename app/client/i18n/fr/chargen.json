@@ -854,5 +854,12 @@
   "1 group point per rating, for all its skills": "1 point de groupe par indice, pour toutes ses compétences",
   "Free rating from the Magic or Resonance priority": "Indice gratuit de la priorité Magie ou Résonance",
   "Rtg": "Ind.",
-  "Rating + attribute; {n} with the specialization": "Indice + attribut ; {n} avec la spécialisation"
+  "Rating + attribute; {n} with the specialization": "Indice + attribut ; {n} avec la spécialisation",
+  "About {name}": "À propos de {name}",
+  "The book ({code}) is not on this server: no text to show.": "Le livre ({code}) n’est pas sur ce serveur : aucun texte à afficher.",
+  "Text not found in the book: open it at the page.": "Texte introuvable dans le livre : ouvre-le à la page.",
+  "Reading the book…": "Lecture du livre…",
+  "{n} per level (max {max})": "{n} par niveau (max {max})",
+  "Applied by the app": "Appliqué par l’app",
+  "Karma": "Karma"
 }

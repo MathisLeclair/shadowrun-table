@@ -10,6 +10,7 @@ import type { DraftData } from '../../../shared/types.ts';
 import type { LooseCatalogItem, StepProps } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { QualityTagChips, QualityBooks } from './QualityFilters.tsx';
+import { QualityInfo } from './QualityInfo.tsx';
 import { hasAllTags, qualityTagsOf, QUALITY_TAG_LABEL } from './quality-tags.ts';
 
 const CHOICE_ATTRS = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'MAG', 'RES'];
@@ -150,6 +151,7 @@ export function StepQualities({ data, update, result, issues, rc }: StepProps) {
             name={itemName}
             placeholder={t('Search a quality…')}
             extraFilter={filter}
+            info={(it) => <QualityInfo item={it} />}
             meta={(it) => {
               const tagText = qualityTagsOf(it)
                 .map((x) => (QUALITY_TAG_LABEL[x] ? t(QUALITY_TAG_LABEL[x]) : x))

@@ -144,6 +144,7 @@ export const QUALITY_TAGS: Record<string, { add?: QualityTag[]; remove?: Quality
   Gremlins: { add: ['gear'] },
   'Quick Healer': { remove: ['magician'] },
   // Run Faster
+  'Adrenaline Surge': { only: ['combat'] }, // « Surge » is not SURGE
   Paraplegic: { only: ['physical', 'health'] },
   'Water Sprite': { remove: ['technomancer'] },
   'Vehicle Empathy': { remove: ['social'] },

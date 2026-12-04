@@ -54,6 +54,11 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   Social, Combat, Melee, Ranged, Martial Arts, Attributes, Physical & senses, Skills & knowledge, Adept, Magician,
   Technomancer, Matrix, Rigger & vehicles, Gear, Cyberware, Metahuman, Mental & health, Background. The build warns
   about a quality without tag and about a `QUALITY_TAGS` name that matches nothing; `test-chargen` checks both lists.
+  Each quality has an « i » card (`QualityInfo.tsx`, `InfoHover.tsx` shared with the skills): on hover or focus it
+  fetches the quality's text from the book on this server (`GET /api/books/:code/entry`, [books.md](books.md)) and
+  shows it (heading and « COST: … KARMA » removed, 900 characters at most), then what the app applies by itself (its
+  catalog effects in words, with their condition), karma (per level), tags and page. A book not on the server, or an
+  entry the reader cannot find, says so.
 
 ## Enemy generator
 
