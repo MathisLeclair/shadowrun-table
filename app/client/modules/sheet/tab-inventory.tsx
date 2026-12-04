@@ -15,6 +15,7 @@ import { ItemRef } from '../books/BookRef.tsx';
 import { GearUseButton, DeviceBadge, usesInfo } from './gear-actions.tsx';
 import { CredstickBalance, GiveModal, LoadStickButton, TradeOffers, GIVE_OPTION, canGive, giveOption } from './trade.tsx';
 import { isCredstick } from '/shared/credsticks.ts';
+import { armorDisplay } from '/shared/sr5.ts';
 
 type LocatedList = 'weapons' | 'armor' | 'gear';
 /** An item of the three located lists (weapons, armor, gear), with its list. */
@@ -71,7 +72,7 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
       ? <Toggle value={!!it.active} onChange={(v) => up({ active: v })} title={t('Worn / switched on: its effects count in rolls')} />
       : <span className={'badge ' + (it.active ? 'badge-cyan' : '')}>{it.active ? t('active') : t('inactive')}</span>;
   }
-  const extra = list === 'weapons' && usesAmmo(it) ? `${it.ammoLoaded ?? it.ammoMax}/${it.ammoMax}` : list === 'weapons' && isGrenade(it) ? `×${it.qty ?? 1}` : list === 'armor' ? `${it.stack ? '+' : ''}${it.rating ?? 0}` : null;
+  const extra = list === 'weapons' && usesAmmo(it) ? `${it.ammoLoaded ?? it.ammoMax}/${it.ammoMax}` : list === 'weapons' && isGrenade(it) ? `×${it.qty ?? 1}` : list === 'armor' ? armorDisplay(it) : null;
   const uses = list === 'gear' ? usesInfo(it as Gear) : null;
   return <div className={'sh-inv-row' + (own ? ' draggable' : '')} draggable={own} onDragStart={(e) => onDragStart(e, list, it)}>
     <span className="sh-inv-icon" title={t(LIST_TITLES[list])}>{LIST_ICONS[list]}</span>

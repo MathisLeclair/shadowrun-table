@@ -85,6 +85,7 @@ export function statRows(file: string, item: ShopItem | null | undefined, stats:
   } else if (file === 'armor') {
     if (s.armor !== undefined) push(t('Armor'), s.stack ? `+${evalAt(s.armor, r)}` : evalAt(s.armor, r));
     if (s.stack) push(t('Stacks'), t('Yes'));
+    if (Number(s.stackArmor) > 0) push(t('Stacks'), t('+{n} over another armor (Custom Fit (Stack), Run & Gun p. 59)', { n: s.stackArmor }));
     push(t('Capacity'), s.capacity);
   } else if (file === 'cyberware' || file === 'bioware') {
     if (q?.essence !== undefined) push(t('Essence'), q.essence);

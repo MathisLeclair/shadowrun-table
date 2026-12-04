@@ -14,7 +14,7 @@
 // contain (item added before it was recorded) is flagged `unbaked: true` (« non compté », for the GM to report by hand).
 // Everything else (limits, skill / category / group / linked-attribute dice, condition monitor boxes, armor of implants and
 // qualities, soak, composure, memory…) is not stored anywhere and is applied here.
-import { derive, attr, armorTotal, armorValue, SKILL_BY_ID, SKILLS } from './sr5.ts';
+import { derive, attr, armorTotal, armorWorn, SKILL_BY_ID, SKILLS } from './sr5.ts';
 import { AFFLICTIONS, afflictionDice } from './combat.ts';
 import type { ActorLike, Actor, AttrKey, CatalogBonus, ConditionState, Effect, EffectType, Formula, Modifier, ModifierType, ItemBonus, KnowledgeType, MatrixMode, SpellEffectEntry, SustainingEntry, Weapon } from './types.ts';
 import type { AttrKeyish, LimitKey, Derived } from './sr5.ts';
@@ -594,12 +594,9 @@ export function collectModifiers(actor: ActorLike | null | undefined, lookup: Mo
     }
     return null;
   };
-  // Worn armor: like armorTotal(), only the best non-stacking piece counts (one outfit at a time) + the stacking ones (helmet, shield…).
-  const worn = (actor.armor || []).filter((a) => a && a.equipped);
-  let outfit: Actor['armor'][number] | null = null;
-  for (const a of worn) if (!a.stack && (!outfit || armorValue(a) > armorValue(outfit))) outfit = a;
-  for (const a of worn) {
-    if (!a.stack && a !== outfit) continue;
+  // Worn armor (shared/sr5.ts armorWorn): the outfit and what stacks over it (helmet, shield, Custom Fit (Stack) pieces).
+  const aw = armorWorn(actor);
+  for (const a of [...(aw.outfit ? [aw.outfit] : []), ...aw.stacked.map((x) => x.armor)]) {
     add('armor', a, find(SOURCE_FILES.armor, a));
     for (const m of a.mods || []) if (m && (m as { equipped?: boolean }).equipped !== false) add('armor', a, find(SOURCE_FILES.armorMods, m), m);
   }

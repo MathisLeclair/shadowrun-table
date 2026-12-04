@@ -6,9 +6,21 @@ is in [modules/modifiers.md](../modules/modifiers.md). When stacking is unclear,
 
 ## Armor
 
-- One outfit at a time (like `armorTotal()`): only the best non-stacking worn armor plus the `stack` pieces (helmet /
-  shield adds; `equipped !== false`), each with the armor bonus of its equipped mods (computation:
-  [characters](../modules/characters.md#nested-items-accessories-mods-options-techniques)).
+- One outfit at a time (`armorWorn()` / `armorTotal()` in `shared/sr5.ts`, as Chummer's armor rating): the worn non-« + »
+  piece that gives the best total, plus what stacks over it: the « + » pieces (`stack`: helmet, shield) and the stack value
+  of the other worn pieces that have one (`stackRating`, Custom Fit (Stack), Run & Gun p. 59: Argentum Coat « 12 / +4 »
+  gives 12 alone, +4 over another armor). Each with the armor bonus of its equipped mods (computation:
+  [characters](../modules/characters.md#nested-items-accessories-mods-options-techniques)). Any worn armor takes the stack
+  bonus (table ruling; Chummer pairs a piece with the outfit named on its Custom Fit (Stack) mod). Effects count for the
+  outfit and the stacking pieces only.
+- Stacked bonuses count up to STR at most; **armor encumbrance** (SR5 p. 169): every 2 full points over STR are −1 AGI and
+  −1 REA (Chummer: `(STR − bonus) / 2` when the bonus exceeds STR + 1), applied in `attr()` (pools, initiative, limits),
+  never below 1. Implanted / natural armor stored as a stacking piece (`natural`, or named dermal plating / natural armor:
+  NPC templates) adds in full, uncapped, without encumbrance. The Combat tab lists what each worn piece adds and warns
+  when the cap or the encumbrance applies. Carrying encumbrance (SR5 p. 420, weight) is not tracked: the data has no
+  weights.
+- Imports: Chummer `<armoroverride>` « +4 » is the stack value (`stackRating`), `<armor>` the piece's value; items stored
+  before as a « + » piece get their catalog values back at boot (`fillItemNames`).
 - Armor `rating` is the BASE value (Chummer `<armor>`, Foundry `armor.base`); armor « Rating » formulas of effects use
   `armor.itemRating`.
 - Implants and powers (Mystic Armor) add through `armor` effects (`derivedWithModifiers`).

@@ -707,7 +707,7 @@ function buildMetahuman(
       if (bonus.armor) aug.notes = tr(tk('Armor +{n}'), { n: String(bonus.armor) });
     }
     if (st.weapon) tpl.weapons.push(catalogWeapon({ ...item, stats: { weapon: st.weapon } }, id('w'), { augId: aug.id }));
-    if (/Dermal Plating/.test(item.name) && q.rating) tpl.armor.push({ id: id('a'), name: `${item.nameFr || item.name} ${q.rating}`, rating: q.rating, equipped: true, stack: true, notes: tr(tk('Implant')) });
+    if (/Dermal Plating/.test(item.name) && q.rating) tpl.armor.push({ id: id('a'), name: `${item.nameFr || item.name} ${q.rating}`, rating: q.rating, equipped: true, stack: true, natural: true, notes: tr(tk('Implant')) });
     if (/Smartlink/.test(item.name)) aug.notes = tr(tk('Accuracy +2 with a smart weapon'));
     tpl.augmentations.push(aug);
   }
@@ -805,7 +805,7 @@ function buildCritter(tpl: GeneratedTemplate, a: CritterArchetype, t: number, me
   // Critter powers have no Power Point cost.
   for (const p of c.powers) tpl.powers.push({ id: id('p'), name: tr(p) } as AdeptPower);
   for (const w of c.weaknesses) tpl.qualities.push({ id: id('q'), name: tr(w), karma: 0, positive: false, notes: tr(tk('Weakness')) });
-  if (c.armor) tpl.armor.push({ id: id('a'), name: tr(tk('Natural armor')), rating: c.armor, equipped: true, stack: true });
+  if (c.armor) tpl.armor.push({ id: id('a'), name: tr(tk('Natural armor')), rating: c.armor, equipped: true, stack: true, natural: true });
   Object.assign(tpl.vision, c.vision || {});
   const stage = t >= 6 ? tk('{concept} — pack alpha') : t >= 5 ? tk('{concept} — hardy adult') : t <= 1 ? tk('{concept} — juvenile') : null;
   if (stage) tpl.concept = tr(stage, { concept: tpl.concept });

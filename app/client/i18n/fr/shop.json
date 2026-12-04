@@ -646,5 +646,6 @@
   "{n} line(s)": "{n} ligne(s)",
   "{pct} % of {value} = {offer}": "{pct} % de {value} = {offer}",
   "How many to hand out (the rest stays in the pool)": "Combien en donner (le reste reste dans le butin)",
-  "give::give": "donner"
+  "give::give": "donner",
+  "+{n} over another armor (Custom Fit (Stack), Run & Gun p. 59)": "+{n} sur une autre armure (ajustement sur mesure empilable, Run & Gun p. 59)"
 }

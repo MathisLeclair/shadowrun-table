@@ -354,7 +354,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
               {cap ? <>{' '}<span className={'badge' + (am.used > am.total ? ' badge-red' : '')}>{cap}</span></> : null}{a.equipped ? <ItemEffects mods={s.mods} list="armor" itemId={a.id} /> : <ItemEffects mods={collectModifiers({ armor: [{ ...a, equipped: true }] }, s.lookup)} list="armor" itemId={a.id} />}{a.notes ? <div className="faint small">{localizeNote(a.notes)}</div> : null}
             </div>
             <span className="mono sh-big" title={am.bonus ? t('{base} + {bonus} (modifications) = {total}, counted in the total armor', { base: a.rating, bonus: am.bonus, total: (Number(a.rating) || 0) + am.bonus }) : ''}>
-              {a.stack ? '+' : ''}{a.rating}{am.bonus ? <small className="cyan"> +{am.bonus}</small> : null}
+              {a.stack ? '+' : ''}{a.rating}{am.bonus ? <small className="cyan"> +{am.bonus}</small> : null}{Number(a.stackRating) > 0 ? <small className="faint" title={t('Custom Fit (Stack): worn over another armor it adds +{n} instead (Run & Gun p. 59).', { n: a.stackRating! })}> / +{a.stackRating}</small> : null}
             </span>
           </div>
           {(a.mods || []).length > 0 && <SubsBlock sv={sv} id={a.id} label={subsLabel((a.mods || []).length)}>{(a.mods || []).map((x) => <SubRow key={x.id} sub="mods" x={x} />)}</SubsBlock>}

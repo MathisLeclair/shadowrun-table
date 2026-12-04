@@ -409,13 +409,17 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   // Armor
   for (const ar of c.get('armors')?.all('armor') || []) {
     if (!ar.val('name')) continue;
-    const raw = ar.val('armoroverride') || ar.val('armor');
+    // <armor> is the piece's value; <armoroverride> « +4 » what a Custom Fit (Stack) piece adds over another armor (Run & Gun
+    // p. 59, shared/sr5.ts armorWorn) — an override without a « + » replaces the value.
+    const over = ar.val('armoroverride').trim();
+    const raw = over && !/^[+-]/.test(over) ? over : ar.val('armor') || over;
     const rating = /^[+-]?\d+$/.test(raw.trim()) ? Math.abs(num(raw.replace('+', ''))) : Math.max(0, num(evalFormula(raw.replace(/^\+/, ''), num(ar.val('rating'), 1)), 0));
+    const stackRating = /^\+\d+$/.test(over) && !raw.trim().startsWith('+') ? num(over.slice(1)) : 0;
     const capacity = Math.max(0, chummerEval(ar.val('armorcapacity'), { Rating: num(ar.val('rating'), 1) }) ?? 0);
     const mods = (ar.get('armormods')?.all('armormod') || []).filter((m) => m.val('name')).map((m) => armorModFromNode(m, capacity, makeId));
     const note = [srcNote(ar), longText(ar.val('notes'))].filter(Boolean).join(' — ');
     a.armor.push(placeItem(withRef({
-      id: makeId('itm'), name: displayName('armor', ar), rating, equipped: bool(ar.val('equipped')), ...(raw.trim().startsWith('+') ? { stack: true } : {}),
+      id: makeId('itm'), name: displayName('armor', ar), rating, equipped: bool(ar.val('equipped')), ...(raw.trim().startsWith('+') ? { stack: true } : {}), ...(stackRating ? { stackRating } : {}),
       ...(capacity ? { capacity } : {}), ...(mods.length ? { mods } : {}), ...(note ? { notes: note } : {}),
     }, ar), ar, locs));
     for (const g of ar.get('gears')?.all('gear') || []) pushGear(g, tr(tk('in {name}'), { name: ar.val('name') }));

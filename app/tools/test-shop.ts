@@ -9,7 +9,7 @@ import type { TestClient } from './test-client.ts';
 import { accessoryFit, accessoryMoves, weaponSlots, weaponMounts, vehicleModFit, vehicleVars, vehicleSlots, upgradeAvail, upgradeFields, martialKarma, quote, lowersRent, availBaseHours, availOutcome, durationText, matchAvailTests, needsAvailTest } from '../client/modules/shop/rules.ts';
 import type { AvailOutcome } from '../client/modules/shop/rules.ts';
 import { armorTotal } from '../shared/sr5.ts';
-import type { Armor, ArmorMod, I18nEntry } from '../shared/types.ts';
+import type { Armor, ArmorMod, Attributes, I18nEntry } from '../shared/types.ts';
 
 /** Result of the 'shop/availTest' action (server/modules/40-shop.ts). */
 type AvailTestResult = AvailOutcome & { testId: string; hits: number; availHits: number; baseHours: number; tries: number; overpay: number; logId: string };
@@ -102,7 +102,7 @@ async function rejects(promise: Promise<unknown>, re: RegExp, msg: string) {
   // Armor mods' armor bonus counts in the Armor value (Gel Packs +2; unequipped mods do not).
   const gelMod = { id: 'm1', name: 'Gel Packs', capacity: 2, effects: { armor: 2 } } as ArmorMod;
   ok(armorTotal({ armor: [{ id: 'a', rating: 8, equipped: true, mods: [gelMod] } as Armor] }) === 10, 'armorTotal: Actioneer 8 + Gel Packs 2 = 10');
-  ok(armorTotal({ armor: [{ id: 'a', rating: 8, equipped: true, mods: [{ ...gelMod, equipped: false }] } as Armor, { id: 'h', rating: 2, stack: true, equipped: true, mods: [{ id: 'm2', effects: { armor: 1 } } as ArmorMod] } as Armor] }) === 11, 'armorTotal: unequipped mod ignored, stacking helmet mod counted');
+  ok(armorTotal({ attributes: { STR: 3 } as Attributes, armor: [{ id: 'a', rating: 8, equipped: true, mods: [{ ...gelMod, equipped: false }] } as Armor, { id: 'h', rating: 2, stack: true, equipped: true, mods: [{ id: 'm2', effects: { armor: 1 } } as ArmorMod] } as Armor] }) === 11, 'armorTotal: unequipped mod ignored, stacking helmet mod counted (STR 3: under the cap, SR5 p. 169)');
   // operation="contains" requirements (drones, Shock Pad).
   const alpha = find('weapons', 'Ares Alpha');
   const desert = find('weapons', 'Ares Desert Strike');

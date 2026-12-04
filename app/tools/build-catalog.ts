@@ -457,6 +457,8 @@ function buildArmor(): BuiltItem[] {
     it.stats = {
       armor: isNum(val) ? Number(val) : normFormula(val),
       stack: stack || undefined,
+      // Custom Fit (Stack) (Run & Gun p. 59): <armoroverride> « +4 » = what the piece adds over another armor (shared/sr5.ts armorWorn).
+      stackArmor: /^\+\d+$/.test(txt(a.armoroverride)) ? Number(txt(a.armoroverride).slice(1)) : undefined,
       capacity: isNum(txt(a.armorcapacity)) ? Number(txt(a.armorcapacity)) : undefined,
     };
     if (typeof it.stats.armor === 'string' && !it.rating) {

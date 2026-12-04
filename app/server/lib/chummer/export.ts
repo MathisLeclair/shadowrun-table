@@ -254,6 +254,7 @@ function buildArmor(item: Armor, data: Element | null, guid: string, assignSub?:
   head(n, data?.val('id'), guid);
   setMany(n, { rating: String(item.rating && data?.has('maxrating') ? item.rating : 0), equipped: B(item.equipped), wirelesson: 'True', extra: '', notes: item.notes || '', location: '', armormods: '', gears: '' });
   if (!data) n.set('armorname', item.name);
+  if (!data && Number(item.stackRating) > 0) n.set('armoroverride', `+${item.stackRating}`);
   n.child('armormods')!.children = subNodes('armor', item, assignSub);
   return n;
 }

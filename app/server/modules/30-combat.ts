@@ -141,7 +141,7 @@ export function sanitizeTemplate(raw: unknown, { id }: { id?: string } = {}): Te
   out.powers = cleanList(t.powers, 'p');
   out.spells = cleanList(t.spells, 's');
   out.weapons = cleanList(t.weapons, 'w', (w) => ({ ...w, kind: w.kind === 'melee' ? 'melee' : 'ranged', damage: str(w.damage, 40) }));
-  out.armor = cleanList(t.armor, 'a', (a) => ({ ...a, rating: int(a.rating, 0, 0, 50), equipped: a.equipped !== false, stack: !!a.stack }));
+  out.armor = cleanList(t.armor, 'a', (a) => ({ ...a, rating: int(a.rating, 0, 0, 50), equipped: a.equipped !== false, stack: !!a.stack, ...(int(a.stackRating, 0, 0, 50) ? { stackRating: int(a.stackRating, 0, 0, 50) } : {}) }));
   out.augmentations = cleanList(t.augmentations, 'x', (x) => ({ ...x, essence: num(x.essence, 0, 0, 6) }));
   out.gear = cleanList(t.gear, 'g', (g) => ({ ...g, qty: int(g.qty, 1, 0, 9999) }));
   out.vehicles = cleanList(t.vehicles, 'v');

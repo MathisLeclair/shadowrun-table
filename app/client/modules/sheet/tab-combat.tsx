@@ -1,7 +1,7 @@
 // Sheet tab « Combat »: initiative, defense/soak, weapons (ready / stowed, loaded rounds, reload) with attack rolls.
 import { useState } from 'react';
 import { Button } from '../../lib/ui.tsx';
-import { SKILL_BY_ID, attr, skillPool, parseDamage } from '/shared/sr5.ts';
+import { SKILL_BY_ID, attr, skillPool, parseDamage, armorWorn, armorDisplay } from '/shared/sr5.ts';
 import { t, tn, tk, attrShort, skillLabel, localizeNote } from '../../lib/i18n.ts';
 import { accuracyLimit, signed, itemLabel, itemTitle, categoryLabel, modeLabel, damageLabel } from './common.tsx';
 import { RollStat } from './tab-summary.tsx';
@@ -89,6 +89,7 @@ export const isReady = (w: Weapon): boolean => w.equipped !== false || isUnarmed
 
 export function CombatTab({ s }: { s: SheetCtx }) {
   const { actor, d, dm, edit } = s;
+  const worn = armorWorn(actor);
   const [showAll, setShowAll] = useState(false);
   const all = actor.weapons || [];
   const weapons = showAll ? all : all.filter(isReady);
@@ -233,12 +234,25 @@ export function CombatTab({ s }: { s: SheetCtx }) {
     {!edit && (actor.armor || []).length > 0 && <>
       <h4 className="section-title">{t('Worn armor')}</h4>
       <div className="row wrap">
-        {(actor.armor || []).filter((a) => a.equipped).map((a) => <span className="row gap-s" key={a.id}>
-        <span className="badge badge-cyan" title={itemTitle(a)}>{itemLabel(a)}{' '}{a.stack ? '+' : ''}{a.rating}</span>
-        <ItemRef item={a} />
-      </span>)}
+        {(actor.armor || []).filter((a) => a.equipped).map((a) => {
+          // What the piece adds (shared/sr5.ts armorWorn): the outfit its value, a stacking piece « +n », another outfit nothing.
+          const st = worn.stacked.find((x) => x.armor.id === a.id);
+          const counts = worn.outfit?.id === a.id || !!st;
+          return <span className="row gap-s" key={a.id}>
+            <span className={'badge' + (counts ? ' badge-cyan' : '')} title={[itemTitle(a), counts ? '' : t('Does not count: only the best outfit does (SR5 p. 169).')].filter(Boolean).join('\n')}>
+              {itemLabel(a)}{' '}{worn.outfit?.id === a.id ? a.rating : st ? `+${st.value}` : armorDisplay(a)}
+            </span>
+            <ItemRef item={a} />
+          </span>;
+        })}
         {!(actor.armor || []).some((a) => a.equipped) && <span className="muted small">{t('No armor equipped (Gear tab).')}</span>}
       </div>
+      {worn.bonus > worn.cap && <div className="amber small sh-armor-enc" title={t('« + » armor (helmets, shields, stack bonuses) adds at most STR; every 2 full points over STR: −1 AGI and −1 REA (SR5 p. 169).')}>
+        {worn.encumbrance
+          ? t('Encumbrance: stacked armor +{bonus} over {STR} {str}: only +{str} counts, {n} {AGI} and {REA}.', { bonus: worn.bonus, str: worn.cap, n: `−${Math.abs(worn.encumbrance)}`, STR: attrShort('STR'), AGI: attrShort('AGI'), REA: attrShort('REA') })
+          : t('Stacked armor +{bonus} over {STR} {str}: only +{str} counts.', { bonus: worn.bonus, str: worn.cap, STR: attrShort('STR') })}
+        {' '}<RuleRef rule="armor" />
+      </div>}
     </>}
   </div>;
 }
