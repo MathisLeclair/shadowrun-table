@@ -4,7 +4,7 @@
 // returns the machinery cells that get animated LEDs.
 import type { ThemeColors, TileMap, Cell } from './renderer.ts';
 import { vehicleArt } from './vehicle-art.ts';
-import { texturePattern, type PaintedSet, type PaintedGround, type PaintedProp, type PaintedDecal } from './painted.ts';
+import { texturePattern, type PaintedSet, type PaintedGround, type PaintedProp, type PaintedDecal, type PaintedGlow } from './painted.ts';
 
 /** A rectangle of identical object tiles (cells). */
 interface ObjRect {
@@ -59,7 +59,7 @@ const WALLISH = (c: string) => c === '#' || c === 'W' || c === ' ' || c === 'D';
 const OPEN_FOR_GLOW = (ch: string) => ch !== '#' && ch !== ' ';
 const OBJECT_CHARS = new Set(['T', 'b', 'v', 'm', 's', 'e', 'x']);
 /** Painted ground: how much of the theme colour is laid over each (daylight) texture. */
-const GROUND_DIM: Record<string, number> = { exterior: 0.42, sidewalk: 0.55, floor: 0.5 };
+const GROUND_DIM: Record<string, number> = { exterior: 0.42, sidewalk: 0.55, floor: 0.5, carpet: 0.35 };
 
 /** A rectangle of cells to draw (x1 / y1 exclusive). */
 export interface CellRegion {
@@ -332,9 +332,9 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   // Painted ground: cells of one material are gathered into one path, filled with its texture (anchored to the map,
   // so the texture runs across cells and regions without seams).
   const groundPaths: Partial<Record<PaintedGround, Path2D>> = {};
-  // which painted ground each cell got (1 road, 2 sidewalk, 3 floor, 4 water): kerbs, decals, shorelines
+  // which painted ground each cell got (1 road, 2 sidewalk, 3 floor, 4 water, 5 carpet): kerbs, decals, shorelines
   const groundMask = new Uint8Array(painted ? w * h : 0);
-  const GROUND_CODE: Record<PaintedGround, number> = { exterior: 1, sidewalk: 2, floor: 3, water: 4 };
+  const GROUND_CODE: Record<PaintedGround, number> = { exterior: 1, sidewalk: 2, floor: 3, water: 4, carpet: 5 };
   const nearBuilding = (x: number, y: number) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = T(x + dx, y + dy); if (c === '#' || c === 'W' || c === 'D') return true; }
     return false;
@@ -382,7 +382,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     for (let y = Y0; y < Y1; y++)
       for (let x = X0; x < X1; x++) {
         const g = groundAt(x, y);
-        if (!g || g === 4 || hash(x, y, 300) >= DENSITY[g]) continue;
+        if (!g || g >= 4 || hash(x, y, 300) >= DENSITY[g]) continue;
         const opts = table(g, x, y).filter(([k, wgt]) => wgt > 0 && decals[k]?.length);
         const total = opts.reduce((a, [, wgt]) => a + wgt, 0);
         if (!total) continue;
@@ -399,6 +399,23 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
         ctx.translate(cx, cy);
         ctx.rotate(ang);
         ctx.globalAlpha = a0 + (a1 - a0) * hash(x, y, 307);
+        ctx.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
+        ctx.restore();
+      }
+    // light on the ground, added: neon reflections on the road, holo ads projected on the sidewalk (rare)
+    ctx.globalCompositeOperation = 'lighter';
+    for (let y = Y0; y < Y1; y++)
+      for (let x = X0; x < X1; x++) {
+        const g = groundAt(x, y);
+        const kind: PaintedGlow | null = g === 1 ? 'neon' : g === 2 ? 'holo' : null;
+        const list = kind && painted!.glows[kind];
+        if (!list?.length || hash(x, y, 320) >= (kind === 'neon' ? 0.03 : 0.012)) continue;
+        const img = list[Math.floor(hash(x, y, 321) * list.length) % list.length];
+        const size = kind === 'neon' ? 1.6 + hash(x, y, 322) * 1.2 : 1.5 + hash(x, y, 322) * 0.7, k = size / Math.max(img.width, img.height);
+        ctx.save();
+        ctx.translate(x + 0.5, y + 0.5);
+        ctx.rotate(kind === 'neon' ? hash(x, y, 323) * Math.PI * 2 : 0);
+        ctx.globalAlpha = kind === 'neon' ? 0.3 + hash(x, y, 324) * 0.2 : 0.5;
         ctx.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
         ctx.restore();
       }
@@ -420,7 +437,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       else if (ch === ',') extGround(x, y);
       else if (ch === 'g' || ch === 't') grassCell(x, y);
       else if (ch === '~') paintGround(x, y, 'water') || waterCell(x, y);
-      else if (ch === '_') carpetCell(x, y);
+      else if (ch === '_') paintGround(x, y, 'carpet') || carpetCell(x, y);
       else if (isExt(x, y)) extGround(x, y);
       else intGround(x, y);
     }
@@ -430,7 +447,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.fillStyle = pat;
     ctx.fill(path);
     // sink the (daylight) photo texture into the theme's night palette; water into a deep blue, so it reads as water
-    ctx.fillStyle = kind === 'water' ? 'rgba(8,40,62,0.55)' : rgba(kind === 'floor' ? th.floor : th.ext, GROUND_DIM[kind]);
+    ctx.fillStyle = kind === 'water' ? 'rgba(8,40,62,0.55)' : rgba(kind === 'floor' ? th.floor : kind === 'carpet' ? th.carpet : th.ext, GROUND_DIM[kind]);
     ctx.fill(path);
   }
   if (groundPaths.sidewalk) {
@@ -451,6 +468,46 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.strokeStyle = 'rgba(190,200,210,0.28)';
     ctx.lineWidth = 0.03;
     ctx.stroke(kerb);
+    // LED lane strip along the kerb, on the road side, added
+    const lane = painted?.glows.lane?.[0];
+    if (lane) {
+      const lw = 1, lh = Math.min(0.3, (lane.height / lane.width) * 3);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55;
+      const strip = (cx: number, cy: number, ang: number) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        ctx.drawImage(lane, -lw / 2, -lh / 2, lw, lh);
+        ctx.restore();
+      };
+      for (let y = Y0; y < Y1; y++)
+        for (let x = X0; x < X1; x++) {
+          if (groundAt(x, y) !== 2) continue;
+          if (road(x + 1, y)) strip(x + 1.12, y + 0.5, Math.PI / 2);
+          if (road(x - 1, y)) strip(x - 0.12, y + 0.5, Math.PI / 2);
+          if (road(x, y + 1)) strip(x + 0.5, y + 1.12, 0);
+          if (road(x, y - 1)) strip(x + 0.5, y - 0.12, 0);
+        }
+      ctx.restore();
+    }
+  }
+  if (groundPaths.carpet) {
+    // carpet edge where it meets the bare floor (not around furniture standing on it)
+    const edge = new Path2D();
+    const off = (c: string) => c === '.' || c === ',' || c === '#' || c === 'D' || c === 'W' || c === ' ';
+    for (let y = Y0; y < Y1; y++)
+      for (let x = X0; x < X1; x++) {
+        if (groundAt(x, y) !== 5) continue;
+        if (off(T(x, y - 1))) { edge.moveTo(x, y); edge.lineTo(x + 1, y); }
+        if (off(T(x, y + 1))) { edge.moveTo(x, y + 1); edge.lineTo(x + 1, y + 1); }
+        if (off(T(x - 1, y))) { edge.moveTo(x, y); edge.lineTo(x, y + 1); }
+        if (off(T(x + 1, y))) { edge.moveTo(x + 1, y); edge.lineTo(x + 1, y + 1); }
+      }
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 0.06;
+    ctx.stroke(edge);
   }
 
   if (groundPaths.water) {
@@ -531,6 +588,31 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   };
   const SIDE_ANGLE = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
+  // painted hazards: fire, a chemical spill or live wires (picked per zone), as light added to the ground
+  const hazardKinds = (['fire', 'toxic', 'electric'] as const).filter((k) => painted?.glows[k]?.length);
+  const hazardGlow = hazardKinds.length > 0;
+  const drawHazardGlow = (r: ObjRect) => {
+    const kind = hazardKinds[Math.floor(hash(r.x0, r.y0, 330) * hazardKinds.length) % hazardKinds.length];
+    const list = painted!.glows[kind]!;
+    // one blob per 2×2 block of the zone, overlapping a little
+    const B = Math.min(2, r.w, r.h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let j = 0; j < r.h; j += B)
+      for (let i = 0; i < r.w; i += B) {
+        const bw = Math.min(B, r.w - i), bh = Math.min(B, r.h - j), xx = r.x0 + i, yy = r.y0 + j;
+        const img = list[Math.floor(hash(xx, yy, 331) * list.length) % list.length];
+        const size = Math.max(bw, bh) * 1.25, k = size / Math.max(img.width, img.height);
+        ctx.save();
+        ctx.translate(xx + bw / 2, yy + bh / 2);
+        ctx.rotate(hash(xx, yy, 332) * Math.PI * 2);
+        ctx.globalAlpha = kind === 'toxic' ? 0.32 : 0.75;
+        ctx.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
+        ctx.restore();
+      }
+    ctx.restore();
+  };
+
   // flat features first (they sit on the ground), then the grid, then raised objects
   for (let y = Y0; y < Y1; y++)
     for (let x = X0; x < X1; x++) {
@@ -559,13 +641,19 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
         ctx.beginPath();
         ctx.rect(x, y, 1, 1);
         ctx.clip();
-        ctx.fillStyle = '#2a1608';
-        ctx.fillRect(x, y, 1, 1);
-        ctx.strokeStyle = 'rgba(224,166,63,0.6)';
-        ctx.lineWidth = 0.13;
-        ctx.beginPath();
-        for (let k = -1; k < 4; k++) { ctx.moveTo(x + k * 0.33, y + 1); ctx.lineTo(x + k * 0.33 + 1, y); }
-        ctx.stroke();
+        if (hazardGlow) {
+          // painted: scorched ground, the glow drawn per zone below carries the danger
+          ctx.fillStyle = 'rgba(10,6,4,0.55)';
+          ctx.fillRect(x, y, 1, 1);
+        } else {
+          ctx.fillStyle = '#2a1608';
+          ctx.fillRect(x, y, 1, 1);
+          ctx.strokeStyle = 'rgba(224,166,63,0.6)';
+          ctx.lineWidth = 0.13;
+          ctx.beginPath();
+          for (let k = -1; k < 4; k++) { ctx.moveTo(x + k * 0.33, y + 1); ctx.lineTo(x + k * 0.33 + 1, y); }
+          ctx.stroke();
+        }
         ctx.restore();
         ctx.strokeStyle = 'rgba(224,92,92,0.6)';
         ctx.lineWidth = 0.05;
@@ -579,6 +667,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     }
   for (const r of rects.x) {
     if (!inRegion(r)) continue;
+    if (hazardGlow) drawHazardGlow(r);
     // warning sign in the middle of each hazard zone
     const cx = r.x0 + r.w / 2, cy = r.y0 + r.h / 2, s = Math.min(0.42, 0.2 + Math.min(r.w, r.h) * 0.1);
     ctx.save();
@@ -603,15 +692,31 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     if (!horiz) ctx.rotate(Math.PI / 2);
     if (up) ctx.rotate(Math.PI);
     const W = horiz ? r.h : r.w;
-    ctx.fillStyle = tone(th.floor, 0.06);
-    ctx.fillRect(-L / 2, -W / 2, L, W);
-    const n = Math.max(3, Math.round(L * 4));
-    for (let i = 0; i < n; i++) {
-      const x0 = -L / 2 + (i * L) / n;
-      ctx.fillStyle = `rgba(0,0,0,${0.04 + (0.42 * i) / n})`;
-      ctx.fillRect(x0, -W / 2, L / n + px, W);
-      ctx.fillStyle = 'rgba(220,230,240,0.16)';
-      ctx.fillRect(x0, -W / 2, Math.max(px, 0.03), W);
+    const stairsTex = painted?.tex.stairs;
+    if (stairsTex) {
+      // painted: the flight drawn once (treads across the way up), darker toward the bottom
+      ctx.save();
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(stairsTex.img, -W / 2, -L / 2, W, L);
+      ctx.restore();
+      ctx.fillStyle = rgba(th.floor, 0.35);
+      ctx.fillRect(-L / 2, -W / 2, L, W);
+      const g = ctx.createLinearGradient(-L / 2, 0, L / 2, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.5)');
+      ctx.fillStyle = g;
+      ctx.fillRect(-L / 2, -W / 2, L, W);
+    } else {
+      ctx.fillStyle = tone(th.floor, 0.06);
+      ctx.fillRect(-L / 2, -W / 2, L, W);
+      const n = Math.max(3, Math.round(L * 4));
+      for (let i = 0; i < n; i++) {
+        const x0 = -L / 2 + (i * L) / n;
+        ctx.fillStyle = `rgba(0,0,0,${0.04 + (0.42 * i) / n})`;
+        ctx.fillRect(x0, -W / 2, L / n + px, W);
+        ctx.fillStyle = 'rgba(220,230,240,0.16)';
+        ctx.fillRect(x0, -W / 2, Math.max(px, 0.03), W);
+      }
     }
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(-L / 2, -W / 2, L, 0.07);
@@ -627,17 +732,24 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   }
   for (const r of rects.e) {
     if (!inRegion(r)) continue;
-    ctx.fillStyle = '#262d36';
-    ctx.fillRect(r.x0, r.y0, r.w, r.h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-    ctx.lineWidth = 0.03;
-    ctx.beginPath();
-    for (let j = 0; j < r.h * 5; j++)
-      for (let i = 0; i < r.w * 5; i++) {
-        const xx = r.x0 + (i + 0.5) / 5, yy = r.y0 + (j + 0.5) / 5, d = (i + j) % 2 ? 0.05 : -0.05;
-        ctx.moveTo(xx - 0.04, yy - d); ctx.lineTo(xx + 0.04, yy + d);
-      }
-    ctx.stroke();
+    const cabinTex = painted?.tex.elevator;
+    if (cabinTex) {
+      ctx.drawImage(cabinTex.img, r.x0, r.y0, r.w, r.h);
+      ctx.fillStyle = 'rgba(20,26,34,0.55)';
+      ctx.fillRect(r.x0, r.y0, r.w, r.h);
+    } else {
+      ctx.fillStyle = '#262d36';
+      ctx.fillRect(r.x0, r.y0, r.w, r.h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 0.03;
+      ctx.beginPath();
+      for (let j = 0; j < r.h * 5; j++)
+        for (let i = 0; i < r.w * 5; i++) {
+          const xx = r.x0 + (i + 0.5) / 5, yy = r.y0 + (j + 0.5) / 5, d = (i + j) % 2 ? 0.05 : -0.05;
+          ctx.moveTo(xx - 0.04, yy - d); ctx.lineTo(xx + 0.04, yy + d);
+        }
+      ctx.stroke();
+    }
     ctx.strokeStyle = 'rgba(160,180,200,0.45)';
     ctx.lineWidth = 0.06;
     ctx.strokeRect(r.x0 + 0.07, r.y0 + 0.07, r.w - 0.14, r.h - 0.14);
@@ -1044,6 +1156,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
 
   // ---- machinery: server racks / shelves / industrial machines
   const machine = (r: ObjRect) => {
+    if (painted && paintedMachine(r)) return;
     const cells: Cell[] = [];
     for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) cells.push([r.x0 + i, r.y0 + j]);
     if (machineStyle === 'shelf') {
@@ -1198,6 +1311,139 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - pad[0], Wd - pad[1], (vertical ? Math.PI / 2 : 0) + (hash(r.x0, r.y0, 12) > 0.5 ? Math.PI : 0), [0.22, 0.1, 0.6]);
     return true;
   };
+  /** Long axis of a rect: its length, thickness and the sprite angle along it (random end-for-end). */
+  const along = (r: ObjRect, seed: number) => {
+    const vertical = r.h > r.w;
+    return { L: vertical ? r.h : r.w, Wd: vertical ? r.w : r.h, vertical, ang: (vertical ? Math.PI / 2 : 0) + (hash(r.x0, r.y0, seed) > 0.5 ? Math.PI : 0) };
+  };
+  /** Cut a run of cells along its long axis into n equal pieces; calls f with each piece's centre and length. */
+  const pieces = (r: ObjRect, n: number, f: (cx: number, cy: number, len: number, i: number) => void) => {
+    const { L, vertical } = along(r, 0), len = L / n;
+    for (let i = 0; i < n; i++) f(vertical ? r.x0 + r.w / 2 : r.x0 + len * (i + 0.5), vertical ? r.y0 + len * (i + 0.5) : r.y0 + r.h / 2, len, i);
+  };
+  // machinery: long runs get racks (servers, shelves, generators), square blocks a machine each (vending, kiosk, fan...)
+  const paintedMachine = (r: ObjRect): boolean => {
+    const { L, Wd, ang } = along(r, 60);
+    const racks = painted!.props.rack, units = painted!.props.machine;
+    if (!racks?.length && !units?.length) return false;
+    if (racks?.length && L >= 2 && L >= Wd * 1.6) {
+      pieces(r, Math.max(1, Math.round(L / Math.max(2, Wd * 2))), (cx, cy, len, i) => {
+        const img = racks[Math.floor(hash(r.x0 + i, r.y0, 61) * racks.length) % racks.length];
+        sprite(img, cx, cy, len - 0.1, Wd - 0.1, ang, [0.18, 0.08, 0.6]);
+      });
+      return true;
+    }
+    const list = units?.length ? units : racks!;
+    const B = Math.min(2, r.w, r.h);
+    for (let j = 0; j < r.h; j += B)
+      for (let i = 0; i < r.w; i += B) {
+        const bw = Math.min(B, r.w - i), bh = Math.min(B, r.h - j), xx = r.x0 + i, yy = r.y0 + j;
+        const img = list[Math.floor(hash(xx, yy, 62) * list.length) % list.length];
+        sprite(img, xx + bw / 2, yy + bh / 2, bw - 0.1, bh - 0.1, Math.floor(hash(xx, yy, 63) * 4) * (Math.PI / 2), [0.18, 0.08, 0.6]);
+      }
+    return true;
+  };
+  // pillars: a street lamp outdoors where the set has one, else a column (corp: a planter)
+  const paintedPillar = (x: number, y: number): boolean => {
+    const outdoor = isExt(x, y);
+    const img = (outdoor && variant('lamp', x, y)) || variant('pillar', x, y);
+    if (!img) return false;
+    sprite(img, x + 0.5, y + 0.5, 0.92, 0.92, hash(x, y, 64) * Math.PI * 2, [0.2, 0.1, 0.6]);
+    return true;
+  };
+  // tables: one cell (or a square block) a small table, long and thin a row of desks, long and wide a conference table
+  const paintedTable = (r: ObjRect): boolean => {
+    const { L, Wd, ang } = along(r, 65);
+    const pick = (kind: PaintedProp, seed: number) => {
+      const list = painted!.props[kind];
+      return list?.length ? list[Math.floor(hash(r.x0, r.y0, seed) * list.length) % list.length] : null;
+    };
+    if (L < Wd * 1.5) {
+      const img = pick('table', 66);
+      if (!img) return false;
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, r.w - 0.05, r.h - 0.05, Math.floor(hash(r.x0, r.y0, 67) * 4) * (Math.PI / 2), [0.14, 0.06, 0.5]);
+      return true;
+    }
+    if (Wd >= 2) {
+      const img = pick('conference', 68);
+      if (!img) return false;
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.1, Wd - 0.05, ang, [0.16, 0.07, 0.55]);
+      return true;
+    }
+    const desks = painted!.props.desk;
+    if (!desks?.length) return false;
+    pieces(r, Math.max(1, Math.round(L / 2)), (cx, cy, len, i) => {
+      const img = desks[Math.floor(hash(r.x0 + i, r.y0, 69) * desks.length) % desks.length];
+      // the chair stands outside the desk's row: let the sprite spill over the neighbouring cells
+      sprite(img, cx, cy, len + 0.1, 1.6, ang + (hash(r.x0 + i, r.y0, 70) > 0.5 ? Math.PI : 0), [0.14, 0.06, 0.5]);
+    });
+    return true;
+  };
+  // beds (head against the wall), sofas and armchairs (backrest against the wall): the sprite lies left to right,
+  // head at the left (bed) or backrest at the top (seats)
+  const paintedSeat = (r: ObjRect): boolean => {
+    if (r.w >= 2 && r.h >= 2) {
+      const img = variant('bed', r.x0, r.y0);
+      if (!img) return false;
+      const score = (side: number) => outside(r, side).filter(WALLISH).length;
+      const shortSides = r.w > r.h ? [3, 1] : r.h > r.w ? [0, 2] : [0, 3, 1, 2];
+      let head = shortSides[0];
+      for (const sd of shortSides) if (score(sd) > score(head)) head = sd;
+      const sideways = head === 1 || head === 3;
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, (sideways ? r.w : r.h) - 0.1, (sideways ? r.h : r.w) - 0.1, SIDE_ANGLE[head] + Math.PI / 2);
+      return true;
+    }
+    const one = r.w === 1 && r.h === 1;
+    const img = variant(one ? 'armchair' : 'sofa', r.x0, r.y0);
+    if (!img) return false;
+    const sides = one ? [0, 1, 2, 3] : r.w > r.h ? [0, 2] : [3, 1];
+    const sideScore = (side: number) => outside(r, side).reduce((a, c) => a + (WALLISH(c) ? 3 : c === 'T' ? -6 : c === '=' || c === 'm' ? 2 : 1), 0);
+    let back = sides[0];
+    for (const sd of sides) if (sideScore(sd) > sideScore(back)) back = sd;
+    const L = back === 0 || back === 2 ? r.w : r.h;
+    sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5]);
+    return true;
+  };
+  // counters (indoors): straight runs of `=` get the counter sprite stretched along them; corners and lone cells keep
+  // the drawn counter. Found over the whole map so every region agrees.
+  const counterRuns: ObjRect[] = [], counterCells = new Set<number>();
+  if (painted?.props.counter?.length) {
+    const isC = (x: number, y: number) => T(x, y) === '=' && !isExt(x, y);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (!isC(x, y) || counterCells.has(y * w + x)) continue;
+        const hz = isC(x + 1, y), vt = isC(x, y + 1);
+        if (hz === vt) continue; // lone cell or a corner
+        let n = 1;
+        while (hz ? isC(x + n, y) : isC(x, y + n)) n++;
+        let straight = n >= 2;
+        for (let i = 0; i < n && straight; i++) {
+          const cx = hz ? x + i : x, cy = hz ? y : y + i;
+          if (hz ? isC(cx, cy - 1) || isC(cx, cy + 1) : isC(cx - 1, cy) || isC(cx + 1, cy)) straight = false;
+        }
+        if (hz && isC(x - 1, y)) straight = false;
+        if (!hz && isC(x, y - 1)) straight = false;
+        if (!straight) continue;
+        for (let i = 0; i < n; i++) counterCells.add(hz ? y * w + x + i : (y + i) * w + x);
+        counterRuns.push(hz ? { x0: x, y0: y, w: n, h: 1 } : { x0: x, y0: y, w: 1, h: n });
+      }
+  }
+  const paintedCounter = (r: ObjRect) => {
+    const list = painted!.props.counter!;
+    const { ang } = along(r, 71);
+    pieces(r, Math.max(1, Math.round(along(r, 0).L / 4)), (cx, cy, len, i) => {
+      const img = list[Math.floor(hash(r.x0, r.y0 + i, 72) * list.length) % list.length];
+      // stretched along the run (a counter is the same all along), not fitted
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      shadow(0.14, 0.06, 0.6);
+      ctx.drawImage(img, -len / 2 + 0.02, -0.38, len - 0.04, 0.76);
+      ctx.restore();
+    });
+  };
 
   for (let y = Y0; y < Y1; y++)
     for (let x = X0; x < X1; x++) {
@@ -1206,8 +1452,10 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
         if (veh) veh.cargo(x, y);
         else if (!(painted && paintedCrate(x, y))) crate(x, y);
       }
-      else if (ch === '=') counterCell(x, y);
-      else if (ch === 'o') {
+      else if (ch === '=') {
+        if (!counterCells.has(y * w + x)) counterCell(x, y);
+      } else if (ch === 'o') {
+        if (painted && paintedPillar(x, y)) continue;
         shadow(0.18, 0.08);
         const g = ctx.createRadialGradient(x + 0.4, y + 0.38, 0.05, x + 0.5, y + 0.5, 0.4);
         g.addColorStop(0, '#9aa6b6'); g.addColorStop(1, th.wall);
@@ -1219,8 +1467,9 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
         ctx.stroke();
       }
     }
-  for (const r of rects.T) if (inRegion(r)) table(r);
-  for (const r of rects.b) if (inRegion(r)) (r.w >= 2 && r.h >= 2 ? bed : sofa)(r);
+  for (const r of counterRuns) if (inRegion(r)) paintedCounter(r);
+  for (const r of rects.T) if (inRegion(r)) (painted && paintedTable(r)) || table(r);
+  for (const r of rects.b) if (inRegion(r)) (painted && paintedSeat(r)) || (r.w >= 2 && r.h >= 2 ? bed : sofa)(r);
   for (const r of rects.v) if (inRegion(r)) (painted && paintedVehicle(r)) || vehicle(r);
   for (const r of rects.m) if (inRegion(r)) machine(r);
 

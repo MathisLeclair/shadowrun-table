@@ -1,15 +1,17 @@
 """Export picked ComfyUI outputs into the app's painted tile set (client/modules/map/painted/<folder>/), named the way
-painted.ts finds them: tex-<surface>.webp, prop-<kind>-<n>.webp, decal-<kind>-<n>.webp.
+painted.ts finds them: tex-<surface>.webp, prop-<kind>-<n>.webp, decal-<kind>-<n>.webp, glow-<kind>-<n>.webp.
 
 Textures: already tileable (seamless.py), resized to 1024 px, WebP.
 Props: image + BiRefNet mask (<stem>_mask.png) -> RGBA, cropped to the object, longest side 512 px, a little brighter
        and more saturated than generated (they must stand out from the ground), WebP with alpha.
 Decals: cut out like props (puddle, manhole, drain, litter), or for flat dark marks (oil, tyre, crack, grime — listed
         in "luma") keyed by darkness: generated on white, alpha = how dark a pixel is.
+Glows: light on black, cropped to the light, no alpha (the map adds them: black adds nothing).
 Long props must already lie lengthwise left to right. Exporting a kind replaces its earlier variants.
 
 Usage: python export.py <work dir> <folder> <picks.json>
-picks.json: { "textures": { "exterior": stem }, "props": { "car": [stems] }, "decals": { "oil": [stems] }, "luma": ["oil"] }
+picks.json: { "textures": { "exterior": stem }, "props": { "car": [stems] }, "decals": { "oil": [stems] }, "luma": ["oil"],
+              "glows": { "fire": [stems] } }
 """
 import json, sys, pathlib
 import numpy as np
@@ -68,3 +70,13 @@ for kind, stems in spec.get('decals', {}).items():
     clear(f'decal-{kind}')
     for i, stem in enumerate(stems):
         save(luma_key(stem) if kind in luma else cutout(stem), f'decal-{kind}-{i + 1}.webp', q=80)
+
+for kind, stems in spec.get('glows', {}).items():
+    clear(f'glow-{kind}')
+    for i, stem in enumerate(stems):
+        # the models' "black" is a little lifted (dark brown behind fire): clip it, or the map shows a lit square
+        a = np.asarray(Image.open(work / f'{stem}.png').convert('RGB')).astype(np.float32)
+        a = np.clip((a - 28) * (255 / 227), 0, 255).astype(np.uint8)
+        im = Image.fromarray(a)
+        lit = Image.fromarray((a.max(axis=2) > 6).astype(np.uint8) * 255)
+        save(im.crop(lit.getbbox()), f'glow-{kind}-{i + 1}.webp', q=82)

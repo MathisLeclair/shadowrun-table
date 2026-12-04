@@ -40,17 +40,20 @@ Surfaces: `exterior` (asphalt), `sidewalk`, `floor`, `water`, `walltop`, `door`,
 - Glows (`glows` in a jobs file): light only, on pure black; meant to be drawn additively (brightness = opacity).
 - No text, letters or real brands (generated cans and signs can come out looking like real ones: drop those).
 
-## Queued batches
+## Sets in the app
 
-Jobs files ready to render (both models, seeds 11 and 42; re-running the same command resumes):
-
-| File | What | Images |
+| Folder | Picks | Used by |
 |---|---|---|
-| `tech-street-jobs.json` | futuristic pass on the street set (LED crates, drums, smart dumpster, cars, van, bike), `m` machinery (vending machine, junction box, generator, HVAC, drone dock), `o` street light / column, tech wall tops / doors / shutter, glows (lane lights, holo-ad, neon reflection, electric / toxic / fire hazards) | 116 |
-| `corp-jobs.json` | corp interior set: office / marble / lab floors, carpet, wall tops, stairs, elevator; desks, workstation, conference table, tables, sofa, armchair, bed, reception counter, plant, server racks, shelves, terminal, lab bench | 92 |
+| `street` | `street-picks.json` | street, industrial |
+| `tech` | `tech-picks.json` (renders of `tech-street-jobs.json`) | street, industrial, on top of `street` |
+| `industrial` | `industrial-picks.json` | industrial |
+| `corp` | `corp-picks.json` (renders of `corp-jobs.json`, glows copied from the tech batch) | corp, lab |
+| `lab` | `lab-picks.json` | lab, on top of `corp` |
 
-    python generate.py <work>/tech tech-street-jobs.json
-    python generate.py <work>/corp corp-jobs.json
+Z-Image draws upright things (barrels, columns, kiosks, plants, vending machines) at a 3/4 angle: take MOSS for
+those, Z-Image for flat ones (cars, desks, docks, generators).
 
-About 25 min per file on an RTX 4080 (Z-Image ~6 s, MOSS ~15–30 s an image). Not yet used by the app: `m`, `o`,
-furniture, glows and interior floors need renderer code before their exports show on a map.
+To review a set on maps, stop the test server and run `python showcase.py <runtime>/tables/<table>/state.json`: it
+writes « Showcase: street / corp / lab » (every tile kind the painted art covers) into the « Painted showcase » folder.
+
+Batches take about 25 min per 100 images on an RTX 4080 (Z-Image ~6 s, MOSS ~15–30 s an image).
