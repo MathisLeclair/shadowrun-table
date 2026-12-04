@@ -92,7 +92,8 @@ residential, bar and club (each its own folder; they keep the drawn doors):
   `T` a small table (one cell or a square block; its chairs spill around), desks along 1-wide runs, a conference /
   dining / pool table on 2+-wide runs; `b` a bed (2+ both ways, head against the wall), a sofa (several along a long
   run) or an armchair (backrest against the wall); a set with only some of crate / barrel / trash uses those for
-  every `c` (bar: kegs, flat: moving boxes); straight indoor
+  every `c` (bar: kegs, flat: moving boxes); sprites vary by mirroring, never by being turned upside down (most
+  show a hint of perspective and light from above); straight indoor
   `=` runs a stretched counter (corners keep the drawn one); props get a soft contact shadow and a drop shadow;
 - `s` stairs and `e` elevators: one image per flight / cabin, the drawn chevron and arrows on top;
 - walls: textured tops and a quieter neon edge; doors and shutters: textured slabs that slide into the wall / roll up

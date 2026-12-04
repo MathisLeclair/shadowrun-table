@@ -1256,13 +1256,16 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     ctx.beginPath(); ctx.moveTo(r.x0 + 0.1, r.y0 + 0.07); ctx.lineTo(r.x0 + r.w - 0.1, r.y0 + 0.07); ctx.stroke();
   };
 
-  // ---- painted props: a sprite fitted (aspect kept) into maxW × maxH cells, centred on cx, cy, rotated by ang
-  const sprite = (img: HTMLImageElement, cx: number, cy: number, maxW: number, maxH: number, ang: number, sh: [number, number, number] = [0.16, 0.07, 0.55]) => {
+  // ---- painted props: a sprite fitted (aspect kept) into maxW × maxH cells, centred on cx, cy, rotated by ang, mirrored
+  // left to right when flip. Variety comes from mirroring, never from turning a sprite upside down: most are drawn with
+  // a hint of perspective and light from above, which turned round shows a front face at the top and the wrong shading.
+  const sprite = (img: HTMLImageElement, cx: number, cy: number, maxW: number, maxH: number, ang: number, sh: [number, number, number] = [0.16, 0.07, 0.55], flip = false) => {
     const k = Math.min(maxW / img.width, maxH / img.height);
     const sw = img.width * k, shh = img.height * k;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
+    if (flip) ctx.scale(-1, 1);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     // cover must read at a glance against the busy painted ground: a wide soft contact shadow hugging the silhouette
@@ -1296,7 +1299,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     const i = y * w + x;
     if (dumpsterCells.has(i)) {
       const dir = dumpsters.get(i);
-      if (dir) sprite(variant('dumpster', x, y)!, dir === 'h' ? x + 1 : x + 0.5, dir === 'h' ? y + 0.5 : y + 1, 1.92, 0.96, (dir === 'v' ? Math.PI / 2 : 0) + (hash(x, y, 91) > 0.5 ? Math.PI : 0), [0.2, 0.08, 0.6]);
+      if (dir) sprite(variant('dumpster', x, y)!, dir === 'h' ? x + 1 : x + 0.5, dir === 'h' ? y + 0.5 : y + 1, 1.92, 0.96, dir === 'v' ? Math.PI / 2 : 0, [0.2, 0.08, 0.6], hash(x, y, 91) > 0.5);
       return true;
     }
     const k = hash(x, y, 4);
@@ -1305,9 +1308,10 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     const kind = order.find((kd) => painted?.props[kd]?.length);
     const img = kind ? variant(kind, x, y) : null;
     if (!kind || !img) return false;
-    if (kind === 'crate') sprite(img, x + 0.5, y + 0.5, 0.84, 0.84, (hash(x, y, 5) - 0.5) * 0.3);
-    else if (kind === 'barrel') sprite(img, x + 0.5, y + 0.5, 0.78, 0.78, hash(x, y, 5) * Math.PI * 2, [0.12, 0.06, 0.55]);
-    else sprite(img, x + 0.5, y + 0.5, 0.98, 0.98, hash(x, y, 5) * Math.PI * 2, [0.1, 0.04, 0.45]);
+    const flip = hash(x, y, 6) > 0.5;
+    if (kind === 'crate') sprite(img, x + 0.5, y + 0.5, 0.84, 0.84, (hash(x, y, 5) - 0.5) * 0.3, undefined, flip);
+    else if (kind === 'barrel') sprite(img, x + 0.5, y + 0.5, 0.78, 0.78, (hash(x, y, 5) - 0.5) * 0.4, [0.12, 0.06, 0.55], flip);
+    else sprite(img, x + 0.5, y + 0.5, 0.98, 0.98, (hash(x, y, 5) - 0.5) * 0.6, [0.1, 0.04, 0.45], flip);
     return true;
   };
   const paintedVehicle = (r: ObjRect): boolean => {
@@ -1318,13 +1322,13 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     const img = kind ? variant(kind, r.x0, r.y0) : null;
     if (!img) return false;
     const pad = kind === 'bike' ? [0.3, 0.1] : [0.15, 0.2];
-    sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - pad[0], Wd - pad[1], (vertical ? Math.PI / 2 : 0) + (hash(r.x0, r.y0, 12) > 0.5 ? Math.PI : 0), [0.22, 0.1, 0.6]);
+    sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - pad[0], Wd - pad[1], vertical ? Math.PI / 2 : 0, [0.22, 0.1, 0.6], hash(r.x0, r.y0, 12) > 0.5);
     return true;
   };
-  /** Long axis of a rect: its length, thickness and the sprite angle along it (random end-for-end). */
+  /** Long axis of a rect: its length, thickness, the sprite angle along it and a random mirroring end for end. */
   const along = (r: ObjRect, seed: number) => {
     const vertical = r.h > r.w;
-    return { L: vertical ? r.h : r.w, Wd: vertical ? r.w : r.h, vertical, ang: (vertical ? Math.PI / 2 : 0) + (hash(r.x0, r.y0, seed) > 0.5 ? Math.PI : 0) };
+    return { L: vertical ? r.h : r.w, Wd: vertical ? r.w : r.h, vertical, ang: vertical ? Math.PI / 2 : 0, flip: hash(r.x0, r.y0, seed) > 0.5 };
   };
   /** Cut a run of cells along its long axis into n equal pieces; calls f with each piece's centre and length. */
   const pieces = (r: ObjRect, n: number, f: (cx: number, cy: number, len: number, i: number) => void) => {
@@ -1333,13 +1337,13 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   };
   // machinery: long runs get racks (servers, shelves, generators), square blocks a machine each (vending, kiosk, fan...)
   const paintedMachine = (r: ObjRect): boolean => {
-    const { L, Wd, ang } = along(r, 60);
+    const { L, Wd, ang, flip } = along(r, 60);
     const racks = painted!.props.rack, units = painted!.props.machine;
     if (!racks?.length && !units?.length) return false;
     if (racks?.length && L >= 2 && L >= Wd * 1.6) {
       pieces(r, Math.max(1, Math.round(L / Math.max(2, Wd * 2))), (cx, cy, len, i) => {
         const img = racks[Math.floor(hash(r.x0 + i, r.y0, 61) * racks.length) % racks.length];
-        sprite(img, cx, cy, len - 0.1, Wd - 0.1, ang, [0.18, 0.08, 0.6]);
+        sprite(img, cx, cy, len - 0.1, Wd - 0.1, ang, [0.18, 0.08, 0.6], flip !== hash(r.x0 + i, r.y0, 64) > 0.5);
       });
       return true;
     }
@@ -1349,7 +1353,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       for (let i = 0; i < r.w; i += B) {
         const bw = Math.min(B, r.w - i), bh = Math.min(B, r.h - j), xx = r.x0 + i, yy = r.y0 + j;
         const img = list[Math.floor(hash(xx, yy, 62) * list.length) % list.length];
-        sprite(img, xx + bw / 2, yy + bh / 2, bw - 0.1, bh - 0.1, Math.floor(hash(xx, yy, 63) * 4) * (Math.PI / 2), [0.18, 0.08, 0.6]);
+        sprite(img, xx + bw / 2, yy + bh / 2, bw - 0.1, bh - 0.1, 0, [0.18, 0.08, 0.6], hash(xx, yy, 63) > 0.5);
       }
     return true;
   };
@@ -1358,12 +1362,12 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     const outdoor = isExt(x, y);
     const img = (outdoor && variant('lamp', x, y)) || variant('pillar', x, y);
     if (!img) return false;
-    sprite(img, x + 0.5, y + 0.5, 0.92, 0.92, hash(x, y, 64) * Math.PI * 2, [0.2, 0.1, 0.6]);
+    sprite(img, x + 0.5, y + 0.5, 0.92, 0.92, 0, [0.2, 0.1, 0.6], hash(x, y, 64) > 0.5);
     return true;
   };
   // tables: one cell (or a square block) a small table, long and thin a row of desks, long and wide a conference table
   const paintedTable = (r: ObjRect): boolean => {
-    const { L, Wd, ang } = along(r, 65);
+    const { L, Wd, ang, flip } = along(r, 65);
     const pick = (kind: PaintedProp, seed: number) => {
       const list = painted!.props[kind];
       return list?.length ? list[Math.floor(hash(r.x0, r.y0, seed) * list.length) % list.length] : null;
@@ -1373,13 +1377,13 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
       if (!img) return false;
       // a lone table's sprite holds its chairs or stools: let them spill around the cell
       const grow = r.w === 1 && r.h === 1 ? 0.35 : -0.05;
-      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, r.w + grow, r.h + grow, Math.floor(hash(r.x0, r.y0, 67) * 4) * (Math.PI / 2), [0.14, 0.06, 0.5]);
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, r.w + grow, r.h + grow, 0, [0.14, 0.06, 0.5], hash(r.x0, r.y0, 67) > 0.5);
       return true;
     }
     if (Wd >= 2) {
       const img = pick('conference', 68);
       if (!img) return false;
-      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.1, Wd - 0.05, ang, [0.16, 0.07, 0.55]);
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.1, Wd - 0.05, ang, [0.16, 0.07, 0.55], flip);
       return true;
     }
     const desks = painted!.props.desk;
@@ -1387,7 +1391,7 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     pieces(r, Math.max(1, Math.round(L / 2)), (cx, cy, len, i) => {
       const img = desks[Math.floor(hash(r.x0 + i, r.y0, 69) * desks.length) % desks.length];
       // the chair stands outside the desk's row: let the sprite spill over the neighbouring cells
-      sprite(img, cx, cy, len + 0.1, 1.6, ang + (hash(r.x0 + i, r.y0, 70) > 0.5 ? Math.PI : 0), [0.14, 0.06, 0.5]);
+      sprite(img, cx, cy, len + 0.1, 1.6, ang, [0.14, 0.06, 0.5], hash(r.x0 + i, r.y0, 70) > 0.5);
     });
     return true;
   };
@@ -1414,13 +1418,13 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
     for (const sd of sides) if (sideScore(sd) > sideScore(back)) back = sd;
     const L = back === 0 || back === 2 ? r.w : r.h;
     if (one || L <= 3) {
-      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5]);
+      sprite(img, r.x0 + r.w / 2, r.y0 + r.h / 2, L - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5], hash(r.x0, r.y0, 15) > 0.5);
       return true;
     }
     // a long bench: several sofas side by side, about 3 cells each
     pieces(r, Math.round(L / 3), (cx, cy, len, i) => {
       const list = painted!.props.sofa!, im = list[Math.floor(hash(r.x0 + i, r.y0 + i, 14) * list.length) % list.length];
-      sprite(im, cx, cy, len - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5]);
+      sprite(im, cx, cy, len - 0.08, 0.92, SIDE_ANGLE[back], [0.14, 0.06, 0.5], hash(r.x0 + i, r.y0 + i, 15) > 0.5);
     });
     return true;
   };
@@ -1450,13 +1454,14 @@ export function drawDetailedMap(ctx: CanvasRenderingContext2D, map: TileMap, S: 
   }
   const paintedCounter = (r: ObjRect) => {
     const list = painted!.props.counter!;
-    const { ang } = along(r, 71);
+    const { ang, flip } = along(r, 71);
     pieces(r, Math.max(1, Math.round(along(r, 0).L / 4)), (cx, cy, len, i) => {
       const img = list[Math.floor(hash(r.x0, r.y0 + i, 72) * list.length) % list.length];
       // stretched along the run (a counter is the same all along), not fitted
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(ang);
+      if (flip) ctx.scale(-1, 1);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       shadow(0.14, 0.06, 0.6);
