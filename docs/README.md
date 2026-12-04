@@ -41,7 +41,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/demolitions.md](modules/demolitions.md) | explosive charges: make, shape, build, place (ground, barrier, vehicle, building) and detonate; car bombs, breaching |
 | [modules/modifiers.md](modules/modifiers.md) | catalog effects, conditions and switches, modifier sources, helpers, server authority on rolls |
 | [modules/chargen.md](modules/chargen.md) | priority character creator (drafts, approval), enemy generator |
-| [modules/maps.md](modules/maps.md) | map state, tile legend, tile art styles (classic / detailed / painted), vision and fog, map actions, drawings and laser pointer, segment walls and image backgrounds |
+| [modules/maps.md](modules/maps.md) | map state, tile legend, tile art styles (detailed / painted), vision and fog, map actions, drawings and laser pointer, segment walls and image backgrounds |
 | [modules/map-library.md](modules/map-library.md) | server-wide fragmaps, instances, publish/update, signed image links, admin |
 | [modules/combat.md](modules/combat.md) | bestiary templates, spawning, initiative tracker, Matrix entries |
 | [modules/attacks.md](modules/attacks.md) | targeted attacks, grenades and blasts, defense / soak flow, afflictions, map marks |

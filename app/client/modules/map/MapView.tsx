@@ -297,12 +297,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       className="map-tb-select small"
       value={tileStyle}
       options={[
-        { value: 'classic', label: t('Classic scenery') },
         { value: 'detailed', label: t('Detailed scenery') },
         { value: 'painted', label: t('Painted scenery (beta)') },
       ]}
       onChange={changeTileStyle}
-      title={t('Scenery style — this browser only. Detailed: textured floors and drawn furniture (cars, beds, sofas…). Painted: AI-painted ground and props (street and industrial themes for now), detailed elsewhere.')}
+      title={t('Scenery style — this browser only. Detailed: textured floors and drawn furniture (cars, beds, sofas…). Painted (beta): AI-painted ground and props (street, industrial, corp, lab, residential, bar and club themes), detailed elsewhere.')}
     />
   );
   const hoverWallRef = useRef<string | null>(null);

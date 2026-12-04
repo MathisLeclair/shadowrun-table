@@ -753,7 +753,6 @@
   "A device on the grid, outside any host (Matrix tab › Grid)": "Un appareil sur la grille, hors de tout hôte (onglet Matrice › Grille)",
   "Add Matrix device here": "Ajouter un appareil matriciel ici",
   "Seat (vehicle)": "Siège (véhicule)",
-  "Classic scenery": "Décor classique",
   "Painted scenery (beta)": "Décor peint (bêta)",
-  "Scenery style — this browser only. Detailed: textured floors and drawn furniture (cars, beds, sofas…). Painted: AI-painted ground and props (street and industrial themes for now), detailed elsewhere.": "Style du décor — réglage de ce navigateur. Détaillé : sols texturés et mobilier dessiné (voitures, lits, canapés…). Peint : sols et objets peints par IA (thèmes rue et industriel pour l'instant), détaillé ailleurs."
+  "Scenery style — this browser only. Detailed: textured floors and drawn furniture (cars, beds, sofas…). Painted (beta): AI-painted ground and props (street, industrial, corp, lab, residential, bar and club themes), detailed elsewhere.": "Style du décor — réglage de ce navigateur. Détaillé : sols texturés et mobilier dessiné (voitures, lits, canapés…). Peint (bêta) : sols et objets peints par IA (thèmes rue, industriel, corpo, labo, résidentiel, bar et boîte de nuit), détaillé ailleurs."
 }

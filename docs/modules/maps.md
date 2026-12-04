@@ -70,8 +70,9 @@ types don't say:
 
 ## Tile art (client)
 
-The tiles are drawn in the browser (`renderer.ts` → `drawStaticMap`), in one of three styles chosen per browser
-(`localStorage` `sr.map.tileStyle`, map toolbar selector): `classic` (flat colours), `detailed` (procedural: textured
+The tiles are drawn in the browser (`renderer.ts` → `drawStaticMap`), in one of two styles chosen per browser
+(`localStorage` `sr.map.tileStyle`, map toolbar selector; the old flat-colour `classic` style was removed and a saved
+`classic` reads as `detailed`): `detailed` (procedural: textured
 floors, a rectangle of identical object tiles is one object — 4×2 `v` a car, 1×3 `b` a sofa — `tileart.ts`) and
 `painted` (beta): `detailed` plus AI-generated art wherever the map's theme has a painted set (`painted.ts`, images
 in `client/modules/map/painted/<folder>/` found by file name, made with ComfyUI by
