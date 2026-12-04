@@ -16,6 +16,8 @@ import type { TParams } from '../client/i18n/format.ts';
 import type { ActionResponse, CatalogFile, CatalogItem, DraftData } from '../shared/types.ts';
 import { derive, skillPool } from '../shared/sr5.ts';
 import { startServer, login, client, settle } from './test-client.ts';
+import { QUALITY_TAG_LABELS, QUALITY_BOOKS, hasAllTags } from '../client/modules/chargen/quality-tags.ts';
+import { QUALITY_TAG_IDS } from './lib/quality-tags.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.SR_TEST_PORT) || 3711;
@@ -366,6 +368,25 @@ function unitTests() {
   const { actor: ad } = buildActor(adeptB, ctx, {});
   ok(ad.initiative!.dice === 3 && ad.augmented?.REA === 2 && ad.powers.find((p) => p.level === 2)?.bonus?.initiativeDice === 2, 'improved reflexes 2 applied and recorded');
   ok(ad.skills.find((s) => s.id === 'blades')?.rating === 6, 'adept free skill at 4 + 2 points');
+}
+
+// Quality tags (catalog stats.tags, tools/lib/quality-tags.ts) and the books list of the qualities step
+{
+  console.log('• quality tags and books');
+  const quals = [...INDEX.values()].filter((x) => x.file === 'qualities').map((x) => x.item as CatalogItem<{ tags?: string[] }>);
+  const ids = new Set<string>(QUALITY_TAG_IDS);
+  ok(quals.length > 700 && quals.every((q) => q.stats?.tags?.length), `every quality has a tag (${quals.filter((q) => !q.stats?.tags?.length).map((q) => q.name).join(', ')})`);
+  ok(quals.every((q) => (q.stats?.tags || []).every((tag) => ids.has(tag))), 'only known tags');
+  ok(QUALITY_TAG_LABELS.map(([x]) => x).join() === QUALITY_TAG_IDS.join(), 'the client labels every tag, in the same order');
+  const missingBooks = [...new Set(quals.map((q) => String(q.source)))].filter((c) => !QUALITY_BOOKS[c]);
+  ok(!missingBooks.length, `every book with qualities is described (${missingBooks.join(', ')})`);
+  const tagsOf = (n: string) => quals.find((q) => q.name === n)?.stats?.tags || [];
+  ok(tagsOf('Sharpshooter').includes('ranged') && tagsOf('Sharpshooter').includes('combat'), 'Sharpshooter: Ranged, Combat');
+  ok(tagsOf('Adept').includes('adept') && !tagsOf('Adept').includes('magician'), 'Adept: Adept, not Magician');
+  ok(tagsOf('Codeslinger').includes('matrix') && !tagsOf('Code of Honor').includes('matrix'), 'Codeslinger is Matrix, Code of Honor is not');
+  ok(tagsOf('Dependent (Nuisance)').includes('background') && tagsOf('Allergy (Common, Mild)').includes('health'), 'background / health tags');
+  const adeptCombat = quals.filter((q) => hasAllTags(q, ['adept', 'combat']));
+  ok(adeptCombat.length > 0 && adeptCombat.every((q) => tagsOf(q.name).includes('adept') && tagsOf(q.name).includes('combat')), `tags combine with AND (${adeptCombat.length})`);
 }
 
 async function serverTests() {

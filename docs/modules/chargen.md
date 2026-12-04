@@ -30,6 +30,19 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,
   type, assignTo?, force?}`, `chargen/settings`. Players only receive their own drafts. Transient event
   `chargen:resolved { draftId, status, note, actorId? }` to the owner + GM.
+- Qualities step (`steps-traits.tsx` StepQualities, `QualityFilters.tsx`): Positive / Negative tabs, then
+  - **books** (collapsible): every book that adds qualities, with its description and one 📖 chip per qualities
+    section (`QUALITY_BOOKS` of `chargen/quality-tags.ts`: printed pages; a book without sections opens at its first
+    quality in the catalog), and « Only this book ». The Core rulebook is selected by default;
+  - **tag chips**: the selected tags must **all** match (Adept + Combat = qualities tagged both); each chip shows how
+    many qualities it would leave. A row's meta line lists its tags.
+  Tags are catalog data, `stats.tags` of `qualities.json`, built by `tools/lib/quality-tags.ts` (`qualityTags()`):
+  Chummer requirements (Adept, Magician, Technomancer, metatype, A.I. → Matrix), bonus tags (attributes, essence
+  multipliers, toxin resistances, contacts and lifestyle…), skills (by category: Firearms → Ranged + Combat), the
+  built effects, whole-word name rules, then hand corrections (`QUALITY_TAGS`: `add` / `remove` / `only`). Tags:
+  Social, Combat, Melee, Ranged, Martial Arts, Attributes, Physical & senses, Skills & knowledge, Adept, Magician,
+  Technomancer, Matrix, Rigger & vehicles, Gear, Cyberware, Metahuman, Mental & health, Background. The build warns
+  about a quality without tag and about a `QUALITY_TAGS` name that matches nothing; `test-chargen` checks both lists.
 
 ## Enemy generator
 

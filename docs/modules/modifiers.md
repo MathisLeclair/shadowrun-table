@@ -8,7 +8,8 @@ twice): [rules/modifiers-stacking.md](../rules/modifiers-stacking.md).
 ```
 tools/lib/bonus-effects.ts   Chummer XML <bonus> node → normalized effects (pure; build time)
 tools/lib/effect-overrides.ts hand-written effects of entries whose rule is in the book text only (merged at build time)
-tools/build-catalog.ts       catalog entries get `effects`; writes data/catalog/effects.json (runtime index), effects-coverage.md, qualities-coverage.md
+tools/build-catalog.ts       catalog entries get `effects`; writes data/catalog/effects.json (runtime index), effects-coverage.md, qualities-coverage.md;
+                             qualities also get `stats.tags` (tools/lib/quality-tags.ts, creator filter: [chargen.md](chargen.md))
 shared/modifiers.ts          collectModifiers / poolModifiers / limitFor / weaponAccuracy / derivedWithModifiers (pure, server + browser)
 server/lib/modifiers.ts      effects index (global read-only catalog data), actorModifiers(actor, { weaponId }), deriveFull(actor)
 client/modules/sheet/modifiers-ui.tsx   useEffectsLookup / useModifiers / useDerivedModifiers, effect texts, chips with 📖 BookRef, tooltips

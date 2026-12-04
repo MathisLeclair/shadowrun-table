@@ -1,0 +1,14 @@
+/* Creator qualities step: tag chips and the books list (QualityFilters.tsx). */
+.qf-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.qf-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--dim); cursor: pointer; font: inherit; font-size: 12.5px; }
+.qf-chip.on { border-color: var(--cyan); color: var(--text); }
+.qf-chip:disabled { opacity: 0.4; cursor: default; }
+.qf-n { opacity: 0.6; font-size: 11px; }
+.qf-books { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.qf-books > summary { cursor: pointer; padding: 7px 10px; font-weight: 600; }
+.qf-book-list { max-height: 320px; overflow: auto; border-top: 1px solid var(--line); }
+.qf-book { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.qf-book:last-child { border-bottom: none; }
+.qf-book.on { background: #10261a40; }
+.qf-book-name { font-weight: 600; }
+.qf-book-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
