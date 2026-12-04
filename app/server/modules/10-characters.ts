@@ -23,7 +23,7 @@ import { errorBody, formatSource } from '../lib/i18n.ts';
 import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts';
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
-import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION } from '../lib/runner-file.ts';
+import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from '../lib/runner-file.ts';
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
 import { recordAction } from '../lib/combat-actions.ts';
@@ -2594,7 +2594,7 @@ const mod: ServerModule<ExpressApp> = {
         res.setHeader('Content-Disposition', `attachment; filename="${slugify(a.name)}.runner.json"`);
         res.json(file);
       } catch (err) {
-        if ((err as { code?: string }).code === 'TOO_BIG') return res.status(413).json(errorBody('The runner’s images are too big for one file ({n} MB at most)', { n: 15 }));
+        if ((err as { code?: string }).code === 'TOO_BIG') return res.status(413).json(errorBody('The runner’s images are too big for one file ({n} MB at most)', { n: RUNNER_FILES_MAX / 1024 / 1024 }));
         throw err;
       }
     });

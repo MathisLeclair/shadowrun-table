@@ -92,6 +92,15 @@ try {
     assert.equal((await get(`/api/actors/${spiritId}/runner`, gmTokA)).status, 404, 'a spirit travels with its summoner');
   });
 
+  await test('export: images over the old 15 MB cap still go in one file', async () => {
+    const big = Buffer.alloc(20 * 1024 * 1024, 7);
+    const url = await uploadAs(gmTokA, 'big.png', big);
+    await gmA.send('actor/update', { actorId: 'pc_bricks', patch: { portrait: url } });
+    const r = await get('/api/actors/pc_bricks/runner', bricksTok);
+    assert.equal(r.status, 200);
+    assert.equal(Buffer.from(r.body.files[url].data, 'base64').length, big.length);
+  });
+
   await test('import on table B: new runner, images re-uploaded, spirit re-linked, given to the player', async () => {
     const map: Record<string, string> = {};
     for (const [url, f] of Object.entries(file.files as Record<string, { name: string; data: string }>)) map[url] = await uploadAs(gmTokB, f.name, Buffer.from(f.data, 'base64'));
