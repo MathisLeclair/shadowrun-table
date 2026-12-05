@@ -1569,6 +1569,7 @@ type RemoveItemPayload = { actorId: ActorId; list: string; itemId?: string; inde
 type AddContainerPayload = { actorId: ActorId; name?: unknown; kind?: string; notes?: unknown };
 type ContainerPayload = { actorId: ActorId; containerId?: string; patch?: unknown };
 type MovePayload = { actorId: ActorId; list: string; itemId?: string; location?: unknown };
+type ConsumePayload = { actorId: ActorId; list: string; itemId?: string; qty?: unknown; all?: boolean };
 type FirePayload = { actorId: ActorId; weaponId?: unknown; mode?: unknown; override?: unknown };
 type ReloadPayload = { actorId: ActorId; weaponId?: unknown; sourceItemId?: unknown; free?: unknown };
 type MagazinePayload = { actorId: ActorId; weaponId?: unknown; slot?: unknown };
@@ -2126,6 +2127,34 @@ const mod: ServerModule<ExpressApp> = {
         it.location = cleanLocation(ctx, a, location);
         noteRetrieval(ctx, a, it, from);
         return { location: it.location, stowed: settleItem(a, list, it, false) === 'stowed' };
+      },
+    },
+
+    // { actorId, list: 'weapons'|'armor'|'gear', itemId, qty? (default 1), all? } → { left } — owners use up (food, medkit
+    // charges, ammo…) or throw away their own things. With a quantity, `qty` units go; the item goes when none is left (or `all`).
+    'inventory/consume': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, list, itemId, qty, all }: ConsumePayload) {
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, actorId);
+        if (!listed(LOCATED_LISTS, list)) ctx.fail('Unknown list: {list}', { list: String(list) });
+        const arr: Loose[] = loose(a)[list];
+        const idx = findItem(ctx, a, list, itemId);
+        const it = arr[idx];
+        const bag = (a.containers || []).find((c) => c.itemId === it.id);
+        if (bag) ctx.fail('{item} is the container « {place} »: remove the container first', { item: biName(it), place: bag.name });
+        if (list === 'gear' && isCredstick(it) && stickCredit(it)) ctx.fail('{item} still holds nuyen: spend or move them first', { item: biName(it) });
+        const have = Math.max(1, Math.floor(Number(it.qty) || 1));
+        const n = all ? have : Math.min(have, clampInt(qty ?? 1, 1, 9999) || 1);
+        const left = have - n;
+        if (left > 0) it.qty = left;
+        else arr.splice(idx, 1);
+        const params = { name: a.name, item: biName(it), n };
+        const i18n: I18nEntry = all
+          ? { key: tk('{name} gets rid of {item}'), params }
+          : { key: tk('{name} uses {n} × {item}'), params };
+        ctx.log({ kind: 'system', userId: ctx.user.id, author: a.name, i18n, gmOnly: a.type === 'npc' ? true : undefined });
+        return { left };
       },
     },
 

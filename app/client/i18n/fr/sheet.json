@@ -1887,5 +1887,14 @@
   "face uncovered": "visage découvert",
   "Jumping tests": "tests de Saut",
   "Sharpshooter": "Tireur d’élite",
-  "Strive For Perfection": "Quête de la perfection"
+  "Strive For Perfection": "Quête de la perfection",
+  "Get rid of all {n} × “{name}”?": "Se débarrasser des {n} × « {name} » ?",
+  "Get rid of “{name}”?": "Se débarrasser de « {name} » ?",
+  "Use one up ({n} left after)": "En utiliser un (il en restera {n})",
+  "Use it up": "L'utiliser (consommer)",
+  "Get rid of it": "S'en débarrasser",
+  "{name} gets rid of {item}": "{name} se débarrasse de {item}",
+  "{name} uses {n} × {item}": "{name} utilise {n} × {item}",
+  "{item} is the container « {place} »: remove the container first": "{item} est le contenant « {place} » : supprimez d'abord le contenant",
+  "{item} still holds nuyen: spend or move them first": "{item} contient encore des nuyens : dépensez-les ou transférez-les d'abord"
 }

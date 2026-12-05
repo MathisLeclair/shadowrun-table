@@ -509,6 +509,24 @@ try {
     assert.equal(J().weapons.find((x) => x.id === w2), undefined);
   });
 
+  await test('consume / discard: owners use up units or throw things away, logged; others refused', async () => {
+    const food = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name: 'Soy ration', qty: 3 } });
+    let r = await jane.send('inventory/consume', { actorId: 'pc_jane', list: 'gear', itemId: food });
+    assert.equal(r.left, 2);
+    await settle();
+    assert.equal(J().gear.find((g) => g.id === food)!.qty, 2);
+    await rejects(bricks.send('inventory/consume', { actorId: 'pc_jane', list: 'gear', itemId: food }), /not yours/);
+    await rejects(jane.send('inventory/consume', { actorId: 'pc_jane', list: 'skills', itemId: 'x' }), /Unknown list/);
+    r = await jane.send('inventory/consume', { actorId: 'pc_jane', list: 'gear', itemId: food, qty: 99 });
+    assert.equal(r.left, 0, 'never below zero');
+    await settle();
+    assert.equal(J().gear.find((g) => g.id === food), undefined, 'last unit used: the item is gone');
+    const knife = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'weapons', item: { name: 'Rusty knife', kind: 'melee', skill: 'blades', damage: '1P' } });
+    await jane.send('inventory/consume', { actorId: 'pc_jane', list: 'weapons', itemId: knife, all: true });
+    await settle();
+    assert.equal(J().weapons.find((w) => w.id === knife), undefined);
+  });
+
   await test('containers & locations: owners move their items, stored = switched off, readying takes it out; others refused', async () => {
     const ct = await jane.send('inventory/addContainer', { actorId: 'pc_jane', name: 'Sac à dos tactique' });
     await settle();
