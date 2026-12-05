@@ -11,7 +11,7 @@ import {
   SHOP_FILES, FILE_LABELS, GRADES, DEVICE_GEAR, UPGRADE_FILES, quote, targetList, parseAvailString, itemName,
   evalFormula, magicLoss, allowedGrades, fold, accessoryFit, accessoryMoveProblem, MOUNT_LABELS, accessoryEffects, armorCapacity, armorModFit, vehicleVars,
   vehicleModFit, vehicleModEffects, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
-  AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge,
+  AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge, applyDiscounts,
 } from '../../client/modules/shop/rules.ts';
 import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
 import { contactSheet } from '../../shared/contacts.ts';
@@ -33,7 +33,7 @@ import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
-  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval,
+  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount,
 } from '../../shared/types.ts';
 
 /** Catalog entries, owned items and their sub-items are read generically here (fields differ per catalog file / actor list). */
@@ -152,6 +152,7 @@ function defaults(): ShopState {
     saleApproval: 'never',
     fenceRating: 3,
     fences: [],
+    discounts: [],
   };
 }
 
@@ -508,11 +509,23 @@ function useTests(shop: ShopState, ids: string[], orderId: string): void {
   for (const x of shop.availTests) if (ids.includes(x.id)) Object.assign(x, { status: 'used', orderId });
 }
 function releaseTests(shop: ShopState, orderId: string): void {
-  for (const x of shop.availTests) {
+  for (const x of [...shop.availTests, ...shop.discounts]) {
     if (x.orderId !== orderId) continue;
     x.status = 'open';
     delete x.orderId;
   }
+}
+
+// GM deals on a runner's cart (shop.discounts, rule applyDiscounts): one-time, used by the next purchase they apply to.
+const MAX_DISCOUNTS = 300;
+const MAX_OPEN_DISCOUNTS = 20; // per runner
+const DISCOUNT_SCOPES: ShopDiscount['scope'][] = ['cart', 'item'];
+const DISCOUNT_KINDS: ShopDiscount['kind'][] = ['percent', 'amount'];
+
+/** Deals of a purchase: nuyen off per line and the deals used (the open deals of the actor that change the price). */
+function cartDiscounts(shop: ShopState, actorId: ActorId, lines: OrderLine[]) {
+  const open = shop.discounts.filter((d) => d.actorId === actorId && d.status === 'open');
+  return applyDiscounts(lines.map((l) => ({ ref: l.ref, total: (l.unitCost ?? 0) * l.qty })), open);
 }
 
 const essenceCost = (lines: OrderLine[]): number => round3(lines.reduce((s, l) => s + (l.essence ? l.essence * l.qty : 0), 0));
@@ -739,6 +752,10 @@ function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { fr
       const sp = ctx.state.shop.specials.find((s) => s.id === line.specialId);
       if (sp && sp.stock !== null && sp.stock !== undefined) sp.stock = Math.max(0, Number(sp.stock) - line.qty);
     }
+  }
+  for (const d of free ? [] : order.discounts || []) {
+    if (d.label) notes.push({ key: tk('Deal « {label} »: −{cost}'), params: { label: d.label, cost: nuyen(d.amount) } });
+    else notes.push({ key: tk('Deal: −{cost}'), params: { cost: nuyen(d.amount) } });
   }
   fillActorRefs(actor); // 📖 source / page of the new items (catalog)
   thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
@@ -1287,6 +1304,14 @@ interface UpdateSpecialPayload {
 interface IdPayload {
   id?: string;
 }
+interface AddDiscountPayload {
+  actorId?: ActorId;
+  scope?: unknown;
+  ref?: unknown;
+  kind?: unknown;
+  value?: unknown;
+  label?: unknown;
+}
 interface PayLifestylePayload {
   actorId?: ActorId;
   /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
@@ -1391,6 +1416,7 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.orders)) shop.orders = [];
     if (!Array.isArray(shop.availTests)) shop.availTests = [];
     if (!Array.isArray(shop.fences)) shop.fences = [];
+    if (!Array.isArray(shop.discounts)) shop.discounts = [];
     if (!SALE_APPROVALS.includes(shop.saleApproval)) shop.saleApproval = d.saleApproval;
     if (!AVAIL_TEST_MODES.includes(shop.availTest)) shop.availTest = d.availTest;
     if (!Array.isArray(shop.removedSeedIds)) shop.removedSeedIds = [];
@@ -1454,7 +1480,8 @@ const mod: ServerModule = {
         checkStock(ctx, lines);
         checkEssence(ctx, actor, lines);
         const testIds = ctx.isGM ? [] : claimAvailTests(ctx, actor, lines);
-        const total = lines.reduce((s, l) => s + ((l.unitCost ?? 0) + (l.surcharge || 0)) * l.qty, 0);
+        const deals = cartDiscounts(shop, actor.id, lines);
+        const total = lines.reduce((s, l) => s + ((l.unitCost ?? 0) + (l.surcharge || 0)) * l.qty, 0) - deals.off;
         checkFunds(ctx, actor, total, acc);
         const flags = [...new Set(lines.flatMap((l) => lineFlags(shop, l)))];
         // Lifestyle options that lower the rent (negative qualities: Thrifty, Dangerous Area…) always wait for the GM.
@@ -1464,8 +1491,10 @@ const mod: ServerModule = {
         const order: ShopOrder = {
           id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'buy',
           items: lines, total, status: needsApproval ? 'pending' : 'done', flags, ...(total ? { account: acc } : {}),
+          ...(deals.applied.length ? { discounts: deals.applied } : {}),
         };
         useTests(shop, testIds, order.id);
+        for (const d of shop.discounts) if (deals.applied.some((a) => a.id === d.id)) Object.assign(d, { status: 'used', orderId: order.id });
         if (needsApproval) {
           pushOrder(shop, order);
           shopLog(ctx, actorId as ActorId, tk('{actor} places an order: {items} — {cost} (awaiting the GM)'), { actor: actor.name, items: summary(lines), cost: nuyen(total) });
@@ -2114,6 +2143,55 @@ const mod: ServerModule = {
     },
 
     // GM: remove resolved orders from the history (pending ones are kept).
+    // GM deal on a runner's cart: { actorId, scope: 'cart'|'item', ref? (item: catalog id or 'special:<id>'), kind:
+    // 'percent'|'amount', value (1-100 % or nuyen), label? }. Used by the next purchase it applies to → { id }.
+    'shop/addDiscount': {
+      role: 'gm',
+      handler(ctx: ActionContext, { actorId, scope, ref, kind, value, label }: AddDiscountPayload) {
+        const actor = getActor(ctx, actorId);
+        const shop = ctx.state.shop;
+        if (!DISCOUNT_SCOPES.includes(scope as ShopDiscount['scope'])) ctx.fail('Invalid deal');
+        if (!DISCOUNT_KINDS.includes(kind as ShopDiscount['kind'])) ctx.fail('Invalid deal');
+        const n = int(value, 0);
+        if (kind === 'percent' && (n < 1 || n > 100)) ctx.fail('A deal is between 1 and 100 %');
+        if (kind === 'amount' && (n < 1 || n > 100000000)) ctx.fail('Invalid deal amount');
+        if (shop.discounts.filter((d) => d.actorId === actor.id && d.status === 'open').length >= MAX_OPEN_DISCOUNTS) ctx.fail('Too many deals for this runner');
+        const d: ShopDiscount = {
+          id: ctx.uid('disc'), ts: ctx.now, actorId: actor.id, scope: scope as ShopDiscount['scope'], kind: kind as ShopDiscount['kind'], value: n, status: 'open',
+        };
+        if (d.scope === 'item') {
+          const r = str(ref, 120);
+          const sp = r.startsWith('special:') ? shop.specials.find((s) => s.id === r.slice(8)) : null;
+          const cat = r.startsWith('special:') ? null : INDEX.get(r);
+          if (!sp && !cat) return ctx.fail('Item not in the catalog');
+          d.ref = r;
+          d.itemName = sp ? sp.name : itemName(cat!.item);
+        }
+        const lb = str(label, 80);
+        if (lb) d.label = lb;
+        shop.discounts.push(d);
+        if (shop.discounts.length > MAX_DISCOUNTS) {
+          let excess = shop.discounts.length - MAX_DISCOUNTS;
+          shop.discounts = shop.discounts.filter((x) => !(excess > 0 && x.status === 'used' && excess--));
+        }
+        notifyOwners(ctx, actor.id, 'sfx', { id: 'notify' });
+        return { id: d.id };
+      },
+    },
+
+    // GM withdraws a deal: { id }. A deal held by a pending order cannot be withdrawn (deny the order instead).
+    'shop/removeDiscount': {
+      role: 'gm',
+      handler(ctx: ActionContext, { id }: IdPayload) {
+        const shop = ctx.state.shop;
+        const d = shop.discounts.find((x) => x.id === id);
+        if (!d) return ctx.fail('Deal not found');
+        if (d.status === 'used' && shop.orders.some((o) => o.id === d.orderId && o.status === 'pending')) ctx.fail('This deal is held by a pending order');
+        shop.discounts = shop.discounts.filter((x) => x.id !== d.id);
+        return { ok: true };
+      },
+    },
+
     'shop/clearOrders': {
       role: 'gm',
       handler(ctx: ActionContext) {
@@ -2130,6 +2208,7 @@ const mod: ServerModule = {
     view.shop.orders = (view.shop.orders || []).filter((o) => o.userId === user.id || mine.has(o.actorId));
     view.shop.availTests = (view.shop.availTests || []).filter((x) => mine.has(x.actorId));
     view.shop.fences = (view.shop.fences || []).filter((d) => mine.has(d.actorId));
+    view.shop.discounts = (view.shop.discounts || []).filter((d) => mine.has(d.actorId));
     // Who can search for each of the player's runners (bestiary / NPC stats are not in a player's view).
     view.shop.contactSearch = {};
     for (const id of mine) {

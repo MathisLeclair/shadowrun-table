@@ -7,7 +7,7 @@ import { useServerEvent, type GameProps } from '../../lib/net.ts';
 import { toast, useUI, setUI } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { useShopCatalog, useCart, useShopActors, nuyen } from './common.tsx';
-import { pricedCart } from './Cart.tsx';
+import { pricedCart, cartDeals } from './Cart.tsx';
 import Storefront from './Storefront.tsx';
 import Cart from './Cart.tsx';
 import Inventory from './Inventory.tsx';
@@ -62,7 +62,8 @@ export default function ShopPage({ game }: GameProps) {
 
   const actor = actors.find((a) => a.id === actorId) || null;
   const lines = useCart(actor?.id);
-  const cartTotal = catalog ? pricedCart(lines, catalog, game, actor).reduce((s, p) => s + p.total, 0) : 0;
+  const cartPriced = catalog ? pricedCart(lines, catalog, game, actor) : [];
+  const cartTotal = cartPriced.reduce((s, p) => s + p.total, 0) - cartDeals(cartPriced, game, actor?.id).off;
   const orders = game.shop?.orders || [];
   const pending = orders.filter((o) => o.status === 'pending').length;
 

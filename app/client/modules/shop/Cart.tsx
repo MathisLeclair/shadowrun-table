@@ -8,9 +8,10 @@ import { t } from '../../lib/i18n.ts';
 import { magicLoss, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { upgradePreview, msgText } from './upgrades.ts';
 import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey } from './common.tsx';
-import { needsAvailTest, matchAvailTests, overpaySurcharge } from './rules.ts';
+import { needsAvailTest, matchAvailTests, overpaySurcharge, applyDiscounts } from './rules.ts';
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import CartDeals, { openDeals } from './Deals.tsx';
 import type { Actor, GameView, I18nEntry } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PricedLine, ShopCatalog, ShopEntry } from './types.ts';
 
@@ -43,6 +44,11 @@ export function pricedCart(lines: CartLine[], catalog: ShopCatalog | null, game:
     const stockOut = !!entry.special && entry.special.stock !== null && entry.special.stock !== undefined && entry.special.stock < l.qty;
     return { line: l, entry, q, st, stockOut, total: q.unitCost * l.qty };
   });
+}
+
+/** GM deals of the runner on these priced lines (same rule as 'shop/buy'): nuyen off per line, per deal, in all. */
+export function cartDeals(priced: PricedLine[], game: GameView, actorId: string | undefined) {
+  return applyDiscounts(priced.map((p) => ({ ref: p.line.ref, total: p.missing ? 0 : p.total })), openDeals(game, actorId));
 }
 
 /** Reply of 'shop/buy' / 'shop/give'. */
@@ -95,7 +101,8 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
   const availMissing = availRequired ? availNeed.filter((n, i) => n.needsTest && !availMatch[i]).length : 0;
   // Dice bought on a successful search (« surenchère », SR5 p. 418): +25 % of the unit price per die, charged with the purchase.
   const surcharge = priced.map((p, i) => (availMatch[i]?.overpay ? overpaySurcharge(p.q?.unitCost, availMatch[i]?.overpay) * p.line.qty : 0));
-  const total = priced.reduce((s, p, i) => s + p.total + surcharge[i], 0);
+  const deals = cartDeals(priced, game, actor?.id);
+  const total = priced.reduce((s, p, i) => s + p.total + surcharge[i], 0) - deals.off;
   const have = Number(actor?.nuyen) || 0;
   const after = have - total;
 
@@ -168,7 +175,9 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                   <span className="small muted">{t('{n} months', { n: p.line.qty })}</span>
                 )}
                 <div className="shop-cart-price mono">
-                  {nuyen(p.total + surcharge[i])}
+                  {deals.lineOff[i] ? <div className="faint small shop-cart-was">{nuyen(p.total + surcharge[i])}</div> : null}
+                  {nuyen(p.total + surcharge[i] - deals.lineOff[i])}
+                  {deals.lineOff[i] ? <div className="green small">{t('deal −{cost}', { cost: nuyen(deals.lineOff[i]) })}</div> : null}
                   {surcharge[i] ? (
                     <div className="faint small" title={t('Overpay to find the item (+25 % of the price per die)')}>
                       {t('incl. +{cost}', { cost: nuyen(surcharge[i]) })}
@@ -182,10 +191,17 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
               )}
             </div>
           ))}
+          {actor && <CartDeals game={game} actorId={actor.id} priced={priced} applied={new Map(deals.applied.map((a) => [a.id, a.amount]))} />}
         </div>
         {lines.length > 0 && (
           <footer className="shop-drawer-foot">
             <div className="shop-sum">
+              {deals.off > 0 && (
+                <div className="spread row small">
+                  <span className="muted">{t('Deals')}</span>
+                  <span className="mono green">−{nuyen(deals.off)}</span>
+                </div>
+              )}
               <div className="spread row">
                 <span>{t('Total')}</span>
                 <strong className="shop-price">{nuyen(total)}</strong>

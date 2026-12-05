@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { login, client, settle } from './test-client.ts';
 import type { TestClient } from './test-client.ts';
-import { accessoryFit, accessoryMoves, weaponSlots, weaponMounts, vehicleModFit, vehicleVars, vehicleSlots, upgradeAvail, upgradeFields, martialKarma, quote, lowersRent, availBaseHours, availOutcome, durationText, matchAvailTests, needsAvailTest } from '../client/modules/shop/rules.ts';
+import { accessoryFit, accessoryMoves, weaponSlots, weaponMounts, vehicleModFit, vehicleVars, vehicleSlots, upgradeAvail, upgradeFields, martialKarma, quote, lowersRent, availBaseHours, availOutcome, durationText, matchAvailTests, needsAvailTest, applyDiscounts } from '../client/modules/shop/rules.ts';
 import type { AvailOutcome } from '../client/modules/shop/rules.ts';
 import { armorTotal } from '../shared/sr5.ts';
 import type { Armor, ArmorMod, Attributes, I18nEntry } from '../shared/types.ts';
@@ -858,6 +858,58 @@ try {
     sr = await fixit.send('shop/sell', { actorId: 'pc_fence', list: 'armor', itemId: 'f_jacket' });
     ok(sr.status === 'done', 'a bought item sells at once');
     await gm.send('shop/updateSettings', { saleApproval: 'never' });
+  }
+
+  console.log('• GM deals on a cart (shop.discounts)');
+  {
+    // Pure rule: item deals first, then cart deals on what is left; a fixed deal never goes below 0.
+    const pure = applyDiscounts([{ ref: 'a', total: 2000 }, { ref: 'b', total: 300 }], [
+      { id: 'c', scope: 'cart', kind: 'amount', value: 500 },
+      { id: 'i', scope: 'item', ref: 'a', kind: 'percent', value: 50 },
+      { id: 'x', scope: 'item', ref: 'zz', kind: 'percent', value: 10 },
+    ]);
+    ok(pure.off === 1500 && pure.lineOff[0] === 1500 && pure.lineOff[1] === 0 && pure.applied.map((a) => a.id).join() === 'i,c', 'applyDiscounts: item % then cart amount, absent item skipped');
+    ok(applyDiscounts([{ ref: 'a', total: 300 }], [{ id: 'c', scope: 'cart', kind: 'amount', value: 1000 }]).off === 300, 'applyDiscounts: never below 0');
+
+    await gm.send('shop/updateSettings', { availTest: 'off', approval: 'restricted', markup: 0, open: true });
+    const jacket = find('armor', 'Armor Jacket');
+    const katana = find('weapons', 'Katana');
+    await rejects(jane.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'cart', kind: 'percent', value: 10 }), /GM/, 'players cannot add a deal');
+    await rejects(gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'cart', kind: 'percent', value: 150 }), /between 1 and 100/, 'percent bounded');
+    await rejects(gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'cart', kind: 'free', value: 10 }), /Invalid deal/, 'unknown deal kind');
+    await rejects(gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'item', ref: 'nope', kind: 'percent', value: 10 }), /not in the catalog/, 'item deal needs a catalog item');
+    await rejects(gm.send('shop/addDiscount', { actorId: 'pc_nope', scope: 'cart', kind: 'percent', value: 10 }), /./, 'unknown actor');
+    const dJacket = await gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'item', ref: jacket.id, kind: 'percent', value: 50 });
+    const dCart = await gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'cart', kind: 'amount', value: 500, label: 'Cabana’s favour' });
+    const dKatana = await gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'item', ref: katana.id, kind: 'percent', value: 10 });
+    await settle();
+    const D = (c: TestClient, id: string) => (c.state.shop.discounts || []).find((d) => d.id === id);
+    ok(D(jane, dJacket.id)?.itemName === itemFr(jacket) && D(jane, dCart.id)?.label === 'Cabana’s favour', 'the runner sees their deals');
+    ok(!(bricks.state.shop.discounts || []).length, 'other players do not see them');
+
+    let n = A(jane, 'pc_jane').nuyen;
+    let r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id, qty: 2 }] });
+    await settle();
+    ok(r.status === 'done' && r.total === 500 && A(jane, 'pc_jane').nuyen === n - 500, 'checkout: 2000 − 50 % − 500¥ = 500');
+    const ord = gm.state.shop.orders.find((o) => o.id === r.orderId)!;
+    ok(ord.discounts?.length === 2 && ord.discounts.reduce((s, d) => s + d.amount, 0) === 1500, 'order records the deals used');
+    ok(D(gm, dJacket.id)?.status === 'used' && D(gm, dCart.id)?.status === 'used' && D(gm, dJacket.id)?.orderId === r.orderId, 'deals are one-time');
+    ok(D(gm, dKatana.id)?.status === 'open', 'a deal on an item not bought stays open');
+    ok((r.notesI18n || []).some((x: I18nEntry) => x.key === 'Deal « {label} »: −{cost}'), 'buyer told about the deal');
+
+    // A pending order holds its deal; denied / cancelled orders give it back.
+    n = A(jane, 'pc_jane').nuyen;
+    r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: katana.id }] });
+    await settle();
+    ok(r.status === 'pending' && r.total === 900 && D(gm, dKatana.id)?.status === 'used', 'pending order: discounted total, deal held');
+    await rejects(gm.send('shop/removeDiscount', { id: dKatana.id }), /pending order/, 'a held deal cannot be withdrawn');
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: false });
+    await settle();
+    ok(D(gm, dKatana.id)?.status === 'open' && !D(gm, dKatana.id)?.orderId && A(jane, 'pc_jane').nuyen === n, 'denied order gives the deal back');
+    await gm.send('shop/removeDiscount', { id: dKatana.id });
+    await settle();
+    ok(!D(jane, dKatana.id), 'GM withdraws a deal');
+    await rejects(gm.send('shop/removeDiscount', { id: dKatana.id }), /not found/, 'withdrawn deal is gone');
   }
 
   console.log('• i18n');
