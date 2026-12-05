@@ -548,6 +548,13 @@ const FOG_F = 2;
 export class MapRenderer {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+  /** Tokens and moving marks, over the map canvas (draw()). */
+  top: HTMLCanvasElement;
+  topCtx: CanvasRenderingContext2D;
+  /** Signature of what the map canvas shows, when it was drawn, and whether there is a map (draw()). */
+  baseKey = '';
+  baseAt = 0;
+  hasMap = false;
   view: ViewTransform;
   cssW: number;
   cssH: number;
@@ -590,7 +597,13 @@ export class MapRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    // Top layer: a sibling canvas over the map one, sized with it (resize()), never takes pointer events.
+    this.top = document.createElement('canvas');
+    this.top.className = 'map-canvas-top';
+    this.top.setAttribute('aria-hidden', 'true');
+    canvas.insertAdjacentElement('afterend', this.top);
+    this.topCtx = this.top.getContext('2d')!;
     this.view = { scale: 32, x: 0, y: 0 };
     this.cssW = 0;
     this.cssH = 0;
@@ -618,6 +631,7 @@ export class MapRenderer {
   destroy() {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
+    this.top.remove();
     LIVE_RENDERERS.delete(this);
   }
 
@@ -625,8 +639,8 @@ export class MapRenderer {
     this.dpr = Math.min(3, window.devicePixelRatio || 1);
     this.cssW = Math.max(1, w);
     this.cssH = Math.max(1, h);
-    this.canvas.width = Math.round(this.cssW * this.dpr);
-    this.canvas.height = Math.round(this.cssH * this.dpr);
+    this.canvas.width = this.top.width = Math.round(this.cssW * this.dpr);
+    this.canvas.height = this.top.height = Math.round(this.cssH * this.dpr);
     if (this.fitPending && this.scene?.map) this.autoFit();
     this.dirty = true;
   }
@@ -1172,18 +1186,44 @@ export class MapRenderer {
     }
     const anim = this.needsAnimation(now);
     if (this.dirty || anim === 'fast' || (anim === 'slow' && now - this.lastAmbient > 66)) {
+      const changed = this.dirty;
       this.dirty = false;
       this.lastAmbient = now;
       try {
-        this.draw(now);
+        this.draw(now, changed);
       } catch (err) {
         console.error('[map] draw failed', err);
       }
     }
   }
 
-  draw(now: number): void {
-    const { ctx } = this;
+  /**
+   * One frame, on two stacked canvases. The map canvas holds everything under the tokens (tile art, light, fog, walls,
+   * labels, drawings…); the top canvas (transparent, over it, no pointer events) the tokens and what moves: turn pulse,
+   * combat aim, token slides, pings, lasers. A frame where only those move redraws the top canvas alone. The map canvas
+   * is redrawn when something changed (`changed`: setScene, setOverlay, images, sharp layer…), when the view or the size
+   * moved, and four times a second on maps with machinery (its blinking LEDs are part of it).
+   */
+  draw(now: number, changed = true): void {
+    const W = this.canvas.width, H = this.canvas.height;
+    const key = `${this.view.scale}|${this.view.x}|${this.view.y}|${W}x${H}|${this.dpr}|${this.sceneVer}`;
+    if (changed || this.baseKey !== key || (this.machinery.length > 0 && now - this.baseAt > 250)) {
+      this.baseKey = key;
+      this.baseAt = now;
+      this.hasMap = this.drawBase(this.ctx, now);
+    }
+    const top = this.topCtx;
+    top.setTransform(1, 0, 0, 1, 0, 0);
+    top.clearRect(0, 0, this.top.width, this.top.height);
+    if (!this.hasMap) return;
+    top.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    top.globalAlpha = 1;
+    top.globalCompositeOperation = 'source-over';
+    this.drawTop(top, now);
+  }
+
+  /** The map under the tokens (see draw()). False when there is no map to draw. */
+  drawBase(ctx: CanvasRenderingContext2D, now: number): boolean {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -1191,7 +1231,7 @@ export class MapRenderer {
     ctx.fillRect(0, 0, this.cssW, this.cssH);
     const sc = this.scene!;
     const map = sc?.map;
-    if (!map || !map.width || !map.height) return;
+    if (!map || !map.width || !map.height) return false;
     if (this.fitPending && this.cssW > 10) this.autoFit();
     this.ensureLayers();
     const { scale, x: vx, y: vy } = this.view;
@@ -1445,6 +1485,14 @@ export class MapRenderer {
     // path preview (under tokens)
     if (ov.path && ov.path.length > 1) this.drawPath(ctx, ov.path, ov.pathColor || '#3fd6d0');
 
+    return true;
+  }
+
+  /** Tokens and everything above them, over the base (see draw()). */
+  drawTop(ctx: CanvasRenderingContext2D, now: number): void {
+    const sc = this.scene!;
+    const ov = this.overlay || {};
+    const { scale } = this.view;
     // tokens
     for (const tok of this.visibleTokens()) {
       if (ov.hideTokenIds?.has?.(tok.id)) continue;

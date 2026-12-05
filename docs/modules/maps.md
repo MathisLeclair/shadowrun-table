@@ -108,6 +108,14 @@ The tile art is pre-rendered into `layers.static` (at most 48 px per cell). When
 the renderer redraws just the visible area (+15 % margin) at screen resolution once the view has been still for
 160 ms (`MapRenderer.sharp`, `drawStaticMap(…, region)`), so zoomed-in art stays crisp in every style.
 
+Frames are drawn on two stacked canvases (`MapRenderer.draw()`): the map canvas (tile art, light, fog, walls, doors,
+labels, drawings, path preview) and a transparent top canvas over it (`.map-canvas-top`, no pointer events) for the
+tokens and everything that moves: turn pulse, combat aim and outlines, token slides, pings, lasers. The animation loop
+redraws the top canvas alone while only those move (15 frames a second for the ambient marks, every frame for slides);
+the map canvas is redrawn when the scene or overlay changed (`dirty`), when the view or size changed, and four times a
+second on maps with machinery (its LEDs blink in the map layer). Panels over the canvas use no `backdrop-filter`: the
+blur would be recomputed every frame.
+
 ## Vision
 
 `shared/vision.ts`, maps module: line of sight from a token's cell; closed doors and opaque tiles block. Light:
