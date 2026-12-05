@@ -1,10 +1,11 @@
 // Weapons on the sheet: loaded rounds « 12/15 » with the reload button (weapon/reload, rounds from the inventory), unload / load
 // (weapon/unload, weapon/load: the clip out as a spare clip, back in filled with the ammunition picked), the reload chooser, fire modes and ready / stowed weapons. Rules: ./inventory.js (shared with the server, which stays the authority).
 import { useState, type MouseEvent } from 'react';
-import { Button, IconButton, Toggle } from '../../lib/ui.tsx';
+import { Button, IconButton, NumberInput, Select, Toggle } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { attr } from '/shared/sr5.ts';
+import { areaEffectOf, heldToxin, toxinOfGear, TOXINS, TOXIN_BY_ID } from '/shared/combat.ts';
 import { t, tk, tn, getLang } from '../../lib/i18n.ts';
 import { Overlay, itemLabel, itemTitle, modeLabel, containerLabel } from './common.tsx';
 import {
@@ -208,6 +209,68 @@ export function AmmoCell({ s, w }: { s: SheetCtx; w: Weapon }) {
     {s.own && canUnload ? <IconButton icon="⏏" title={hasRemovableClip(w) ? t('Unload: clip out, rounds back in their box (Simple Action)') : t('Unload: rounds back in their box (Simple Action)')} onClick={unload} /> : null}
     {s.own && <IconButton icon="↻" title={w.noClip ? t('Load a clip (Simple Action)') : t('Reload')} disabled={left >= cap && !s.gm && !w.noClip} onClick={reload} />}{open && <ReloadDialog actor={s.actor} w={w} gm={s.gm} onClose={() => setOpen(false)} />}
   </span>;
+}
+
+/** Doses of a toxin the actor can load: toxin gear carried or in a bag (same rule as the server's weapon/loadGas). */
+function gasDoses(actor: Actor, toxinId: string): number {
+  return (actor.gear || []).filter((g) => toxinOfGear(g) === toxinId && (isCarried(actor, g.location) || containerOf(actor, g.location)?.kind === 'bag'))
+    .reduce((n, g) => n + Math.max(0, Math.round(Number(g.qty ?? 1) || 0)), 0);
+}
+
+/** Gas grenade: the gas it holds (badge); its owner loads another one (doses from the inventory, the GM for free). */
+export function GasBadge({ s, w }: { s: SheetCtx; w: Weapon }) {
+  const [open, setOpen] = useState(false);
+  if (areaEffectOf(w) !== 'gas' || !isGrenade(w)) return null;
+  const toxin = TOXIN_BY_ID[heldToxin(w) || 'cs'];
+  const label = t('gas: {toxin}', { toxin: t(toxin.name) });
+  const title = t('Power {n} · SR5 p. {page}', { n: toxin.power, page: toxin.page });
+  return <>
+    {s.own
+      ? <button type="button" className="badge badge-cyan sh-gas" title={`${title}
+${t('Load another gas')}`} onClick={() => setOpen(true)}>{label}</button>
+      : <span className="badge badge-cyan" title={title}>{label}</span>}
+    {open && <GasDialog actor={s.actor} w={w} gm={s.gm} onClose={() => setOpen(false)} />}
+  </>;
+}
+
+/** Load a gas into some or all grenades of the stack (weapon/loadGas). */
+function GasDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapon; gm: boolean; onClose: () => void }) {
+  const current = heldToxin(w) || 'cs';
+  const stack = Math.max(1, Math.round(Number(w.qty ?? 1) || 1));
+  const choices = TOXINS.filter((x) => x.id !== current && !x.vector.includes('injection'));
+  const [toxinId, setToxinId] = useState(choices[0]?.id || '');
+  const [count, setCount] = useState(stack);
+  const doses = toxinId ? gasDoses(actor, toxinId) : 0;
+  const enough = gm || doses >= count;
+  const go = async () => {
+    try {
+      await send('weapon/loadGas', { actorId: actor.id, weaponId: w.id, toxinId, count });
+      toast(t('{n} × {weapon}: {toxin} loaded', { n: count, weapon: itemLabel(w), toxin: t(TOXIN_BY_ID[toxinId].name) }), 'success');
+      onClose();
+    } catch {
+      /* the server's error is shown */
+    }
+  };
+  return <Overlay title={t('Load gas — {weapon}', { weapon: itemLabel(w) })} onClose={onClose} width={440}>
+    <div className="col gap-s">
+      <div className="muted small">{t('Holds: {toxin}. The chemical is bought apart: one dose per grenade, the gas it held is lost.', { toxin: t(TOXIN_BY_ID[current].name) })}</div>
+      <div className="row wrap gap-s">
+        <span className="field-label">{t('Gas')}</span>
+        <Select value={toxinId} onChange={setToxinId} options={choices.map((x) => ({
+          value: x.id, label: `${t(x.name)} · ${t('power {n}', { n: x.power })}${gm ? '' : ` · ${tn(gasDoses(actor, x.id), '{n} dose', '{n} doses')}`}`,
+        }))} />
+      </div>
+      {stack > 1 && <div className="row wrap gap-s">
+        <span className="field-label">{t('Grenades')}</span>
+        <NumberInput value={count} onChange={(v) => setCount(Math.max(1, Math.min(stack, v)))} min={1} max={stack} small />
+        <span className="faint small">/ {stack}</span>
+      </div>}
+      {!enough && <div className="amber small">{t('Not enough doses carried or in a bag ({have}/{n}): buy the toxin in the shop.', { have: doses, n: count })}</div>}
+      <div className="row">
+        <Button small variant="primary" disabled={!toxinId || !enough} onClick={go}>{gm ? t('Load (GM, no dose used)') : t('Load')}</Button>
+      </div>
+    </div>
+  </Overlay>;
 }
 
 /** Ready / stowed switch (owner) or badge. Readying a weapon stored in a bag takes it out (server). */

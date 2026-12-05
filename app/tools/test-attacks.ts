@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import { launcherRounds } from '../client/modules/sheet/inventory.ts';
-import { combineEnv, environmentFor, toxinOutcome, TOXIN_BY_ID, stillActive, untilFor, areaEffectOf, pruneExpired } from '../shared/combat.ts';
+import { combineEnv, environmentFor, toxinOutcome, TOXIN_BY_ID, stillActive, untilFor, areaEffectOf, pruneExpired, heldToxin, toxinOfGear } from '../shared/combat.ts';
 import { collectModifiers, poolModifiers, rollContext, derivedWithModifiers } from '../shared/modifiers.ts';
 import { rollScatter, blastOf, blastDvAt, blastReach, rangeFor, defenseLines, actionsForWeapon, unlockedActions, finalDamageType, fullDefenseChoices } from '../shared/combat.ts';
 import { CALLED_SHOT_DEF_BY_ID, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy } from '../shared/combat.ts';
@@ -466,6 +466,48 @@ try {
       for (const x of gm.state.actors[h.actorId].afflictions || []) await gm.send('attack/removeAffliction', { actorId: h.actorId, afflictionId: x.id });
       await gm.send('actor/update', { actorId: h.actorId, patch: { condition: { ...gm.state.actors[h.actorId].condition, stun: 0 } } }).catch(() => {});
     }
+    await gm.send('attack/clear', { all: true });
+    await settle();
+  });
+  await test('gas grenade holds its gas: loaded from toxin doses, split stacks, the player cannot swap it at the throw', async () => {
+    assert.equal(heldToxin({ name: 'Grenade: Gas' }), null);
+    assert.equal(heldToxin({ name: 'Grenade: Gas', toxinId: 'seven7' }), 'seven7');
+    assert.equal(heldToxin({ name: 'Grenade: Gas', notes: 'Neuro-Stun IX' }), 'neurostun9');
+    assert.equal(toxinOfGear({ name: 'Gaz lacrymogène incapacitant', catalogId: TOXIN_BY_ID.cs.catalogId }), 'cs');
+    assert.equal(toxinOfGear({ name: 'Grenade: Gas' }), null, 'a gas grenade is not a dose');
+    const GAS_CAT = '06798b15-40bb-4464-b6a8-a01466ee9b9e';
+    const stacks = () => gm.state.actors.pc_anthony.weapons.filter((w) => w.catalogId === GAS_CAT);
+    await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'gear', item: { name: 'Grenade: Gas', catalogId: GAS_CAT, qty: 3 } });
+    await settle();
+    assert.equal(stacks().length, 1);
+    const stack = stacks()[0];
+    assert.equal(stack.qty, 3);
+    assert.equal(heldToxin(stack), null, 'bought without a gas: CS at the throw');
+    await assert.rejects(p1.send('weapon/loadGas', { actorId: 'pc_anthony', weaponId: stack.id, toxinId: 'neurostun8', count: 1 }), /Neuro-Stun|dose/);
+    await assert.rejects(p1.send('actor/updateItem', { actorId: 'pc_anthony', list: 'weapons', itemId: stack.id, patch: { toxinId: 'neurostun8' } }));
+    await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'gear', item: { name: 'Neuro-Stun VIII', catalogId: TOXIN_BY_ID.neurostun8.catalogId, category: 'Toxins', qty: 2 } });
+    await settle();
+    const res = await p1.send('weapon/loadGas', { actorId: 'pc_anthony', weaponId: stack.id, toxinId: 'neurostun8', count: 1 });
+    assert.equal(res.doses, 1);
+    await settle();
+    assert.equal(stacks().length, 2, 'one grenade split off');
+    const neuro = stacks().find((w) => w.toxinId === 'neurostun8')!;
+    assert.equal(neuro.qty, 1);
+    assert.equal(stacks().find((w) => w.id === stack.id)!.qty, 2);
+    assert.equal(gm.state.actors.pc_anthony.gear.find((g) => g.catalogId === TOXIN_BY_ID.neurostun8.catalogId)!.qty, 1, 'one dose used');
+    // More gas grenades join the CS stack, not the Neuro-Stun one.
+    await gm.send('actor/addItem', { actorId: 'pc_anthony', list: 'gear', item: { name: 'Grenade: Gas', catalogId: GAS_CAT, qty: 1 } });
+    await settle();
+    assert.equal(stacks().find((w) => w.id === stack.id)!.qty, 3);
+    assert.equal(stacks().find((w) => w.id === neuro.id)!.qty, 1);
+    // The player throws the Neuro-Stun grenade asking for Pepper Punch: the grenade's gas wins.
+    const r = await p1.send('attack/roll', { actorId: 'pc_anthony', weaponId: neuro.id, skillId: neuro.skill, toxinId: 'pepper', point: { x: npcToken.x, y: npcToken.y } });
+    await settle();
+    assert.equal(gm.state.attacks.blasts.find((x) => x.id === r.blastId)!.toxinId, 'neurostun8');
+    // The GM loads for free.
+    await gm.send('weapon/loadGas', { actorId: 'pc_anthony', weaponId: stack.id, toxinId: 'seven7' });
+    await settle();
+    assert.equal(stacks().find((w) => w.id === stack.id)!.toxinId, 'seven7');
     await gm.send('attack/clear', { all: true });
     await settle();
   });

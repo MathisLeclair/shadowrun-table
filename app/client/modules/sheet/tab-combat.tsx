@@ -12,7 +12,7 @@ import { weaponRc, deployableOf } from '/shared/recoil.ts';
 import { LimitStat } from './tab-summary.tsx';
 import { sourcesTitle, sourceName, effectText, poolModsOf, accuracyOf, wirelessBonusesOn } from './modifiers-ui.tsx';
 import { ruleRef } from '/shared/bookrefs.ts';
-import { AmmoCell, ReadyToggle, StrikeButton } from './weapon-ui.tsx';
+import { AmmoCell, GasBadge, ReadyToggle, StrikeButton } from './weapon-ui.tsx';
 import { AccessoriesButton } from './accessories-ui.tsx';
 import { readyCount, isUnarmed, isGrenade, usesAmmo, fireOptions } from './inventory.ts';
 import { COMBAT_ACTIONS, unlockedActions, isUnlocked, AFFLICTIONS, stillActive, afflictionDice, fullDefenseChoices, fullDefenseLabel, type AfflictionDef } from '/shared/combat.ts';
@@ -180,6 +180,7 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                       {' '}
                       <ItemRef item={w} />
                       {w.kind === 'melee' && w.reach ? <>{' '}<span className="badge" title={t('Reach')}>{t('reach {n}', { n: w.reach })}</span></> : null}
+                      {' '}<GasBadge s={s} w={w} />
                       {wm.mods.smartgun || smart.length ? <>
                         {' '}
                         <span className={'badge' + (smartDice && wireless ? ' badge-cyan' : '')} title={smartgunTitle(smart.length > 0, smartDice ? Number(smartDice.value) : 0, wireless, !!w.wirelessOff)}>

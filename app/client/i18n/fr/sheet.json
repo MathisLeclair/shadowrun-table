@@ -1896,5 +1896,18 @@
   "{name} gets rid of {item}": "{name} se débarrasse de {item}",
   "{name} uses {n} × {item}": "{name} utilise {n} × {item}",
   "{item} is the container « {place} »: remove the container first": "{item} est le contenant « {place} » : supprimez d'abord le contenant",
-  "{item} still holds nuyen: spend or move them first": "{item} contient encore des nuyens : dépensez-les ou transférez-les d'abord"
+  "{item} still holds nuyen: spend or move them first": "{item} contient encore des nuyens : dépensez-les ou transférez-les d'abord",
+  "{weapon} holds no gas": "{weapon} ne contient pas de gaz",
+  "{weapon} already holds {toxin}": "{weapon} contient déjà : {toxin}",
+  "Not enough {toxin} within reach: {have}/{n} dose(s)": "Pas assez de {toxin} à portée de main : {have}/{n} dose(s)",
+  "{name} loads {toxin} into {n} × {weapon}": "{name} charge {toxin} dans {n} × {weapon}",
+  "Power {n} · SR5 p. {page}": "Puissance {n} · SR5 p. {page}",
+  "Load another gas": "Charger un autre gaz",
+  "{n} × {weapon}: {toxin} loaded": "{n} × {weapon} : {toxin} chargé",
+  "Load gas — {weapon}": "Charger du gaz — {weapon}",
+  "Holds: {toxin}. The chemical is bought apart: one dose per grenade, the gas it held is lost.": "Contient : {toxin}. Le produit chimique s’achète à part : une dose par grenade, le gaz qu’elle contenait est perdu.",
+  "Grenades": "Grenades",
+  "Not enough doses carried or in a bag ({have}/{n}): buy the toxin in the shop.": "Pas assez de doses sur soi ou dans un sac ({have}/{n}) : achetez la toxine en boutique.",
+  "Load (GM, no dose used)": "Charger (MJ, sans dose)",
+  "Load": "Charger"
 }
