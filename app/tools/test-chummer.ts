@@ -681,6 +681,9 @@ try {
     assert.equal(mine.chummer!.hasFile, true);
     assert.equal(mine.chummer!.fileName, 'chummer-test.chum5');
     assert.deepEqual(p1.state.chummer, { allowPlayerImport: true, pending: [] });
+    // The GM view drops the XML too (cloned without it), but still knows a file is stored.
+    assert.equal(gm.state.actors[actorId].chummer!.xml, undefined);
+    assert.equal(gm.state.actors[actorId].chummer!.hasFile, true);
   });
 
   await test('export: owner and GM get a .chum5 attachment; others are refused', async () => {
