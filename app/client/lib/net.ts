@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import { useEffect, useState } from 'react';
 import { toast } from './ui-store.ts';
 import { t, tk, errorText, setLang, langFromGame } from './i18n.ts';
+import { sharePrev } from './share.ts';
 import type { GameView } from '../../shared/types.ts';
 
 export type { GameView };
@@ -98,8 +99,11 @@ export function connect(onUnauthorized: (info?: UnauthorizedInfo) => void): Sock
   socket.on('state', (s: GameView) => {
     // Language first (own choice, else the table's), so the re-render triggered below is already in it.
     setLang(langFromGame(s));
-    state = s;
-    for (const l of stateListeners) l(s);
+    // Unchanged slices keep their objects (lib/share.ts): memos keyed on them (map fog, vision…) are not recomputed.
+    const next = sharePrev(state, s);
+    if (next === state) return; // nothing changed for this user
+    state = next;
+    for (const l of stateListeners) l(next);
   });
   socket.on('connect', () => {
     setConn(true);
