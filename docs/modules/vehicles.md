@@ -76,9 +76,13 @@ show nothing. The interior window lists the vehicle's upgrades. Seats come from 
 - `vehicle/interior { actorId, vehicleId, shown? }` → `{ mapId }`: makes the interior (owner, driver or GM); the GM's `shown`
   lets players see an NPC vehicle's inside.
 - `vehicle/board { actorId, vehicleId, passengerId, x?, y? }`: the character's token (same id: initiative keeps it) moves
-  from the street map (or another interior) to a free seat, the driver's seat last unless asked; a character without a
-  token gets one. `vehicle/leave { passengerId }` → `{ mapId, tokenId }`: back next to the vehicle's token, or nowhere when
-  the vehicle is not on a map.
+  from the street (or another interior) to a free seat, the driver's seat last unless asked; a character without a token
+  gets one. A vehicle and a runner can have tokens on several maps (an older scene keeps them), so boarding takes the
+  runner's own tokens (not an astral form) off every street map holding the vehicle's token and off the shown map
+  (`takeOffStreet`): no runner is left standing next to the vehicle for anyone. The token moved aboard is the one in the
+  initiative order, else the shown map's; combat entries on the others now point at it. `vehicle/leave { passengerId }` →
+  `{ mapId, tokenId }`: back next to the vehicle's token (on the shown map when the vehicle is there, else another map
+  holding it), or nowhere when the vehicle is not on a map.
 - Moving a token inside (`maps/moveToken`) works for players on an interior they see (`playerMap` in 20-maps). Whoever sits
   on the driver's seat is put at the controls (`syncDriverSeat`: `driverId`, cleared when the seat empties).
 - Players receive `view.interiors` (`interiorsFor`): their runners' vehicles, those they are aboard, and NPC vehicles the GM
