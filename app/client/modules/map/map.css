@@ -2,6 +2,8 @@
 .map-root { position: absolute; inset: 0; overflow: hidden; background: #05070a; user-select: none; -webkit-user-select: none; }
 .map-canvas-wrap { position: absolute; inset: 0; overflow: hidden; }
 .map-canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+/* Tokens and moving marks (renderer.ts draw()): over the map canvas, transparent to the pointer. */
+.map-canvas-top { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .map-canvas-wrap.panning .map-canvas, .map-canvas-wrap.pan-ready .map-canvas { cursor: grabbing !important; }
 .map-canvas-wrap.placing .map-canvas { cursor: crosshair; }
 
@@ -13,7 +15,8 @@
 @keyframes map-breathe { 50% { opacity: .45; } }
 
 /* toolbar */
-.map-toolbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; background: rgba(12, 16, 21, .88); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(4px); z-index: 5; pointer-events: auto; }
+/* No backdrop-filter on panels over the map canvas: the blur would be recomputed on every map frame. */
+.map-toolbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; background: rgba(12, 16, 21, .95); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px #0008; z-index: 5; pointer-events: auto; }
 .map-toolbar.collapsed { right: auto; }
 .map-toolbar .toggle { font-size: 12px; color: var(--dim); }
 .map-toolbar .toggle-track { width: 28px; height: 15px; }
@@ -169,7 +172,7 @@ input[type=range].mapedit-range { width: 100%; accent-color: var(--cyan); }
 .map-ruler-foot { color: var(--faint); font-size: 10.5px; margin-top: 2px; }
 
 /* drawings (MapView: ✎ / D) — the draw bar on the left edge, vertically centred, scrolls when the map is short */
-.map-draw-bar { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 5; width: 112px; max-height: calc(100% - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(12, 16, 21, .92); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px #0008; backdrop-filter: blur(4px); }
+.map-draw-bar { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 5; width: 112px; max-height: calc(100% - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: rgba(12, 16, 21, .95); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px #0008; }
 .map-draw-grid { display: grid; gap: 4px; }
 .map-draw-grid.tools, .map-draw-grid.widths { grid-template-columns: repeat(3, 1fr); }
 .map-draw-grid.colors { grid-template-columns: repeat(4, 1fr); }
