@@ -36,6 +36,7 @@ app/
   client/lib/layout.ts   pure layout moves (split, floats, dock width); layout-store.ts: stored layout, popOut()  (core-owned)
   client/styles.css      global theme + shared classes                                   (core-owned)
   client/lib/net.ts      useGame(), send(), on()/useServerEvent(), api(), upload(), useCatalog() (core-owned)
+  client/lib/share.ts    sharePrev(): each synced state keeps the previous objects where the data did not change (core-owned)
   client/lib/ui.tsx      UI kit, typed React components (Button, Panel, Modal, Tabs, Field, TextInput, NumberInput, Select, Toggle, Badge, Empty, SearchBox, Markdown, Stat, confirmAction, promptText, cx) (core-owned)
   client/lib/ui-store.ts useUI(), setUI(), openSheet(actorId), goTab(id), toast(text, kind), useLang() (core-owned)
   client/lib/ImageCrop.tsx  portrait crop dialog + usePortraitCrop() (crop.ts: pure geometry)                 (core-owned)
@@ -177,6 +178,11 @@ every change (`buildView`, cached per user per broadcast):
 ## Client contract
 
 - Components receive `{ game }` (the user's current view). `game.me = { id, role, name, characterIds }`.
+- The server sends the whole view after every action; `net.ts` passes it through `sharePrev()` (`lib/share.ts`), so
+  a slice whose data did not change keeps its object: `game.maps[id]`, `game.actors`, a log entry… are the same
+  references from one sync to the next until they change. Key memos and effects on the narrowest slice you use
+  (`[map]`, `[actor]`, not `[game]`), and never mutate `game` (shared objects outlive the sync). A sync that changes
+  nothing for this user does not re-render.
 - `send(type, payload)` → Promise of the handler's return value; shows an error toast automatically on failure.
 - `useServerEvent('sfx', cb)` / `on(event, cb)` for transient events.
 - Module CSS: put a file next to your component (`client/modules/map/map.css`) and `import './map.css';` at the top
