@@ -47,6 +47,16 @@ grows).
 
 `weapon/fire { actorId, weaponId, mode?, override? }` = the same without a roll (logged). Melee weapons are untouched.
 
+### Gas grenades
+A gas grenade holds a gas: `weapon.toxinId` (shared/combat.ts `TOXINS` id; unset = the toxin its name or notes give —
+Chummer migration puts the payload in the notes —, else CS). `weapon/loadGas { actorId, weaponId, toxinId, count? }`
+(owner / GM) loads `count` grenades of the stack (all by default); the gas they held is lost. A player uses one dose per
+grenade from Toxins gear (`toxinOfGear`: the toxin's catalog entry or its name) carried or in a bag; the GM loads for
+free. Part of a stack splits off into its own weapon entry (or joins a stack of the same grenade already holding that
+gas). Gas grenades bought as gear join a stack holding the same gas. Players cannot set `toxinId` through
+`actor/updateItem`. The sheet's Combat tab shows a « gas: … » badge on the grenade; its owner clicks it to load another
+gas.
+
 ### Reload
 `weapon/reload { actorId, weaponId, sourceItemId?, free? (GM) }` (owner / GM) — one action (`reloadPlan`; action cost
 per reload type in the rules): rounds come from compatible ammunition gear (`ammoFits`: ammo class from Chummer

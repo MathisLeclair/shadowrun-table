@@ -118,7 +118,10 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
 
 ## Toxins and afflictions
 
-- Gas: `toxinId` (payload, else named in the grenade — `toxinFromText`, else CS) from `TOXINS` (SR5 p. 409-410), no
+- Gas: the toxin the grenade holds (`heldToxin`: the weapon's loaded `toxinId`, else named in its name / notes —
+  `toxinFromText` —, else CS) from `TOXINS` (SR5 p. 409-410); only the GM (or a launcher round picked from the catalog,
+  which holds no gas) chooses another one at the throw (payload `toxinId`). The gas is bought apart (SR5 p. 435: Toxins
+  gear, one dose per grenade) and loaded with `weapon/loadGas` ([inventory](../modules/inventory.md#gas-grenades)). No
   blast damage; a `toxin` attack (status `soak`, dv = Power, ap = Penetration) for each token in the cloud, unless
   `toxinProtection` = immune (chemical seal; gas mask vs an inhalation-only toxin).
 - Toxin Resistance Test (BOD + WIL, no wound modifier): left = Power − hits → `toxinOutcome`: Stun / Physical damage

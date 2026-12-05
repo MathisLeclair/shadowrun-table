@@ -23,7 +23,7 @@ import { itemLabel } from './common.tsx';
 import { usesAmmo, isGrenade, fireOptions, isUnarmed } from './inventory.ts';
 import { ReloadDialog, fireSelectOptions, ammoKindLabel, actionLabel } from './weapon-ui.tsx';
 import { useUI, setUI, toast } from '../../lib/ui-store.ts';
-import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, toxinFromText, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION,
+import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor, rangeClass, blastOf, blastReach, cellDistance, isUnlocked, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, areaEffectOf, TOXINS, TOXIN_BY_ID, heldToxin, CALLED_SHOTS, CALLED_SHOT_DEF_BY_ID, calledShotBlock, holdBy, SUPERIOR_POSITION,
   calledShotUnlocked, calledShotLines, sharpshooterLine, HIT_LOCATIONS, HIT_LOCATION_BY_ID, HIT_EFFECTS, type CalledShotContext,
   maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
@@ -264,9 +264,12 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
       senses: attackSenses(sheet, tokenVision(myToken, sheet, lookup), weapon),
     })
     : null;
-  // Gas grenade: the toxin it holds (named in the grenade, else chosen here; CS by default).
+  // Gas grenade: the toxin it holds (loaded / named, CS by default) — same rule as the server: only the GM, or a launcher round
+  // picked from the catalog (no gas of its own), chooses here.
   const gas = area && areaEffectOf(profile || weapon) === 'gas';
-  const [toxinId, setToxinId] = useState(() => toxinFromText(profile || weapon) || 'cs');
+  const heldGas = heldToxin(profile || weapon) || (isGrenade(profile || weapon) ? 'cs' : null);
+  const gasFixed = !!heldGas && !gm;
+  const [toxinId, setToxinId] = useState(() => heldGas || 'cs');
   // The Called Shot action (+2 DV) is the « Vitals » called shot of the picker below; kept for a preset that names it.
   const weaponActions = sheet && weapon ? actionsForWeapon(sheet, weapon, { allowLocked: gm, fireIds: usesAmmo(weapon) ? fireOptions(weapon).map((o) => o.id) : [] }).filter((a) => a.id !== 'called-shot' || a.id === actionId) : [];
   const turn = sheet ? turnInfo(game, sheet.id) : null;
@@ -437,7 +440,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         }
         if (preset.holdId) payload.holdId = preset.holdId;
         if (round) payload.profileId = round.id;
-        if (gas) payload.toxinId = toxinId;
+        if (gas && !gasFixed) payload.toxinId = toxinId;
         if (gm && amap) payload.mapId = amap.id;
       }
       const r = await send<ShownRoll>(attackRoll ? 'attack/roll' : 'dice/roll', payload);
@@ -607,7 +610,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>}
         {gas && <div className="row wrap gap-s">
           <span className="field-label">{t('Gas')}</span>
-          <Select value={toxinId} onChange={setToxinId} options={TOXINS.filter((x) => !x.vector.includes('injection')).map((x) => ({ value: x.id, label: `${t(x.name)} · ${t('power {n}', { n: x.power })}` }))} />
+          {gasFixed && heldGas
+            ? <span>{t(TOXIN_BY_ID[heldGas]?.name || 'CS/Tear Gas')} · {t('power {n}', { n: TOXIN_BY_ID[heldGas]?.power ?? 8 })}</span>
+            : <Select value={toxinId} onChange={setToxinId} options={TOXINS.filter((x) => !x.vector.includes('injection')).map((x) => ({ value: x.id, label: `${t(x.name)} · ${t('power {n}', { n: x.power })}` }))} />}
         </div>}
         {!myToken && (targetId || point) && weapon?.kind !== 'melee' && <div className="faint small">{t('This character has no token on the map: range not computed.')}</div>}
       </div>}

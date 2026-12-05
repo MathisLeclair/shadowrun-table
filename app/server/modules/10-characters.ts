@@ -28,7 +28,7 @@ import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-syn
 import { syncSpiritControl } from '../../shared/magic.ts';
 import { recordAction, recoilEntry } from '../lib/combat-actions.ts';
 import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, ignoresRecoil } from '../../shared/recoil.ts';
-import { splitPool, fullDefenseChoices, fullDefenseLabel } from '../../shared/combat.ts';
+import { splitPool, fullDefenseChoices, fullDefenseLabel, areaEffectOf, heldToxin, toxinOfGear, TOXIN_BY_ID } from '../../shared/combat.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
 import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
@@ -475,6 +475,11 @@ function sanitizeItem(list: string, item: unknown, ctx?: ActionContext): Loose {
     for (const k of ['ammoLoaded', 'ammoLeft', 'qty']) if (out[k] !== undefined && out[k] !== null) out[k] = clampInt(out[k], 0, 999);
     delete out.ammoMax; // derived from `ammo` by normalizeActor
     delete out.ammoType;
+    if (out.toxinId !== undefined) { // gas grenade: a known gas, '' / null unloads it
+      const id = str(out.toxinId ?? '', 20);
+      if (id && TOXIN_BY_ID[id] && !TOXIN_BY_ID[id].vector.includes('injection')) out.toxinId = id;
+      else delete out.toxinId;
+    }
     const cleanKind = (k: unknown) => (isObj(k) && String(k.name || '').trim()
       ? { name: str(k.name, 120).trim(), ...(k.nameFr ? { nameFr: str(k.nameFr, 120) } : {}), ...(k.catalogId ? { catalogId: str(k.catalogId, 80) } : {}) }
       : null);
@@ -601,13 +606,16 @@ export function thrownGearToWeapons(actor: Actor | Template | Loose, makeId: (pr
     if (!Array.isArray(a.weapons)) a.weapons = [];
     const names = new Set([g.name, g.nameEn, g.nameFr, e.name, e.nameFr].filter(Boolean).map(catNorm));
     const qty = Math.max(1, Math.round(Number(g.qty) || 1));
-    const same = a.weapons.find((w: unknown) => isObj(w) && ((w.catalogId && w.catalogId === e.id) || [w.name, w.nameEn, w.nameFr].filter(Boolean).some((n) => names.has(catNorm(n)))));
+    // Gas grenades: the gas named by the gear (Chummer <extra>, notes) is loaded; stacks only join grenades holding the same gas.
+    const gas = areaEffectOf({ name: e.name }) === 'gas' ? heldToxin({ name: g.name, notes: g.notes, choice: g.choice }) || 'cs' : null;
+    const same = a.weapons.find((w: unknown) => isObj(w) && ((w.catalogId && w.catalogId === e.id) || [w.name, w.nameEn, w.nameFr].filter(Boolean).some((n) => names.has(catNorm(n))))
+      && (!gas || (heldToxin(w) || 'cs') === gas));
     if (same) same.qty = Math.max(0, Math.round(Number(same.qty ?? 1))) + qty;
     else {
       a.weapons.push({
         id: makeId('wpn'), name: g.name || e.name, ...(e.nameFr ? { nameFr: e.nameFr } : {}), nameEn: e.name, category: e.categoryFr || e.category || '', kind: 'ranged', skill: 'throwing_weapons',
         accuracy: st.accuracy ?? '', damage: st.damage || '', ap: st.ap ?? 0, mode: '', rc: 0, ammo: '', reach: 0,
-        catalogId: e.id, qty, equipped: true, ...(g.location !== undefined ? { location: g.location } : {}), ...(g.notes ? { notes: g.notes } : {}),
+        catalogId: e.id, qty, equipped: true, ...(g.location !== undefined ? { location: g.location } : {}), ...(g.notes ? { notes: g.notes } : {}), ...(gas && gas !== 'cs' ? { toxinId: gas } : {}),
       });
     }
     moved = true;
@@ -877,6 +885,54 @@ export function reachOf(a: Actor, loc: unknown): number {
   return containerOf(a, loc)?.kind === 'bag' ? 1 : 2;
 }
 const qtyOf = (g: Loose | null | undefined): number => Math.max(0, Math.round(Number(g?.qty ?? 1) || 0));
+
+/**
+ * Load a gas into gas grenades (SR5 p. 435: the chemical is bought apart, one dose per grenade). count grenades of the stack
+ * (all by default) take the toxin; the gas they held is lost. A player uses doses of that toxin from the inventory (carried or in a
+ * bag); the GM loads for free. Part of a stack: those grenades split off (or join a stack already holding that gas).
+ */
+function loadGas(ctx: ActionContext, a: Actor, w: Loose, { toxinId, count }: { toxinId?: unknown; count?: unknown }) {
+  if (areaEffectOf(w) !== 'gas' || !isGrenade(w)) ctx.fail('{weapon} holds no gas', { weapon: biName(w) });
+  const toxin = TOXIN_BY_ID[str(toxinId ?? '', 20)];
+  if (!toxin || toxin.vector.includes('injection')) ctx.fail('Unknown toxin');
+  if (!ctx.isGM) requireReach(ctx, a, w);
+  const stack = qtyOf(w);
+  if (stack < 1) ctx.fail('None left: {weapon}', { weapon: biName(w) });
+  const n = count === undefined || count === null ? stack : clampInt(count, 1, stack);
+  if ((heldToxin(w) || 'cs') === toxin.id) ctx.fail('{weapon} already holds {toxin}', { weapon: biName(w), toxin: { t: toxin.name } });
+  let used = 0;
+  if (!ctx.isGM) {
+    const doses = ((Array.isArray(a.gear) ? a.gear : []) as Loose[]).filter((g) => isObj(g) && qtyOf(g) > 0 && reachOf(a, g.location) < 2 && toxinOfGear(g) === toxin.id)
+      .sort((x, y) => reachOf(a, x.location) - reachOf(a, y.location));
+    const have = doses.reduce((t, g) => t + qtyOf(g), 0);
+    if (have < n) ctx.fail('Not enough {toxin} within reach: {have}/{n} dose(s)', { toxin: { t: toxin.name }, have, n });
+    for (const g of doses) {
+      const take = Math.min(qtyOf(g), n - used);
+      g.qty = qtyOf(g) - take;
+      used += take;
+      if (used >= n) break;
+    }
+  }
+  let target: Loose = w;
+  if (n < stack) {
+    w.qty = stack - n;
+    const twin = (a.weapons || []).find((x) => x && x !== w && x.name === w.name && (x.catalogId || null) === (w.catalogId || null) && (x.location ?? null) === (w.location ?? null)
+      && (heldToxin(x) || 'cs') === toxin.id) as Loose | undefined;
+    if (twin) {
+      twin.qty = qtyOf(twin) + n;
+      target = twin;
+    } else {
+      target = { ...deepClone(w), id: ctx.uid('wpn'), qty: n };
+      a.weapons.push(target as Weapon);
+    }
+  }
+  target.toxinId = toxin.id;
+  ctx.log({
+    kind: 'combat', userId: ctx.user.id, author: a.name, gmOnly: a.type === 'npc' ? true : undefined,
+    i18n: { key: tk('{name} loads {toxin} into {n} × {weapon}'), params: { name: a.name, toxin: { t: toxin.name }, n, weapon: biName(w) } },
+  });
+  return { weaponId: target.id, toxinId: toxin.id, count: n, doses: used };
+}
 
 /**
  * One reload action (SR5 p. 163, simplified — inventory.js reloadPlan): rounds come from compatible ammunition in the inventory
@@ -1572,6 +1628,7 @@ type MovePayload = { actorId: ActorId; list: string; itemId?: string; location?:
 type ConsumePayload = { actorId: ActorId; list: string; itemId?: string; qty?: unknown; all?: boolean };
 type FirePayload = { actorId: ActorId; weaponId?: unknown; mode?: unknown; override?: unknown };
 type ReloadPayload = { actorId: ActorId; weaponId?: unknown; sourceItemId?: unknown; free?: unknown };
+type LoadGasPayload = { actorId: ActorId; weaponId?: unknown; toxinId?: unknown; count?: unknown };
 type MagazinePayload = { actorId: ActorId; weaponId?: unknown; slot?: unknown };
 type DamagePayload = { actorId: ActorId; amount?: unknown; type?: string };
 type AdjustPayload = { actorId?: ActorId; actorIds?: unknown; karma?: unknown; nuyen?: unknown; reason?: unknown; run?: unknown; account?: unknown };
@@ -2186,6 +2243,18 @@ const mod: ServerModule<ExpressApp> = {
         const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
         if (!w) ctx.fail('Weapon not found');
         return reloadWeapon(ctx, a, w, { sourceItemId, free });
+      },
+    },
+
+    // { actorId, weaponId, toxinId, count? } → { weaponId, toxinId, count, doses } (gas grenades)
+    'weapon/loadGas': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, weaponId, toxinId, count }: LoadGasPayload) {
+        const a = getActor(ctx, actorId);
+        requireOwn(ctx, actorId);
+        const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
+        if (!w) ctx.fail('Weapon not found');
+        return loadGas(ctx, a, w, { toxinId, count });
       },
     },
 

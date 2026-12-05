@@ -637,6 +637,8 @@ export interface Weapon extends ItemBase {
   activeSlot?: number;
   /** Grenades / throwing weapons: how many. */
   qty?: number;
+  /** Gas grenade: the toxin loaded in it (shared/combat.ts TOXINS id; weapon/loadGas). Unset: the one its name gives, else CS. */
+  toxinId?: string;
   /** Implant weapon of that augmentation (removed with it, never sold separately). */
   augId?: string;
   paid?: number;

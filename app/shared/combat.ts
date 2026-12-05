@@ -91,7 +91,7 @@ export interface ToxinDef {
   power: number;
   effects: ToxinEffect[];
   page: number;
-  /** Catalog item (data/catalog/gear.json « Toxins ») loaded into a syringe or a chem patch (35-gear). */
+  /** Catalog item (data/catalog/gear.json « Toxins »): doses loaded into a syringe or a chem patch (35-gear), or into gas grenades. */
   catalogId?: string;
   /** Text shown with the result (English key): Gamma-Scopolamine's truth serum. */
   note?: string;
@@ -541,13 +541,13 @@ export const LASTING_EFFECTS: BlastEffect[] = ['smoke', 'thermalSmoke', 'gas', '
  * ('disorientation' | 'nausea' | 'stun' | 'physical'). Speed is not delayed here: the resistance test is rolled at once.
  */
 export const TOXINS: ToxinDef[] = [
-  { id: 'cs', name: tk('CS/Tear Gas'), en: 'CS/Tear Gas', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 8, effects: ['disorientation', 'nausea', 'stun'], page: 409 },
-  { id: 'pepper', name: tk('Pepper Punch'), en: 'Pepper Punch', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 11, effects: ['nausea', 'stun'], page: 410 },
-  { id: 'nausea', name: tk('Nausea Gas'), en: 'Nausea Gas', vector: ['inhalation'], speed: 3, penetration: 0, power: 9, effects: ['disorientation', 'nausea'], page: 410 },
-  { id: 'neurostun8', name: tk('Neuro-Stun VIII'), en: 'Neuro-Stun VIII', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 15, effects: ['disorientation', 'stun'], page: 410 },
-  { id: 'neurostun9', name: tk('Neuro-Stun IX'), en: 'Neuro-Stun IX', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 15, effects: ['disorientation', 'stun'], page: 410 },
-  { id: 'neurostun10', name: tk('Neuro-Stun X'), en: 'Neuro-Stun X', vector: ['contact', 'inhalation'], speed: 1, penetration: -2, power: 15, effects: ['disorientation', 'stun'], page: 410 },
-  { id: 'seven7', name: tk('Seven-7'), en: 'Seven-7', vector: ['contact', 'inhalation'], speed: 1, penetration: -2, power: 12, effects: ['disorientation', 'nausea', 'physical'], page: 410 },
+  { id: 'cs', name: tk('CS/Tear Gas'), en: 'CS/Tear Gas', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 8, effects: ['disorientation', 'nausea', 'stun'], page: 409, catalogId: '1445f60b-49e1-45c9-98e4-054a79ca80f8' },
+  { id: 'pepper', name: tk('Pepper Punch'), en: 'Pepper Punch', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 11, effects: ['nausea', 'stun'], page: 410, catalogId: 'a79225da-7507-4b40-8cc1-867213a3c7d8' },
+  { id: 'nausea', name: tk('Nausea Gas'), en: 'Nausea Gas', vector: ['inhalation'], speed: 3, penetration: 0, power: 9, effects: ['disorientation', 'nausea'], page: 410, catalogId: 'ee90d254-cb65-4a03-92e5-abe7037ff5e3' },
+  { id: 'neurostun8', name: tk('Neuro-Stun VIII'), en: 'Neuro-Stun VIII', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 15, effects: ['disorientation', 'stun'], page: 410, catalogId: '24e87c73-22be-480d-bb79-978277672a1d' },
+  { id: 'neurostun9', name: tk('Neuro-Stun IX'), en: 'Neuro-Stun IX', vector: ['contact', 'inhalation'], speed: 1, penetration: 0, power: 15, effects: ['disorientation', 'stun'], page: 410, catalogId: 'f81d9a2e-5c2d-49ad-93b4-1a7a71439bf3' },
+  { id: 'neurostun10', name: tk('Neuro-Stun X'), en: 'Neuro-Stun X', vector: ['contact', 'inhalation'], speed: 1, penetration: -2, power: 15, effects: ['disorientation', 'stun'], page: 410, catalogId: '4ad3f9ea-4ee0-45f8-a57b-ed40c660d0b0' },
+  { id: 'seven7', name: tk('Seven-7'), en: 'Seven-7', vector: ['contact', 'inhalation'], speed: 1, penetration: -2, power: 12, effects: ['disorientation', 'nausea', 'physical'], page: 410, catalogId: '189c3bb8-357b-412a-afc4-ce931ea8871d' },
   // Injection toxins (syringe, chem patch, dart: 35-gear), speed Immediate.
   { id: 'narcoject', name: tk('Narcoject'), en: 'Narcoject', vector: ['injection'], speed: 0, penetration: 0, power: 15, effects: ['stun'], page: 410, catalogId: '875bf273-1a0d-4a42-80ab-6547d7a1235a' },
   {
@@ -570,6 +570,30 @@ export function toxinFromText(w: WeaponLike | null | undefined): string | null {
   if (/nausea|vomitif/.test(s)) return 'nausea';
   if (/\bcs\b|tear|lacrymo/.test(s)) return 'cs';
   return null;
+}
+
+/**
+ * Toxin a gas grenade holds (SR5 p. 435: the chemical is bought separately and loaded): the gas loaded in it (weapon.toxinId),
+ * else the one its name / notes name, else null (a thrown gas grenade then holds CS).
+ */
+export function heldToxin(w: WeaponLike | null | undefined): string | null {
+  const id = w?.toxinId;
+  if (id && TOXIN_BY_ID[id] && !TOXIN_BY_ID[id].vector.includes('injection')) return id;
+  return toxinFromText(w);
+}
+
+/** Gas a gear item holds doses of (its Toxins catalog entry, else its name), else null. Injection toxins never fill a grenade. */
+export function toxinOfGear(g: { catalogId?: string | null; name?: string; nameEn?: string; nameFr?: string; category?: string } | null | undefined): string | null {
+  if (!g) return null;
+  const gasOnly = (x: ToxinDef | null | undefined) => (x && !x.vector.includes('injection') ? x.id : null);
+  const byId = gasOnly(toxinByCatalogId(String(g.catalogId || '').toLowerCase()));
+  if (byId) return byId;
+  const names = [g.name, g.nameEn, g.nameFr].filter(Boolean).map((n) => norm(n as string));
+  const byName = gasOnly(TOXINS.find((x) => names.includes(norm(x.en))));
+  if (byName) return byName;
+  // « Gaz lacrymogène », « Neuro-Stun VIII (dose) »…: only items filed as toxins / chemicals (never a gas grenade).
+  if (!/toxin|chemical|chimique/.test(norm(g.category || ''))) return null;
+  return toxinFromText({ name: g.name, nameEn: g.nameEn, nameFr: g.nameFr });
 }
 
 /**

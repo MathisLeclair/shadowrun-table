@@ -5,7 +5,7 @@
 import { parseDamage, attr, armorTotal } from '../../shared/sr5.ts';
 import {
   ACTION_BY_ID, isUnlocked, rangeFor, rangeClass, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, pruneExpired, areaEffectOf,
-  LASTING_EFFECTS, TOXIN_BY_ID, toxinFromText, toxinOutcome, toxinProtection, untilFor, AFFLICTIONS,
+  LASTING_EFFECTS, TOXIN_BY_ID, heldToxin, toxinOutcome, toxinProtection, untilFor, AFFLICTIONS,
   cellDistance, isAreaWeapon, scatterDice, rollScatter, blastOf, blastDvAt, blastReach, defenseLines,
   finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType, coverSituation, PRONE_STATUS,
   CALLED_SHOT_DEF_BY_ID, CALLED_SHOTS, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy,
@@ -16,7 +16,7 @@ import {
   multipleOpponentBonus, yieldingForceThrow,
 } from '../../shared/combat.ts';
 import { MAX_MAP_DRAWINGS, DRAW_COLORS, DRAW_WIDTHS, MAX_TEXT } from '../../shared/drawings.ts';
-import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed, ON_BODY } from '../../client/modules/sheet/inventory.ts';
+import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed, ON_BODY, isGrenade } from '../../client/modules/sheet/inventory.ts';
 import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '../../shared/vision.ts';
 import { effectsLookup, deriveFull } from '../lib/modifiers.ts';
 import { performRoll, applyDamage } from './10-characters.ts';
@@ -1801,9 +1801,12 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     const effect = areaEffectOf(source);
     const lasting = LASTING_EFFECTS.includes(effect);
     if (lasting && !blast.radius && !blastReach(blast)) blast.radius = 10;
-    const asked = TOXIN_BY_ID[str(p.toxinId, 20)];
+    // Gas: what the grenade holds (loaded gas, else named, else CS). Only the GM (or a launcher round picked from the catalog,
+    // which holds no gas) chooses another one at the throw.
+    const held = heldToxin(source) || (isGrenade(source) ? 'cs' : null);
+    const asked = ctx.isGM || !held ? TOXIN_BY_ID[str(p.toxinId, 20)] : null;
     const gas = asked && !asked.vector.includes('injection') ? asked : null; // injection toxins go in a syringe, not a grenade
-    const toxin = effect === 'gas' ? gas || TOXIN_BY_ID[toxinFromText(source) as string] || TOXIN_BY_ID.cs : null;
+    const toxin = effect === 'gas' ? gas || TOXIN_BY_ID[held as string] || TOXIN_BY_ID.cs : null;
     if (toxin) blast.damaging = false; // the toxin replaces the grenade's damage
     if (action?.dv && blast.damaging) blast.dv! += action.dv;
     const hits: BlastHit[] = [];
