@@ -166,6 +166,9 @@ every change (`buildView`, cached per user per broadcast):
 - The core deep-clones the state minus `sessions`, `config`, `notes` (`state.notes` is built per user by the notes
   module) and `displays` (the display links' tokens: GM view only, with `displaysOnline`), then sets `config` (campaign
   name, language, table info — never the password), `me`, `users` (no PINs) and `online` (people: displays left out).
+  The clone is taken from `viewSource`, a shallow copy that already leaves out what the user never receives: the
+  stored Chummer XML (`hasFile` is set instead) and, for players and displays, every map but the active one. It runs
+  for each connected user after every action, so keep heavy data that views drop out of it.
 - GM: every module's `gmFilter` runs (trims only, e.g. Chummer XML, notes privacy). Players **and table displays**: the
   core drops `gmOnly` log entries and whispers not addressed to them, then every module's `filter` runs in filename
   order (a display is a player without characters; 20-maps gives it the party's eyes).

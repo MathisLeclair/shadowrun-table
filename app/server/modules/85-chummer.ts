@@ -61,7 +61,8 @@ function slice(state: TableState): Omit<ChummerState, 'pending'> & { pending: Ch
 export function chummerSummary(c: ChummerLink | null | undefined): ChummerLink | undefined {
   if (!isObj(c)) return undefined;
   const { xml, ...rest } = c as ChummerLink;
-  return { ...rest, hasFile: !!xml };
+  // A view source may already have dropped the XML and set hasFile (server/index.ts viewSource).
+  return { ...rest, hasFile: !!xml || !!rest.hasFile };
 }
 
 /** Strip the stored .chum5 XML from a view (players, and the GM once the core calls it — see report). */

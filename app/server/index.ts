@@ -239,13 +239,39 @@ function onlineDisplays(table: Table): string[] {
   return [...ids];
 }
 
-function buildView(table: Table, user: SessionUser): GameView {
-  const state = table.state;
+/**
+ * The state slices a user's view is cloned from, without the heavy parts that user never receives, so the per-user
+ * deep clone (run for every connected user after every action) copies only what is sent. Shallow: nothing is mutated.
+ */
+function viewSource(state: TableState, user: SessionUser): Omit<TableState, 'sessions' | 'config' | 'notes' | 'displays'> {
   // notes: built per user by the notes module (filter/gmFilter) from the live state, never deep-cloned whole.
   // displays: the links' tokens are secrets, only the GM gets them.
   const { sessions, config, notes, displays, ...rest } = state;
+  const src = { ...rest };
+  // Stored .chum5 XML (hundreds of KB per character): every view gets only its summary (85-chummer stripChummer).
+  if (rest.actors) {
+    src.actors = Object.fromEntries(Object.entries(rest.actors).map(([id, a]) => {
+      if (!a?.chummer?.xml) return [id, a];
+      const { xml, ...link } = a.chummer;
+      return [id, { ...a, chummer: { ...link, hasFile: true } }];
+    })) as TableState['actors'];
+  }
+  if (Array.isArray(rest.chummer?.pending)) {
+    src.chummer = { ...rest.chummer, pending: rest.chummer.pending.map(({ xml, ...r }) => r) };
+  }
+  // Players and table displays only receive the active map (20-maps filter): don't clone the others.
+  if (user.role !== 'gm') {
+    const id = state.scene?.activeMapId;
+    src.maps = id && state.maps?.[id] ? { [id]: state.maps[id] } : {};
+  }
+  return src;
+}
+
+function buildView(table: Table, user: SessionUser): GameView {
+  const state = table.state;
+  const { config, displays } = state;
   // The clone has the state's slices; config/me/users/online are set below, notes by the notes module.
-  const view = deepClone(rest) as unknown as GameView;
+  const view = deepClone(viewSource(state, user)) as unknown as GameView;
   view.config = { campaignName: config?.campaignName || 'Shadowrun', lang: config?.lang || 'fr', table: table.info() };
   view.me = { id: user.id, role: user.role, name: user.name, characterIds: user.characterIds, lang: userLang(state, user.id) };
   view.users = Object.fromEntries(Object.values(state.users).map((u) => [u.id, { id: u.id, name: u.name, characterIds: u.characterIds }]));
