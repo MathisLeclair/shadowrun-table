@@ -297,14 +297,49 @@ function ensureInterior(ctx: ActionContext, owner: Actor, v: Vehicle): GameMap {
   return map;
 }
 
-/** The map where a vehicle's token is (not an interior), or null. */
-function vehicleTokenMap(state: TableState, owner: Actor, v: Vehicle): { map: GameMap; token: Token } | null {
-  for (const map of Object.values<GameMap>(state.maps || {})) {
-    if (!map || map.interior) continue;
+/** The shown map, when it is a street map (not an interior). */
+function activeStreet(state: TableState): GameMap | null {
+  const m = state.scene?.activeMapId ? state.maps?.[state.scene.activeMapId] : null;
+  return m && !m.interior ? m : null;
+}
+
+/** Every street map (not an interior) holding the vehicle's token, the shown map first: a vehicle may be on several maps. */
+function vehicleTokenMaps(state: TableState, owner: Actor, v: Vehicle): { map: GameMap; token: Token }[] {
+  const active = activeStreet(state);
+  const maps = Object.values<GameMap>(state.maps || {}).filter((m) => m && !m.interior);
+  if (active) maps.sort((a, b) => Number(b.id === active.id) - Number(a.id === active.id));
+  const out: { map: GameMap; token: Token }[] = [];
+  for (const map of maps) {
     const token = (map.tokens || []).find((t) => t.actorId === owner.id && t.vehicleId === v.id);
-    if (token) return { map, token };
+    if (token) out.push({ map, token });
   }
-  return null;
+  return out;
+}
+
+/** The map where a vehicle's token is (not an interior; the shown map when it is there), or null. */
+function vehicleTokenMap(state: TableState, owner: Actor, v: Vehicle): { map: GameMap; token: Token } | null {
+  return vehicleTokenMaps(state, owner, v)[0] || null;
+}
+
+/**
+ * Someone boards a vehicle: their own tokens come off the street — every map holding the vehicle's token and the shown map
+ * (a runner may have a token on several maps; astral forms stay). Returns the token to move aboard: the one in the
+ * initiative order, else the shown map's, else any; combat entries on the others now point at it. Null when none.
+ */
+function takeOffStreet(ctx: ActionContext, owner: Actor, v: Vehicle, who: Actor): Token | null {
+  const active = activeStreet(ctx.state);
+  const maps = [...new Set([...(active ? [active] : []), ...vehicleTokenMaps(ctx.state, owner, v).map((s) => s.map)])];
+  const found = maps.flatMap((map) => map.tokens.filter((t) => t.actorId === who.id && !t.vehicleId && !t.astral).map((token) => ({ map, token })));
+  if (!found.length) return null;
+  const entries = ctx.state.combat?.entries || [];
+  const keep = found.find((f) => entries.some((e) => e.tokenId === f.token.id)) || found.find((f) => f.map.id === active?.id) || found[0];
+  const gone = new Set(found.map((f) => f.token.id));
+  for (const map of new Set(found.map((f) => f.map))) {
+    map.tokens = map.tokens.filter((t) => !gone.has(t.id));
+    refreshFog(ctx.state, map);
+  }
+  for (const e of entries) if (e.tokenId && gone.has(e.tokenId)) e.tokenId = keep.token.id;
+  return keep.token;
 }
 
 /** Free walkable cell of an interior for someone boarding: the asked cell, else a free seat (the driver's last), else floor. */
@@ -721,21 +756,13 @@ const mod: ServerModule = {
         if (was?.map.id === map.id) ctx.fail('{name} is already aboard', { name: who.name });
         const wantDriver = (vehicle.driverId || owner.id) === who.id;
         const cell = boardingCell(ctx, map, wantDriver, p.x, p.y);
-        // The token: from another vehicle, from the vehicle's map, from the shown map — or a new one.
+        // The token: from another vehicle, else off the street (the vehicle's maps and the shown map) — or a new one.
         let token: Token | null = null;
         if (was) {
           was.map.tokens = was.map.tokens.filter((t) => t.id !== was.token.id);
           syncDriverSeat(ctx.state, was.map);
           token = was.token;
-        } else {
-          const street = vehicleTokenMap(ctx.state, owner, vehicle)?.map || (ctx.state.scene?.activeMapId ? ctx.state.maps?.[ctx.state.scene.activeMapId] : null);
-          const mine = street && !street.interior ? street.tokens.find((t) => t.actorId === who.id && !t.vehicleId) : null;
-          if (street && mine) {
-            street.tokens = street.tokens.filter((t) => t.id !== mine.id);
-            refreshFog(ctx.state, street);
-            token = mine;
-          }
-        }
+        } else token = takeOffStreet(ctx, owner, vehicle, who);
         if (token) putTokenNear(ctx.state, map, token, cell.x, cell.y);
         else token = placeActorToken(ctx.state, map, who, cell.x, cell.y);
         syncDriverSeat(ctx.state, map);

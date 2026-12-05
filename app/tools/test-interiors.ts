@@ -1,6 +1,7 @@
 // Vehicle interiors tests: the starting layouts (shared/interiors.ts), the passenger defense lines (shared/combat.ts), and the
 // server flows — interior maps, boarding / leaving (token kept), the driver's seat, players' interiors, attacks on someone
-// aboard (cover, moving, cramped, the vehicle's Armor on the soak), the manual « passenger » tick, crashes, blasts.
+// aboard (cover, moving, cramped, the vehicle's Armor on the soak), the manual « passenger » tick, crashes, blasts, and
+// boarding when the runner and the vehicle have tokens on several maps.
 // Run: node tools/test-interiors.ts   (port 3296, SR_TEST_PORT overrides)
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
@@ -255,6 +256,42 @@ try {
     const copy = await gm.send('maps/duplicate', { mapId: r.mapId });
     await settle();
     assert.equal(gm.state.maps[copy].interior, undefined);
+  });
+
+  console.log('Server: a runner and a vehicle on several maps');
+  await test('boarding takes the runner off every street map with the vehicle and the shown map; the initiative keeps the token', async () => {
+    // The party moved on to a new scene: the first map still holds Christopher and his Roadmaster.
+    await gm.send('vehicle/place', { actorId: 'pc_christopher', vehicleId: ROAD, mapId, x: 28, y: 5 });
+    const scene = await gm.send('maps/create', { name: 'Next scene', width: 30, height: 20 });
+    await gm.send('maps/update', { mapId: scene, patch: { lighting: 'bright', fog: false } });
+    await gm.send('maps/setActive', { mapId: scene });
+    await gm.send('maps/addToken', { mapId: scene, token: { actorId: 'pc_christopher', x: 10, y: 10 } });
+    await gm.send('vehicle/place', { actorId: 'pc_christopher', vehicleId: ROAD, mapId: scene, x: 12, y: 10 });
+    await gm.send('combat/start', {});
+    await settle();
+    const chrisTok = gm.state.maps[scene].tokens.find((t) => t.actorId === 'pc_christopher' && !t.vehicleId)!.id;
+    assert.ok(gm.state.combat.entries.some((e) => e.tokenId === chrisTok));
+    const r = await gm.send('vehicle/board', { actorId: 'pc_christopher', vehicleId: ROAD, passengerId: 'pc_christopher' });
+    await settle();
+    const onStreet = (id: string) => gm.state.maps[id].tokens.filter((t) => t.actorId === 'pc_christopher' && !t.vehicleId);
+    assert.equal(onStreet(scene).length, 0, 'gone from the shown map');
+    assert.equal(onStreet(mapId).length, 0, 'gone from the older map with the Roadmaster');
+    assert.equal(chris.state.maps[scene].tokens.filter((t) => t.actorId === 'pc_christopher' && !t.vehicleId).length, 0, 'players agree');
+    assert.equal(r.tokenId, chrisTok, 'the initiative token moved aboard');
+    assert.ok(gm.state.maps[r.mapId].tokens.some((t) => t.id === chrisTok));
+    assert.ok(gm.state.combat.entries.some((e) => e.tokenId === chrisTok && !e.out));
+  });
+  await test('getting out puts the runner next to the vehicle on the shown map (not an older map)', async () => {
+    const scene = gm.state.scene.activeMapId!;
+    const r = await chris.send('vehicle/leave', { passengerId: 'pc_christopher' });
+    await settle();
+    assert.equal(r.mapId, scene);
+    const van = gm.state.maps[scene].tokens.find((t) => t.vehicleId === ROAD)!;
+    const t = gm.state.maps[scene].tokens.find((x) => x.id === r.tokenId)!;
+    assert.ok(Math.abs(t.x - van.x) <= 4 && Math.abs(t.y - van.y) <= 4, 'next to the Roadmaster');
+    assert.ok(chris.state.maps[scene].tokens.some((x) => x.id === r.tokenId));
+    assert.equal(gm.state.maps[mapId].tokens.filter((x) => x.actorId === 'pc_christopher' && !x.vehicleId).length, 0);
+    await gm.send('combat/end', {}).catch(() => null);
   });
 } finally {
   await srv.stop();
