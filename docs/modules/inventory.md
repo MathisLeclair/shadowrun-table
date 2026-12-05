@@ -118,6 +118,9 @@ implicit). Actions (owner / GM): `inventory/addContainer { actorId, name, kind? 
 `inventory/updateContainer { actorId, containerId, patch: { name?, kind?, notes? } }`, `inventory/removeContainer`
 (contents back 'on') → count, `inventory/move { actorId, list, itemId, location }` → `{ location, stowed }`;
 `actor/updateItem` also accepts `location` / `equipped` from players.
+`inventory/consume { actorId, list, itemId, qty?, all? }` → `{ left }` (owner / GM): uses up `qty` units (default 1; food,
+water…) or, with `all`, throws the item away; the item goes when none is left. Logged for the GM. Refused for the gear item a
+container is (remove the container first) and for a credstick that still holds nuyen. Sheet: « −1 » (gear) and 🗑 on each row.
 
 Carry bags: a gear item whose `catalogId` is one of the catalog's Backpack / Duffel Bag / Suitcase / Briefcase
 (Cheap / Good / Nice, RF p. 254; `inventory.ts CARRY_BAGS`) opens a container linked to it (kind 'bag', `itemId`) in

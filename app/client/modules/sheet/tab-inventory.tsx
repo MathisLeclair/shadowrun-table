@@ -57,6 +57,13 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
       if (r?.stowed) toast(t('{item} stowed: it no longer counts (not ready, worn or active).', { item: itemLabel(it) }), 'info');
     } catch {}
   };
+  const qty = Math.max(1, Math.floor(Number(it.qty) || 1));
+  // Use up one unit (food, water…) or throw the item away: the owner's own call, logged for the GM.
+  const useOne = () => send('inventory/consume', { actorId: actor.id, list, itemId: it.id, qty: 1 }).catch(() => {});
+  const discard = async () => {
+    const msg = qty > 1 ? t('Get rid of all {n} × “{name}”?', { n: qty, name: itemLabel(it) }) : t('Get rid of “{name}”?', { name: itemLabel(it) });
+    if (await confirmAction(msg)) send('inventory/consume', { actorId: actor.id, list, itemId: it.id, all: true }).catch(() => {});
+  };
   const carried = isCarried(actor, it.location);
   let status = null;
   if (list === 'weapons') {
@@ -88,6 +95,8 @@ function ItemRow({ s, list, it, places, onDragStart }: ItemRowProps) {
       </div>
     </div>
     {extra !== null ? <span className="mono small">{extra}</span> : null}{uses ? <span className={'small gear-uses' + (uses.left < 1 ? ' empty' : '')} title={t('Uses left before a restock')}>{uses.text}</span> : null}{list === 'gear' ? <CredstickBalance item={it} /> : null}{list === 'gear' && !(isCredstick(it) && (it.qty ?? 1) === 1) ? <span className="mono small" title={t('Quantity')}>×{it.qty ?? 1}</span> : null}{list === 'gear' ? <DeviceBadge item={it as Gear} /> : null}{status}{own && list === 'gear' && <GearUseButton game={s.game} actor={actor} item={it as Gear} />}{own && list === 'gear' && <LoadStickButton actor={actor} item={it} />}{own && <Select className="sh-inv-move" value="" title={t('Move to…')} onChange={(v) => (v === GIVE_OPTION ? setGiving(true) : v && move(v))} options={[{ value: '', label: t('Move to…') }, ...places.filter((p) => p.value !== (it.location || ON_BODY)), ...(canGive(list, it) ? [giveOption()] : [])]} />}
+    {own && list === 'gear' && !isCredstick(it) && <IconButton icon="−1" className="sh-inv-use" title={qty > 1 ? t('Use one up ({n} left after)', { n: qty - 1 }) : t('Use it up')} onClick={useOne} />}
+    {own && <IconButton icon="🗑" className="sh-inv-discard" title={t('Get rid of it')} onClick={discard} />}
     {giving && <GiveModal game={s.game} actor={actor} list={list} item={it} onClose={() => setGiving(false)} />}
   </div>;
 }
