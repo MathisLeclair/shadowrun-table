@@ -4,9 +4,9 @@
 |---|---|
 | server | `server/modules/40-shop.ts` (owner of `state.shop`) |
 | rules | `client/modules/shop/rules.ts` (pure, shared with the server and the character creator) |
-| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md)) |
+| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart) |
 | catalog | `data/catalog/*.json` built by `tools/build-catalog.ts` (`npm run build:catalog`) |
-| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing) |
+| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing, GM deals) |
 
 Upgrades (accessories, armor / vehicle mods, lifestyle options, martial arts): [shop-upgrades.md](shop-upgrades.md).
 Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delivery, legality, sell rate):
@@ -25,6 +25,7 @@ say:
 - `specials` = GM-curated items / fixer deals (`{ id, name, category, cost, avail, stock, notes, stats?, catalogRef? }`).
 - `orders[].kind`: 'buy'|'sell'|'give'|'karma'|'fence'; `status`: 'pending'|'approved'|'denied'|'done'|'cancelled'; lines may
   carry `target`, `mount`, `subId`, `karma`, `techniqueIds`, `availTest`, `surcharge`; `flags` (e.g. `rent`), `gmNote`.
+- `discounts` (max 300, used ones dropped first; players see their actors' only): GM deals on a runner's cart, below.
 - `availTests` (max 300; players see their actors' only); `restored` (historic Chummer upgrades already restored, GM
   view only); `contactSearch` (player view only, below).
 
@@ -56,6 +57,27 @@ order line `availTest.contact`) name the contact. Players get `view.shop.contact
 connection, known, source?, cha?, negotiation?, pool?, defaulting?, social?, limit? }] }` (the bestiary stays hidden).
 No fee or Availability cap: the GM adds a price by hand if wanted. Contact dossiers: [contacts-sins.md](contacts-sins.md).
 
+## GM deals on a cart
+
+`ShopDiscount` in types.ts: `{ id, ts, actorId, scope: 'cart'|'item', ref?, itemName?, kind: 'percent'|'amount', value,
+label?, status: 'open'|'used', orderId? }`. Carts live in each browser (localStorage), so a deal is stored per **runner**,
+not per cart: it applies to whatever that runner buys next.
+- `'shop/addDiscount' { actorId, scope, ref? (scope 'item': catalog id or 'special:<id>'), kind, value (1-100 % or
+  nuyen), label? }` (GM, max 20 open deals per runner) → `{ id }`; `'shop/removeDiscount' { id }` (GM; not while a
+  pending order holds it).
+- Pure rule `applyDiscounts(lines, deals)` in `client/modules/shop/rules.ts`, used by the cart preview and by
+  `shop/buy`: item deals first (every line with their `ref`), then cart deals on what is left; deals stack one after
+  the other; a % deal takes the rounded % of each line, a fixed one its nuyen from the lines in order, never below 0.
+  The base is the item price × quantity: the overpay surcharge of an availability search is not discounted.
+- **One-time**: `shop/buy` (player purchase or GM sale, not a gift) applies the runner's open deals; those that take
+  something off become `used` with the order id, the order stores `discounts: [{ id, label?, amount }]` and a net
+  `total`; a deal whose item is not in the cart stays open. A denied / cancelled order gives its deals back (`open`,
+  like the availability tests). The buyer gets the note « Deal « {label} »: −{cost} ».
+- UI (`Deals.tsx`, under the cart lines): the runner sees each open deal, what it saves on the current cart, the
+  struck-through line prices and a « Deals −x » row in the total. The GM opens the cart of the selected runner and adds
+  a deal: % or ¥, value, « Whole cart » or one item of that cart (the GM's own cart for that runner: put the item in it
+  first), optional label; ✕ withdraws one.
+
 ## Orders, selling, events
 
 - Buying adds the item to the actor (weapons → `actor.weapons`, armor → `actor.armor`, cyber/bio → `actor.augmentations`
@@ -74,7 +96,7 @@ No fee or Availability cap: the GM adds a price by hand if wanted. Contact dossi
   looted item carries `lootFrom` / `hot` on its line and the flag `loot`. An item already in a pending resale / fence
   order or an open fence deal cannot be sold again.
 - Actions: `shop/buy|availTest|give|sell|removeUpgrade|setAccessory|resolve|cancel|martialArt|updateSettings|addSpecial|
-  updateSpecial|removeSpecial|payLifestyle|chooseHome|clearOrders`., fencing `shop/fence|fenceSearch|
+  updateSpecial|removeSpecial|addDiscount|removeDiscount|payLifestyle|chooseHome|clearOrders`., fencing `shop/fence|fenceSearch|
   fenceHaggle|fenceWalk|fenceAccept|fenceCancel|fenceBuyer` (below).
 
 ## Fencing

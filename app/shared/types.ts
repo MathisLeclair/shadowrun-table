@@ -2293,6 +2293,31 @@ export interface ShopOrder {
   fenceId?: string;
   /** Barter (fence orders): the service the runner wants in exchange. */
   barter?: string;
+  /** Buy orders: GM deals applied (`shop.discounts`), nuyen off each; `total` is already net of them. */
+  discounts?: { id: string; label?: string; amount: number }[];
+}
+
+/**
+ * A GM deal on one runner's cart (`shop.discounts`): a % or a fixed nuyen reduction on the whole cart or on one item
+ * (`ref`, a catalog id or 'special:<id>'). One-time: the next purchase it applies to uses it (`status: 'used'`,
+ * `orderId`); a denied / cancelled order gives it back. Pure rule `applyDiscounts` in client/modules/shop/rules.ts.
+ */
+export interface ShopDiscount {
+  id: string;
+  ts: Timestamp;
+  actorId: ActorId;
+  scope: 'cart' | 'item';
+  /** scope 'item': the item it applies to (every cart line with this ref). */
+  ref?: string;
+  /** scope 'item': the item's name, for display. */
+  itemName?: string;
+  kind: 'percent' | 'amount';
+  /** Percent (1-100) or nuyen. */
+  value: number;
+  /** Shown to the player (« Fixer's favour »). */
+  label?: string;
+  status: 'open' | 'used';
+  orderId?: string;
 }
 
 /** How a runner gets rid of goods (SR5 p. 418-419, Run Faster p. 148, 174, 222). */
@@ -2540,6 +2565,8 @@ export interface ShopState {
   /** Professional Rating of the default fence buyer (haggle). */
   fenceRating: number;
   fences: FenceDeal[];
+  /** GM deals on runners' carts (players see their own runners' ones). */
+  discounts: ShopDiscount[];
 }
 
 // =====================================================================================================================

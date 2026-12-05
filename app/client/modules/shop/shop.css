@@ -219,3 +219,9 @@
   .shop-loot { grid-template-columns: 1fr; }
   .shop-loot-list { position: static; }
 }
+/* GM deals on the cart (Deals.tsx) */
+.shop-deals { display: flex; flex-direction: column; gap: 6px; padding: 10px 4px; border-top: 1px solid var(--line); }
+.shop-deals-title { text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); }
+.shop-deal { align-items: center; }
+.shop-deal-form { align-items: center; padding-top: 4px; }
+.shop-cart-was { text-decoration: line-through; }

@@ -763,3 +763,46 @@ export function matchAvailTests<T extends { id: string; ref: string; targetId?: 
     return m;
   });
 }
+
+// ---------------------------------------------------------------------------
+// GM deals on a runner's cart (shop.discounts)
+// ---------------------------------------------------------------------------
+/** A cart deal as applyDiscounts reads it (ShopDiscount in shared/types.ts). */
+export interface DiscountLike {
+  id: string;
+  scope: 'cart' | 'item';
+  ref?: string;
+  kind: 'percent' | 'amount';
+  value: number;
+  label?: string;
+}
+
+/**
+ * Apply GM deals to cart lines (`total` = item price × quantity, overpay excluded). Item deals first, on the lines with
+ * their `ref`, then cart deals on what is left; several deals stack one after the other (two 10 % deals = 19 %). A %
+ * deal takes the rounded % of each line, a fixed one takes its nuyen from the lines in order, never below 0. A deal
+ * whose item is not in the cart (or leaves nothing to take) is not applied: it stays for a later purchase.
+ * Same function in the cart preview and in 'shop/buy'.
+ */
+export function applyDiscounts(lines: { ref: string; total: number }[], deals: DiscountLike[] | null | undefined) {
+  const left = lines.map((l) => Math.max(0, Math.round(Number(l.total) || 0)));
+  const lineOff = lines.map(() => 0);
+  const applied: { id: string; label?: string; amount: number }[] = [];
+  const list = deals || [];
+  const ordered = [...list.filter((d) => d.scope === 'item'), ...list.filter((d) => d.scope === 'cart')];
+  for (const d of ordered) {
+    const idx = lines.map((l, i) => (d.scope === 'cart' || (d.ref && l.ref === d.ref) ? i : -1)).filter((i) => i >= 0);
+    const value = Math.max(0, Number(d.value) || 0);
+    let rest = d.kind === 'amount' ? Math.round(value) : 0;
+    let amount = 0;
+    for (const i of idx) {
+      const take = d.kind === 'percent' ? Math.round((left[i] * Math.min(100, value)) / 100) : Math.min(left[i], rest);
+      left[i] -= take;
+      lineOff[i] += take;
+      amount += take;
+      if (d.kind === 'amount') rest -= take;
+    }
+    if (amount > 0) applied.push({ id: d.id, ...(d.label ? { label: d.label } : {}), amount });
+  }
+  return { lineOff, applied, off: applied.reduce((s, a) => s + a.amount, 0) };
+}
