@@ -63,6 +63,15 @@ Any logged-in user of the table, `requireUser`:
 - `GET /api/books/:code/page/:n[?pdf=1]` → `{ code, page, pdfPage, pages, text }` (page outside the book → 404 « Page
   introuvable »), `GET /api/books/:code/link` → fresh `{ url, exp }`. `/page` and `/link` answer the same 404 for an
   unknown book and a book not allowed for the table (no existence oracle).
+- `GET /api/books/:code/entry?page=<printed>&name=<English catalog name>` → `{ code, page, pdfPage, heading, text, cut }`:
+  one entry (a quality…) read from the index at request time (`lib/books/entries.ts` `findEntry`). Entries start with
+  their name in capitals followed by « COST: » / « BONUS: » (any case); the matching heading is searched from one page
+  before to two pages after, ignoring a section title before it (« POSITIVE QUALITIES AMBIDEXTROUS »), a level or
+  « (…) » / « […] » part of the catalog name (Addiction (Mild) → ADDICTION, SINner (National) → SINNER (LAYERED)) and
+  plurals (DEPENDENTS); without « COST: » the name in capitals is used (« NEW QUALITY RANK »). The text runs to the next
+  heading, 2,400 characters at most (`cut`). Not found → 404 « Entry not found » (same 404 as `/page` for a book not
+  here). Nothing of the books is stored outside the GM's runtime folder. Used by the creator's quality « i » card
+  (`client/modules/books/store.ts` `fetchBookEntry`, cached per book, page and name).
 - `GET /api/books/:code/file?k=…` = the PDF (`sendFile`: HTTP Range/206, `Cache-Control: private, max-age=86400`,
   strong `ETag: "<version>"` + `Last-Modified` → `If-None-Match` / `If-Modified-Since` 304 and `If-Range`, all checked
   AFTER the signature, `Content-Disposition: inline`, `nosniff`, `Referrer-Policy: no-referrer`; these PDF headers only

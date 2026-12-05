@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer, login } from './test-client.ts';
 import { detectOffsets, printedToPdf, pdfToPrinted, cleanOffsets } from '../server/lib/books/offsets.ts';
 import { parseQuery, fold, searchPages } from '../server/lib/books/search.ts';
+import { findEntry, nameKeys } from '../server/lib/books/entries.ts';
 import { parseSourceRef, printedToPdf as clientPrintedToPdf, pdfToPrinted as clientPdfToPrinted } from '../client/modules/books/refs.ts';
 import type { PagedBook } from '../client/modules/books/refs.ts';
 import type { LibBook, MissingBook, SearchHit } from '../client/modules/books/types.ts';
@@ -126,6 +127,25 @@ console.log('Pure functions…');
   eq(hits.map((h) => h.pdfPage).sort(), [1, 2, 3], 'word start (heritages counts, inheritance does not)');
   ok(hits.find((h) => h.pdfPage === 1)!.score > hits.find((h) => h.pdfPage === 2)!.score, 'all-caps title ranked first');
   eq(searchPages(doc, parseQuery('inheritance')).length, 1, 'whole word');
+  // Entries (lib/books/entries.ts): heading in capitals + « COST: » / « BONUS: », up to the next heading.
+  {
+    const pages = [
+      'the end of a rule. POSITIVE QUALITIES AMBIDEXTROUS COST: 4 KARMA Either hand works. ANALYTICAL MIND COST: 5 KARMA Logic tests are easier',
+      ' for puzzles. NEGATIVE QUALITIES ADDICTION BONUS: 4 TO 25 KARMA Hooked on something. DEPENDENTS BONUS: 3, 6, OR 9 KARMA Loved ones.',
+      'SINNER (LAYERED) BONUS: 5 TO 25 KARMA Four types of SINs. NEW QUALITY RANK Rank is the way organizations work. ONE BORN EVERY MINUTE Cost: –5 Karma A sucker.',
+    ];
+    const at = (name: string, page = 0) => findEntry(pages, page, name);
+    eq(at('Ambidextrous')?.text, 'AMBIDEXTROUS COST: 4 KARMA Either hand works.', 'entry: section title dropped, stops at the next heading');
+    eq(at('Analytical Mind')?.text, 'ANALYTICAL MIND COST: 5 KARMA Logic tests are easier for puzzles.', 'entry runs over the page break (up to the next heading, its section title excluded)');
+    eq(at('Addiction (Moderate)', 1)?.heading, 'ADDICTION', 'level in parentheses: the book heading has none');
+    eq(at('Dependent (Nuisance)', 1)?.heading, 'DEPENDENTS', 'singular / plural');
+    eq(at('SINner (National)', 2)?.heading, 'SINNER (LAYERED)', 'heading with its own « (…) »');
+    eq(at('One Born Every Minute', 2)?.text, 'ONE BORN EVERY MINUTE Cost: –5 Karma A sucker.', 'mixed-case « Cost: »');
+    ok(/^RANK Rank is the way/.test(at('Rank (Military or Law Enforcement) II', 2)?.text || ''), 'no « COST: »: the name in capitals');
+    eq(at('Toughness'), null, 'not on these pages → null');
+    eq(findEntry(pages, 0, 'Analytical Mind', { max: 20 })?.cut, true, 'cut at max');
+    ok(nameKeys('Rank (Military or Law Enforcement) II').includes('rank'), 'nameKeys: level and « (…) » removed');
+  }
   eq(parseSourceRef('RG 62'), { code: 'RG', page: 62 }, 'parseSourceRef RG 62');
   eq(parseSourceRef('SR5 p. 240'), { code: 'SR5', page: 240 }, 'parseSourceRef SR5 p. 240');
   eq(parseSourceRef('sr5 p.240'), { code: 'SR5', page: 240 }, 'parseSourceRef sr5 p.240');
@@ -460,6 +480,11 @@ try {
   r = await json(await get('/api/books/RG/page/6?pdf=1', { token: pA, table: 'alpha' }));
   ok(r.body.pdfPage === 6 && /COLOR INSERT/.test(r.body.text), 'text of PDF page 6 (insert)');
   eq((await get('/api/books/XX/page/1', { token: pA, table: 'alpha' })).status, 404, 'missing book → 404');
+  r = await json(await get('/api/books/RG/entry?page=6&name=Improved%20Reflexes', { token: pA, table: 'alpha' }));
+  ok(r.status === 200 && r.body.page === 6 && /^IMPROVED REFLEXES adept power/.test(r.body.text), `entry text read from the index (${r.status})`);
+  eq((await get('/api/books/RG/entry?page=6&name=Nothing%20Here', { token: pA, table: 'alpha' })).status, 404, 'unknown entry → 404');
+  eq((await get('/api/books/XX/entry?page=1&name=Toughness', { token: pA, table: 'alpha' })).status, 404, 'entry of a missing book → 404');
+  eq((await get('/api/books/RG/entry?page=6&name=Improved%20Reflexes')).status, 401, 'entry without session → 401');
   eq((await get('/api/books/RG/page/99', { token: pA, table: 'alpha' })).status, 404, 'printed page outside the book → 404 (not the last page)');
   eq((await get('/api/books/RG/page/99?pdf=1', { token: pA, table: 'alpha' })).status, 404, 'PDF page outside the book → 404');
 

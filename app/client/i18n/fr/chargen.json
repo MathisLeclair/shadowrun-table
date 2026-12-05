@@ -873,5 +873,12 @@
   "One style at creation: remove {style} first.": "Un seul style à la création : retire d’abord {style}.",
   "Adepts and mystic adepts only.": "Adeptes et adeptes mystiques uniquement.",
   "Search a style…": "Chercher un style…",
-  "Martial techniques": "Techniques martiales"
+  "Martial techniques": "Techniques martiales",
+  "About {name}": "À propos de {name}",
+  "The book ({code}) is not on this server: no text to show.": "Le livre ({code}) n’est pas sur ce serveur : aucun texte à afficher.",
+  "Text not found in the book: open it at the page.": "Texte introuvable dans le livre : ouvre-le à la page.",
+  "Reading the book…": "Lecture du livre…",
+  "{n} per level (max {max})": "{n} par niveau (max {max})",
+  "Applied by the app": "Appliqué par l’app",
+  "Karma": "Karma"
 }

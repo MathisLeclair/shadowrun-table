@@ -113,7 +113,7 @@ const normName = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 const ALIASES: Array<[RegExp, string]> = [
-  [/core ?rules|corerulebook|^\s*$/, 'SR5'],
+  [/core ?rules|core ?rule ?book|^\s*$/, 'SR5'],
 ];
 export function guessCode(fileName: string, known = knownBooks()): GuessedCode {
   const raw = path.basename(fileName);

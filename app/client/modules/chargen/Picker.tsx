@@ -21,6 +21,8 @@ interface PickerProps {
   placeholder?: string;
   toolbar?: ReactNode;
   empty?: ReactNode;
+  /** Extra mark after the name (the « i » of qualities). */
+  info?: (item: LooseCatalogItem) => ReactNode;
 }
 
 /**
@@ -28,7 +30,7 @@ interface PickerProps {
  *          extraFilter?(item) → bool, selected: Set<id>, onAdd(item), disabled?(item) → string|null (reason),
  *          placeholder, toolbar? (vnode), empty }
  */
-export default function Picker({ items, name, meta, categories, category, extraFilter, selected, onAdd, disabled, placeholder, toolbar, empty }: PickerProps) {
+export default function Picker({ items, name, meta, categories, category, extraFilter, selected, onAdd, disabled, placeholder, toolbar, empty, info }: PickerProps) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [page, setPage] = useState(1);
@@ -87,6 +89,11 @@ export default function Picker({ items, name, meta, categories, category, extraF
                   ) : (
                     ''
                   )}{' '}
+                  {info && (
+                    <>
+                      {info(it)}{' '}
+                    </>
+                  )}
                   <ItemRef item={it} />
                 </div>
                 <div className="small muted">{meta(it)}</div>
