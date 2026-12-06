@@ -109,12 +109,14 @@ await test('init never overwrites GM edits, re-adds nothing deleted, refreshes u
 
 await test('applySeed sanitizes bad seed data', () => {
   const c = { acts: [], quests: [], sessions: [], threads: [], handouts: [] } as unknown as Campaign; // applySeed fills the collections
-  applySeed(c, mergeSeeds([{ quests: [{ id: 'qx', status: 'weird', npcs: 'nope', phases: [null, { title: 'ok' }], doc: '../../etc/passwd' }], handouts: [{ id: 'hx', image: 'javascript:alert(1)', revealedTo: 'everyone' }] }]), uid);
+  applySeed(c, mergeSeeds([{ quests: [{ id: 'qx', status: 'weird', npcs: 'nope', phases: [null, { title: 'ok' }], doc: '../../etc/passwd' }], handouts: [{ id: 'hx', image: 'javascript:alert(1)', revealedTo: 'everyone' }, { id: 'hy', image: '/t/my-table/uploads/plan.png' }, { id: 'hz', image: '/t/x/../uploads/a b.png' }] }]), uid);
   assert.equal(c.quests[0].status, 'upcoming');
   assert.deepEqual(c.quests[0].npcs, []);
   assert.equal(c.quests[0].phases.length, 1);
   assert.equal(c.quests[0].doc, '');
   assert.equal(c.handouts[0].image, '');
+  assert.equal(c.handouts[1].image, '/t/my-table/uploads/plan.png', 'uploads of a non-legacy table');
+  assert.equal(c.handouts[2].image, '');
   assert.deepEqual(c.handouts[0].revealedTo, []);
 });
 

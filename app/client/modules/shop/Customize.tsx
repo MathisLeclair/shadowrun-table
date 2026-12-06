@@ -6,12 +6,12 @@ import { Empty, Modal, Panel, SearchBox, Badge } from '../../lib/ui.tsx';
 import { t, itemName } from '../../lib/i18n.ts';
 import { accessoryFit, fold, weaponMounts, weaponSlots } from './rules.ts';
 import { catalogItemOf, targetsFor, upgradePreview } from './upgrades.ts';
-import { nuyen, AvailBadge, buyStatus, useCart, useMedia } from './common.tsx';
+import { nuyen, AvailBadge, buyStatus, useCart, useMedia, currentStore } from './common.tsx';
 import { mountLabel } from '../sheet/sublists.tsx';
 import WeaponSlots from './WeaponSlots.tsx';
 import ItemDetail from './ItemDetail.tsx';
 import { ItemRef } from '../books/BookRef.tsx';
-import type { Actor, GameView } from '../../../shared/types.ts';
+import type { Actor, GameView, ShopStore } from '../../../shared/types.ts';
 import type { ShopCatalog } from './types.ts';
 
 // Remember the weapon across tab switches.
@@ -24,7 +24,7 @@ interface CustomizeProps {
 }
 
 export default function Customize({ game, actor, catalog }: CustomizeProps) {
-  const shop = game.shop || {};
+  const shop: Partial<ShopStore> = currentStore(game) || {};
   const isGM = game.me.role === 'gm';
   const wide = useMedia('(min-width: 1180px)');
   // Weapons that can carry accessories: some mount point, or accessories already on (not unarmed, grenades, bows…).

@@ -6,6 +6,7 @@ import { deepClone } from '../../shared/util.ts';
 import { districtAt, PLACE_LIMITS, placeVisibleTo, playerPlace, sanitizeCityPlace } from '../../shared/city.ts';
 import { activeCity, cityShapes, guessCityMap, shapesForMap } from '../lib/city.ts';
 import type { ActionContext, Actor, ActorId, CityPin, CityPlace, CityState, CityView, GameView, Lifestyle, ServerModule, SessionUser, TableState, UserId } from '../../shared/types.ts';
+import { allQuestIds } from '../lib/storylines.ts';
 
 const str = (v: unknown, max = 80): string => String(v ?? '').trim().slice(0, max);
 
@@ -31,7 +32,8 @@ function cleanPlaces(state: TableState): void {
     if (!p) continue;
     // links to maps / quests that no longer exist are dropped
     p.mapIds = p.mapIds.filter((m) => state.maps?.[m]);
-    const quests = new Set((state.campaign?.quests || []).map((q) => q.id));
+    // quests of a storyline put away stay linked (server/lib/storylines.ts)
+    const quests = allQuestIds(state);
     p.questIds = p.questIds.filter((q) => quests.has(q));
     seen.add(id);
     out.push(p);
@@ -60,7 +62,7 @@ function applyPlace(ctx: ActionContext, base: Partial<CityPlace>, patch: unknown
   const p = sanitizeCityPlace(merged, city, id);
   if (!p) return ctx.fail('A place needs a name and a spot on the map');
   for (const m of p.mapIds) if (!ctx.state.maps?.[m]) ctx.fail('Map not found');
-  const quests = new Set((ctx.state.campaign?.quests || []).map((q) => q.id));
+  const quests = allQuestIds(ctx.state);
   for (const q of p.questIds) if (!quests.has(q)) ctx.fail('Quest not found');
   return p;
 }

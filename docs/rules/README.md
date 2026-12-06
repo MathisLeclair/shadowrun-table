@@ -19,6 +19,7 @@ Known places where the app departs from Chummer or from the book (on purpose):
 - Clip change = one Simple Action (SR5 counts remove + insert as a Simple Action each) —
   [combat.md](combat.md#fire-modes-ammunition-and-reloading).
 - Moving to another home layout costs one month of rent (house rule, SR5 has none) — [lifestyles](../modules/lifestyles.md#homes).
+- Rule variants the GM turns on per table (off = rules as written) — [house rules](../modules/house-rules.md).
 - House rules of karma advancement are flagged in `shared/advancement.ts` — [advancement.md](advancement.md).
 - Drugs follow the book where Chummer's `drugcomponents.xml` differs (Bliss, Deepweed, Kamikaze, Novacoke, Zen) —
   [drugs.md](drugs.md#where-the-book-wins).

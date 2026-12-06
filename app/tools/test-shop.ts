@@ -179,6 +179,8 @@ async function rejects(promise: Promise<unknown>, re: RegExp, msg: string) {
 const state = {
   version: 1,
   config: { gmPassword: 'lazarus', campaignName: 'Test' },
+  // One shop at the top of state.shop (saves before several shops): migrated into the first shop, Cabana.
+  shop: { markup: 0, sellRate: 50, availFree: 0, orders: [] },
   users: {},
   log: [],
   actors: {
@@ -288,21 +290,26 @@ try {
   const fixit = await client(srv.url, await login(srv.url, { role: 'player', name: 'Fence tester', characterId: 'pc_fence' }));
   await settle();
   const A = (c: TestClient, id: string) => c.state.actors[id];
+  /** The first shop (Cabana) as a client sees it. */
+  const S0 = (c: TestClient) => c.state.shop.stores[0];
 
   console.log('• defaults & seeds');
   const shop = gm.state.shop;
-  ok(shop && shop.open === true && shop.markup === 0 && shop.sellRate === 50 && shop.maxAvail === 12, 'default settings');
-  ok(shop.approval === 'restricted' && shop.allowRestricted === true && shop.allowForbidden === false, 'default legality/approval');
-  ok(shop.availTest === 'required' && shop.availFree === 0 && Array.isArray(shop.availTests), 'default availability test: required');
+  const c0 = S0(gm);
+  ok(shop.stores.length === 1 && c0.id === 'cabana' && c0.name === 'Cabana', 'one shop: Cabana');
+  ok(!('markup' in shop) && !('sellRate' in shop) && !('specials' in shop), 'older save: per-shop fields moved into Cabana');
+  ok(c0.open === true && c0.markup === 0 && c0.sellRate === 50 && c0.maxAvail === 12, 'default settings');
+  ok(c0.approval === 'restricted' && c0.allowRestricted === true && c0.allowForbidden === false, 'default legality/approval');
+  ok(c0.availTest === 'required' && c0.availFree === 0 && Array.isArray(shop.availTests), 'default availability test: required');
   // The purchase sections below test the shop without availability tests (their own section is « availability test »).
   await gm.send('shop/updateSettings', { availTest: 'off' });
   await settle();
-  ok(shop.categories.weapons === true && shop.categories.gear === true, 'categories enabled');
-  ok(shop.specials.length >= 8, 'seed specials merged');
-  ok(shop.specials.some((s) => s.hidden), 'GM sees hidden special');
-  ok(!jane.state.shop.specials.some((s) => s.hidden), 'player does not see hidden special');
-  ok(!jane.state.shop.specials.some((s) => 'gmNotes' in s), 'gmNotes stripped for players');
-  ok(!('removedSeedIds' in jane.state.shop), 'internal fields stripped');
+  ok(S0(gm).categories.weapons === true && S0(gm).categories.gear === true, 'categories enabled');
+  ok(S0(gm).specials.length >= 8, 'seed specials merged');
+  ok(S0(gm).specials.some((s) => s.hidden), 'GM sees hidden special');
+  ok(!S0(jane).specials.some((s) => s.hidden), 'player does not see hidden special');
+  ok(!S0(jane).specials.some((s) => 'gmNotes' in s), 'gmNotes stripped for players');
+  ok(!('removedSeedIds' in S0(jane)) && !('removedSeedIds' in jane.state.shop), 'internal fields stripped');
 
   console.log('• immediate purchase (legal item)');
   const jacket = find('armor', 'Armor Jacket');
@@ -420,7 +427,7 @@ try {
   await gm.send('shop/updateSettings', { approval: 'never' });
 
   console.log('• specials');
-  const fb = () => gm.state.shop.specials.find((s) => s.id === 'cabana-flashbang')!;
+  const fb = () => S0(gm).specials.find((s) => s.id === 'cabana-flashbang')!;
   const stock0 = fb().stock;
   r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: 'special:cabana-flashbang', qty: 2 }] });
   await settle();
@@ -432,17 +439,17 @@ try {
   ok(A(jane, 'pc_jane').gear.find((g) => g.name.startsWith('Munitions APDS'))?.qty === 10, 'pack special adds 10 rounds');
   const { id: newId } = await gm.send('shop/addSpecial', { fromRef: jacket.id, cost: 800, stock: 1, forActorIds: ['pc_bricks'] });
   await settle();
-  ok(gm.state.shop.specials.find((s) => s.id === newId)?.cost === 800, 'GM creates special from catalog');
-  ok(!jane.state.shop.specials.some((s) => s.id === newId) && bricks.state.shop.specials.some((s) => s.id === newId), 'reserved special only visible to its runner');
+  ok(S0(gm).specials.find((s) => s.id === newId)?.cost === 800, 'GM creates special from catalog');
+  ok(!S0(jane).specials.some((s) => s.id === newId) && S0(bricks).specials.some((s) => s.id === newId), 'reserved special only visible to its runner');
   await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: `special:${newId}` }] }), /reserved/, 'reserved special blocked for others');
   await gm.send('shop/updateSpecial', { id: newId, patch: { cost: 400, notes: 'Promo' } });
   r = await bricks.send('shop/buy', { actorId: 'pc_bricks', items: [{ ref: `special:${newId}` }] });
   await settle();
   ok(r.total === 400 && A(bricks, 'pc_bricks').armor.some((a) => a.rating === 12 && a.paid === 400), 'special mapped to armor with catalog stats');
-  ok(gm.state.shop.specials.find((s) => s.id === newId)!.stock === 0, 'stock now 0');
+  ok(S0(gm).specials.find((s) => s.id === newId)!.stock === 0, 'stock now 0');
   await gm.send('shop/removeSpecial', { id: 'cabana-trauma-patch' });
   await settle();
-  ok(!gm.state.shop.specials.some((s) => s.id === 'cabana-trauma-patch'), 'special removed');
+  ok(!S0(gm).specials.some((s) => s.id === 'cabana-trauma-patch'), 'special removed');
 
   console.log('• GM sale & gift, matrix device, lifestyle');
   const caliban = find('gear', 'Fairlight Caliban');
@@ -650,7 +657,7 @@ try {
   await settle();
   await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] }), /availability test/, 'required: no purchase without a successful test');
   await rejects(jane.send('shop/availTest', { actorId: 'pc_bricks', item: { ref: jacket.id } }), /your character/, 'cannot search for another runner');
-  const sp0 = jane.state.shop.specials.find((x) => x.stock === null || x.stock === undefined || x.stock > 0);
+  const sp0 = S0(jane).specials.find((x) => x.stock === null || x.stock === undefined || x.stock > 0);
   await rejects(jane.send('shop/availTest', { actorId: 'pc_jane', item: { ref: `special:${sp0!.id}` } }), /no availability test/, 'fixer specials need no test');
   // Jane: Negotiation defaults to CHA 8 − 1 = 7 dice vs Availability 2 — retry until found (bounded).
   let at: AvailTestResult;
@@ -760,7 +767,7 @@ try {
     const F = (c: TestClient) => A(c, 'pc_fence');
     const deal = (id: string) => gm.state.shop.fences.find((d) => d.id === id)!;
     await gm.send('shop/updateSettings', { approval: 'restricted' });
-    ok(gm.state.shop.saleApproval === 'never' && gm.state.shop.fenceRating === 3 && Array.isArray(gm.state.shop.fences), 'fencing defaults');
+    ok(S0(gm).saleApproval === 'never' && gm.state.shop.fenceRating === 3 && Array.isArray(gm.state.shop.fences), 'fencing defaults');
     // Standard goods (legal, no Availability) are worth a couple of nuyen to a fence; a pawn shop takes them at 15 %.
     await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'fence', items: [{ list: 'gear', itemId: 'f_supplies' }] }), /standard goods/, 'standard goods: no fence');
     await rejects(fixit.send('shop/fence', { actorId: 'pc_fence', method: 'pawn', items: [{ list: 'weapons', itemId: 'f_pred' }] }), /pawn shop only buys legal, clean goods/, 'pawn shop: no hot / restricted goods');
@@ -927,7 +934,7 @@ try {
     const pct = await gm.send('shop/saveBundle', { bundle: { name: 'Half off', items, price: { kind: 'percent', value: 50 }, stock: null, forActorIds: ['pc_jane'] } });
     const hid = await gm.send('shop/saveBundle', { bundle: { name: 'Secret', items, price: { kind: 'percent', value: 10 }, hidden: true } });
     await settle();
-    const B = (c: TestClient, id: string) => (c.state.shop.bundles || []).find((b) => b.id === id);
+    const B = (c: TestClient, id: string) => (S0(c).bundles || []).find((b) => b.id === id);
     ok(B(gm, fixed.id)?.items[1].name === itemFr(katana) && B(gm, fixed.id)?.items[1].qty === 2, 'bundle stored with item names');
     ok(!!B(jane, fixed.id) && !!B(jane, pct.id) && !B(jane, hid.id), 'player sees visible bundles, not hidden ones');
     ok(!!B(bricks, fixed.id) && !B(bricks, pct.id), 'a bundle meant for one runner is hidden from the others');
@@ -969,6 +976,108 @@ try {
     await settle();
     ok(!B(gm, hid.id), 'GM removes a bundle');
     await rejects(gm.send('shop/removeBundle', { id: hid.id }), /not found/, 'removed bundle is gone');
+  }
+
+  console.log('• GM trades (shop.trades)');
+  {
+    const knife = cat('weapons').find((w) => w.name === 'Combat Knife')!;
+    const g0 = A(jane, 'pc_jane').gear.find((g) => (Number(g.qty ?? 1) || 0) >= 2)!;
+    const w0 = A(jane, 'pc_jane').weapons.find((w) => !w.augId && !(w as { natural?: boolean }).natural)!;
+    ok(!!knife && !!g0 && !!w0, 'trade fixtures');
+    await rejects(jane.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id }], nuyen: 0 }), /GM/, 'only the GM proposes');
+    await rejects(gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [], take: [], nuyen: 100 }), /something to give or to take/, 'empty trade refused');
+    await rejects(gm.send('shop/proposeTrade', { actorId: 'pc_jane', take: [{ list: 'gear', itemId: 'nope' }] }), /./, 'unknown item refused');
+    let tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id, qty: 2 }], take: [{ list: 'gear', itemId: g0.id, qty: 1 }, { list: 'weapons', itemId: w0.id }], nuyen: 150, label: 'Clearance' });
+    await settle();
+    const T = (c: TestClient, id: string) => (c.state.shop.trades || []).find((d) => d.id === id);
+    ok(T(jane, tr.id)?.status === 'offered' && T(jane, tr.id)?.label === 'Clearance' && !(bricks.state.shop.trades || []).length, 'the runner sees the offer, others do not');
+    await rejects(jane.send('shop/sell', { actorId: 'pc_jane', list: 'weapons', itemId: w0.id }), /already up for sale/, 'an item in an open offer cannot be sold');
+    await rejects(bricks.send('shop/answerTrade', { tradeId: tr.id, accept: true }), /not your character/, 'only the runner’s owner answers');
+    const n0 = A(jane, 'pc_jane').nuyen;
+    const knives0 = A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === knife.id).length;
+    const q0 = Number(g0.qty ?? 1);
+    let r = await jane.send('shop/answerTrade', { tradeId: tr.id, accept: true });
+    await settle();
+    const ja = A(jane, 'pc_jane');
+    ok(r.status === 'accepted' && ja.nuyen === n0 - 150, 'accepted: 150 ¥ paid');
+    ok(ja.weapons.filter((w) => w.catalogId === knife.id).length === knives0 + 2 && !ja.weapons.some((w) => w.id === w0.id), 'items given and taken');
+    ok(Number(ja.gear.find((g) => g.id === g0.id)?.qty ?? 0) === q0 - 1, 'partial gear quantity taken');
+    const ord = gm.state.shop.orders.find((o) => o.id === r.orderId)!;
+    ok(ord.kind === 'trade' && ord.total === 150 && ord.taken?.length === 2 && ord.items.length === 1, 'recorded in the history as a trade');
+    ok(ja.history.some((h) => h.nuyen === -150 && h.i18n?.key === 'Trade: {given} for {taken} + {cost}'), 'ledger line');
+    await rejects(jane.send('shop/answerTrade', { tradeId: tr.id, accept: true }), /no longer open/, 'answered once');
+    // The runner is paid; decline; withdraw; not enough nuyen leaves everything as it was.
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', take: [{ list: 'gear', itemId: g0.id, qty: 1 }], nuyen: -300 });
+    const n1 = A(jane, 'pc_jane').nuyen;
+    await jane.send('shop/answerTrade', { tradeId: tr.id, accept: true });
+    await settle();
+    ok(A(jane, 'pc_jane').nuyen === n1 + 300, 'runner paid 300 ¥ for an item');
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id }], nuyen: 10 });
+    await jane.send('shop/answerTrade', { tradeId: tr.id, accept: false });
+    await settle();
+    ok(T(gm, tr.id)?.status === 'declined' && A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === knife.id).length === knives0 + 2, 'declined: nothing moves');
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id }], nuyen: 10 });
+    await gm.send('shop/cancelTrade', { tradeId: tr.id });
+    await settle();
+    ok(T(gm, tr.id)?.status === 'cancelled', 'GM withdraws an offer');
+    const items0 = JSON.stringify(A(bricks, 'pc_bricks').weapons);
+    const bg = A(bricks, 'pc_bricks').gear.find((g) => g.id)!;
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_bricks', give: [{ ref: knife.id }], take: [{ list: 'gear', itemId: bg.id, qty: 1 }], nuyen: 10_000_000 });
+    await rejects(bricks.send('shop/answerTrade', { tradeId: tr.id, accept: true }), /Insufficient funds/, 'not enough nuyen: refused');
+    await settle();
+    ok(JSON.stringify(A(bricks, 'pc_bricks').weapons) === items0 && A(bricks, 'pc_bricks').gear.some((g) => g.id === bg.id), 'refused: nothing taken, nothing given');
+  }
+
+  console.log('• several shops');
+  {
+    await gm.send('shop/updateSettings', { availTest: 'off', approval: 'restricted', markup: 0, open: true });
+    const jacket = find('armor', 'Armor Jacket');
+    await rejects(jane.send('shop/createStore', { name: 'Mine' }), /GM/, 'players cannot create shops');
+    await rejects(gm.send('shop/createStore', { name: '  ' }), /name/, 'a shop needs a name');
+    const { id } = await gm.send('shop/createStore', { name: 'Night market', copyFrom: 'cabana' });
+    await settle();
+    const ST = (c: TestClient, sid: string) => c.state.shop.stores.find((x) => x.id === sid);
+    ok(ST(gm, id)?.name === 'Night market' && ST(gm, id)?.specials.length === 0 && ST(gm, id)?.approval === S0(gm).approval, 'new shop: settings copied, no deals');
+    await gm.send('shop/updateSettings', { storeId: id, markup: 100, approval: 'never', tagline: 'Ask for Wei.', forActorIds: ['pc_jane', 'nope'] });
+    await settle();
+    ok(S0(gm).markup === 0 && ST(gm, id)?.markup === 100, 'settings are per shop');
+    ok(ST(gm, id)?.forActorIds?.join() === 'pc_jane', 'visibility: known runners only');
+    ok(!!ST(jane, id) && !ST(bricks, id), 'a shop meant for one runner is hidden from the others');
+    ok(!('forActorIds' in ST(jane, id)!), 'visibility list stripped for players');
+    await rejects(bricks.send('shop/buy', { actorId: 'pc_bricks', storeId: id, items: [{ ref: jacket.id }] }), /Shop not found/, 'cannot buy in a hidden shop');
+    let n = A(jane, 'pc_jane').nuyen;
+    let r = await jane.send('shop/buy', { actorId: 'pc_jane', storeId: id, items: [{ ref: jacket.id }] });
+    await settle();
+    ok(r.status === 'done' && r.total === 2000 && A(jane, 'pc_jane').nuyen === n - 2000, 'its markup applies (+100 %)');
+    ok(gm.state.shop.orders.find((o) => o.id === r.orderId)?.storeId === id, 'order records its shop');
+    // Deals belong to one shop.
+    const sp = await gm.send('shop/addSpecial', { storeId: id, fromRef: jacket.id, cost: 100, stock: 1 });
+    await settle();
+    ok(ST(gm, id)!.specials.some((x) => x.id === sp.id) && !S0(gm).specials.some((x) => x.id === sp.id), 'a deal goes to its shop');
+    await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: `special:${sp.id}` }] }), /no longer exists/, 'another shop’s deal is not sold here');
+    const bnd = await gm.send('shop/saveBundle', { storeId: id, bundle: { name: 'Night kit', items: [{ ref: jacket.id }, { ref: `special:${sp.id}` }], price: { kind: 'percent', value: 50 } } });
+    await settle();
+    ok(ST(jane, id)!.bundles.some((x) => x.id === bnd.id) && !S0(gm).bundles.some((x) => x.id === bnd.id), 'a bundle goes to its shop (with that shop’s deal)');
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: bnd.id });
+    await settle();
+    ok(r.status === 'done' && r.total === 1050 && gm.state.shop.orders.find((o) => o.id === r.orderId)?.storeId === id, 'bundle priced with its shop’s markup and deal (½ × (2000 + 100))');
+    await gm.send('shop/updateSpecial', { id: sp.id, patch: { cost: 150 } });
+    await settle();
+    ok(ST(gm, id)!.specials.find((x) => x.id === sp.id)?.cost === 150, 'deals are edited wherever they are');
+    const disc = await gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'item', ref: `special:${sp.id}`, kind: 'percent', value: 10 });
+    // Closed: players cannot buy there; the other shop stays open.
+    await gm.send('shop/updateSettings', { storeId: id, open: false });
+    await settle();
+    await rejects(jane.send('shop/buy', { actorId: 'pc_jane', storeId: id, items: [{ ref: jacket.id }] }), /Night market can’t be reached/, 'closed shop');
+    r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] });
+    ok(r.status === 'done' && r.total === 1000, 'default shop (Cabana) still open, its own markup');
+    // Removal: its deals go, open deals on them too; the last shop stays.
+    await rejects(jane.send('shop/removeStore', { storeId: id }), /GM/, 'players cannot remove shops');
+    await gm.send('shop/removeStore', { storeId: id });
+    await settle();
+    ok(!ST(gm, id) && !gm.state.shop.discounts.some((d) => d.id === disc.id), 'shop removed with its deals and the deals on them');
+    await rejects(gm.send('shop/removeStore', { storeId: 'cabana' }), /last shop/, 'the last shop stays');
+    await rejects(gm.send('shop/updateSettings', { storeId: id, markup: 5 }), /Shop not found/, 'removed shop is gone');
   }
 
   console.log('• i18n');

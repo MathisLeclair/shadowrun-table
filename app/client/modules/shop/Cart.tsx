@@ -7,13 +7,14 @@ import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { magicLoss, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { upgradePreview, msgText } from './upgrades.ts';
-import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey } from './common.tsx';
+import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey, currentStore, selectedStoreId } from './common.tsx';
 import { needsAvailTest, matchAvailTests, overpaySurcharge, applyDiscounts } from './rules.ts';
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import { TradeComposer } from './Trades.tsx';
 import CartDeals, { openDeals } from './Deals.tsx';
 import { BundleEditor, bundleItemsFromCart } from './Bundles.tsx';
-import type { Actor, GameView, I18nEntry } from '../../../shared/types.ts';
+import type { Actor, GameView, I18nEntry, ShopStore } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PricedLine, ShopCatalog, ShopEntry } from './types.ts';
 
 const MOUNTS = MOUNT_LABELS as Record<string, string>;
@@ -23,7 +24,7 @@ const MOUNTS = MOUNT_LABELS as Record<string, string>;
  * Upgrade lines (accessories, mods, lifestyle options) are checked together on the actor's items (same sim as the server).
  */
 export function pricedCart(lines: CartLine[], catalog: ShopCatalog | null, game: GameView, actor: Actor | null): PricedLine[] {
-  const shop = game.shop || {};
+  const shop: Partial<ShopStore> = currentStore(game) || {};
   const isGM = game.me.role === 'gm';
   const sim = new Map<string, OwnedItem>();
   return lines.map((l): PricedLine => {
@@ -73,6 +74,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useAccount(actor);
   const [bundling, setBundling] = useState(false);
+  const [trading, setTrading] = useState(false);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && !bundling && onClose();
     addEventListener('keydown', k);
@@ -88,7 +90,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
   const loss = ess > 0 ? magicLoss(essBefore, essAfter) : 0;
   const awakened = Number(actor?.attributes?.MAG) > 0 ? 'MAG' : Number(actor?.attributes?.RES) > 0 ? 'RES' : null;
   // Availability tests (players): which lines need one, the successful test covering each (same matching as the server).
-  const shop = game.shop || {};
+  const shop: Partial<ShopStore> = currentStore(game) || {};
   const tests = !isGM && actor ? liveTests(game, actor.id) : [];
   const availNeed = priced.map((p) => ({
     ref: p.line.ref,
@@ -122,9 +124,9 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
     if (mode === 'buy' && isGM && !(await confirmAction(t('Charge {cost} to {name}?', { cost: nuyen(total), name: actor.name })))) return;
     setBusy(true);
     try {
-      const res = await send<CheckoutResult>(mode === 'give' ? 'shop/give' : 'shop/buy', { actorId: actor.id, items: payload(), ...(mode === 'buy' ? { account } : {}) });
+      const res = await send<CheckoutResult>(mode === 'give' ? 'shop/give' : 'shop/buy', { actorId: actor.id, storeId: selectedStoreId() || undefined, items: payload(), ...(mode === 'buy' ? { account } : {}) });
       setCart(actor.id, []);
-      if (res?.status === 'pending') toast(t('Order sent to Cabana — awaiting GM approval'), 'info', 4500);
+      if (res?.status === 'pending') toast(t('Order sent to {shop} — awaiting GM approval', { shop: shop.name || '' }), 'info', 4500);
       else toast(mode === 'give' ? t('Delivered to {name}', { name: actor.name }) : t('Purchase done: {cost}', { cost: nuyen(res?.total ?? total) }), 'success');
       const notes = res?.notesI18n?.length ? res.notesI18n.map((n) => t(n.key, n.params)) : res?.notes || [];
       if (notes.length) toast(notes.join(' · '), 'warn', 5000);
@@ -237,7 +239,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                 <Button
                   variant="primary"
                   className="grow"
-                  disabled={busy || blocked.length > 0 || availMissing > 0 || after < 0 || !game.shop?.open || (ess > 0 && essAfter <= 0)}
+                  disabled={busy || blocked.length > 0 || availMissing > 0 || after < 0 || !currentStore(game)?.open || (ess > 0 && essAfter <= 0)}
                   onClick={() => checkout('buy')}
                 >
                   {approval ? t('Send the order') : t('Buy')} — {nuyen(total)}
@@ -251,7 +253,10 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                   <Button className="grow" disabled={busy || priced.some((p) => p.missing || p.stockOut)} onClick={() => checkout('give')}>
                     {t('Give (free)')}
                   </Button>
-                  <Button small disabled={bundleItemsFromCart(lines).length < 2} title={t('Sell these items together at a fixed price or a discount (« Cabana’s deals »).')} onClick={() => setBundling(true)}>
+                  <Button className="grow" disabled={busy || priced.some((p) => p.missing || p.stockOut)} onClick={() => setTrading(true)} title={t('Offer these items for a fixed amount, and / or for some of the runner’s items')}>
+                    {t('Propose a trade…')}
+                  </Button>
+                  <Button small disabled={bundleItemsFromCart(lines).length < 2} title={t('Sell these items together at a fixed price or a discount (in the shop’s deals).')} onClick={() => setBundling(true)}>
                     {t('Save as a bundle…')}
                   </Button>
                 </>
@@ -271,6 +276,21 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
           bundle={{ items: bundleItemsFromCart(lines) }}
           onClose={() => setBundling(false)}
           onSaved={() => setCart(actor.id, [])}
+        />
+      )}
+      {trading && (
+        <TradeComposer
+          game={game}
+          actor={actor}
+          catalog={catalog}
+          lines={lines}
+          priced={priced}
+          onClose={() => setTrading(false)}
+          onSent={() => {
+            setTrading(false);
+            setCart(actor.id, []);
+            onClose();
+          }}
         />
       )}
     </div>,

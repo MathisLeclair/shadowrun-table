@@ -68,7 +68,10 @@ loaded one by one. Other ammunition than the loaded kind: the rounds taken out g
 reach first; created « Sur soi » if none). Without `sourceItemId`, a weapon that still holds rounds is only reloaded
 from its loaded kind (« Plus de {ammo} à portée : choisis d’autres munitions »); the sheet's ↻ opens the chooser
 instead of reloading at once when the only source is another kind.
-Returns `{ loaded, ammoLoaded, max, action, swap, sourceId, clipId, returned, dropped }`; logged.
+Returns `{ loaded, ammoLoaded, max, action, swap, sourceId, clipId, returned, dropped, more? }`; logged. `more`: loose
+rounds stopped by the action (not by the ammunition left), another action is needed to fill the weapon (the log line
+and the sheet's toast say so). `reloadPlan` gets the table's house rules (`houseRules: state.houseRules` on the server,
+`game.houseRules` in `ReloadDialog`): see [house-rules.md](house-rules.md).
 A weapon with no clip in it (`noClip`, below) is loaded instead (`weapon/load`).
 
 ### Unload / load

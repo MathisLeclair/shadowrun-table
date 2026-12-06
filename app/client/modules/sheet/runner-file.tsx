@@ -63,8 +63,11 @@ function rewrite<T>(data: T, map: Record<string, string>): T {
   return JSON.parse(s) as T;
 }
 
-/** The file's images uploaded to this table, their URLs rewritten: the file to send (without `files`). */
-async function withUploads(file: RunnerFileData): Promise<Omit<RunnerFileData, 'files'>> {
+/**
+ * The file's embedded images uploaded to this table, their URLs rewritten: the file to send (without `files`). Runner
+ * files and quest packs (campaign/QuestPacksView.tsx) embed their files the same way.
+ */
+export async function withUploads<F extends { files?: Record<string, { name: string; data: string }> }>(file: F): Promise<Omit<F, 'files'>> {
   const map: Record<string, string> = {};
   for (const [url, f] of Object.entries(file.files || {})) {
     const bin = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));

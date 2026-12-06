@@ -31,6 +31,7 @@ import type {
   ActionContext, ActionDef, Actor, ActorId, AsdfKey, BiName, GameMap, GridDevice, GridDeviceView, NearbyIconView, MatrixScan, MatrixReveal, RevealOption, HostKnowledge, EmitTarget, GameView, Host, HostDevice, HostFile, HostIc, I18nMessage, I18nParams, IcType,
   MatrixMark, MatrixMarkOnMe, MatrixMode, MatrixState, NewLogEntry, Persona, PersonaFile, PlayerHostView, ServerModule, SessionUser, SfxId, TableState, UserId,
 } from '../../shared/types.ts';
+import { gearMatrixStats } from '../lib/gear-stats.ts';
 
 /** Dynamic data read field by field (rules data of shared/matrix.js, GM patches, map objects). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -489,19 +490,6 @@ const biName = (it: { name?: string; nameFr?: string; nameEn?: string }): string
   return fr === en ? fr : { fr, en };
 };
 
-let gearCatalog: Map<string, Loose> | null = null;
-/** Matrix stats of a catalog gear entry (commlinks, cyberdecks), loaded on first use. */
-function gearMatrixStats(catalogId: string): Loose | null {
-  if (!gearCatalog) {
-    gearCatalog = new Map();
-    try {
-      for (const g of JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'catalog', 'gear.json'), 'utf8'))) if (g?.stats?.deviceRating) gearCatalog.set(g.id, g.stats);
-    } catch {
-      // no catalog: sheet ratings only
-    }
-  }
-  return gearCatalog.get(catalogId) || null;
-}
 const masterOf = (actor: Actor): PanMaster | null => panMaster(actor, gearMatrixStats);
 /** Catalog entries for the PAN rules (smart weapons' built-in accessories, gear and cyberware categories). */
 const panCatalog: PanCatalog = (list, it) => findCatalogEntry(list, { id: it.catalogId, name: it.nameEn || it.name }) as PanCatalogEntry | null;

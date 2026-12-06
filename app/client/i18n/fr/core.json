@@ -206,5 +206,16 @@
   "Panel": "Panneau",
   "Pop the panel out to a new window": "Détacher le panneau dans une nouvelle fenêtre",
   "The panel is in its own window: click to bring it to the front": "Le panneau est dans sa propre fenêtre : cliquer pour la mettre au premier plan",
-  "Put the panel back in the table window": "Remettre le panneau dans la fenêtre de la table"
+  "Put the panel back in the table window": "Remettre le panneau dans la fenêtre de la table",
+  "House rules": "Règles maison",
+  "Rule variants for this table. Off = rules as written. Everyone at the table plays with the same choice.": "Variantes de règles pour cette table. Désactivée = règle du livre. Toute la table joue avec le même choix.",
+  "Overrides:": "Remplace :",
+  "house rule": "règle maison",
+  "as written": "règle du livre",
+  "House rule off: {rule} (back to {source} p. {page})": "Règle maison désactivée : {rule} (retour à {source} p. {page})",
+  "House rule on: {rule}": "Règle maison activée : {rule}",
+  "Unknown house rule": "Règle maison inconnue",
+  "Invalid value for this house rule": "Valeur invalide pour cette règle maison",
+  "Internal magazine fills in one Complex Action": "Le magasin interne se remplit en une action complexe",
+  "Reloading a firearm with an internal magazine (m) fills it in one Complex Action. By the book, each Complex Action loads as many rounds as the character's Agility. Crossbows and heavy weapons (assault cannons, grenade and missile launchers) keep the book rule.": "Recharger une arme à feu à magasin interne (m) le remplit en une action complexe. Selon le livre, chaque action complexe charge autant de balles que l'Agilité du personnage. Les arbalètes et les armes lourdes (canons d'assaut, lance-grenades et lance-missiles) gardent la règle du livre."
 }

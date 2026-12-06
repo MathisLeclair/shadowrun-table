@@ -1,0 +1,4 @@
+# Your quest packs: never in git (packs made from books you own are for your table only).
+*
+!.gitignore
+!README.md

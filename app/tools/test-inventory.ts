@@ -101,7 +101,18 @@ await test('reload plans (SR5 p. 163 « Reloading Weapons »)', () => {
   assert.deepEqual(reloadPlan({ ammoType: 'd' }, { clip: false, agi: 4 }), { action: 'complex', perAction: 4, swap: false });
   assert.deepEqual(reloadPlan({ ammoType: 'belt' }, { clip: false, agi: 4 }), { action: 'complex', perAction: 4, swap: false });
   assert.deepEqual(reloadPlan({ ammoType: 'belt' }, { clip: true }), { action: 'complex', perAction: Infinity, swap: true });
-  assert.deepEqual(reloadPlan({ ammoType: 'm' }, { agi: 5 }), { action: 'complex', perAction: 5, swap: false });
+  assert.deepEqual(reloadPlan({ ammoType: 'm' }, { agi: 5 }), { action: 'complex', perAction: 5, swap: false }, 'internal magazine: AGI rounds per Complex Action (Beretta Northstar 6(m), AGI 5)');
+  // House rule internalMagazineFull (shared/house-rules.ts): a firearm's internal magazine fills in one Complex Action.
+  const hr = { internalMagazineFull: true };
+  const northstar = { name: 'Beretta Northstar', category: 'Shotguns', ammoType: 'm' };
+  assert.deepEqual(reloadPlan(northstar, { agi: 5, houseRules: hr }), { action: 'complex', perAction: Infinity, swap: false }, 'house rule: full in one Complex Action');
+  assert.deepEqual(reloadPlan(northstar, { agi: 5, houseRules: { internalMagazineFull: false } }), { action: 'complex', perAction: 5, swap: false }, 'house rule off');
+  assert.deepEqual(reloadPlan(northstar, { agi: 5, houseRules: { internalMagazineFull: 'yes' } as never }), { action: 'complex', perAction: 5, swap: false }, 'invalid stored value = default');
+  for (const w of [{ name: 'Heavy Crossbow', category: 'Crossbows', ammoType: 'm' }, { name: 'Aztechnology Striker', category: 'Missile Launchers', ammoType: 'm' }, { name: 'Krime Bomb', category: 'Assault Cannons', ammoType: 'm' }, { name: 'Ares Antioch-2', category: 'Grenade Launchers', ammoType: 'm' }]) {
+    assert.equal(reloadPlan(w, { agi: 5, houseRules: hr }).perAction, 5, `${w.name}: keeps the book rule under the house rule`);
+  }
+  assert.deepEqual(reloadPlan({ ammoType: 'cy' }, { agi: 4, houseRules: hr }), { action: 'complex', perAction: 4, swap: false }, 'house rule: cylinders unchanged');
+  assert.deepEqual(reloadPlan({ ammoType: 'c' }, { agi: 4, houseRules: hr }), { action: 'complex', perAction: 4, swap: false }, 'house rule: « Fill Clip » unchanged');
   assert.deepEqual(reloadPlan({ ammoType: 'b' }), { action: 'complex', perAction: 2, swap: false });
   // Regression: speed loader = Complex Action (not Simple).
   assert.deepEqual(reloadPlan({ ammoType: 'cy' }, { agi: 4, loader: true }), { action: 'complex', perAction: Infinity, swap: true });
@@ -438,6 +449,9 @@ try {
     assert.equal(r.loaded, Math.min(need, agi), 'no spare clip (« Fill Clip »): AGI rounds per Complex Action');
     assert.equal(r.action, 'complex', 'no spare clip for the Enfield: loose rounds');
     assert.equal(r.swap, false);
+    assert.equal(!!r.more, need > agi, 'not full after the action: the reply says another one is needed');
+    await settle();
+    if (need > agi) assert.ok(gm.state.log.some((e) => e.i18n?.key?.endsWith('another one to fill it')), 'logged: another Complex Action to fill it');
     let used = r.loaded;
     while (used < need) {
       const more = await jane.send('weapon/reload', { actorId: 'pc_jane', weaponId: w.id, sourceItemId: box().id });

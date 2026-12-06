@@ -169,7 +169,7 @@ try {
   ok(!gmA.state.bestiary?.tpl_host_hollow_pine, 'vierge pack: no campaign host');
   ok(((gmA.state.campaign as Campaign)?.acts || []).length === 0 && ((gmA.state.campaign as Campaign)?.quests || []).length === 0, 'vierge pack: no acts/quests');
   ok(Object.keys(gmA.state.maps).join() === 'map_same', 'vierge pack: no seeded maps');
-  ok(!(gmA.state.shop?.specials || []).length, 'vierge pack: no fixer deals');
+  ok(!(gmA.state.shop?.stores?.[0]?.specials || []).length, 'vierge pack: no fixer deals');
   ok(Object.keys(gmB.state.maps).length > 10 && Object.values(gmB.state.bestiary || {}).some((t) => t.folder === 'Project Lazarus'), 'project-lazarus pack seeds beta');
 
   // Log + broadcasts

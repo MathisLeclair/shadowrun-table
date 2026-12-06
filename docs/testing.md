@@ -35,6 +35,7 @@ run at the same time.
 
 | test file | ports | area page |
 |---|---|---|
+| `test-adventure-packs.ts` | no server (runs `tools/adventure-packs.ts build` in a temp folder) | [quest-packs](modules/quest-packs.md#packs-from-your-rulebooks-adventures) |
 | `test-assistant.ts` | 3990-3999 (uses 3991) | [assistant](modules/assistant.md) |
 | `test-attacks.ts` | 3291 — same as `test-restore-lifestyles.ts` | [attacks](modules/attacks.md) |
 | `test-audio.ts` | 3912 — same as `test-maplib.ts` | [audio](modules/audio.md) |
@@ -55,6 +56,7 @@ run at the same time.
 | `test-foundry.ts` | 3272 | [foundry](modules/foundry.md) |
 | `test-gear.ts` | 3460-3464 (uses 3460; drugs, patches and timed effects #60 on 3461 and door locks on 3463, both with `SR_GEAR_TEST=1`; devices #61 on 3462; 3464 free) | [gear-actions](modules/gear-actions.md) |
 | `test-healing.ts` | 3466 | [healing](modules/healing.md) |
+| `test-houserules.ts` | 3976 | [house-rules](modules/house-rules.md) |
 | `test-home.ts` | no server | [lifestyles](modules/lifestyles.md#homes) |
 | `test-i18n.ts` | 3800-3849 | [i18n](i18n.md) |
 | `test-i18n-sheet-map.ts` | 3850 | [i18n](i18n.md) |
@@ -87,7 +89,9 @@ run at the same time.
 | `test-shop.ts` | 3250 (fencing included) | [shop](modules/shop.md) |
 | `test-loot.ts` | 3480 (`LOOT_TEST_PORT`) | [loot](modules/loot.md) |
 | `test-trade.ts` | 3277 (`TRADE_TEST_PORT`) | [trade](modules/trade.md) |
+| `test-questpacks.ts` | 3935 (`SR_TEST_PORT`) | [quest-packs](modules/quest-packs.md) |
 | `test-relations.ts` | 3700-3709 (uses 3700, `SR_TEST_PORT`) | [relations](modules/relations.md) |
+| `test-storylines.ts` | 3714 | [storylines](modules/storylines.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
 | `test-demolitions.ts` | 3680 | [demolitions](modules/demolitions.md) |
 | `test-sins.ts` | 3960 — same as `test-demo.ts` | [contacts-sins](modules/contacts-sins.md) |

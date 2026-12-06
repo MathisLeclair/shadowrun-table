@@ -4,11 +4,11 @@ import { Button, IconButton, Badge, Empty, SearchBox, Select, Toggle, Modal } fr
 import { toast } from '../../lib/ui-store.ts';
 import { t, tn, tk, compare, skillLabel, getLang } from '../../lib/i18n.ts';
 import { STORE_SECTIONS, UPGRADE_FILES, fold } from './rules.ts';
-import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useMedia, useMartialCatalog } from './common.tsx';
+import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useMedia, useMartialCatalog, currentStore } from './common.tsx';
 import { skillIndex, entrySkills, actorSkillRatings, skillOptions, matchSkill, NO_SKILL } from './skills.ts';
 import ItemDetail from './ItemDetail.tsx';
 import MartialArts from './MartialArts.tsx';
-import type { Actor, CatalogEntry, GameView, ShopBundle, ShopState } from '../../../shared/types.ts';
+import type { Actor, CatalogEntry, GameView, ShopBundle, ShopState, ShopStore } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, PriceQuote, ShopCatalog, ShopEntry } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { BundleCard, BundleEditor } from './Bundles.tsx';
@@ -93,7 +93,7 @@ interface StorefrontProps {
 }
 
 export default function Storefront({ game, actor, catalog }: StorefrontProps) {
-  const shop: Partial<ShopState> = game.shop || {};
+  const shop: Partial<ShopStore> = currentStore(game) || {};
   const isGM = game.me.role === 'gm';
   const narrow = useMedia('(max-width: 760px)');
   const wide = useMedia('(min-width: 1180px)');
@@ -104,14 +104,14 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
 
   const sections = useMemo(() => {
     const list: Section[] = [];
-    if (specials.length || bundles.length || isGM) list.push({ id: 'specials', label: tk('Cabana’s deals'), icon: '★', files: [] });
+    if (specials.length || bundles.length || isGM) list.push({ id: 'specials', label: t('{shop}’s deals', { shop: shop.name || '' }), icon: '★', files: [] });
     for (const s of STORE_SECTIONS as Section[]) {
-      if (!isGM && s.files.length && s.files.every((f) => shop.categories?.[f as keyof ShopState['categories']] === false)) continue;
+      if (!isGM && s.files.length && s.files.every((f) => shop.categories?.[f as keyof ShopStore['categories']] === false)) continue;
       list.push(s);
     }
     list.push({ id: 'all', label: tk('Whole catalog'), icon: '⌕', files: [] });
     return list;
-  }, [specials.length, bundles.length, isGM, shop.categories]);
+  }, [specials.length, bundles.length, isGM, shop.categories, shop.name]);
 
   const [section, setSectionRaw] = useState<string>(memo.section && sections.some((s) => s.id === memo.section) ? memo.section : sections[0]?.id || 'weapons');
   const [categoryRaw, setCategoryRaw] = useState(memo.category);
@@ -260,7 +260,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   }, [catalog, isGM, shop.categories]);
   const sectionCount = (s: Section) => (s.id === 'specials' ? specials.length + bundles.length : s.id === 'martialarts' ? (martial ? martial.length : null) : s.id === 'all' ? null : counts[s.id] || 0);
 
-  if (!catalog) return <div className="shop-loading">{t('Connecting to Cabana’s catalog…')}</div>;
+  if (!catalog) return <div className="shop-loading">{t('Connecting to the catalog…')}</div>;
 
   const sidebar = (
     <nav className={'shop-sidebar' + (narrow ? ' narrow' : '')}>
@@ -358,7 +358,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
         ))}
         {editBundle && <BundleEditor game={game} actor={actor} catalog={catalog} bundle={editBundle} onClose={() => setEditBundle(null)} />}
         {!shown.length && !bundles.length && (
-          <Empty>{isGM ? t('No deals. Create one from an item (« + Cabana deal ») or in the « Cabana’s deals » tab.') : t('Cabana has nothing special for you right now.')}</Empty>
+          <Empty>{isGM ? t('No deals. Create one from an item (« + Deal ») or in the deals tab.') : t('{shop} has nothing special for you right now.', { shop: shop.name || '' })}</Empty>
         )}
         {shown.map((r) => {
           const sp = r.e.special!;
@@ -469,7 +469,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
       {sidebar}
       <div className="shop-main">
         {toolbar}
-        {!shop.open && !isGM && <div className="shop-closed">{t('Cabana can’t be reached right now. You can browse the catalog, but not order.')}</div>}
+        {!shop.open && !isGM && <div className="shop-closed">{t('{shop} can’t be reached right now. You can browse the catalog, but not order.', { shop: shop.name || '' })}</div>}
         {list}
         {pager}
       </div>

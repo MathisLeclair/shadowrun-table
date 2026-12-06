@@ -47,7 +47,8 @@ import type {
   TableState, GameView, InitOptions, Weapon, AmmoKind, Template, GameMap, User, BiName, Gear, ActorMatrix, SinCheckInfo, ContactRollInfo,
   GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry, RunnerRequest,
 } from '../../shared/types.ts';
-import { panMaster, panDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
+import { panMaster, panDevices, rollDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
+import { gearMatrixStats } from '../lib/gear-stats.ts';
 import { findWeapon, STRIKE_SUFFIX } from '../../shared/strikes.ts';
 
 /**
@@ -259,7 +260,7 @@ function runnerUpdate(ctx: ActionContext, target: Actor, f: { actor: Record<stri
 }
 
 /** A new character from GM fields (actor/create, actor/import): a blank one, then each field as a GM edit sets it. */
-function actorFrom(ctx: ActionContext, type: unknown, name: unknown, fields: Record<string, unknown>): Actor {
+export function actorFrom(ctx: ActionContext, type: unknown, name: unknown, fields: Record<string, unknown>): Actor {
   const cleanName = String(name || '').trim();
   if (!cleanName) ctx.fail('Give the character a name');
   const a = blankActor(type === 'pc' ? 'pc' : 'npc', cleanName.slice(0, 80)) as unknown as Actor;
@@ -935,12 +936,6 @@ function loadGas(ctx: ActionContext, a: Actor, w: Loose, { toxinId, count }: { t
 }
 
 /**
- * One reload action (SR5 p. 163, simplified — inventory.js reloadPlan): rounds come from compatible ammunition in the inventory
- * (qty = rounds; carried first, then bags; never from a vehicle / safehouse), the ammo box's qty goes down. A spare clip of the
- * weapon = clip change (Simple Action, clips are kept); loose rounds = Complex Action. Other ammunition than the loaded one: the
- * rounds still in the weapon go back to a matching box (or are dropped, noted). GM `free`: fill up without using the inventory.
- */
-/**
  * Rounds taken out of a weapon go back to a box of their kind within reach (one on the person first), a new box « Sur soi »
  * when there is none. `skip`: the box being loaded from. Rounds of an unknown or unfitting kind are lost (dropped).
  */
@@ -973,6 +968,8 @@ interface ReloadResult {
   clipId: string | null;
   returned: number;
   dropped: number;
+  /** Loose rounds: the weapon is still not full after this action, another one is needed (rules as written: AGI rounds per action). */
+  more?: boolean;
 }
 
 /** Reach-aware spare clip for a weapon (0 carried, 1 in a bag), one made for it first. */
@@ -1055,6 +1052,13 @@ function loadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, free
   return { loaded: n, ammoLoaded: n, max, action: 'simple', swap: true, sourceId: source?.id || null, clipId: clip?.id || null, returned: 0, dropped: 0 };
 }
 
+/**
+ * One reload action (SR5 p. 163; how many rounds and which action: reloadPlan in client/modules/sheet/inventory.ts, with the
+ * table's house rules). Rounds come from compatible ammunition in the inventory (qty = rounds; carried first, then bags; never
+ * from a vehicle / safehouse), the ammo box's qty goes down. A spare clip of the weapon = clip change (clips are kept); loose
+ * rounds = one action's worth, `more` when the weapon is still not full. Other ammunition than the loaded one: the rounds still
+ * in the weapon go back to a matching box (or are dropped, noted). GM `free`: fill up without using the inventory.
+ */
 function reloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, free }: { sourceItemId?: unknown; free?: unknown } = {}): ReloadResult {
   if (!usesAmmo(w)) ctx.fail('This weapon cannot be reloaded');
   // No clip in the weapon (unloaded): reloading loads one (weapon/load).
@@ -1092,17 +1096,23 @@ function reloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { sourceItemId, fr
   if (base >= max) ctx.fail('{weapon} is already loaded', { weapon: biName(w) });
   const clip = gear.find((g) => reachOf(a, g.location) < 2 && qtyOf(g) > 0 && clipFits(g, w, 'clip'));
   const loader = w.ammoType === 'cy' ? gear.find((g) => reachOf(a, g.location) < 2 && qtyOf(g) > 0 && clipFits(g, w, 'loader')) : null;
-  const plan = reloadPlan(w, { agi: attr(a, 'AGI'), clip: !!clip, loader: !!loader });
+  const plan = reloadPlan(w, { agi: attr(a, 'AGI'), clip: !!clip, loader: !!loader, houseRules: ctx.state.houseRules });
   const avail = source ? qtyOf(source) : Infinity;
   const n = Math.min(max - base, plan.perAction, avail);
   if (source) source.qty = avail - n;
   w.ammoLoaded = base + n;
   if (newKind) w.ammoKind = newKind;
   const params = { name: a.name, weapon: biName(w), n, loaded: w.ammoLoaded, max, ammo: biAmmo(newKind), action: { t: plan.action === 'simple' ? tk('Simple Action') : tk('Complex Action') } };
-  const key = plan.swap ? tk('{name} changes the clip of {weapon}: {loaded}/{max} ({ammo}) — {action}') : tk('{name} reloads {weapon}: +{n} → {loaded}/{max} ({ammo}) — {action}');
+  // Stopped by the action (not by the ammunition left): filling up takes another action.
+  const more = !plan.swap && w.ammoLoaded < max && n === plan.perAction && avail > n;
+  const key = plan.swap
+    ? tk('{name} changes the clip of {weapon}: {loaded}/{max} ({ammo}) — {action}')
+    : more
+    ? tk('{name} reloads {weapon}: +{n} → {loaded}/{max} ({ammo}) — {action}; another one to fill it')
+    : tk('{name} reloads {weapon}: +{n} → {loaded}/{max} ({ammo}) — {action}');
   ctx.log({ kind: 'combat', userId: ctx.user.id, author: a.name, i18n: { key, params }, gmOnly: a.type === 'npc' ? true : undefined });
   recordAction(ctx, { actorId: a.id }, { type: plan.action === 'simple' ? 'simple' : 'complex', label: { t: tk('Reload — {weapon}'), params: { weapon: biName(w) } }, auto: true });
-  return { loaded: n, ammoLoaded: w.ammoLoaded, max, action: plan.action, swap: plan.swap, sourceId: source?.id || null, clipId: plan.swap ? (clip || loader)?.id || null : null, returned, dropped };
+  return { loaded: n, ammoLoaded: w.ammoLoaded, max, action: plan.action, swap: plan.swap, sourceId: source?.id || null, clipId: plan.swap ? (clip || loader)?.id || null : null, returned, dropped, ...(more ? { more } : {}) };
 }
 
 // Chummer5 import/export lives in server/modules/85-chummer.js (+ server/lib/chummer/).
@@ -1228,6 +1238,8 @@ export type RollPayload = {
   applyWounds?: boolean | null;
   explode?: boolean;
   matrixLimit?: string;
+  /** Device of a matrixLimit roll: 'main' (sheet's Matrix device, default) or the id of another commlink / deck of the gear (#175). */
+  matrixDevice?: string;
   /** number → that limit; null / 0 / '' → no limit; absent → computed. */
   limit?: unknown;
   pool?: unknown;
@@ -1514,6 +1526,9 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   let limit = null;
   let limitLabel = null;
   let limitBreakdown = null;
+  const matrixDevs = actor && MATRIX_LIMITS.includes(payload.matrixLimit as string) && MATRIX_LIMIT_SKILLS.includes(rctx.skillId) ? rollDevices(actor, gearMatrixStats) : [];
+  const matrixDev = matrixDevs.find((d) => d.id === payload.matrixDevice) || matrixDevs[0] || null;
+  const matrixValue = matrixDev ? matrixDev[payload.matrixLimit as 'attack' | 'sleaze' | 'dataProcessing' | 'firewall'] || 0 : 0;
   if (!explode) {
     // Computed limit: the weapon's Accuracy (+ accessories) or the skill's default limit, with the limit modifiers.
     let auto = null;
@@ -1525,13 +1540,13 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
         for (const l of acc.lines) pushLine(l, 'limit');
         if (acc.parts.length > 1) limitBreakdown = acc.parts.map(([n, v], i) => (i ? `${n} ${v >= 0 ? '+' : '−'}${Math.abs(v)}` : `${n} ${v}`)).join(' + ');
       }
-    } else if (actor && MATRIX_LIMITS.includes(payload.matrixLimit as string) && actor.matrix && MATRIX_LIMIT_SKILLS.includes(rctx.skillId)) {
+    } else if (matrixDev && matrixValue > 0) {
       // Matrix test from the sheet (Matrix skills only): the device attribute is the limit (no physical / mental / social modifier).
-      const v = Number(actor.matrix[payload.matrixLimit as keyof ActorMatrix]) || 0;
-      if (v > 0) {
-        auto = v;
-        limitLabel = MATRIX_LIMIT_LABEL[payload.matrixLimit as string];
-      }
+      // The device: the sheet's Matrix device, or another commlink / deck of the gear chosen in the dialog (#175). A device
+      // without that attribute (a commlink's Attack / Sleaze) leaves the skill's own limit.
+      auto = matrixValue;
+      limitLabel = MATRIX_LIMIT_LABEL[payload.matrixLimit as string];
+      if (!matrixDev.main) limitBreakdown = `${limitLabel} (${matrixDev.name}) ${matrixValue}`;
     } else if (defaultLimit && actor) {
       const lim = limitFor(actor, defaultLimit, mods, rctx, modOpts);
       if (lim.total !== null) {

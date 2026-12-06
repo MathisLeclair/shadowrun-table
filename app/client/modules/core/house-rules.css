@@ -1,0 +1,6 @@
+/* GM settings: house rules panel (HouseRulesPanel.tsx). */
+.houserules-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.houserules-row:first-of-type { border-top: 0; }
+.houserules-row.on { border-left: 2px solid var(--amber); padding-left: 8px; }
+.houserules-desc { color: var(--dim); line-height: 1.45; }
+.houserules-ref { white-space: nowrap; }

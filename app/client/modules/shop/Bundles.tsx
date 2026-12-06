@@ -1,11 +1,11 @@
 // Bundles (#174, server shop/saveBundle · removeBundle · buyBundle): several items sold together at a fixed price or a
-// percentage off their sum. Cards in « Cabana's deals » (one click; GM approval as for a cart), the GM's editor (from the cart or a card).
+// percentage off their sum. Cards in the shop's deals (one click; GM approval as for a cart), the GM's editor (from the cart or a card).
 import { useState } from 'react';
 import { Badge, Button, IconButton, Modal, NumberInput, Select, TextInput, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
-import { nuyen } from './common.tsx';
+import { nuyen, currentStore, selectedStoreId } from './common.tsx';
 import { pricedCart } from './Cart.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import type { Actor, GameView, ShopBundle, ShopBundleItem } from '../../../shared/types.ts';
@@ -45,7 +45,7 @@ export function BundleCard({ game, actor, catalog, bundle, onEdit }: CardProps) 
     setBusy(true);
     try {
       const r = await send<{ status: string; total: number }>('shop/buyBundle', { actorId: actor.id, bundleId: bundle.id, account });
-      if (r?.status === 'pending') toast(t('Order sent to Cabana — awaiting GM approval'), 'info', 4500);
+      if (r?.status === 'pending') toast(t('Order sent to {shop} — awaiting GM approval', { shop: currentStore(game)?.name || '' }), 'info', 4500);
       else toast(t('Purchase done: {cost}', { cost: nuyen(r?.total ?? q.price) }), 'success');
     } catch {}
     setBusy(false);
@@ -87,7 +87,7 @@ export function BundleCard({ game, actor, catalog, bundle, onEdit }: CardProps) 
         </div>
         <span className="row gap-s">
           {q.price > 0 && <AccountSelect actor={actor} value={account} onChange={setAccount} label={false} />}
-          <Button small variant="primary" disabled={busy || !actor || soldOut || q.missing || tooPoor || (!isGM && !game.shop?.open)} title={tooPoor ? t('Insufficient funds.') : ''} onClick={buy}>
+          <Button small variant="primary" disabled={busy || !actor || soldOut || q.missing || tooPoor || (!isGM && !currentStore(game)?.open)} title={tooPoor ? t('Insufficient funds.') : ''} onClick={buy}>
             {isGM ? t('Sell to the PC — {cost}', { cost: nuyen(q.price) }) : t('Buy — {cost}', { cost: nuyen(q.price) })}
           </Button>
         </span>
@@ -121,6 +121,7 @@ export function BundleEditor({ game, actor, catalog, bundle, onClose, onSaved }:
     setBusy(true);
     try {
       await send('shop/saveBundle', {
+        storeId: selectedStoreId() || undefined,
         bundle: { ...(bundle.id ? { id: bundle.id } : {}), name, notes, items, price: { kind, value }, stock: stock.trim() === '' ? null : Number(stock), hidden, forActorIds: bundle.forActorIds },
       });
       toast(t('Bundle saved'), 'success');

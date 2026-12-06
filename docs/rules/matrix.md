@@ -11,7 +11,8 @@ Page references used by the 📖 chips: Matrix initiative SR5 231, Matrix damage
 - `matrixInitiative(actor, persona, mode, mods)`: deck as configured + modifiers; adds matrix initiative dice (max
   5D6). IC: Host Rating × 2 + 4D6; agents: Data Processing + Rating + 4D6 ([combat.md](combat.md#initiative-sr5-p-159)).
 - Matrix limits are the deck's attributes: no physical / mental / social modifier applies. Sheet Matrix tests pass
-  `matrixLimit` (Matrix skills only).
+  `matrixLimit` (Matrix skills only), with the sheet's device or another commlink / deck of the gear chosen per roll
+  (`matrixDevice`, [dice.md](../modules/dice.md)).
 - `actionPool(…, { mods, conditions })` adds skill / linked-attribute / Codeslinger dice; the decker's modifiers count,
   never the agent's.
 
