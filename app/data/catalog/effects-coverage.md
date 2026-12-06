@@ -6,13 +6,13 @@ normalized by `tools/lib/bonus-effects.ts` into `effects` (see ARCHITECTURE.md �
 (applied to rolls / limits / derived values, or shown as information: resistances, attribute maximums, `baked` attribute / initiative bonuses);
 « unsupported » = kept as `{ type: 'unsupported', tag }` on the entry (chargen, karma costs, critter powers… — nothing is silently dropped).
 
-Entries with effects: 1171 (304 with at least one unsupported tag). Effects: 1848 supported, 426 unsupported.
+Entries with effects: 1207 (304 with at least one unsupported tag). Effects: 1965 supported, 426 unsupported.
 
 | tag | supported | unsupported | effect types | files |
 |---|---:|---:|---|---|
 | selecttext | 262 | 0 | choice | armor, gear, cyberware, bioware, qualities, powers, lifestylequalities, spells |
+| hand | 246 | 0 | skill, limit, flag, allTests, skillCategory, stat, skillAttribute, matrixAction, skillGroup | gear, cyberware, qualities |
 | selecttradition | 0 | 132 |  | gear |
-| hand | 129 | 0 | skill, limit, flag, allTests, skillCategory, stat, skillAttribute, matrixAction, skillGroup | gear, cyberware, qualities |
 | limitmodifier | 128 | 0 | limit | armor, armormods, gear, gearoptions, cyberware, bioware, qualities |
 | specificskill | 111 | 0 | skill | armor, gear, cyberware, bioware, qualities, powers |
 | specificattribute | 103 | 0 | attribute, attributeMax | cyberware, bioware, qualities, powers |
@@ -224,20 +224,20 @@ Entries with effects: 1171 (304 with at least one unsupported tag). Effects: 184
 |---|---:|
 | chargen | 508 |
 | choice | 267 |
+| stat | 185 |
 | resist | 178 |
-| stat | 175 |
-| skill | 150 |
-| limit | 144 |
-| skillCategory | 75 |
+| skill | 166 |
+| limit | 154 |
+| skillCategory | 107 |
+| skillAttribute | 85 |
 | monitor | 68 |
 | attribute | 54 |
 | attributeMax | 51 |
-| skillAttribute | 45 |
 | armor | 29 |
 | flag | 22 |
+| allTests | 22 |
 | initiativeDice | 20 |
-| skillGroup | 18 |
-| allTests | 14 |
+| skillGroup | 19 |
 | initiative | 9 |
 | personaAttribute | 8 |
 | matrixAction | 7 |
@@ -253,15 +253,33 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 |---|---:|---|---|---|---|---|---|
 | visible | 36 | LimitCondition_Visible | Doit être visible | Must be visible | si visible | if visible | visible |
 | q-allergen | 28 | (free text) |  |  | exposé à l’allergène | exposed to the allergen | q-allergen |
+| q-freak-visible | 22 | (free text) |  |  | vos traits inhabituels sont visibles | your unusual features show | q-freak-visible |
 | intimidation-visible | 12 | LimitCondition_IntimidationVisible | Uniquement pour l'intimidation. Doit être visible. | Only for Intimidation, Must be visible. | Intimidation, si visible | Intimidation, if visible | visible |
 | q-target-group | 12 | (free text) |  |  | avec le groupe visé | with the target group | q-target-group |
 | q-blighted | 10 | (free text) |  |  | Brûlé : test de Chance (3) raté cette séance | Blighted: failed the Edge (3) test this session | q-blighted |
+| q-berserk | 8 | (free text) |  |  | en rage de berserker | in a Berserker rage | q-berserk |
 | q-other-gravity | 8 | (free text) |  |  | dans une gravité autre que la vôtre | in a gravity other than your home one | q-other-gravity |
+| q-phobia | 6 | (free text) |  |  | en présence de l’objet de votre phobie | in the presence of your phobia | q-phobia |
+| t-desert | 5 | (free text) |  |  | dans le désert | in the desert | t-desert |
+| t-hearing | 5 | (free text) |  |  | Perception auditive | Auditory Perception | perception-hearing |
+| t-polar | 5 | (free text) |  |  | en milieu polaire | in polar areas | t-polar |
 | exclude-fans-gangers | 4 | LimitCondition_ExcludeFansGangers | Sauf pour les membres de gangs et les fans de lutte urbaine | Except for Urban Brawl Fans and Gangers | sauf fans d’Urban Brawl et gangers | except Urban Brawl fans and gangers | exclude-fans-gangers |
+| q-above-squatter | 4 | (free text) |  |  | en logeant au-dessus d’un train de vie Squatteur | staying above a Squatter Lifestyle | q-above-squatter |
+| q-below-10c | 4 | (free text) |  |  | sous 10 °C | below 10 °C | q-below-10c |
+| q-below-20c | 4 | (free text) |  |  | sous 20 °C (pas encore sous 10 °C) | below 20 °C (not yet below 10 °C) | q-below-20c |
+| q-below-30c | 4 | (free text) |  |  | sous 30 °C (pas encore sous 20 °C) | below 30 °C (not yet below 20 °C) | q-below-30c |
+| q-daylight | 4 | (free text) |  |  | pendant la journée | during daylight hours | q-daylight |
+| q-depressive | 4 | (free text) |  |  | phase dépressive | depressive phase | q-depressive |
 | q-juryrigging | 4 | (free text) |  |  | bricolage de fortune | jury-rigging | q-juryrigging |
+| q-manic | 4 | (free text) |  |  | phase maniaque | manic phase | q-manic |
+| q-pacifist-guilt | 4 | (free text) |  |  | culpabilité après un acte de violence | guilt after an act of violence | q-pacifist-guilt |
 | t-involves-a-significant-event-in-ork-or-troll-history | 4 | (free text) |  |  | événement marquant de l’histoire ork ou troll | a significant event of ork or troll history | t-involves-a-significant-event-in-ork-or-troll-history |
 | t-urban | 4 | (free text) |  |  | en milieu urbain | in urban areas | t-urban |
+| climbing-tests | 3 | LimitCondition_ClimbingTests | Uniquement pour l'escalade | For climbing only | escalade | climbing | climbing |
 | q-attuned-location | 3 | (free text) |  |  | sur le lieu d’harmonisation | at the attuned location | q-attuned-location |
+| q-own-organization | 3 | (free text) |  |  | avec les membres de votre organisation | with members of your organization | q-own-organization |
+| q-public-authority | 3 | (free text) |  |  | avec le public placé sous votre autorité | with the public under your authority | q-public-authority |
+| q-slumming | 3 | (free text) |  |  | en vivant sous votre train de vie habituel | living below your usual Lifestyle | q-slumming |
 | q-spirit-type | 3 | (free text) |  |  | type d’esprit choisi | the chosen spirit type | q-spirit-type |
 | skills-active-first-aid-medicine | 3 | LimitCondition_SkillsActiveFirstAidMedicine | Uniquement pour les Premiers Soins et la Médecine | Only for First Aid and Medicine | Premiers soins et Médecine | First Aid and Medicine | automatic |
 | skills-active-gymnastics-climbing | 3 | LimitCondition_SkillsActiveGymnasticsClimbing | Uniquement pour l'escalade | Only for Gymnastics (Climbing) | Gymnastique (escalade) | Gymnastics (climbing) | climbing |
@@ -273,12 +291,14 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | spell-illusion | 3 | (free text) |  |  | sort d’illusion | illusion spell | spell-illusion |
 | spell-manipulation | 3 | (free text) |  |  | sort de manipulation | manipulation spell | spell-manipulation |
 | t-matrix-perception | 3 | (free text) |  |  | Perception matricielle | Matrix Perception | t-matrix-perception |
-| climbing-tests | 2 | LimitCondition_ClimbingTests | Uniquement pour l'escalade | For climbing only | escalade | climbing | climbing |
+| t-meeting-people-the-first-time | 3 | (free text) |  |  | première rencontre | first meeting | t-meeting-people-the-first-time |
+| t-visual | 3 | (free text) |  |  | Perception visuelle | Visual Perception | perception-visual |
 | cyberware-cyberfins | 2 | LimitCondition_CyberwareCyberfins | Uniquement pour les réparation, l'écriture ou la danse. Doit être activé. | Only for making repairs, typing, dancing etc., Must be engaged | réparations, frappe, danse… (activé) | repairs, striking, dancing… (activated) | cyberware-cyberfins |
 | gang-visible | 2 | LimitCondition_GangVisible | Pour les membres de gang seulement. Doit être visible. | Gang members only, Must be visible. | avec des membres du gang, si visible | with gang members, if visible | gang-visible |
 | gear-autopicker | 2 | LimitCondition_GearAutopicker | Uniquement pour les serrures mécaniques | Only for picking mechanical locks | serrures mécaniques | mechanical locks | gear-autopicker |
 | public-visible | 2 | LimitCondition_PublicVisible | Pour le grand public seulement. Doit être visible. | General public only, Must be visible. | avec le grand public, si visible | with the general public, if visible | public-visible |
 | q-fear | 2 | (free text) |  |  | pour résister à la peur ou à l’intimidation | resisting fear or intimidation | q-fear |
+| q-knows-hmhvv | 2 | (free text) |  |  | avec ceux qui savent que vous portez le VHMH | with people who know you carry HMHVV | q-knows-hmhvv |
 | q-online-fame | 2 | (free text) |  |  | dans la Matrice, avec ceux qui connaissent ton persona | over the Matrix, with people who know your persona | q-online-fame |
 | q-own-corp | 2 | (free text) |  |  | avec votre corporation | with your own corporation | q-own-corp |
 | shield-physical-penalty | 2 | LimitCondition_ShieldPhysicalPenalty | Pour les actions où le bouclier peut gêner. | For actions where Shield might get in the way. | quand le bouclier gêne | when the shield gets in the way | shield-physical-penalty |
@@ -296,10 +316,8 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | t-generalist-sprite | 2 | (free text) |  |  | sprite généraliste | generalist sprite | t-generalist-sprite |
 | t-hot-sim | 2 | (free text) |  |  | en RV chaude | in hot-sim VR | hot-sim |
 | t-machine-sprite | 2 | (free text) |  |  | sprite machine | machine sprite | t-machine-sprite |
-| t-meeting-people-the-first-time | 2 | (free text) |  |  | première rencontre | first meeting | t-meeting-people-the-first-time |
 | t-people-who-can-smell-you | 2 | (free text) |  |  | face à ceux qui peuvent vous sentir | against those who can smell you | t-people-who-can-smell-you |
 | t-scent | 2 | (free text) |  |  | Perception olfactive | Olfactory Perception | perception-scent |
-| t-visual | 2 | (free text) |  |  | Perception visuelle | Visual Perception | perception-visual |
 | t-with-corporate-personnel | 2 | (free text) |  |  | avec du personnel corporatiste | with corporate personnel | t-with-corporate-personnel |
 | test-speech | 2 | LimitCondition_TestSpeech | Uniquement pour les tests recquérant de parler | Only for test involving speaking | tests impliquant la parole | tests involving speech | test-speech |
 | attrib-skill-int | 1 | LimitCondition_AttribSkillINT | Uniquement pour les compétences liées à l'Intuition | Only with Intuition-linked skills | compétences liées à l’Intuition | Intuition-linked skills | automatic |
@@ -317,30 +335,45 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | intimidation | 1 | LimitCondition_Intimidation | Uniquement pour l'intimidation | Only for Intimidation | Intimidation | Intimidation | automatic |
 | megacorp | 1 | LimitCondition_Megacorp | Limité à une seule Mégacorp | Limited to Single Megacorp | avec une seule mégacorpo | with a single megacorp | megacorp |
 | national-language-ranks | 1 | LimitCondition_NationalLanguageRanks | Vous devez avoir un rang de 4+ dans la langue nationale | Must have 4+ Ranks in National Language | avec 4+ rangs dans la langue nationale | with 4+ ranks in the national language | national-language-ranks |
+| q-attuned-home | 1 | (free text) |  |  | dans le voisinage auquel vous êtes lié | in your attuned home area | q-attuned-home |
 | q-black-ic | 1 | (free text) |  |  | contre une CI noire ou psychotrope | against Black or Psychotropic IC | q-black-ic |
+| q-camo-fur | 1 | (free text) |  |  | en faible lumière, dans un décor assorti à votre fourrure | in low light, in surroundings that match your fur | q-camo-fur |
+| q-criminals | 1 | (free text) |  |  | avec les criminels qui se souviennent de vous | with criminals who remember you | q-criminals |
+| q-dark | 1 | (free text) |  |  | la nuit ou à l’ombre | at night or in the shade | q-dark |
+| q-disguise-metatype | 1 | (free text) |  |  | déguisé en membre du métatype auquel vous ressemblez | disguised as the metatype you resemble | q-disguise-metatype |
 | q-driven | 1 | (free text) |  |  | sur une piste (Obsessionnel) | actively working a lead (Driven) | q-driven |
 | q-element | 1 | (free text) |  |  | sorts de votre élément | spells of your element | q-element |
 | q-face-uncovered | 1 | (free text) |  |  | visage découvert | face uncovered | q-face-uncovered |
 | q-gearhead | 1 | (free text) |  |  | Fou du volant : manœuvres difficiles et cascades | Gearhead: hard maneuvers and stunts | q-gearhead |
+| q-head-hit | 1 | (free text) |  |  | dommages à la tête ou au haut du torse | damage to the head or upper torso | q-head-hit |
 | q-hostile | 1 | (free text) |  |  | en situation hostile | in a hostile situation | q-hostile |
 | q-hurt-by-foe | 1 | (free text) |  |  | après avoir été blessé par cet ennemi | after being hurt by this foe | q-hurt-by-foe |
 | q-icu | 1 | (free text) |  |  | si tu vois la cible ou son porteur | you can see the target or its owner | q-icu |
 | q-impulsive | 1 | (free text) |  |  | pour résister à un comportement impulsif | resisting impulsive behavior | q-impulsive |
 | q-jumping | 1 | (free text) |  |  | tests de Saut | Jumping tests | q-jumping |
+| q-knows-illiterate | 1 | (free text) |  |  | avec ceux qui savent que vous ne savez pas lire | with people who know you cannot read | q-knows-illiterate |
+| q-knows-past | 1 | (free text) |  |  | avec ceux qui connaissent votre passé | with people who know your past | q-knows-past |
 | q-matrix-alone | 1 | (free text) |  |  | seul dans la Matrice | alone in the Matrix | q-matrix-alone |
+| q-moving | 1 | (free text) |  |  | en mouvement | while moving | q-moving |
 | q-nerdrage | 1 | (free text) |  |  | jusqu’à ta vengeance | until you get your revenge | q-nerdrage |
 | q-not-recording | 1 | (free text) |  |  | quand tu ne peux pas enregistrer (sans fil coupé) | when you cannot record (wireless off) | q-not-recording |
 | q-not-sober | 1 | (free text) |  |  | actions matricielles en n’étant pas sobre | Matrix actions while not sober | q-not-sober |
 | q-not-superiors | 1 | (free text) |  |  | avec ceux qui ne sont pas vos supérieurs | with people who are not your superiors | q-not-superiors |
+| q-odor-unmasked | 1 | (free text) |  |  | votre odeur n’est pas masquée | your odor is not masked | q-odor-unmasked |
 | q-opposed-social | 1 | (free text) |  |  | tests sociaux opposés | opposed Social tests | q-opposed-social |
 | q-out-of-combat | 1 | (free text) |  |  | hors combat | outside combat | q-out-of-combat |
 | q-outside-ar-vr | 1 | (free text) |  |  | hors RA ou RV | outside AR or VR | q-outside-ar-vr |
 | q-persona-visible | 1 | (free text) |  |  | avec ceux qui voient votre persona | with people who see your persona | q-persona-visible |
 | q-physical-fade | 1 | (free text) |  |  | en résistant à une Saturation physique | resisting Physical Fading | q-physical-fade |
+| q-ranged-far | 1 | (free text) |  |  | attaque à distance au-delà de 10 m | ranged attack beyond 10 m | q-ranged-far |
 | q-resist-con | 1 | (free text) |  |  | en résistant à une arnaque ou une manipulation | resisting a con or manipulation | q-resist-con |
+| q-rhythm | 1 | (free text) |  |  | tempo et rythme | timing and rhythm | q-rhythm |
+| q-ritual | 1 | (free text) |  |  | pour résister à un rituel | resisting a ritual | q-ritual |
 | q-simsense | 1 | (free text) |  |  | en RA, en RV ou en simsens (smartlink, simrig…) | using AR, VR or simsense (smartlink, simrig…) | q-simsense |
 | q-symptoms | 1 | (free text) |  |  | pendant les symptômes | while symptoms show | q-symptoms |
 | q-target-corp | 1 | (free text) |  |  | face à la corporation que vous avez fuie | facing the corporation you escaped | q-target-corp |
+| q-unfamiliar-electronics | 1 | (free text) |  |  | ordinateurs et appareils qui ne sont pas les vôtres | computers and electronics other than your own | q-unfamiliar-electronics |
+| q-unfamiliar-people | 1 | (free text) |  |  | avec des inconnus ou des contacts de Loyauté inférieure à 4 | with strangers or contacts of Loyalty below 4 | q-unfamiliar-people |
 | q-vr-unsecured | 1 | (free text) |  |  | en RV, dans un lieu non sécurisé | in VR, in an unsecured place | q-vr-unsecured |
 | q-vs-resonance | 1 | (free text) |  |  | contre les entités de Résonance | against Resonance entities | q-vs-resonance |
 | quality-chatty | 1 | LimitCondition_QualityChatty | Uniquement en communication AR ou VR | Only when communicating via AR or VR. | communication en RA ou RV | AR or VR communication | quality-chatty |
@@ -360,10 +393,8 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | t-combat-maneuvers | 1 | (free text) |  |  | manœuvres de combat | combat maneuvers | t-combat-maneuvers |
 | t-crack-file | 1 | (free text) |  |  | Craquer un fichier | Crack File | t-crack-file |
 | t-crowds-of-ten-or-more-people | 1 | (free text) |  |  | foules de dix personnes ou plus | crowds of ten or more people | t-crowds-of-ten-or-more-people |
-| t-desert | 1 | (free text) |  |  | dans le désert | in the desert | t-desert |
 | t-forest | 1 | (free text) |  |  | en forêt | in forests | t-forest |
 | t-groups-of-exclusively-orks-and-or-trolls | 1 | (free text) |  |  | groupes composés uniquement d’orks et de trolls | groups made only of orks and trolls | t-groups-of-exclusively-orks-and-or-trolls |
-| t-hearing | 1 | (free text) |  |  | Perception auditive | Auditory Perception | perception-hearing |
 | t-hiding-in-a-crowd | 1 | (free text) |  |  | se cacher dans une foule | hiding in a crowd | t-hiding-in-a-crowd |
 | t-involving-pattern-recognition-evidence-analysis-clue-hunting | 1 | (free text) |  |  | reconnaissance de motifs, analyse d’indices, énigmes | pattern recognition, evidence analysis, clue hunting | t-involving-pattern-recognition-evidence-analysis-clue-hunting |
 | t-items-specifically-for-orks-and-or-trolls | 1 | (free text) |  |  | objets destinés aux orks et trolls | items made for orks and trolls | t-items-specifically-for-orks-and-or-trolls |
@@ -372,7 +403,6 @@ Condition keys of the effects (`effects[].condition`). Unknown keys become their
 | t-mountain | 1 | (free text) |  |  | en montagne | in the mountains | t-mountain |
 | t-non-orks-and-trolls | 1 | (free text) |  |  | face aux non-orks et non-trolls | against non-orks and non-trolls | t-non-orks-and-trolls |
 | t-not-urban | 1 | (free text) |  |  | hors milieu urbain | outside urban areas | t-not-urban |
-| t-polar | 1 | (free text) |  |  | en milieu polaire | in polar areas | t-polar |
 | t-rural | 1 | (free text) |  |  | en milieu rural | in rural areas | t-rural |
 | t-taste | 1 | (free text) |  |  | Perception gustative | Taste Perception | perception-taste |
 | t-threading-complex-forms-in-hot-sim | 1 | (free text) |  |  | tisser des formes complexes en RV chaude | threading complex forms in hot-sim VR | t-threading-complex-forms-in-hot-sim |

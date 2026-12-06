@@ -47,7 +47,10 @@ formula with Rating: 'Rating', '-Rating', 'FixedValues(1,2,3)', 'Rating * 2'), c
 written from the book (tag `hand`, the entry's own `source` / `page`) for entries Chummer has no data for (Guts, Unsteady
 Hands, Allergy, Prejudiced, Accident Prone, Data Trails qualities…), `partial` / `gm` = what stays with the GM (text for
 the report), `handled` = applied elsewhere (Agile Defender, Too Pretty to Hit…: Full Defense variants, [rules/combat.md](../rules/combat.md#defense-sr5-p-188); Wanted by GOD, Data Hog…: the Matrix cockpit; Sharpshooter: called shots).
-Every quality without Chummer data has been reviewed (issue #147; Run Faster still pending): an effect, `handled` or a `gm` reason.
+Every quality without Chummer data has been reviewed (issue #147): an effect, `handled` or a `gm` reason. Run Faster's
+« Freaks » sidebar (p. 123) is the `FREAK` effect: −1 Social die per quality citing it (switch `q-freak-visible`); the
+Social limit −1 per three such qualities stays with the GM. Natural weapons of metagenic qualities are not added by the
+app (a Chummer export brings them as weapons).
 Their conditions are `q-…` keys of `CONDITIONS`. A name that matches no entry is reported by the build.
 
 Each quality gets an automation status (`automationOf()` in the build): **automated**, **partly** (`manual: 'some'`),

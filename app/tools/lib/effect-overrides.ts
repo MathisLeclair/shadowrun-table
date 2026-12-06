@@ -61,6 +61,37 @@ const COMPOSURE = 'Composure tests the GM calls';
 const ALCHEMY = 'alchemical preparations are the GM’s';
 const STREAM = 'Dissonant stream: its fading attribute and sprites (technomancer tradition)';
 const PHENO = 'genetic identity change (DNA, prints, looks): changes how others identify the character';
+const MENTAL_ATTRS = ['WIL', 'LOG', 'INT', 'CHA'];
+/** Tests linked to a Mental attribute. */
+const mental = (value: number, condition: string): HandEffect[] => MENTAL_ATTRS.map((a) => ({ type: 'skillAttribute', target: a, value, condition }));
+/** Freaks sidebar (Run Faster p. 123): −1 die on Social tests per quality citing it, while the feature shows. */
+const FREAK: HandEffect = { type: 'skillCategory', target: 'social', value: -1, condition: 'q-freak-visible' };
+const FREAK_LIMIT = 'Social limit −1 for every three Freaks qualities (Run Faster p. 123)';
+/** A Freaks quality: `times` = 2 for Deformity (« double the modifiers »); `more` = what else stays with the GM. */
+const freak = (times = 1, more?: string): EffectOverride => ({ effects: [{ ...FREAK, value: -times }], partial: more ? `${FREAK_LIMIT}; ${more}` : FREAK_LIMIT });
+/** Natural weapon of a metagenic quality (Chummer <addweapon>): the app does not add weapons from qualities. */
+const NATURAL = (stats: string) => `natural weapon, DV ${stats}: add it to the character’s weapons (Chummer exports include it)`;
+const VENOM = 'natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin';
+const DAY_JOB = 'salary and working hours';
+/** Climate Adaptation (Run Faster p. 113): +1 on Survival and Fatigue resistance in the chosen climate, −1 in the other. */
+const climate = (home: string, other: string): EffectOverride => ({
+  effects: [
+    { type: 'skill', target: 'survival', value: 1, condition: home }, { type: 'stat', target: 'fatigueResist', value: 1, condition: home },
+    { type: 'skill', target: 'survival', value: -1, condition: other }, { type: 'stat', target: 'fatigueResist', value: -1, condition: other },
+  ],
+});
+/** Creature of Comfort (Run Faster p. 153): −1 on Social and Healing tests per Lifestyle category below the usual one. */
+const comfort: EffectOverride = {
+  effects: [{ type: 'skillCategory', target: 'social', value: -1, condition: 'q-slumming' }],
+  partial: '−1 more per extra Lifestyle category below the usual one, and the same on Healing tests',
+};
+/** Phobia (Run Faster p. 157): −1 / −3 / −6 on every action near the source; Composure tests at Moderate and Severe. */
+const phobia = (pen: number): EffectOverride => ({
+  effects: [{ type: 'allTests', value: -pen, condition: 'q-phobia' }],
+  ...(pen >= 6 ? { partial: 'Composure (5) test or flee for (5 − hits) Combat Turns' } : pen >= 3 ? { partial: 'Composure (2) test or get away from the source' } : {}),
+});
+/** Rank (Run Faster p. 86): Social limit + level with the members of the organization (military / police: the public under its authority). */
+const rank = (level: number, condition: string): EffectOverride => ({ effects: [{ type: 'limit', target: 'social', value: level, condition }] });
 
 export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = {
   qualities: {
@@ -147,13 +178,183 @@ export const EFFECT_OVERRIDES: Record<string, Record<string, EffectOverride>> = 
     'Did You Just Call Me Dumb?': { gm: 'glitches on Social tests become critical glitches' },
     'Striking Skin Pigmentation': { gm: 'helps others identify or locate the character' },
     'Low-Light Vision (Changeling)': { effects: [LOW_LIGHT] },
-    'Low-Light Vision (Feline)': { effects: [LOW_LIGHT], partial: 'social modifiers of the reflective slit eyes (Freaks sidebar, p. 123)' },
     'Thermographic Vision (SURGE)': { effects: [THERMO] },
     'Night Vision': { effects: [LOW_LIGHT], partial: 'sun glare (Blinding on a clear day, Moderate when overcast) unless the character wears sunglasses' },
     // Infected: Chummer grants the Enhanced Senses critter power (unread tag); the sense is its only play effect
     'Infected Optional Power: Enhanced Sense (Low-Light Vision)': { effects: [LOW_LIGHT], replace: true },
     'Infected Optional Power: Enhanced Sense (Thermographic Vision)': { effects: [THERMO], replace: true },
     'Thermal Sensitivity': { gm: 'non-visual heat sense within 10 m (Perception tests); in combat it lowers Visibility and Light / Glare by one level' },
+    // Run Faster (issue #147). « Freaks » (p. 123): every quality citing the sidebar gives −1 die on Social tests while the
+    // feature shows, and every three of them −1 Social limit (that count stays with the GM).
+    'Low-Light Vision (Feline)': { effects: [LOW_LIGHT, FREAK], partial: FREAK_LIMIT },
+    Beak: freak(),
+    'Raptor Beak': freak(),
+    'Cyclopean Eye': freak(),
+    'Deformity (Picasso)': freak(2),
+    'Deformity (Quasimodo)': freak(2),
+    'Functional Tail (Balance)': freak(1, 'the −1 on every action while sitting on the tail'),
+    'Functional Tail (Paddle)': freak(1, 'the −1 on every action while sitting on the tail'),
+    'Functional Tail (Prehensile)': freak(1, 'the −1 on every action while sitting on the tail; −4 on fine manipulation with the tail'),
+    'Functional Tail (Thagomizer)': freak(1, `${NATURAL('(STR + 3)P, Reach 1, AP −1, Exotic Melee Weapon')}; the −1 on every action while sitting on the tail`),
+    'Shiva Arms (Pair)': freak(1, 'extra arms: more items held, off-hand weapons and Multiple Attacks'),
+    'Satyr Legs': freak(1, 'Running rate AGI × 6, Sprint +1 m, +2 STR on kick damage'),
+    Neoteny: freak(),
+    '360-degree Eyesight': {
+      effects: [
+        { type: 'skill', target: 'perception', value: 1, condition: 't-visual' },
+        { type: 'stat', target: 'surprise', value: 1 },
+        { type: 'allTests', value: -1, condition: 'q-moving' },
+        { type: 'skillCategory', target: 'combat', value: -1, condition: 'q-ranged-far' },
+        FREAK,
+      ],
+      partial: FREAK_LIMIT,
+    },
+    'Animal Pelage (Camo Fur)': { effects: [{ type: 'skill', target: 'sneaking', value: 1, condition: 'q-camo-fur' }], partial: 'counts as Unusual Hair: others identify or locate the character more easily' },
+    'Animal Pelage (Quills)': { gm: `${NATURAL('(STR + 1)P, AP +1, Exotic Melee Weapon')}; whoever grapples the character resists the same damage` },
+    Bicardiac: { gm: 'Fatigue damage interval doubled for strenuous activity (the GM times Fatigue)' },
+    Biosonar: { effects: [{ type: 'skill', target: 'perception', value: 1, condition: 't-hearing' }], partial: 'echolocation picture out to 50 m (Free Action), +1 DV from sonic attacks against the character' },
+    'Broadened Auditory System (Infrasound)': { effects: [{ type: 'limit', target: 'mental', value: 1, condition: 't-hearing' }], partial: 'hears infrasound; noises others cannot hear may distract the character' },
+    'Broadened Auditory System (Ultrasound)': { effects: [{ type: 'limit', target: 'mental', value: 1, condition: 't-hearing' }], partial: 'hears ultrasound; noises others cannot hear may distract the character' },
+    Camouflage: { gm: 'changes other characters’ visual Perception tests (−2 while standing still), and the Freaks social modifier' },
+    'Dynamic Coloration': { gm: 'changes other characters’ visual Perception tests (−2 moving, −4 still), and the Freaks social modifier' },
+    Claws: { gm: `${NATURAL('(STR)P, AP +1, Unarmed Combat')}; +2 on digging tests` },
+    'Razor Claws': { gm: NATURAL('(STR + 1)P, AP −1, Unarmed Combat') },
+    'Retractable Claws': { gm: NATURAL('(STR + 1)P, AP −1, Unarmed Combat, retractable') },
+    'Climate Adaptation (Arctic)': climate('t-polar', 't-desert'),
+    'Climate Adaptation (Desert)': climate('t-desert', 't-polar'),
+    'Corrosive Spit': { gm: NATURAL('6P Acid, range BOD m, once every 30 minutes, Exotic Ranged Weapon') },
+    'Defensive Secretion': { gm: 'whoever touches the agitated character’s bare skin: −1 on every test for 24 hours' },
+    Fangs: { gm: NATURAL('(STR + 1)P, Reach −1, Unarmed Combat') },
+    'Frog Tongue': { gm: 'snatches objects up to STR × 100 g; applies Natural Venom with a touch attack' },
+    'Gills (Air)': { gm: 'breathes underwater; Fatigue tests twice as often in water' },
+    'Gills (Aqua)': { gm: 'breathes underwater; Fatigue tests twice as often in air' },
+    'Gills (Full)': { gm: 'breathes in air and water' },
+    'Goring Horns': { gm: NATURAL('(STR + 2)P, AP −1, Exotic Melee Weapon') },
+    'Greasy Skin': { gm: 'changes other characters’ subduing attacks (−2)' },
+    'Keen-Eared': { effects: [{ type: 'skill', target: 'perception', value: 1, condition: 't-hearing' }] },
+    'Larger Tusks': freak(1, NATURAL('(STR + 2)P, Unarmed Combat')),
+    'Magic Sense': { gm: 'Detect Magic with INT + WIL [Astral], range Magic × 5 m (minimum 5 m)' },
+    'Marsupial Pouch': { gm: 'a smuggling compartment (Concealability −6) on the body' },
+    'Metahuman Traits': { effects: [{ type: 'skill', target: 'disguise', value: 1, condition: 'q-disguise-metatype' }] },
+    'Monkey Paws': { effects: [{ type: 'skill', target: 'gymnastics', value: 2, condition: 'climbing-tests' }], partial: '+1 only in ordinary shoes; also non-tumbling Gymnastics and zero-G movement' },
+    ...Object.fromEntries(['Exhaled', 'Injected', 'Spat'].flatMap((v) => ['Mild', 'Moderate', 'Serious', 'Deadly'].map((s) => [`Natural Venom (${v}, ${s})`, { gm: VENOM }]))),
+    'Natural Weapon: Bite (Naga)': { gm: NATURAL('(STR + 1)P, AP −2, Reach −1') },
+    'Natural Weapon: Kick (Centaur)': { gm: NATURAL('(STR + 2)P, AP +1, Reach +1') },
+    Photometabolism: { effects: [{ type: 'skillCategory', target: 'social', value: -1, condition: 'q-dark' }] },
+    Proboscis: freak(1, `${NATURAL('(STR − 1)P, AP +1, Exotic Melee Weapon')}; −2 on manipulating objects with the trunk`),
+    Setae: { gm: 'assisted climbing rates with bare hands (movement)' },
+    'Underwater Vision': { gm: 'underwater visibility as with goggles (environment modifiers set by the GM)' },
+    'Astral Hazing': { gm: 'Rating 3 tainted background count around the character (magic tests set by the GM)' },
+    Berserker: {
+      effects: [...physical(1, 'q-berserk'), ...mental(-1, 'q-berserk')],
+      partial: 'the Composure (3) test, attacking anyone nearby, attribute-only tests',
+    },
+    Bioluminescence: { gm: 'changes other characters’ visibility modifiers (one level better)' },
+    'Cephalopod Skull': { effects: [{ type: 'stat', target: 'soak', value: -3, condition: 'q-head-hit' }, FREAK], partial: FREAK_LIMIT },
+    'Cold-Blooded': {
+      effects: [...physical(-1, 'q-below-30c'), ...physical(-3, 'q-below-20c'), ...physical(-5, 'q-below-10c')],
+      partial: 'coma at 0 °C; −2 to be detected or attacked through thermographic vision or thermal sensitivity only',
+    },
+    Feathers: freak(1, 'helps others identify or locate the character (+1)'),
+    'Insectoid Features': {
+      effects: [{ type: 'skillCategory', target: 'social', value: -3, condition: 't-meeting-people-the-first-time' }, FREAK],
+      partial: `${FREAK_LIMIT}; people may attack the character first; helps others identify or locate the character (+1)`,
+    },
+    'Mood Hair': { gm: '+2 to Judge Intentions tests against the character (rolled by others)' },
+    Nocturnal: { effects: mental(-1, 'q-daylight'), partial: 'attribute-only tests and values derived from Mental attributes' },
+    Scales: freak(1, 'helps others identify or locate the character (+2)'),
+    'Scent Glands': { effects: [{ type: 'skillCategory', target: 'social', value: -1, condition: 'q-odor-unmasked' }], partial: '−2 instead when stressed; others locate the character by scent (+1 / +2)' },
+    Symbiosis: {
+      effects: [{ type: 'skillGroup', target: 'outdoors', value: 1, condition: 'q-attuned-home' }],
+      partial: 'the monthly BOD + WIL (3) test, Social tests with residents, Healing +1, Mild Allergy when the area suffers',
+    },
+    'Third Eye': freak(),
+    'Unusual Hair': { gm: 'helps others identify or locate the character' },
+    'Vestigial Tail': { effects: [{ type: 'skill', target: 'gymnastics', value: -1 }, { type: 'skill', target: 'running', value: -1 }, FREAK], partial: FREAK_LIMIT },
+    // Run Faster: positive qualities (p. 145-151)
+    'Adrenaline Surge': { gm: 'acts first in the first Initiative Pass of a new combat (initiative order is the GM’s)' },
+    'Common Sense': { gm: 'the GM warns the character, up to Edge times per session' },
+    Daredevil: { gm: 'two points of Edge back for an exceptionally daring action' },
+    'Digital Doppelganger': { gm: '+2 threshold to Matrix Searches tracking the character on that SIN (rolled by others)' },
+    Disgraced: { effects: [{ type: 'skill', target: 'intimidation', value: 2, condition: 'q-criminals' }], partial: 'upright citizens treat the character as Prejudiced on Etiquette tests' },
+    'Legendary Rep': { gm: 'reputation +2 with one group' },
+    'Solid Rep': { gm: 'reputation +1 with one group' },
+    'Perfect Time': { effects: [{ type: 'skill', target: 'performance', value: 1, condition: 'q-rhythm' }], partial: 'one more Free Action in every Action Phase' },
+    'Poor Link': { effects: [{ type: 'stat', target: 'spellResistance', value: 2, condition: 'q-ritual' }], partial: '−2 on the Seal the Ritual test of every ritual aimed at the character (the caster’s test)' },
+    'Privileged Family Name': { gm: 'minor NPCs −2 on Social tests against the character; small offenses forgiven' },
+    'Speed Reading': { gm: 'reads 800 words in five seconds; LOG + INT extended test to find something' },
+    'Spike Resistance': { effects: [{ type: 'stat', target: 'biofeedback', value: 1 }] },
+    'Spirit Whisperer': { gm: 'spirits get +1 die to resist summoning and come at Force + 1' },
+    'Steely Eyed Wheelman': { handled: 'terrain modifier −1 (minimum 0) on Vehicle Tests the character drives (shared/vehicles.ts controlThreshold)' },
+    // Run Faster: negative qualities (p. 151-159)
+    'Albinism I': { gm: 'Glare one level worse (Weak indoors and on overcast days, Moderate in the sun); sunburn twice as fast' },
+    'Albinism II': { gm: 'Glare one level worse (Weak indoors and on overcast days, Moderate in the sun); sunburn twice as fast' },
+    'Amnesia (Surface Loss)': { gm: 'Knowledge skills known only to the GM until bought back' },
+    'Amnesia (Neural Deletion)': { gm: 'the GM keeps the character sheet secret' },
+    Asthma: { gm: 'Fatigue twice as often, with the Asthma Effects table (the GM times Fatigue)' },
+    'Bi-Polar': {
+      effects: [
+        { type: 'skillAttribute', target: 'AGI', value: 1, condition: 'q-manic' }, { type: 'skillAttribute', target: 'REA', value: 1, condition: 'q-manic' },
+        { type: 'skillAttribute', target: 'LOG', value: -2, condition: 'q-manic' }, { type: 'skillAttribute', target: 'INT', value: -2, condition: 'q-manic' },
+        ...['AGI', 'REA', 'LOG', 'INT'].map((a): HandEffect => ({ type: 'skillAttribute', target: a, value: -2, condition: 'q-depressive' })),
+      ],
+      partial: 'the GM rolls the mood (1-2 depressive, 3-4 manic, 5-6 stable)',
+    },
+    'Big Regret': { effects: [{ type: 'limit', target: 'social', value: -3, condition: 'q-knows-past' }], partial: 'blackmail; Notoriety +1 once it goes public' },
+    Blind: {
+      effects: [{ type: 'skill', target: 'perception', value: -4 }, { type: 'stat', target: 'surprise', value: -3 }],
+      partial: 'visual Perception fails; Blind Fire and Total Darkness on attacks; astral perception at −2',
+    },
+    'Borrowed Time': { gm: 'the GM rolls three dice each session: three of a kind, the character dies' },
+    'Creature of Comfort (Middle)': comfort,
+    'Creature of Comfort (High)': comfort,
+    'Creature of Comfort (Luxury)': comfort,
+    'Day Job (10 hrs)': { gm: DAY_JOB },
+    'Day Job (20 hrs)': { gm: DAY_JOB },
+    'Day Job (40 hrs)': { gm: DAY_JOB },
+    Deaf: {
+      effects: [{ type: 'skill', target: 'perception', value: -2 }, { type: 'stat', target: 'surprise', value: -3 }],
+      partial: 'audio Perception fails automatically',
+    },
+    'Emotional Attachment': { gm: 'always uses the item; −1 on its tests for six months if it is lost' },
+    'Flashbacks I': { gm: COMPOSURE },
+    'Flashbacks II': { gm: COMPOSURE },
+    'Hobo with a Shotgun': { effects: mental(-2, 'q-above-squatter'), partial: 'attribute-only tests and values derived from Mental attributes' },
+    'Hung Out to Dry': { gm: 'contacts stop answering' },
+    Illiterate: {
+      effects: [{ type: 'limit', target: 'social', value: -1, condition: 'q-knows-illiterate' }, { type: 'allTests', value: -2, condition: 'q-unfamiliar-electronics' }],
+      partial: 'cannot read; Knowledge skills that need reading cost double',
+    },
+    'Incomplete Deprogramming': { gm: COMPOSURE },
+    'Night Blindness': { gm: 'Light / Glare modifiers one level worse (environment modifiers set by the GM)' },
+    'Pacifist I': { gm: 'violence only in self-defense' },
+    'Pacifist II': {
+      effects: mental(-1, 'q-pacifist-guilt'),
+      partial: 'the CHA + WIL (20, 1 day) test, losing a point of WIL or CHA, −2 and Mental limit −1 after a kill',
+    },
+    Paranoia: { effects: [{ type: 'skillCategory', target: 'social', value: -2, condition: 'q-unfamiliar-people' }] },
+    Paraplegic: { gm: 'moves in a wheelchair: walk AGI × 3, run AGI × 4, stairs and curbs' },
+    'Phobia (Common, Mild)': phobia(1),
+    'Phobia (Uncommon, Mild)': phobia(1),
+    'Phobia (Common, Moderate)': phobia(3),
+    'Phobia (Uncommon, Moderate)': phobia(3),
+    'Phobia (Common, Severe)': phobia(6),
+    'Phobia (Uncommon, Severe)': phobia(6),
+    ...Object.fromEntries([
+      'Braggart', 'Combat Monster', 'Thrill Seeker', 'Vindictive',
+      ...['I', 'II', 'III', 'IV'].flatMap((n) => ['Personal', 'Public Broad Aspect', 'Public Single Aspect'].map((k) => `Compulsive ${n}, ${k}`)),
+    ].map((k) => [`Poor Self Control (${k})`, { gm: COMPOSURE }])),
+    ...Object.fromEntries(['I', 'II', 'III'].flatMap((n, i): Array<[string, EffectOverride]> => [
+      [`Rank (Neither Military nor Law Enforcement) ${n}`, rank(i + 1, 'q-own-organization')],
+      [`Rank (Military or Law Enforcement) ${n}`, rank(i + 1, 'q-public-authority')],
+    ])),
+    'Records on File': { gm: 'a megacorp gets +2 to identify or track the character (rolled by others)' },
+    'Sensory Overload Syndrome': { gm: 'WIL + Edge (4) test against seizures in AR-saturated areas' },
+    Signature: { gm: 'others get Street Cred + Public Awareness dice to identify or track the character' },
+    Vendetta: { gm: COMPOSURE },
+    Wanted: { gm: 'a bounty on the character’s head' },
+    'Carrier (HMHVV Strain II)': { effects: [{ type: 'skillCategory', target: 'social', value: -2, condition: 'q-knows-hmhvv' }], partial: 'spreads the virus through bodily fluids' },
+    'Carrier (HMHVV Strain III)': { effects: [{ type: 'skillCategory', target: 'social', value: -2, condition: 'q-knows-hmhvv' }], partial: 'spreads the virus through bodily fluids' },
     // Chrome Flesh
     Lightweight: { gm: 'Addiction Ratings +2' },
     'Lack of Focus': { gm: 'Composure tests during long extended tests, cumulative penalty' },

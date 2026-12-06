@@ -147,7 +147,8 @@ entry for the swarm. Defense and damage stay per drone (they are targeted indivi
 Chaser +2 on Chase Actions; Stunt Driver +2 on Stunts; Speed Demon +1 on Vehicle Tests at Speed 3+ (aircraft 4+) when aboard
 or jumped in (on in a chase, a switch elsewhere); Too Much Data −2 while directing 4+ vehicles in a chase; Subtle Pilot −2 to
 the sensor tests locking the vehicle; Accident Prone −2 (catalog effect); Grease Monkey +1 Engineering. Motion Sickness,
-operational time and takeoff / landing distances stay with the GM.
+operational time and takeoff / landing distances stay with the GM. Steely Eyed Wheelman (Run Faster p. 150): the terrain
+modifier of a Vehicle Test the character drives drops by 1, minimum 0 (`controlThreshold`; not on autopilot).
 
 ### Not applied
 
