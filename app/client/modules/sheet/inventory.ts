@@ -1,9 +1,10 @@
-// Inventory realism rules (pure: no imports, loaded by the characters server module AND the sheet UI).
+// Inventory realism rules (pure: only shared imports, loaded by the characters server module AND the sheet UI).
 // Ammunition (capacity / reload type / loaded rounds / fire modes and their round counts), reloading from the inventory,
 // equipped weapons, containers (« Sur soi », bags, vehicles, safehouses) and item locations. See ARCHITECTURE.md « Inventaire ».
 // Labels are English UI keys here; the UI renders them with t().
 
-import type { AmmoKind, AmmoSlot, Container, ContainerKind, Weapon } from '../../../shared/types.ts';
+import type { AmmoKind, AmmoSlot, Container, ContainerKind, HouseRules, Weapon } from '../../../shared/types.ts';
+import { HR_INTERNAL_MAGAZINE_FULL, houseRule } from '../../../shared/house-rules.ts';
 
 /** A weapon as these rules read it: stored weapons, launcher profiles, catalog-built stand-ins (every field optional). */
 export type WeaponLike = Partial<Weapon>;
@@ -349,25 +350,37 @@ export function pickSpareClip<T extends RawData>(items: T[], w: WeaponLike, reac
     .sort((x, y) => own(x) - own(y) || reach(x) - reach(y))[0];
 }
 
+/** Ammo classes that keep the book rule for internal magazines under the house rule (crossbows, heavy weapons). */
+const BOOK_INTERNAL_MAGAZINE = new Set(['bow', 'crossbow', 'cannon', 'glauncher', 'mlauncher']);
+
 /**
  * One reload action (SR5 p. 163 « Reloading Weapons »): { action: 'simple'|'complex', perAction (rounds one action loads), swap (clip change) }.
- * Removable clip with a spare clip for this weapon = clip change, full, counted as ONE Simple Action (simplification: SR5 has « remove clip »
- * and « insert clip » as a Simple Action each); drum / belt with a spare one = Complex Action, full. Without a spare (« Fill clip / belt /
- * drum »): AGI rounds per Complex Action. Break action: 2 rounds per Complex Action. Internal magazine, cylinder: AGI rounds per Complex
- * Action; cylinder + speed loader: Complex Action, full. Muzzle loader: 1 round per Complex Action. Bow / crossbow / no type: Simple Action, full.
+ * - Removable clip (c, cb) with a spare clip for this weapon: clip change, full, counted as ONE Simple Action (simplification:
+ *   SR5 has « remove clip » and « insert clip » as a Simple Action each). Drum / belt with a spare one: Complex Action, full.
+ *   Without a spare (« Fill clip / belt / drum »): AGI rounds per Complex Action.
+ * - Break action (b): 2 rounds per Complex Action. Muzzle loader (ml): 1 round per Complex Action.
+ * - Internal magazine (m): AGI rounds per Complex Action. House rule `internalMagazineFull` (shared/house-rules.ts): a firearm's
+ *   internal magazine fills in one Complex Action; crossbows and heavy weapons keep the book rule.
+ * - Cylinder (cy): AGI rounds per Complex Action; with a speed loader: Complex Action, full.
+ * - Bow / crossbow without an ammo type: Simple Action, full. Anything else: Complex Action, full.
+ * `houseRules`: the table's (state.houseRules / game.houseRules); missing = rules as written.
  */
-export function reloadPlan(w: WeaponLike | null | undefined, { agi = 3, clip = false, loader = false }: { agi?: number; clip?: boolean; loader?: boolean } = {}): ReloadPlan {
+export function reloadPlan(
+  w: WeaponLike | null | undefined,
+  { agi = 3, clip = false, loader = false, houseRules }: { agi?: number; clip?: boolean; loader?: boolean; houseRules?: HouseRules | null } = {},
+): ReloadPlan {
   const t = w?.ammoType || '';
   const cls = weaponAmmoClass(w || {});
   const byHand: ReloadPlan = { action: 'complex', perAction: Math.max(1, agi), swap: false };
+  const full: ReloadPlan = { action: 'complex', perAction: Infinity, swap: false };
   if (t === 'c' || t === 'cb') return clip ? { action: 'simple', perAction: Infinity, swap: true } : byHand;
   if (t === 'd' || t === 'belt') return clip ? { action: 'complex', perAction: Infinity, swap: true } : byHand;
   if (t === 'b') return { action: 'complex', perAction: 2, swap: false };
-  if (t === 'm') return byHand;
+  if (t === 'm') return houseRule(houseRules, HR_INTERNAL_MAGAZINE_FULL) && !BOOK_INTERNAL_MAGAZINE.has(cls) ? full : byHand;
   if (t === 'cy') return loader ? { action: 'complex', perAction: Infinity, swap: true } : byHand;
   if (t === 'ml') return { action: 'complex', perAction: 1, swap: false };
   if (cls === 'bow' || cls === 'crossbow') return { action: 'simple', perAction: Infinity, swap: false };
-  return { action: 'complex', perAction: Infinity, swap: false };
+  return full;
 }
 
 // ---------------------------------------------------------------------------

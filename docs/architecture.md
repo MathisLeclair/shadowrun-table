@@ -102,6 +102,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `95-assistant.ts` | `assistant/`, `admin/AssistantAdmin.tsx` | [modules/assistant.md](modules/assistant.md) |
 | (core) `server/lib/tables.ts`, `admin.ts` | `admin/` | [multi-table](modules/multi-table.md), [demo table](modules/demo-table.md) |
 | `96-display.ts` (auth in `index.ts`) | `display/` | [modules/display.md](modules/display.md) |
+| `08-houserules.ts`, `shared/house-rules.ts` | `core/HouseRulesPanel.tsx` (Settings) | [modules/house-rules.md](modules/house-rules.md) |
 | (cross-cutting) `shared/modifiers.ts`, `server/lib/modifiers.ts` | `sheet/modifiers-ui.tsx` | [modules/modifiers.md](modules/modifiers.md) |
 
 ## Server module contract

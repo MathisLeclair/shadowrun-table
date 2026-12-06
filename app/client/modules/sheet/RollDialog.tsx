@@ -530,7 +530,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
           {gm && <Toggle value={ammoOverride} onChange={setAmmoOverride} label={t('Fire anyway (GM)')} />}
         </div>}
       </div>}
-      {reloading && weapon && sheet && <ReloadDialog actor={sheet} w={weapon} gm={gm} onClose={() => setReloading(false)} />}
+      {reloading && weapon && sheet && <ReloadDialog actor={sheet} w={weapon} gm={gm} houseRules={game.houseRules} onClose={() => setReloading(false)} />}
       {canTarget && !result && <div className="atk-target">
         {weapon && weaponActions.length > 0 && <div className="row wrap gap-s">
           <span className="field-label">{t('Action')}</span>
