@@ -1,0 +1,1564 @@
+{
+ "format": "shadowrun-table/quest",
+ "version": 1,
+ "exportedAt": 1796515200000,
+ "meta": {
+  "title": "Stolen Cargo",
+  "summary": "A one-evening starter run: a fixer hires the runners to recover six crates of drones stolen by a Tacoma dock gang before they are sold on. Sneak in or storm in, a gang fight, a safe to crack, and a lead to a buyer in too much of a hurry.",
+  "author": "Shadowrun Table",
+  "license": "Free to share (original content of the app)",
+  "source": "",
+  "lang": "en",
+  "tags": [
+   "starter",
+   "docks",
+   "gang",
+   "one evening"
+  ],
+  "players": "3–5 starting runners",
+  "rewards": "12,000 ¥ and 5 Karma each"
+ },
+ "acts": [
+  {
+   "id": "act_cargo",
+   "title": "Stolen Cargo",
+   "summary": "A fixer hires the runners to recover a shipment of drones stolen by the Harbor Rats, a Tacoma dock gang, before it is sold on Thursday."
+  }
+ ],
+ "quests": [
+  {
+   "id": "q_cargo",
+   "actId": "act_cargo",
+   "title": "Recover the cargo",
+   "status": "upcoming",
+   "doc": "",
+   "summary": "Six crates of refurbished drones sit in Warehouse 23, guarded by the Harbor Rats. The fixer pays 12,000 ¥ to get them back intact.",
+   "phases": [
+    {
+     "id": "p1",
+     "title": "Legwork",
+     "done": false,
+     "text": "Watch the warehouse from the street: gangers on patrol, cameras on the front, loading-bay shutters. A dock contact (or an Etiquette test) learns the gang expects a buyer on Thursday."
+    },
+    {
+     "id": "p2",
+     "title": "Getting in",
+     "done": false,
+     "text": "Through the loading-bay shutters, the back door (locked) or the quay on the water side. The cameras cover the street: a decker can kill them, otherwise the gang is warned."
+    },
+    {
+     "id": "p3",
+     "title": "The gang",
+     "done": false,
+     "text": "Three gangers and their sergeant, Big Bill. They fall back to the office once two of them are down. The devil rats at the back attack anyone who goes near the crates."
+    },
+    {
+     "id": "p4",
+     "title": "The office",
+     "done": false,
+     "text": "The wall safe (Locksmith 4) holds 4,000 ¥ in credsticks and the buyer’s contract, from a « Mr. Brown ». One of the crates is booby-trapped."
+    }
+   ],
+   "npcs": [
+    "npc_demo_street_ganger_1",
+    "npc_demo_street_ganger_2",
+    "npc_demo_street_ganger_3",
+    "npc_demo_crimson_sarge_1",
+    "npc_demo_devil_rat_1",
+    "npc_demo_devil_rat_2"
+   ],
+   "maps": [
+    "map_demo_entrepot"
+   ],
+   "rewards": "12,000 ¥ and 5 Karma each; 4,000 ¥ more in the safe.",
+   "gmNotes": "The devil rats are hidden tokens: reveal them when someone nears the back of the warehouse. A loud assault brings a Knight Errant patrol in 10 minutes."
+  },
+  {
+   "id": "q_buyer",
+   "actId": "act_cargo",
+   "title": "Who is « Mr. Brown »?",
+   "status": "upcoming",
+   "doc": "",
+   "npcs": [],
+   "maps": [],
+   "rewards": "",
+   "gmNotes": "",
+   "summary": "The contract found in the office leads to a buyer in a hurry, who pays far too much for delivery drones. A lead for what comes next, to write for your campaign.",
+   "phases": []
+  }
+ ],
+ "handouts": [
+  {
+   "id": "ho_brief",
+   "title": "The fixer’s message",
+   "image": "",
+   "revealedTo": [],
+   "ts": 0,
+   "gmNotes": "",
+   "body": "« Warehouse 23, Tacoma docks. Six crates marked *Tacoma Freight*. The Harbor Rats lifted them yesterday and want to sell them on Thursday. Bring them back intact: 12,000 ¥. I like discreet, but I don’t pay you to be gentle. »"
+  }
+ ],
+ "threads": [
+  {
+   "id": "th_buyer",
+   "label": "The cargo’s buyer",
+   "state": "open",
+   "notes": "40,000 ¥ for delivery drones? There is something else in those crates."
+  }
+ ],
+ "news": [],
+ "templates": [],
+ "actors": [
+  {
+   "type": "npc",
+   "metatype": "Humain",
+   "portrait": "",
+   "disposition": "hostile",
+   "id": "npc_demo_street_ganger_1",
+   "name": "Street ganger 1",
+   "color": "#b5654a",
+   "concept": "Armed gang member (PR 2)",
+   "gender": "",
+   "attributes": {
+    "BOD": 4,
+    "AGI": 4,
+    "REA": 3,
+    "STR": 3,
+    "WIL": 3,
+    "LOG": 2,
+    "INT": 3,
+    "CHA": 3,
+    "EDG": 1,
+    "ESS": 6
+   },
+   "augmented": {},
+   "initiative": {
+    "dice": 1,
+    "bonus": 0
+   },
+   "skills": [
+    {
+     "id": "blades",
+     "name": "Armes tranchantes",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "close_combat"
+    },
+    {
+     "id": "clubs",
+     "name": "Armes contondantes",
+     "attr": "AGI",
+     "rating": 2,
+     "group": "close_combat"
+    },
+    {
+     "id": "pistols",
+     "name": "Pistolets",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "firearms"
+    },
+    {
+     "id": "automatics",
+     "name": "Armes automatiques",
+     "attr": "AGI",
+     "rating": 2,
+     "group": "firearms"
+    },
+    {
+     "id": "intimidation",
+     "name": "Intimidation",
+     "attr": "CHA",
+     "rating": 2
+    },
+    {
+     "id": "running",
+     "name": "Course",
+     "attr": "STR",
+     "rating": 2,
+     "group": "athletics"
+    },
+    {
+     "id": "unarmed_combat",
+     "name": "Combat à mains nues",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "close_combat"
+    }
+   ],
+   "knowledge": [],
+   "qualities": [],
+   "powers": [],
+   "spells": [],
+   "weapons": [
+    {
+     "id": "w19",
+     "kind": "ranged",
+     "rc": 0,
+     "reach": 0,
+     "ap": 0,
+     "name": "Ceska Black Scorpion",
+     "category": "Pistolet mitrailleur",
+     "skill": "automatics",
+     "accuracy": 5,
+     "damage": "6P",
+     "mode": "SA/TR",
+     "ammo": "35(c)",
+     "source": "SR5",
+     "page": 427
+    },
+    {
+     "id": "w20",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "ap": -1,
+     "name": "Couteau",
+     "category": "Lame",
+     "skill": "blades",
+     "accuracy": 5,
+     "damage": "(STR+1)P",
+     "source": "SR5",
+     "page": 422
+    },
+    {
+     "id": "w21",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "ap": 0,
+     "name": "Mains nues",
+     "category": "Mains nues",
+     "skill": "unarmed_combat",
+     "accuracy": null,
+     "damage": "(STR)S",
+     "notes": "Précision = limite physique",
+     "source": "SR5",
+     "page": 132
+    }
+   ],
+   "armor": [
+    {
+     "id": "a10",
+     "name": "Vêtements pare-balles",
+     "rating": 6,
+     "equipped": true,
+     "stack": false,
+     "source": "SR5",
+     "page": 437
+    }
+   ],
+   "augmentations": [],
+   "gear": [
+    {
+     "id": "g17",
+     "name": "Commlink (indice 1)",
+     "category": "Équipement",
+     "qty": 1,
+     "rating": 1
+    }
+   ],
+   "vehicles": [],
+   "vision": {},
+   "npc": {
+    "professionalRating": 2,
+    "grunt": true,
+    "kind": "metahuman",
+    "initMode": "physical",
+    "tactics": "Sloppy covering fire, tries to flank. Breaks off when the leader goes down.",
+    "loot": ""
+   },
+   "gmNotes": "Neighbourhood ganger, defends their turf and their business.",
+   "condition": {
+    "physical": 0,
+    "stun": 0,
+    "overflow": 0
+   },
+   "edge": {
+    "current": 1
+   },
+   "contacts": [],
+   "karma": 0,
+   "karmaTotal": 0,
+   "nuyen": 0,
+   "streetCred": 0,
+   "notoriety": 0,
+   "publicAwareness": 0,
+   "hidden": false
+  },
+  {
+   "type": "npc",
+   "metatype": "Humain",
+   "portrait": "",
+   "disposition": "hostile",
+   "id": "npc_demo_street_ganger_2",
+   "name": "Street ganger 2",
+   "color": "#b5654a",
+   "concept": "Armed gang member (PR 2)",
+   "gender": "",
+   "attributes": {
+    "BOD": 4,
+    "AGI": 4,
+    "REA": 3,
+    "STR": 3,
+    "WIL": 3,
+    "LOG": 2,
+    "INT": 3,
+    "CHA": 3,
+    "EDG": 1,
+    "ESS": 6
+   },
+   "augmented": {},
+   "initiative": {
+    "dice": 1,
+    "bonus": 0
+   },
+   "skills": [
+    {
+     "id": "blades",
+     "name": "Armes tranchantes",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "close_combat"
+    },
+    {
+     "id": "clubs",
+     "name": "Armes contondantes",
+     "attr": "AGI",
+     "rating": 2,
+     "group": "close_combat"
+    },
+    {
+     "id": "pistols",
+     "name": "Pistolets",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "firearms"
+    },
+    {
+     "id": "automatics",
+     "name": "Armes automatiques",
+     "attr": "AGI",
+     "rating": 2,
+     "group": "firearms"
+    },
+    {
+     "id": "intimidation",
+     "name": "Intimidation",
+     "attr": "CHA",
+     "rating": 2
+    },
+    {
+     "id": "running",
+     "name": "Course",
+     "attr": "STR",
+     "rating": 2,
+     "group": "athletics"
+    },
+    {
+     "id": "unarmed_combat",
+     "name": "Combat à mains nues",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "close_combat"
+    }
+   ],
+   "knowledge": [],
+   "qualities": [],
+   "powers": [],
+   "spells": [],
+   "weapons": [
+    {
+     "id": "w19",
+     "kind": "ranged",
+     "rc": 0,
+     "reach": 0,
+     "ap": 0,
+     "name": "Ceska Black Scorpion",
+     "category": "Pistolet mitrailleur",
+     "skill": "automatics",
+     "accuracy": 5,
+     "damage": "6P",
+     "mode": "SA/TR",
+     "ammo": "35(c)",
+     "source": "SR5",
+     "page": 427
+    },
+    {
+     "id": "w20",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "ap": -1,
+     "name": "Couteau",
+     "category": "Lame",
+     "skill": "blades",
+     "accuracy": 5,
+     "damage": "(STR+1)P",
+     "source": "SR5",
+     "page": 422
+    },
+    {
+     "id": "w21",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "ap": 0,
+     "name": "Mains nues",
+     "category": "Mains nues",
+     "skill": "unarmed_combat",
+     "accuracy": null,
+     "damage": "(STR)S",
+     "notes": "Précision = limite physique",
+     "source": "SR5",
+     "page": 132
+    }
+   ],
+   "armor": [
+    {
+     "id": "a10",
+     "name": "Vêtements pare-balles",
+     "rating": 6,
+     "equipped": true,
+     "stack": false,
+     "source": "SR5",
+     "page": 437
+    }
+   ],
+   "augmentations": [],
+   "gear": [
+    {
+     "id": "g17",
+     "name": "Commlink (indice 1)",
+     "category": "Équipement",
+     "qty": 1,
+     "rating": 1
+    }
+   ],
+   "vehicles": [],
+   "vision": {},
+   "npc": {
+    "professionalRating": 2,
+    "grunt": true,
+    "kind": "metahuman",
+    "initMode": "physical",
+    "tactics": "Sloppy covering fire, tries to flank. Breaks off when the leader goes down.",
+    "loot": ""
+   },
+   "gmNotes": "Neighbourhood ganger, defends their turf and their business.",
+   "condition": {
+    "physical": 0,
+    "stun": 0,
+    "overflow": 0
+   },
+   "edge": {
+    "current": 1
+   },
+   "contacts": [],
+   "karma": 0,
+   "karmaTotal": 0,
+   "nuyen": 0,
+   "streetCred": 0,
+   "notoriety": 0,
+   "publicAwareness": 0,
+   "hidden": false
+  },
+  {
+   "type": "npc",
+   "metatype": "Humain",
+   "portrait": "",
+   "disposition": "hostile",
+   "id": "npc_demo_street_ganger_3",
+   "name": "Street ganger 3",
+   "color": "#b5654a",
+   "concept": "Armed gang member (PR 2)",
+   "gender": "",
+   "attributes": {
+    "BOD": 4,
+    "AGI": 4,
+    "REA": 3,
+    "STR": 3,
+    "WIL": 3,
+    "LOG": 2,
+    "INT": 3,
+    "CHA": 3,
+    "EDG": 1,
+    "ESS": 6
+   },
+   "augmented": {},
+   "initiative": {
+    "dice": 1,
+    "bonus": 0
+   },
+   "skills": [
+    {
+     "id": "blades",
+     "name": "Armes tranchantes",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "close_combat"
+    },
+    {
+     "id": "clubs",
+     "name": "Armes contondantes",
+     "attr": "AGI",
+     "rating": 2,
+     "group": "close_combat"
+    },
+    {
+     "id": "pistols",
+     "name": "Pistolets",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "firearms"
+    },
+    {
+     "id": "automatics",
+     "name": "Armes automatiques",
+     "attr": "AGI",
+     "rating": 2,
+     "group": "firearms"
+    },
+    {
+     "id": "intimidation",
+     "name": "Intimidation",
+     "attr": "CHA",
+     "rating": 2
+    },
+    {
+     "id": "running",
+     "name": "Course",
+     "attr": "STR",
+     "rating": 2,
+     "group": "athletics"
+    },
+    {
+     "id": "unarmed_combat",
+     "name": "Combat à mains nues",
+     "attr": "AGI",
+     "rating": 3,
+     "group": "close_combat"
+    }
+   ],
+   "knowledge": [],
+   "qualities": [],
+   "powers": [],
+   "spells": [],
+   "weapons": [
+    {
+     "id": "w19",
+     "kind": "ranged",
+     "rc": 0,
+     "reach": 0,
+     "ap": 0,
+     "name": "Ceska Black Scorpion",
+     "category": "Pistolet mitrailleur",
+     "skill": "automatics",
+     "accuracy": 5,
+     "damage": "6P",
+     "mode": "SA/TR",
+     "ammo": "35(c)",
+     "source": "SR5",
+     "page": 427
+    },
+    {
+     "id": "w20",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "ap": -1,
+     "name": "Couteau",
+     "category": "Lame",
+     "skill": "blades",
+     "accuracy": 5,
+     "damage": "(STR+1)P",
+     "source": "SR5",
+     "page": 422
+    },
+    {
+     "id": "w21",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "ap": 0,
+     "name": "Mains nues",
+     "category": "Mains nues",
+     "skill": "unarmed_combat",
+     "accuracy": null,
+     "damage": "(STR)S",
+     "notes": "Précision = limite physique",
+     "source": "SR5",
+     "page": 132
+    }
+   ],
+   "armor": [
+    {
+     "id": "a10",
+     "name": "Vêtements pare-balles",
+     "rating": 6,
+     "equipped": true,
+     "stack": false,
+     "source": "SR5",
+     "page": 437
+    }
+   ],
+   "augmentations": [],
+   "gear": [
+    {
+     "id": "g17",
+     "name": "Commlink (indice 1)",
+     "category": "Équipement",
+     "qty": 1,
+     "rating": 1
+    }
+   ],
+   "vehicles": [],
+   "vision": {},
+   "npc": {
+    "professionalRating": 2,
+    "grunt": true,
+    "kind": "metahuman",
+    "initMode": "physical",
+    "tactics": "Sloppy covering fire, tries to flank. Breaks off when the leader goes down.",
+    "loot": ""
+   },
+   "gmNotes": "Neighbourhood ganger, defends their turf and their business.",
+   "condition": {
+    "physical": 0,
+    "stun": 0,
+    "overflow": 0
+   },
+   "edge": {
+    "current": 1
+   },
+   "contacts": [],
+   "karma": 0,
+   "karmaTotal": 0,
+   "nuyen": 0,
+   "streetCred": 0,
+   "notoriety": 0,
+   "publicAwareness": 0,
+   "hidden": false
+  },
+  {
+   "type": "npc",
+   "metatype": "Ork",
+   "disposition": "hostile",
+   "id": "npc_demo_crimson_sarge_1",
+   "name": "Sarge « Big Bill »",
+   "color": "#ff4d4d",
+   "concept": "Crimson Crush gang lieutenant",
+   "foundryWorld": "test-world",
+   "foundryImportedAt": 1795629244307,
+   "foundryHash": "33341446a521",
+   "gender": "",
+   "portrait": "",
+   "attributes": {
+    "BOD": 8,
+    "AGI": 4,
+    "REA": 4,
+    "STR": 7,
+    "WIL": 4,
+    "LOG": 2,
+    "INT": 5,
+    "CHA": 4,
+    "EDG": 0,
+    "ESS": 6
+   },
+   "augmented": {},
+   "initiative": {
+    "dice": 1,
+    "bonus": 0
+   },
+   "skills": [
+    {
+     "id": "clubs",
+     "name": "Armes contondantes",
+     "attr": "AGI",
+     "rating": 6,
+     "group": "close_combat"
+    },
+    {
+     "id": "blades",
+     "name": "Armes tranchantes",
+     "attr": "AGI",
+     "rating": 6,
+     "group": "close_combat"
+    },
+    {
+     "id": "unarmed_combat",
+     "name": "Combat à mains nues",
+     "attr": "AGI",
+     "rating": 6,
+     "group": "close_combat"
+    },
+    {
+     "id": "etiquette",
+     "name": "Étiquette",
+     "attr": "CHA",
+     "rating": 6,
+     "group": "influence"
+    },
+    {
+     "id": "intimidation",
+     "name": "Intimidation",
+     "attr": "CHA",
+     "rating": 6
+    },
+    {
+     "id": "pistols",
+     "name": "Pistolets",
+     "attr": "AGI",
+     "rating": 6,
+     "group": "firearms"
+    },
+    {
+     "id": "longarms",
+     "name": "Armes d’épaule",
+     "attr": "AGI",
+     "rating": 4,
+     "group": "firearms"
+    },
+    {
+     "id": "leadership",
+     "name": "Leadership",
+     "attr": "CHA",
+     "rating": 2,
+     "group": "influence"
+    }
+   ],
+   "knowledge": [],
+   "qualities": [
+    {
+     "id": "fvtt_lHSEpIEaswbaPKuB",
+     "name": "Dur à cuire",
+     "karma": 9,
+     "positive": true,
+     "notes": "Toughness · SR5 77",
+     "catalogId": "00cc6499-db13-447e-8116-278d317a9e31",
+     "source": "SR5",
+     "page": 77
+    }
+   ],
+   "powers": [],
+   "spells": [],
+   "weapons": [
+    {
+     "id": "fvtt_dghXd8EGBeoc7bQ8",
+     "name": "Couteau",
+     "category": "Armes tranchantes",
+     "kind": "melee",
+     "skill": "blades",
+     "accuracy": 5,
+     "damage": "(STR+1)P",
+     "ap": 0,
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": 0,
+     "catalogId": "eb16de72-e646-4880-aa5b-21a5a0a2b342",
+     "notes": "Knife (SR5 422)",
+     "source": "SR5",
+     "page": 422,
+     "location": "on",
+     "equipped": true,
+     "nameFr": "Couteau",
+     "nameEn": "Knife",
+     "categoryFr": "Armes tranchantes",
+     "categoryEn": "Blades"
+    },
+    {
+     "id": "fvtt_qLJpkb89FjwVxc8a",
+     "name": "Colt America L36",
+     "category": "Pistolets légers",
+     "kind": "ranged",
+     "skill": "pistols",
+     "accuracy": 7,
+     "damage": "7P",
+     "ap": 0,
+     "mode": "SA",
+     "rc": 0,
+     "ammo": "11(c)",
+     "reach": 0,
+     "catalogId": "676660a2-3320-4b4a-acaf-f645f2ba6cd7",
+     "notes": "Colt America L36 (SR5 425)",
+     "source": "SR5",
+     "page": 425,
+     "location": "on",
+     "ammoMax": 11,
+     "ammoType": "c",
+     "ammoLoaded": 11,
+     "ammoKind": {
+      "name": "Ammo: Regular Ammo",
+      "nameFr": "Mun. : Balles normales",
+      "catalogId": "b2a0b340-c793-4322-8422-8b03d18a6fae"
+     },
+     "equipped": true,
+     "nameFr": "Colt America L36",
+     "nameEn": "Colt America L36",
+     "categoryFr": "Pistolets légers",
+     "categoryEn": "Light Pistols"
+    },
+    {
+     "id": "fvtt_qW9pxydMn0CuEZGs",
+     "name": "Defiance T-250 (canon scié)",
+     "category": "Fusil à pompe",
+     "kind": "ranged",
+     "skill": "longarms",
+     "accuracy": 4,
+     "damage": "10P",
+     "ap": -1,
+     "mode": "CC/SA",
+     "rc": 0,
+     "ammo": "5(m)",
+     "reach": 0,
+     "catalogId": "c2c0e756-a099-4f9d-b6bb-18f412d670a3",
+     "notes": "Portée de pistolet lourd",
+     "source": "SR5",
+     "page": 429,
+     "location": "on",
+     "ammoMax": 5,
+     "ammoType": "m",
+     "ammoLoaded": 5,
+     "ammoKind": {
+      "name": "Ammo: Regular Ammo",
+      "nameFr": "Mun. : Balles normales",
+      "catalogId": "b2a0b340-c793-4322-8422-8b03d18a6fae"
+     },
+     "equipped": false
+    }
+   ],
+   "armor": [
+    {
+     "id": "fvtt_eLp0t8e05DpwUOsb",
+     "name": "Veste pare-balles",
+     "rating": 12,
+     "equipped": true,
+     "stack": false,
+     "notes": "Armor Jacket",
+     "catalogId": "36a4cd30-c32c-44d0-847a-0c15fb51072a",
+     "source": "SR5",
+     "page": 437,
+     "location": "on",
+     "nameFr": "Veste pare-balles",
+     "nameEn": "Armor Jacket",
+     "categoryFr": "Armures",
+     "categoryEn": "Armor"
+    }
+   ],
+   "augmentations": [
+    {
+     "id": "fvtt_LTxxbWyTPWVHPIAf",
+     "name": "Éperons",
+     "kind": "cyberware",
+     "grade": "standard",
+     "rating": 1,
+     "essence": 0.3,
+     "notes": "Non installé (Foundry)",
+     "catalogId": "c9e4a11f-ef4f-4cb6-9392-ce7378456d82",
+     "source": "SR5",
+     "page": 458,
+     "nameFr": "Éperons",
+     "nameEn": "Spurs",
+     "categoryFr": "Armes cyber-implantées",
+     "categoryEn": "Cyber Implant Weapon"
+    }
+   ],
+   "gear": [
+    {
+     "id": "g15",
+     "name": "Commlink (indice 2)",
+     "category": "Équipement",
+     "qty": 1,
+     "rating": 2,
+     "location": "on"
+    }
+   ],
+   "vehicles": [
+    {
+     "id": "v2",
+     "name": "Harley-Davidson Scorpion",
+     "handling": "4/3",
+     "speed": 4,
+     "accel": 2,
+     "body": 8,
+     "armor": 9,
+     "pilot": 1,
+     "sensor": 2,
+     "seats": 1
+    }
+   ],
+   "matrix": {
+    "device": "Meta Link (commlink)",
+    "rating": 1,
+    "attack": 0,
+    "sleaze": 0,
+    "dataProcessing": 1,
+    "firewall": 1,
+    "programs": []
+   },
+   "vision": {
+    "lowLight": true
+   },
+   "npc": {
+    "professionalRating": 3,
+    "grunt": false,
+    "kind": "metahuman",
+    "initMode": "physical",
+    "tactics": "- Hangs back, shotgun in hand, yelling orders.\n- Drop him and the pack scatters.\n- Open to a deal if offered respect… and nuyen.",
+    "loot": ""
+   },
+   "gmNotes": "Scarred ork pack leader. Rules the gangers through fear.",
+   "condition": {
+    "physical": 0,
+    "stun": 0,
+    "overflow": 0
+   },
+   "edge": {
+    "current": 0
+   },
+   "contacts": [],
+   "karma": 0,
+   "karmaTotal": 0,
+   "nuyen": 0,
+   "streetCred": 0,
+   "notoriety": 0,
+   "publicAwareness": 0,
+   "hidden": false,
+   "martialArts": [],
+   "containers": []
+  },
+  {
+   "type": "npc",
+   "metatype": "Créature",
+   "portrait": "",
+   "disposition": "hostile",
+   "id": "npc_demo_devil_rat_1",
+   "name": "Devil rat (pack) 1",
+   "color": "#8d6e63",
+   "concept": "Paranormal sewer critter",
+   "gender": "",
+   "attributes": {
+    "BOD": 2,
+    "AGI": 5,
+    "REA": 5,
+    "STR": 1,
+    "WIL": 3,
+    "LOG": 2,
+    "INT": 5,
+    "CHA": 5,
+    "EDG": 2,
+    "MAG": 3,
+    "ESS": 6
+   },
+   "augmented": {},
+   "initiative": {
+    "dice": 2,
+    "bonus": 0
+   },
+   "skills": [
+    {
+     "id": "gymnastics",
+     "name": "Gymnastique",
+     "attr": "AGI",
+     "rating": 5,
+     "group": "athletics"
+    },
+    {
+     "id": "running",
+     "name": "Course",
+     "attr": "STR",
+     "rating": 2,
+     "group": "athletics"
+    },
+    {
+     "id": "perception",
+     "name": "Perception",
+     "attr": "INT",
+     "rating": 4
+    },
+    {
+     "id": "sneaking",
+     "name": "Furtivité",
+     "attr": "AGI",
+     "rating": 6,
+     "group": "stealth"
+    },
+    {
+     "id": "unarmed_combat",
+     "name": "Combat à mains nues",
+     "attr": "AGI",
+     "rating": 5,
+     "group": "close_combat"
+    }
+   ],
+   "knowledge": [],
+   "qualities": [],
+   "powers": [
+    {
+     "id": "p8",
+     "name": "Contrôle animal (rats ordinaires)",
+     "pp": 0
+    },
+    {
+     "id": "p9",
+     "name": "Camouflage",
+     "pp": 0,
+     "notes": "Rend la meute très difficile à repérer (−MAG dés en Perception)"
+    },
+    {
+     "id": "p10",
+     "name": "Immunité (toxines)",
+     "pp": 0
+    },
+    {
+     "id": "p11",
+     "name": "Arme naturelle",
+     "pp": 0,
+     "notes": "Morsure (FOR+1)P, allonge −1"
+    },
+    {
+     "id": "p12",
+     "name": "Allergie (soleil, légère)",
+     "pp": 0
+    }
+   ],
+   "spells": [],
+   "weapons": [
+    {
+     "id": "w64",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": -1,
+     "ap": 0,
+     "name": "Morsure",
+     "category": "Arme naturelle",
+     "skill": "unarmed_combat",
+     "accuracy": null,
+     "damage": "(STR+1)P",
+     "notes": "Peut transmettre des maladies"
+    }
+   ],
+   "armor": [],
+   "augmentations": [],
+   "gear": [],
+   "vehicles": [],
+   "vision": {
+    "lowLight": true
+   },
+   "npc": {
+    "professionalRating": 0,
+    "grunt": true,
+    "kind": "critter",
+    "initMode": "physical",
+    "tactics": "Bursts out of the ducts under Concealment, bites and pulls back. Flees bright light.",
+    "loot": ""
+   },
+   "gmNotes": "Cat-sized rat, clever and vicious. Play them as a **pack of 4 to 8** (spawn several at once), with a swarm of ordinary rats.",
+   "condition": {
+    "physical": 0,
+    "stun": 0,
+    "overflow": 0
+   },
+   "edge": {
+    "current": 2
+   },
+   "contacts": [],
+   "karma": 0,
+   "karmaTotal": 0,
+   "nuyen": 0,
+   "streetCred": 0,
+   "notoriety": 0,
+   "publicAwareness": 0,
+   "hidden": true
+  },
+  {
+   "type": "npc",
+   "metatype": "Créature",
+   "portrait": "",
+   "disposition": "hostile",
+   "id": "npc_demo_devil_rat_2",
+   "name": "Devil rat (pack) 2",
+   "color": "#8d6e63",
+   "concept": "Paranormal sewer critter",
+   "gender": "",
+   "attributes": {
+    "BOD": 2,
+    "AGI": 5,
+    "REA": 5,
+    "STR": 1,
+    "WIL": 3,
+    "LOG": 2,
+    "INT": 5,
+    "CHA": 5,
+    "EDG": 2,
+    "MAG": 3,
+    "ESS": 6
+   },
+   "augmented": {},
+   "initiative": {
+    "dice": 2,
+    "bonus": 0
+   },
+   "skills": [
+    {
+     "id": "gymnastics",
+     "name": "Gymnastique",
+     "attr": "AGI",
+     "rating": 5,
+     "group": "athletics"
+    },
+    {
+     "id": "running",
+     "name": "Course",
+     "attr": "STR",
+     "rating": 2,
+     "group": "athletics"
+    },
+    {
+     "id": "perception",
+     "name": "Perception",
+     "attr": "INT",
+     "rating": 4
+    },
+    {
+     "id": "sneaking",
+     "name": "Furtivité",
+     "attr": "AGI",
+     "rating": 6,
+     "group": "stealth"
+    },
+    {
+     "id": "unarmed_combat",
+     "name": "Combat à mains nues",
+     "attr": "AGI",
+     "rating": 5,
+     "group": "close_combat"
+    }
+   ],
+   "knowledge": [],
+   "qualities": [],
+   "powers": [
+    {
+     "id": "p8",
+     "name": "Contrôle animal (rats ordinaires)",
+     "pp": 0
+    },
+    {
+     "id": "p9",
+     "name": "Camouflage",
+     "pp": 0,
+     "notes": "Rend la meute très difficile à repérer (−MAG dés en Perception)"
+    },
+    {
+     "id": "p10",
+     "name": "Immunité (toxines)",
+     "pp": 0
+    },
+    {
+     "id": "p11",
+     "name": "Arme naturelle",
+     "pp": 0,
+     "notes": "Morsure (FOR+1)P, allonge −1"
+    },
+    {
+     "id": "p12",
+     "name": "Allergie (soleil, légère)",
+     "pp": 0
+    }
+   ],
+   "spells": [],
+   "weapons": [
+    {
+     "id": "w64",
+     "kind": "melee",
+     "mode": "",
+     "rc": 0,
+     "ammo": "",
+     "reach": -1,
+     "ap": 0,
+     "name": "Morsure",
+     "category": "Arme naturelle",
+     "skill": "unarmed_combat",
+     "accuracy": null,
+     "damage": "(STR+1)P",
+     "notes": "Peut transmettre des maladies"
+    }
+   ],
+   "armor": [],
+   "augmentations": [],
+   "gear": [],
+   "vehicles": [],
+   "vision": {
+    "lowLight": true
+   },
+   "npc": {
+    "professionalRating": 0,
+    "grunt": true,
+    "kind": "critter",
+    "initMode": "physical",
+    "tactics": "Bursts out of the ducts under Concealment, bites and pulls back. Flees bright light.",
+    "loot": ""
+   },
+   "gmNotes": "Cat-sized rat, clever and vicious. Play them as a **pack of 4 to 8** (spawn several at once), with a swarm of ordinary rats.",
+   "condition": {
+    "physical": 0,
+    "stun": 0,
+    "overflow": 0
+   },
+   "edge": {
+    "current": 2
+   },
+   "contacts": [],
+   "karma": 0,
+   "karmaTotal": 0,
+   "nuyen": 0,
+   "streetCred": 0,
+   "notoriety": 0,
+   "publicAwareness": 0,
+   "hidden": true
+  }
+ ],
+ "maps": [
+  {
+   "id": "map_demo_entrepot",
+   "name": "Warehouse 23 — Tacoma docks",
+   "folder": "Stolen Cargo",
+   "description": "A transit warehouse on the docks, rented by the month by a shell company. The Harbor Rats keep stolen cargo here for an unknown buyer. Loading-bay shutters to the west, quay gate to the east, foreman’s office to the north-east.",
+   "width": 36,
+   "height": 22,
+   "metersPerCell": 1.5,
+   "theme": "industrial",
+   "lighting": "dim",
+   "fog": true,
+   "sharedVision": true,
+   "tiles": [
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,=~~",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,=~~",
+    ",,,,####################WWW###,,,=~~",
+    ",,,,#................#.....mm#,,,=~~",
+    ",,,,#.mmmmm..mmmmm...#..TT...#,,,=~~",
+    ",,,,#................#..TT...#,,,=~~",
+    ",,,,#.mmmmm..mmmmm...#b......#,,,=~~",
+    ",vv,#................#b......#,,,=~~",
+    ",vv,D................###D#####,,,=~~",
+    ",vv,D........................#,,,=~~",
+    ",vv,D.......o.......o....xx..#,,,=~~",
+    ",,,,#...........cc...........#,,,=~~",
+    ",,,,#..ccc......cc...........D,,,=~~",
+    ",,,,#..ccc..............cc...D,,,=~~",
+    ",,,,#..ccc.cc.......v...cc...#,,,=~~",
+    ",,r,#......cc.......v........#,,,,~~",
+    ",,,,#........................#,,,=~~",
+    ",,,,##########D###############,,,=~~",
+    ",r,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,=~~",
+    ",,,,,,,,,,r,,,,,,,,,,,,,,,,,,,,,,=~~",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,r,,,,,=~~",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,=~~"
+   ],
+   "doors": [
+    {
+     "id": "door_loading_1",
+     "x": 4,
+     "y": 8,
+     "state": "closed",
+     "kind": "shutter",
+     "name": "Loading shutter (north)"
+    },
+    {
+     "id": "door_loading_2",
+     "x": 4,
+     "y": 9,
+     "state": "closed",
+     "kind": "shutter",
+     "name": "Loading shutter (middle)"
+    },
+    {
+     "id": "door_loading_3",
+     "x": 4,
+     "y": 10,
+     "state": "closed",
+     "kind": "shutter",
+     "name": "Loading shutter (south)"
+    },
+    {
+     "id": "door_back",
+     "x": 14,
+     "y": 17,
+     "state": "locked",
+     "kind": "door",
+     "name": "Back door"
+    },
+    {
+     "id": "door_dock_1",
+     "x": 29,
+     "y": 12,
+     "state": "closed",
+     "kind": "gate",
+     "name": "Quay gate"
+    },
+    {
+     "id": "door_dock_2",
+     "x": 29,
+     "y": 13,
+     "state": "closed",
+     "kind": "gate",
+     "name": "Quay gate"
+    },
+    {
+     "id": "door_office",
+     "x": 24,
+     "y": 8,
+     "state": "locked",
+     "kind": "door",
+     "name": "Foreman’s office"
+    }
+   ],
+   "lights": [
+    {
+     "id": "light_street",
+     "x": 2,
+     "y": 4,
+     "radius": 6,
+     "color": "#ffb766",
+     "on": true,
+     "name": "Street lamp"
+    },
+    {
+     "id": "light_hall_w",
+     "x": 10,
+     "y": 9,
+     "radius": 5,
+     "color": "#cfe8ff",
+     "on": true,
+     "name": "Warehouse neons (west)"
+    },
+    {
+     "id": "light_hall_e",
+     "x": 19,
+     "y": 13,
+     "radius": 5,
+     "color": "#cfe8ff",
+     "on": true,
+     "name": "Warehouse neons (east)"
+    },
+    {
+     "id": "light_office",
+     "x": 25,
+     "y": 5,
+     "radius": 4,
+     "color": "#ffd9a0",
+     "on": true,
+     "name": "Office lamp"
+    },
+    {
+     "id": "light_dock",
+     "x": 31,
+     "y": 12,
+     "radius": 5,
+     "color": "#ff7a59",
+     "on": true,
+     "name": "Quay floodlight"
+    }
+   ],
+   "regions": [
+    {
+     "id": "reg_street",
+     "name": "Dock street",
+     "x": 0,
+     "y": 0,
+     "w": 4,
+     "h": 22,
+     "color": "#3a4a5c",
+     "gmOnly": false
+    },
+    {
+     "id": "reg_hall",
+     "name": "Warehouse",
+     "x": 5,
+     "y": 3,
+     "w": 24,
+     "h": 14,
+     "color": "#4a4f3a",
+     "gmOnly": false
+    },
+    {
+     "id": "reg_office",
+     "name": "Foreman’s office",
+     "x": 22,
+     "y": 3,
+     "w": 7,
+     "h": 5,
+     "color": "#5c3a4a",
+     "gmOnly": false
+    },
+    {
+     "id": "reg_dock",
+     "name": "Quay",
+     "x": 30,
+     "y": 0,
+     "w": 3,
+     "h": 22,
+     "color": "#2f4f5c",
+     "gmOnly": false
+    },
+    {
+     "id": "reg_cameras",
+     "name": "Camera coverage",
+     "x": 5,
+     "y": 3,
+     "w": 16,
+     "h": 14,
+     "color": "#5c9be0",
+     "gmOnly": true
+    }
+   ],
+   "notes": [
+    {
+     "id": "note_cargo",
+     "x": 16,
+     "y": 11,
+     "text": "The cargo: 6 crates of refurbished Ares delivery drones. One crate is booby-trapped (grenade, Perception 3 to spot it).",
+     "gmOnly": true
+    },
+    {
+     "id": "note_safe",
+     "x": 24,
+     "y": 4,
+     "text": "Wall safe (Locksmith 4). Holds 4,000 ¥ in credsticks and the buyer’s contract.",
+     "gmOnly": true
+    },
+    {
+     "id": "note_spill",
+     "x": 25,
+     "y": 10,
+     "text": "Solvent spill: crossing it takes an Agility + Reaction (2) test, or you fall.",
+     "gmOnly": true
+    }
+   ],
+   "tokens": [
+    {
+     "id": "tok_mwzcdwxh0a1px",
+     "actorId": "npc_demo_street_ganger_1",
+     "name": "Street ganger 1",
+     "x": 14,
+     "y": 9,
+     "size": 1,
+     "color": "#b5654a",
+     "disposition": "hostile",
+     "hidden": false,
+     "vision": {
+      "lowLight": false,
+      "thermo": false,
+      "darkRange": 0
+     },
+     "status": []
+    },
+    {
+     "id": "tok_mwzcdwxh0chol",
+     "actorId": "npc_demo_street_ganger_2",
+     "name": "Street ganger 2",
+     "x": 15,
+     "y": 9,
+     "size": 1,
+     "color": "#b5654a",
+     "disposition": "hostile",
+     "hidden": false,
+     "vision": {
+      "lowLight": false,
+      "thermo": false,
+      "darkRange": 0
+     },
+     "status": []
+    },
+    {
+     "id": "tok_mwzcdwxh0e1gs",
+     "actorId": "npc_demo_street_ganger_3",
+     "name": "Street ganger 3",
+     "x": 13,
+     "y": 9,
+     "size": 1,
+     "color": "#b5654a",
+     "disposition": "hostile",
+     "hidden": false,
+     "vision": {
+      "lowLight": false,
+      "thermo": false,
+      "darkRange": 0
+     },
+     "status": []
+    },
+    {
+     "id": "tok_mwzcdwxi0gsz3",
+     "actorId": "npc_demo_crimson_sarge_1",
+     "name": "Sarge Crimson Crush",
+     "x": 25,
+     "y": 6,
+     "size": 1,
+     "color": "#ff4d4d",
+     "disposition": "hostile",
+     "hidden": false,
+     "vision": {
+      "lowLight": true,
+      "thermo": false,
+      "darkRange": 0
+     },
+     "status": []
+    },
+    {
+     "id": "tok_mwzcdwy10i678",
+     "actorId": "npc_demo_devil_rat_1",
+     "name": "Devil rat (pack) 1",
+     "x": 9,
+     "y": 16,
+     "size": 1,
+     "color": "#8d6e63",
+     "disposition": "hostile",
+     "hidden": true,
+     "vision": {
+      "lowLight": true,
+      "thermo": false,
+      "darkRange": 0
+     },
+     "status": []
+    },
+    {
+     "id": "tok_mwzcdwy10khiz",
+     "actorId": "npc_demo_devil_rat_2",
+     "name": "Devil rat (pack) 2",
+     "x": 10,
+     "y": 16,
+     "size": 1,
+     "color": "#8d6e63",
+     "disposition": "hostile",
+     "hidden": true,
+     "vision": {
+      "lowLight": true,
+      "thermo": false,
+      "darkRange": 0
+     },
+     "status": []
+    }
+   ],
+   "explored": {},
+   "movementLocked": false,
+   "walls": []
+  }
+ ],
+ "docs": [],
+ "files": {}
+}

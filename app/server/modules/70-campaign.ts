@@ -66,13 +66,13 @@ function imageUrl(v: unknown): string {
   return /^(\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
 }
 
-function normAct(a: Raw = {}, uid: Uid): CampaignAct {
+export function normAct(a: Raw = {}, uid: Uid): CampaignAct {
   return { id: cleanId(a.id) || uid('act'), title: str(a.title) || 'New act', summary: md(a.summary) };
 }
 function normPhase(p: Raw = {}, uid: Uid): QuestPhase {
   return { id: cleanId(p.id) || uid('ph'), title: str(p.title) || 'New phase', text: md(p.text), done: !!p.done };
 }
-function normQuest(q: Raw = {}, uid: Uid): Quest {
+export function normQuest(q: Raw = {}, uid: Uid): Quest {
   // Phases without id get a deterministic one (p1, p2…) so seeds hash identically at every boot.
   const phases = Array.isArray(q.phases)
     ? q.phases.slice(0, 50).filter((p) => p && typeof p === 'object').map((p, i) => normPhase({ ...p, id: cleanId(p.id) || `p${i + 1}` }, uid))
@@ -110,7 +110,7 @@ function normSession(s: Raw = {}, uid: Uid): CampaignSession {
     doc: docRef(s.doc),
   };
 }
-function normThread(t: Raw = {}, uid: Uid): CampaignThread {
+export function normThread(t: Raw = {}, uid: Uid): CampaignThread {
   return {
     id: cleanId(t.id) || uid('th'),
     label: str(t.label) || 'New thread',
@@ -122,7 +122,7 @@ function revealList(v: unknown): 'all' | UserId[] {
   if (v === 'all') return 'all';
   return idList(v);
 }
-function normHandout(h: Raw = {}, uid: Uid, now = Date.now()): Handout {
+export function normHandout(h: Raw = {}, uid: Uid, now = Date.now()): Handout {
   const out: Handout = {
     id: cleanId(h.id) || uid('ho'),
     title: str(h.title) || 'New handout',
@@ -139,7 +139,7 @@ function newsDay(v: unknown): number {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(MAX_DAY, Math.max(0, n)) : 0;
 }
-function normNews(h: Raw = {}, uid: Uid, now = Date.now()): NewsItem {
+export function normNews(h: Raw = {}, uid: Uid, now = Date.now()): NewsItem {
   const out: NewsItem = {
     id: cleanId(h.id) || uid('news'),
     headline: str(h.headline, MAX_HEADLINE).trim() || 'News',

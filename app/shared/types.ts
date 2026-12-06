@@ -2863,6 +2863,66 @@ export interface Campaign {
   _seed?: { hashes: Record<string, string>; deleted: string[] };
 }
 
+// ----- Quest packs (server/modules/71-questpacks.ts, docs/modules/quest-packs.md) -----
+
+/** Who wrote a quest pack and what it holds (shown in the library and on import). */
+export interface QuestPackMeta {
+  /** ≤ 120, never empty. */
+  title: string;
+  /** Markdown, ≤ 4 000. */
+  summary: string;
+  author: string;
+  /** « CC-BY 4.0 », « Free to share »… ('' = unknown: keep the pack to yourself). */
+  license: string;
+  /** Where it comes from (a URL or a book reference), ''. */
+  source: string;
+  lang: Lang;
+  tags: string[];
+  /** Free text: « 3–5 runners », « 8 Karma », « 12,000 ¥ each »… */
+  players: string;
+  rewards: string;
+}
+
+/**
+ * A quest pack: quests with everything they need, in one JSON file (`<name>.quest.json`), to move between tables and
+ * servers or to ship ready-made runs. Ids are the exporting table's: the import gives everything fresh ids.
+ * Uploaded files are embedded (`files`, base64) by the URL written in the pack.
+ */
+export interface QuestPack {
+  format: 'shadowrun-table/quest';
+  version: number;
+  exportedAt: Timestamp;
+  meta: QuestPackMeta;
+  acts: CampaignAct[];
+  quests: Quest[];
+  handouts: Handout[];
+  threads: CampaignThread[];
+  news: NewsItem[];
+  /** Bestiary templates (quest NPCs). */
+  templates: Template[];
+  /** NPC actors (quest NPCs, tokens of the maps). Never PCs. */
+  actors: Actor[];
+  maps: GameMap[];
+  /** Campaign docs (`quest.doc`): file name + markdown. */
+  docs: Array<{ name: string; text: string }>;
+  files: Record<string, { name: string; data: string }>;
+}
+
+/** A pack of the built-in library (`data/quests/*.quest.json`): its meta and what it holds. */
+export interface QuestPackListing {
+  id: string;
+  meta: QuestPackMeta;
+  counts: QuestPackCounts;
+}
+export interface QuestPackCounts {
+  quests: number;
+  handouts: number;
+  npcs: number;
+  maps: number;
+  docs: number;
+  files: number;
+}
+
 /** A handout as a player receives it. */
 export interface PlayerHandout {
   id: string;

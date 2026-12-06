@@ -259,7 +259,7 @@ function runnerUpdate(ctx: ActionContext, target: Actor, f: { actor: Record<stri
 }
 
 /** A new character from GM fields (actor/create, actor/import): a blank one, then each field as a GM edit sets it. */
-function actorFrom(ctx: ActionContext, type: unknown, name: unknown, fields: Record<string, unknown>): Actor {
+export function actorFrom(ctx: ActionContext, type: unknown, name: unknown, fields: Record<string, unknown>): Actor {
   const cleanName = String(name || '').trim();
   if (!cleanName) ctx.fail('Give the character a name');
   const a = blankActor(type === 'pc' ? 'pc' : 'npc', cleanName.slice(0, 80)) as unknown as Actor;

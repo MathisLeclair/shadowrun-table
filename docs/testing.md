@@ -87,6 +87,7 @@ run at the same time.
 | `test-shop.ts` | 3250 (fencing included) | [shop](modules/shop.md) |
 | `test-loot.ts` | 3480 (`LOOT_TEST_PORT`) | [loot](modules/loot.md) |
 | `test-trade.ts` | 3277 (`TRADE_TEST_PORT`) | [trade](modules/trade.md) |
+| `test-questpacks.ts` | 3935 (`SR_TEST_PORT`) | [quest-packs](modules/quest-packs.md) |
 | `test-relations.ts` | 3700-3709 (uses 3700, `SR_TEST_PORT`) | [relations](modules/relations.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
 | `test-demolitions.ts` | 3680 | [demolitions](modules/demolitions.md) |
