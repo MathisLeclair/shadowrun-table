@@ -100,6 +100,11 @@ rulebook library into packs, locally: no API, no AI. The user guide is `app/ques
   `receive` (a localhost listener) from the table page (`snippet` prints the console code; GM session of that page).
 - **Output** `quests/<book-slug>/<NN>-<adventure-slug>.quest.json`, the folder emptied first; a report per adventure
   (phases, read-aloud boxes, NPC names).
+- **Extras** `quests/_sources/<CODE>.extras.json` (`tools/lib/pack-extras.ts`, `applyExtras`): what the text can't
+  give, added by hand to the pack named by `pack` (its slug; none = every pack of the book). `handouts` (hidden; an
+  `image` path relative to `_sources` is embedded in `pack.files` under `/pack-files/<name>`, the key the import
+  replaces with the table's upload URL) and `maps` (`GameMap` fields; `quest` = the quest id the map is linked to,
+  else the first). An extras file is never read as a book.
 
 `parseBook` (pure, `tools/lib/adventure-parse.ts`) reads Catalyst's adventure layout from the flat page text:
 - pages are cleaned of the folio, the book name, dot leaders and « >> BOOK << » bands; tables of contents are skipped;
@@ -155,4 +160,6 @@ Aid: standalone convention adventures linked by their theme, each opening with t
 Splintered State 1 adventure (scenes 0-7, 39 NPCs), Lockdown 1 campaign (Beantown Bound, Trainyard Troubles, Digging
 Deeper, Bringing Down the House; 46 NPCs). 137 of the 162 NPCs carry weapons. 4 Sprawl Wilds blocks have no name in
 the text (two-column pages mixed in the index) and come out as « NPC n ». The other books only have adventure hooks.
-Maps are images in the PDFs: not in the text, so not in the packs.
+Maps are images in the PDFs: not in the text. The Lazarus copy of Splintered State has an extras file: the Fort Lewis
+Zoo and Brackhaven plans (p. 68-69) as handouts with their page images, and Brackhaven's 10th floor as a tile map
+(67×48, 35 doors with the Scene 7 maglocks, regions, lights) linked to the quest.

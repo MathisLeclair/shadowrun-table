@@ -38,7 +38,8 @@ Books with adventures in this layout:
 - **Lockdown** (LCD): 4 adventures that follow each other, so **one campaign pack**: an act per adventure, and the
   book's whole Character Trove in the bestiary.
 
-Others have only adventure hooks, not adventures. Maps are images in the PDFs, so they are not in the packs.
+Others have only adventure hooks, not adventures. Maps are images in the PDFs, so the text gives none: add them with an
+extras file (below).
 
 ### 1. Get the book text
 
@@ -70,6 +71,22 @@ node tools/adventure-packs.ts build
 Each book gets its own folder (`quests/sprawl-wilds/`), rewritten on each build. The report lists every adventure:
 phases, read-aloud boxes and NPCs. Check the NPC names: a few blocks have no name in the text and show as `NPC 3`
 (rename them in the bestiary after the import).
+
+**Extras: maps and handout pictures.** `_sources/<CODE>.extras.json` adds what the text can't give to one pack, on
+every build:
+
+```json
+{
+  "pack": "splintered-state",
+  "handouts": [{ "title": "Fort Lewis Zoo — map", "body": "📖 SPS p. 68", "image": "assets/sps-fort-lewis-zoo.png" }],
+  "maps": [{ "name": "Brackhaven — 10th floor", "quest": "q1", "theme": "corp", "tiles": ["#####", "#..D#", "#####"], "doors": [] }]
+}
+```
+
+- `pack`: the pack's file name without its number (leave it out for every pack of the book).
+- `handouts`: hidden until you reveal them. `image` is a picture in `_sources` (e.g. a PDF page saved as PNG); it is
+  embedded in the pack and copied to the table's uploads on import.
+- `maps`: tile maps (the map editor's format: `tiles`, `doors`, `regions`, `lights`…), linked to quest `quest`.
 
 ### 3. Use them
 

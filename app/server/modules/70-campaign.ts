@@ -63,7 +63,8 @@ function docRef(v: unknown): string {
 function imageUrl(v: unknown): string {
   const s = str(v, 500).trim();
   if (!s) return '';
-  return /^(\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
+  // /uploads/… (legacy table), /t/<slug>/uploads/… (every other table), imported assets, or a web image.
+  return /^((\/t\/[a-z0-9-]+)?\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
 }
 
 export function normAct(a: Raw = {}, uid: Uid): CampaignAct {

@@ -273,6 +273,15 @@ test('build: rulebook index + library.json in quests/_sources → one folder of 
     fs.writeFileSync(path.join(dir, '_sources', 'library.json'), JSON.stringify({ books: [{ code: 'TM', name: 'Test Missions', offset: 2 }] }));
     fs.mkdirSync(path.join(dir, 'test-missions'));
     fs.writeFileSync(path.join(dir, 'test-missions', '09-stale.quest.json'), '{}');
+    // Hand-made extras: a handout with its picture and a tile map, for the second mission only.
+    fs.mkdirSync(path.join(dir, '_sources', 'assets'));
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    fs.writeFileSync(path.join(dir, '_sources', 'assets', 'tm-plan.png'), png);
+    fs.writeFileSync(path.join(dir, '_sources', 'TM.extras.json'), JSON.stringify({
+      pack: 'second-wind',
+      handouts: [{ title: 'Warehouse plan', body: 'The plan. 📖 TM p. 3', image: 'assets/tm-plan.png' }],
+      maps: [{ id: 'wh', name: 'Warehouse', tiles: ['#####', '#..D#', '#####'], doors: [{ id: 'd1', x: 3, y: 1, state: 'locked', kind: 'door', lock: { kind: 'cardreader', rating: 3 } }], theme: 'industrial' }],
+    }));
     const run = () =>
       execFileSync(process.execPath, [...process.execArgv, 'tools/adventure-packs.ts', 'build'], {
         cwd: path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
@@ -280,12 +289,23 @@ test('build: rulebook index + library.json in quests/_sources → one folder of 
         encoding: 'utf8',
       });
     const out = run();
+    assert.doesNotMatch(out, /TMEXTRAS/, 'an extras file is not a book');
     assert.match(out, /TM — Test Missions: 2 pack\(s\) in quests\/test-missions\//);
     assert.deepEqual(fs.readdirSync(path.join(dir, 'test-missions')).sort(), ['01-first-blood.quest.json', '02-second-wind.quest.json']);
     const pack = checkPack(JSON.parse(fs.readFileSync(path.join(dir, 'test-missions', '01-first-blood.quest.json'), 'utf8')));
     // Array index 2 = PDF page 3 = printed page 1 (offset 2).
     assert.equal(pack.meta.source, 'Test Missions, p. 1-4', 'printed pages from library.json');
     assert.equal(pack.templates.length, 2);
+    assert.equal(pack.maps.length, 0, 'extras only go to the pack they name');
+    assert.match(out, /second-wind: \+ 1 handout\(s\), 1 map\(s\) from TM\.extras\.json/);
+    const two = checkPack(JSON.parse(fs.readFileSync(path.join(dir, 'test-missions', '02-second-wind.quest.json'), 'utf8')));
+    const ho = two.handouts.find((h) => h.title === 'Warehouse plan')!;
+    assert.equal(ho.image, '/pack-files/tm-plan.png');
+    assert.deepEqual(ho.revealedTo, []);
+    assert.deepEqual(two.files['/pack-files/tm-plan.png'], { name: 'tm-plan.png', data: png.toString('base64') });
+    assert.equal(two.maps.length, 1);
+    assert.deepEqual([two.maps[0].id, two.maps[0].width, two.maps[0].height, two.maps[0].doors[0].lock?.rating], ['wh', 5, 3, 3]);
+    assert.deepEqual(two.quests[0].maps, ['wh'], 'the map is linked to the quest');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

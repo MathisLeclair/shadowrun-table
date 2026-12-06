@@ -10,11 +10,13 @@
 //       (runtime/books/index/<CODE>.json, with runtime/books/library.json beside it for the printed page numbers) —
 //       and writes quests/<book>/<NN-adventure>.quest.json (parse rules: tools/lib/adventure-parse.ts). No CODE: every
 //       book in _sources. The packs hold the book's own text: they are for your table only.
+//       quests/_sources/<CODE>.extras.json, if any, adds handouts with pictures and tile maps (tools/lib/pack-extras.ts).
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bookFromIndex, parseBook, type BookText, type Catalog } from './lib/adventure-parse.ts';
+import { applyExtras, extrasFor, type PackExtras } from './lib/pack-extras.ts';
 import { pdfToPrinted } from '../server/lib/books/offsets.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -124,7 +126,7 @@ function build(): void {
   const to = Number(opt('to', '0')) || Infinity;
   let codes = args.map(cleanCode).filter(Boolean);
   if (!codes.length) {
-    const names = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'library.json').map((f) => cleanCode(f.slice(0, -5))) : []);
+    const names = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'library.json' && !f.endsWith('.extras.json')).map((f) => cleanCode(f.slice(0, -5))) : []);
     codes = [...new Set([...names(SOURCES), ...names(path.join(SOURCES, 'index'))])];
     if (!codes.length) throw new Error('quests/_sources is empty: see quests/README.md');
   }
@@ -144,10 +146,17 @@ function build(): void {
     const dir = path.join(QUESTS, result.folder);
     fs.mkdirSync(dir, { recursive: true });
     for (const old of fs.readdirSync(dir).filter((f) => f.endsWith('.quest.json'))) fs.rmSync(path.join(dir, old));
-    result.packs.forEach((pack, i) => {
+    const extrasFile = path.join(SOURCES, `${code}.extras.json`);
+    const extras = fs.existsSync(extrasFile) ? (JSON.parse(fs.readFileSync(extrasFile, 'utf8')) as PackExtras) : null;
+    const readFile = (rel: string) => fs.readFileSync(path.resolve(SOURCES, rel));
+    result.packs.forEach((raw, i) => {
+      const more = extrasFor(extras, result.slugs[i]);
+      const pack = more ? applyExtras(raw, more, readFile) : raw;
+      if (more) result.report.push(`${result.slugs[i]}: + ${more.handouts?.length || 0} handout(s), ${more.maps?.length || 0} map(s) from ${code}.extras.json`);
       const name = `${String(i + 1).padStart(2, '0')}-${result.slugs[i]}.quest.json`;
       fs.writeFileSync(path.join(dir, name), JSON.stringify(pack, null, 1) + '\n');
     });
+    if (extras?.pack && !result.slugs.includes(extras.pack)) result.report.push(`${code}.extras.json: no pack « ${extras.pack} » (${result.slugs.join(', ')})`);
     console.log(`${code} — ${book.name}: ${result.packs.length} pack(s) in quests/${result.folder}/`);
     for (const line of result.report) console.log(`  ${line}`);
   }
