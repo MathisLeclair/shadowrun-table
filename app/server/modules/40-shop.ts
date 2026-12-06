@@ -33,7 +33,7 @@ import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
-  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount,
+  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount, ShopBundle, ShopBundleItem,
 } from '../../shared/types.ts';
 
 /** Catalog entries, owned items and their sub-items are read generically here (fields differ per catalog file / actor list). */
@@ -153,6 +153,7 @@ function defaults(): ShopState {
     fenceRating: 3,
     fences: [],
     discounts: [],
+    bundles: [],
   };
 }
 
@@ -1023,6 +1024,11 @@ function applyFence(ctx: ActionContext, actor: ShopActor, order: ShopOrder): voi
   notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
 }
 
+/** Price of a bundle from the sum of its items: fixed, or that sum minus a percentage (rounded to the nuyen). */
+function bundlePrice(b: Pick<ShopBundle, 'price'>, sum: number): number {
+  return b.price.kind === 'percent' ? Math.max(0, Math.round(sum * (100 - b.price.value) / 100)) : Math.max(0, Math.round(b.price.value));
+}
+
 // ---------------------------------------------------------------------------
 // Martial arts (karma; Run & Gun p.128 — a style includes its first technique)
 // ---------------------------------------------------------------------------
@@ -1232,6 +1238,14 @@ interface SetAccessoryPayload {
   equipped?: boolean;
   mount?: string;
 }
+interface BundlePayload {
+  bundle?: Partial<ShopBundle> & { items?: Array<Partial<ShopBundleItem>> };
+}
+interface BuyBundlePayload {
+  actorId?: ActorId;
+  bundleId?: string;
+  account?: unknown;
+}
 interface ResolvePayload {
   orderId?: string;
   approve?: boolean;
@@ -1417,6 +1431,7 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.availTests)) shop.availTests = [];
     if (!Array.isArray(shop.fences)) shop.fences = [];
     if (!Array.isArray(shop.discounts)) shop.discounts = [];
+    if (!Array.isArray(shop.bundles)) shop.bundles = [];
     if (!SALE_APPROVALS.includes(shop.saleApproval)) shop.saleApproval = d.saleApproval;
     if (!AVAIL_TEST_MODES.includes(shop.availTest)) shop.availTest = d.availTest;
     if (!Array.isArray(shop.removedSeedIds)) shop.removedSeedIds = [];
@@ -2066,6 +2081,87 @@ const mod: ServerModule = {
       },
     },
 
+    // Bundles (#174). GM: { bundle: { id?, name, notes?, items: [{ ref, qty, rating?, grade? }], price: { kind, value },
+    // stock, hidden?, forActorIds? } } creates (no id) or replaces one → { id }.
+    'shop/saveBundle': {
+      role: 'gm',
+      handler(ctx: ActionContext, { bundle }: BundlePayload) {
+        const b = bundle && typeof bundle === 'object' ? bundle : {};
+        const shop = ctx.state.shop;
+        const old = b.id ? shop.bundles.find((x) => x.id === b.id) : null;
+        if (b.id && !old) return ctx.fail('Bundle not found');
+        const raw = Array.isArray(b.items) ? b.items : [];
+        if (raw.length < 2) ctx.fail('A bundle needs at least two items');
+        if (raw.length > 30) ctx.fail('Too many items (30 max)');
+        const items: ShopBundleItem[] = raw.map((x) => {
+          const ref = str(x?.ref, 120);
+          const special = ref.startsWith('special:') ? shop.specials.find((s) => `special:${s.id}` === ref) : null;
+          const entry = special ? null : INDEX.get(ref);
+          if (!special && !entry) ctx.fail('Item not in the catalog');
+          if (entry && (isUpgradeFile(entry.file) || entry.file === 'lifestyles')) ctx.fail('{item} cannot go in a bundle', { item: itemName(entry.item) });
+          const it: ShopBundleItem = { ref, qty: clampInt(x?.qty, 1, 999, 1), name: str(x?.name, 120) || (special ? special.name : itemName(entry!.item)) };
+          if (x?.rating !== undefined && x.rating !== null) it.rating = clampInt(x.rating, 1, 1000, 1);
+          if (x?.grade) it.grade = str(x.grade, 20) as ShopBundleItem['grade'];
+          return it;
+        });
+        const kind = b.price?.kind === 'percent' ? 'percent' : 'fixed';
+        const value = kind === 'percent' ? clampInt(b.price?.value, 1, 99, 10) : clampInt(b.price?.value, 0, 100_000_000, 0);
+        const stock = b.stock === null || b.stock === undefined || (b.stock as unknown) === '' ? null : clampInt(b.stock, 0, 9999, 1);
+        const actors = ctx.state.actors || {};
+        const next: ShopBundle = {
+          id: old?.id || ctx.uid('bnd'), name: str(b.name, 120) || ctx.t(tk('Bundle')), items, price: { kind, value }, stock,
+          ...(str(b.notes, 1000) ? { notes: str(b.notes, 1000) } : {}),
+          ...(b.hidden ? { hidden: true } : {}),
+          ...(Array.isArray(b.forActorIds) && b.forActorIds.length ? { forActorIds: b.forActorIds.map((id) => str(id, 80) as ActorId).filter((id) => actors[id]) } : {}),
+        };
+        if (old) shop.bundles[shop.bundles.indexOf(old)] = next;
+        else shop.bundles.push(next);
+        return { id: next.id };
+      },
+    },
+
+    // GM: { id }
+    'shop/removeBundle': {
+      role: 'gm',
+      handler(ctx: ActionContext, { id }: { id?: string }) {
+        const shop = ctx.state.shop;
+        if (!shop.bundles.some((b) => b.id === id)) return ctx.fail('Bundle not found');
+        shop.bundles = shop.bundles.filter((b) => b.id !== id);
+        return { ok: true };
+      },
+    },
+
+    // Buy a bundle at once: { actorId, bundleId, account? } → { orderId, total }. No availability test, no approval.
+    'shop/buyBundle': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, bundleId, account }: BuyBundlePayload) {
+        const actor = getActor(ctx, actorId);
+        const shop = ctx.state.shop;
+        if (!ctx.isGM && !shop.open) ctx.fail('Cabana can’t be reached right now');
+        const b = shop.bundles.find((x) => x.id === bundleId);
+        if (!b || (!ctx.isGM && (b.hidden || (b.forActorIds?.length && !b.forActorIds.includes(actor.id))))) return ctx.fail('Bundle not found');
+        if (b.stock !== null && b.stock < 1) ctx.fail('{item} is sold out', { item: b.name });
+        const acc = askedAccount(ctx, actor, account);
+        const lines = resolveLines(ctx, actor, b.items.map(({ name, ...x }) => x as CartLine));
+        checkStock(ctx, lines);
+        checkEssence(ctx, actor, lines);
+        const sum = lines.reduce((s, l) => s + (l.unitCost ?? 0) * l.qty, 0);
+        const total = bundlePrice(b, sum);
+        // Each line's recorded price (resale value) takes its share of the bundle price.
+        const ratio = sum > 0 ? total / sum : 0;
+        for (const l of lines) if (l.unitCost !== null && l.unitCost !== undefined) l.unitCost = Math.round(l.unitCost * ratio * 100) / 100;
+        checkFunds(ctx, actor, total, acc);
+        const order: ShopOrder = {
+          id: ctx.uid('ord'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'buy',
+          items: lines, total, status: 'done', bundle: b.name, ...(total ? { account: acc } : {}),
+        };
+        const notes = applyOrder(ctx, actor, order);
+        pushOrder(shop, order);
+        if (b.stock !== null) b.stock = Math.max(0, b.stock - 1);
+        return { status: 'done', orderId: order.id, total, notesI18n: notes };
+      },
+    },
+
     // GM: { id, patch: {...fields} }
     'shop/updateSpecial': {
       role: 'gm',
@@ -2215,6 +2311,7 @@ const mod: ServerModule = {
       const a = fullState.actors?.[id];
       if (a) view.shop.contactSearch[id] = (Array.isArray(a.contacts) ? a.contacts : []).filter((c) => c?.id && c.name).map((c) => contactInfo(fullState, c));
     }
+    view.shop.bundles = (view.shop.bundles || []).filter((b) => !b.hidden && (!b.forActorIds?.length || b.forActorIds.some((id) => mine.has(id))));
     view.shop.specials = (view.shop.specials || [])
       .filter((s) => !s.hidden && (!s.forActorIds?.length || s.forActorIds.some((id) => mine.has(id))))
       .map(({ gmNotes, ...s }) => s);

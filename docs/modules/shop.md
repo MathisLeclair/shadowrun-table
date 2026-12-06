@@ -4,9 +4,9 @@
 |---|---|
 | server | `server/modules/40-shop.ts` (owner of `state.shop`) |
 | rules | `client/modules/shop/rules.ts` (pure, shared with the server and the character creator) |
-| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart) |
+| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart, `Bundles.tsx`: bundles) |
 | catalog | `data/catalog/*.json` built by `tools/build-catalog.ts` (`npm run build:catalog`) |
-| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing, GM deals) |
+| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing, GM deals, bundles) |
 
 Upgrades (accessories, armor / vehicle mods, lifestyle options, martial arts): [shop-upgrades.md](shop-upgrades.md).
 Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delivery, legality, sell rate):
@@ -25,6 +25,7 @@ say:
 - `specials` = GM-curated items / fixer deals (`{ id, name, category, cost, avail, stock, notes, stats?, catalogRef? }`).
 - `orders[].kind`: 'buy'|'sell'|'give'|'karma'|'fence'; `status`: 'pending'|'approved'|'denied'|'done'|'cancelled'; lines may
   carry `target`, `mount`, `subId`, `karma`, `techniqueIds`, `availTest`, `surcharge`; `flags` (e.g. `rent`), `gmNote`.
+- `bundles`: several items sold together (below); players see the ones not hidden and meant for them.
 - `discounts` (max 300, used ones dropped first; players see their actors' only): GM deals on a runner's cart, below.
 - `availTests` (max 300; players see their actors' only); `restored` (historic Chummer upgrades already restored, GM
   view only); `contactSearch` (player view only, below).
@@ -77,6 +78,21 @@ not per cart: it applies to whatever that runner buys next.
   struck-through line prices and a « Deals −x » row in the total. The GM opens the cart of the selected runner and adds
   a deal: % or ¥, value, « Whole cart » or one item of that cart (the GM's own cart for that runner: put the item in it
   first), optional label; ✕ withdraws one.
+
+## Bundles
+
+`ShopBundle` in types.ts: `{ id, name, notes?, items: [{ ref, qty, rating?, grade?, name }], price: { kind:
+'fixed'|'percent', value }, stock: number|null, hidden?, forActorIds? }` (#174). A fixed price is the bundle's price in
+nuyen; a percent one (1-99) comes off the sum of the items' current shop prices (markup included).
+- `'shop/saveBundle' { bundle }` (GM): creates (no `id`) or replaces one → `{ id }`. 2 to 30 items, catalog ids or
+  `special:<id>`; no upgrades (they need a target item) or lifestyles. `stock: null` = unlimited.
+- `'shop/removeBundle' { id }` (GM).
+- `'shop/buyBundle' { actorId, bundleId, account? }` (owner or GM): bought **at once**, no availability test and no
+  approval (the GM chose what goes in it); stock and Essence are still checked. Each line's `unitCost` is scaled by
+  bundle price / sum (resale value). The order is a `buy` with `bundle: <name>`; the stock goes down by one.
+- UI: bundle cards at the top of « Cabana’s deals » (contents, struck sum, price, stock, account, Buy; GM: ✎ / ✕). The
+  GM makes one from the cart (« Save as a bundle… »: name, quantities, % off or fixed price, stock, hidden), which
+  empties the cart.
 
 ## Orders, selling, events
 

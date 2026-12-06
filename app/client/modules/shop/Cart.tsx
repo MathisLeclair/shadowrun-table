@@ -12,6 +12,7 @@ import { needsAvailTest, matchAvailTests, overpaySurcharge, applyDiscounts } fro
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import CartDeals, { openDeals } from './Deals.tsx';
+import { BundleEditor, bundleItemsFromCart } from './Bundles.tsx';
 import type { Actor, GameView, I18nEntry } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PricedLine, ShopCatalog, ShopEntry } from './types.ts';
 
@@ -71,11 +72,12 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
   const isGM = game.me.role === 'gm';
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useAccount(actor);
+  const [bundling, setBundling] = useState(false);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !bundling && onClose();
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
-  }, [onClose]);
+  }, [onClose, bundling]);
 
   const priced = pricedCart(lines, catalog, game, actor);
   const blocked = priced.filter((p) => p.missing || !p.st?.ok || p.stockOut);
@@ -249,6 +251,9 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                   <Button className="grow" disabled={busy || priced.some((p) => p.missing || p.stockOut)} onClick={() => checkout('give')}>
                     {t('Give (free)')}
                   </Button>
+                  <Button small disabled={bundleItemsFromCart(lines).length < 2} title={t('Sell these items together at a fixed price or a discount (« Cabana’s deals »).')} onClick={() => setBundling(true)}>
+                    {t('Save as a bundle…')}
+                  </Button>
                 </>
               )}
               <Button variant="ghost" small onClick={() => setCart(actor.id, [])}>
@@ -258,6 +263,16 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
           </footer>
         )}
       </aside>
+      {bundling && (
+        <BundleEditor
+          game={game}
+          actor={actor}
+          catalog={catalog}
+          bundle={{ items: bundleItemsFromCart(lines) }}
+          onClose={() => setBundling(false)}
+          onSaved={() => setCart(actor.id, [])}
+        />
+      )}
     </div>,
     document.body,
   );

@@ -8,9 +8,10 @@ import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useM
 import { skillIndex, entrySkills, actorSkillRatings, skillOptions, matchSkill, NO_SKILL } from './skills.ts';
 import ItemDetail from './ItemDetail.tsx';
 import MartialArts from './MartialArts.tsx';
-import type { Actor, CatalogEntry, GameView, ShopState } from '../../../shared/types.ts';
+import type { Actor, CatalogEntry, GameView, ShopBundle, ShopState } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, PriceQuote, ShopCatalog, ShopEntry } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { BundleCard, BundleEditor } from './Bundles.tsx';
 
 const PAGE = 40;
 
@@ -97,18 +98,20 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   const narrow = useMedia('(max-width: 760px)');
   const wide = useMedia('(min-width: 1180px)');
   const specials = shop.specials || [];
+  const bundles = shop.bundles || [];
+  const [editBundle, setEditBundle] = useState<ShopBundle | null>(null);
   const martial = useMartialCatalog<CatalogEntry<'martialarts'>>();
 
   const sections = useMemo(() => {
     const list: Section[] = [];
-    if (specials.length || isGM) list.push({ id: 'specials', label: tk('Cabana’s deals'), icon: '★', files: [] });
+    if (specials.length || bundles.length || isGM) list.push({ id: 'specials', label: tk('Cabana’s deals'), icon: '★', files: [] });
     for (const s of STORE_SECTIONS as Section[]) {
       if (!isGM && s.files.length && s.files.every((f) => shop.categories?.[f as keyof ShopState['categories']] === false)) continue;
       list.push(s);
     }
     list.push({ id: 'all', label: tk('Whole catalog'), icon: '⌕', files: [] });
     return list;
-  }, [specials.length, isGM, shop.categories]);
+  }, [specials.length, bundles.length, isGM, shop.categories]);
 
   const [section, setSectionRaw] = useState<string>(memo.section && sections.some((s) => s.id === memo.section) ? memo.section : sections[0]?.id || 'weapons');
   const [categoryRaw, setCategoryRaw] = useState(memo.category);
@@ -255,7 +258,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
     for (const e of catalog?.entries || []) if (isGM || shop.categories?.[e.file] !== false) c[e.section] = (c[e.section] || 0) + 1;
     return c;
   }, [catalog, isGM, shop.categories]);
-  const sectionCount = (s: Section) => (s.id === 'specials' ? specials.length : s.id === 'martialarts' ? (martial ? martial.length : null) : s.id === 'all' ? null : counts[s.id] || 0);
+  const sectionCount = (s: Section) => (s.id === 'specials' ? specials.length + bundles.length : s.id === 'martialarts' ? (martial ? martial.length : null) : s.id === 'all' ? null : counts[s.id] || 0);
 
   if (!catalog) return <div className="shop-loading">{t('Connecting to Cabana’s catalog…')}</div>;
 
@@ -350,7 +353,11 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   const list =
     section === 'specials' ? (
       <div className="shop-specials">
-        {!shown.length && (
+        {bundles.map((b) => (
+          <BundleCard key={b.id} game={game} actor={actor} catalog={catalog} bundle={b} onEdit={setEditBundle} />
+        ))}
+        {editBundle && <BundleEditor game={game} actor={actor} catalog={catalog} bundle={editBundle} onClose={() => setEditBundle(null)} />}
+        {!shown.length && !bundles.length && (
           <Empty>{isGM ? t('No deals. Create one from an item (« + Cabana deal ») or in the « Cabana’s deals » tab.') : t('Cabana has nothing special for you right now.')}</Empty>
         )}
         {shown.map((r) => {

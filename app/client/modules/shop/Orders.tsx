@@ -244,6 +244,7 @@ export default function Orders({ game, actor }: OrdersProps) {
                   <td className="small">{kindLabel(o.kind)}</td>
                   <td className="small">{game.actors?.[o.actorId]?.name || '—'}</td>
                   <td className="small">
+                    {o.bundle ? <b>📦 {o.bundle}: </b> : null}
                     {o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
                     {o.gmNote ? <div className="faint">« {o.gmNote} »</div> : null}
                   </td>
