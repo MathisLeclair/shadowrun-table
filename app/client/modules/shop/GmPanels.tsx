@@ -1,31 +1,60 @@
-// GM-only panels: shop settings and the fixer specials editor (« Offres de Cabana »).
+// GM-only panels: settings of the selected shop (name, who sees it, rules) and its deals editor.
 import { useState } from 'react';
 import { Button, Badge, Empty, Panel, Field, TextInput, NumberInput, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { t, skillLabel } from '../../lib/i18n.ts';
+import { t, tIfKnown, skillLabel } from '../../lib/i18n.ts';
 import { SKILLS } from '/shared/sr5.ts';
 import { SHOP_FILES, FILE_LABELS, GRADE_IDS, UPGRADE_FILES } from './rules.ts';
-import { nuyen, gradeLabel } from './common.tsx';
-import type { Actor, CatalogFile, GameView, ShopSpecial, ShopState } from '../../../shared/types.ts';
+import { nuyen, gradeLabel, currentStore, setStoreId } from './common.tsx';
+import type { Actor, CatalogFile, GameView, ShopSpecial, ShopState, ShopStore } from '../../../shared/types.ts';
 import type { LooseStats } from './types.ts';
 
-/** Settings patch of 'shop/updateSettings' (categories are merged by the server). */
-type SettingsPatch = Partial<Omit<ShopState, 'categories'>> & { categories?: Partial<Record<CatalogFile, boolean>> };
-const settings = (patch: SettingsPatch) => send('shop/updateSettings', patch).catch(() => {});
+/** Settings patch of 'shop/updateSettings' (categories are merged by the server; fenceRating is table-wide). */
+type SettingsPatch = Partial<Omit<ShopStore, 'categories' | 'id' | 'specials'>> & Pick<Partial<ShopState>, 'fenceRating'> & { categories?: Partial<Record<CatalogFile, boolean>> };
 /** Shop section label ('weapons' → « Armes »), translated. */
 const fileLabel = (f: string) => ((FILE_LABELS as Record<string, string>)[f] ? t((FILE_LABELS as Record<string, string>)[f]) : f);
 const SHOP_FILE_LIST = SHOP_FILES as CatalogFile[];
 
 export function SettingsPanel({ game }: GameProps) {
-  const s: Partial<ShopState> = game.shop || {};
+  const s: Partial<ShopStore> = currentStore(game) || {};
+  const stores = game.shop?.stores || [];
+  const settings = (patch: SettingsPatch) => send('shop/updateSettings', { storeId: s.id, ...patch }).catch(() => {});
+  const pcs = Object.values(game.actors || {}).filter((a): a is Actor => a.type === 'pc' && !(a as Actor).retired);
+  const forIds = s.forActorIds || [];
+  const remove = async () => {
+    if (!(await confirmAction(t('Remove the shop « {name} » and its deals? Pending orders stay in the list.', { name: s.name || '' })))) return;
+    try {
+      await send('shop/removeStore', { storeId: s.id });
+      setStoreId(stores.find((x) => x.id !== s.id)?.id || '');
+      toast(t('Shop removed'), 'info');
+    } catch {}
+  };
   return (
     <div className="shop-settings grid-2">
       <Panel title={t('Shop')}>
         <div className="col gap-l">
-          <Toggle value={s.open} onChange={(v) => settings({ open: v })} label={s.open ? t('Open — Cabana answers') : t('Closed — Cabana can’t be reached')} />
           <div className="row wrap gap-l">
-            <Field label={t('Cabana’s markup (%)')} hint={t('Applied to catalog prices (not to deals)')}>
+            <Field label={t('Name')}>
+              <TextInput value={s.name || ''} onChange={(v) => v.trim() && settings({ name: v })} maxLength={80} />
+            </Field>
+            <Button small variant="danger" disabled={stores.length < 2} title={stores.length < 2 ? t('The last shop cannot be removed') : ''} onClick={remove}>
+              {t('Remove this shop')}
+            </Button>
+          </div>
+          <Field label={t('Tagline (seen by players)')}>
+            <TextInput value={s.tagline ? tIfKnown(s.tagline) : ''} onChange={(v) => settings({ tagline: v })} maxLength={300} placeholder={t('« Tell me what you need, sweetie. »')} />
+          </Field>
+          <div className="row wrap gap-s">
+            <span className="field-label">{t('Seen by')}</span>
+            {pcs.map((a) => (
+              <Toggle key={a.id} value={forIds.includes(a.id)} onChange={(v) => settings({ forActorIds: v ? [...forIds, a.id] : forIds.filter((x) => x !== a.id) })} label={a.name} />
+            ))}
+            {!forIds.length && <span className="faint small">{t('every runner')}</span>}
+          </div>
+          <Toggle value={s.open} onChange={(v) => settings({ open: v })} label={s.open ? t('Open — {shop} answers', { shop: s.name || '' }) : t('Closed — {shop} can’t be reached', { shop: s.name || '' })} />
+          <div className="row wrap gap-l">
+            <Field label={t('Markup (%)')} hint={t('Applied to catalog prices (not to deals)')}>
               <NumberInput value={s.markup} min={-90} max={500} step={5} onChange={(v) => settings({ markup: v })} />
             </Field>
             <Field label={t('Resale rate (%)')} hint={t('Share of the price paid given back to the runner')}>
@@ -80,8 +109,8 @@ export function SettingsPanel({ game }: GameProps) {
                 ]}
               />
             </Field>
-            <Field label={t('Default fence buyer (Professional Rating)')} hint={t('Haggle: buyer’s pool 2 × PR + 2, Social limit PR + 3')}>
-              <NumberInput value={s.fenceRating ?? 3} min={0} max={12} onChange={(v) => settings({ fenceRating: v })} />
+            <Field label={t('Default fence buyer (Professional Rating)')} hint={t('Every shop · haggle: buyer’s pool 2 × PR + 2, Social limit PR + 3')}>
+              <NumberInput value={game.shop?.fenceRating ?? 3} min={0} max={12} onChange={(v) => settings({ fenceRating: v })} />
             </Field>
           </div>
         </div>
@@ -92,7 +121,7 @@ export function SettingsPanel({ game }: GameProps) {
             <Toggle key={f} value={s.categories?.[f] !== false} onChange={(v) => settings({ categories: { [f]: v } })} label={fileLabel(f)} />
           ))}
         </div>
-        <div className="faint small">{t('Cabana’s deals stay visible even if their section is closed.')}</div>
+        <div className="faint small">{t('The shop’s deals stay visible even if their section is closed.')}</div>
       </Panel>
     </div>
   );
@@ -230,11 +259,12 @@ function SpecialEditor({ sp, game }: { sp: ShopSpecial; game: GameView }) {
 }
 
 export function SpecialsPanel({ game }: GameProps) {
-  const specials = game.shop?.specials || [];
+  const store = currentStore(game);
+  const specials = store?.specials || [];
   const [open, setOpen] = useState<string | null>(null);
   const create = async () => {
     try {
-      const r = await send<{ id?: string }>('shop/addSpecial', { special: { name: t('New deal'), category: t('Miscellaneous'), file: 'gear', cost: 0, avail: '0', stock: 1, hidden: true } });
+      const r = await send<{ id?: string }>('shop/addSpecial', { storeId: store?.id, special: { name: t('New deal'), category: t('Miscellaneous'), file: 'gear', cost: 0, avail: '0', stock: 1, hidden: true } });
       setOpen(r?.id || null);
     } catch {}
   };
@@ -250,7 +280,7 @@ export function SpecialsPanel({ game }: GameProps) {
     <div className="shop-specials-admin">
       <div className="row spread wrap">
         <div className="muted small">
-          {t('Deals are bargains prepared by Cabana: fixed prices, limited stock, no availability limit. To start from a catalog item, use « + Cabana deal » on its card.')}
+          {t('Deals are bargains prepared by {shop}: fixed prices, limited stock, no availability limit. To start from a catalog item, use « + Deal » on its card.', { shop: store?.name || '' })}
         </div>
         <Button variant="primary" onClick={create}>
           {t('+ New deal')}

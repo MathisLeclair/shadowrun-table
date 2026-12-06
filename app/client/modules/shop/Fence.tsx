@@ -6,7 +6,7 @@ import { Button, Badge, Empty, Panel, Select, TextInput, NumberInput, Toggle, co
 import { send } from '../../lib/net.ts';
 import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk } from '../../lib/i18n.ts';
-import { nuyen, ownedValue, timeAgo, FLAG_LABEL, FLAG_COLOR } from './common.tsx';
+import { nuyen, ownedValue, timeAgo, FLAG_LABEL, FLAG_COLOR, selectedStoreId } from './common.tsx';
 import { durText } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import type { Actor, FenceDeal, FenceMethod, GameView } from '../../../shared/types.ts';
@@ -212,7 +212,7 @@ export default function Fence({ game, actor, catalog, preset }: FenceProps) {
     setBusy(true);
     try {
       await send('shop/fence', {
-        actorId: actor.id, method, ...(needContact ? { contactId } : {}),
+        actorId: actor.id, storeId: selectedStoreId() || undefined, method, ...(needContact ? { contactId } : {}),
         items: chosen.map((r) => ({ list: r.list, itemId: r.it.id, ...(r.list === 'gear' && picked[r.key] ? { qty: picked[r.key] } : {}) })),
       });
       setPicked({});

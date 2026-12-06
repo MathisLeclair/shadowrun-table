@@ -2,11 +2,12 @@
 // GM: same storefront for any PC (sell / give), approval queue, specials editor, settings.
 import { useEffect, useState } from 'react';
 import './shop.css';
-import { Button, Tabs, Select, Badge, Empty } from '../../lib/ui.tsx';
+import { Button, Tabs, Select, Badge, Empty, promptText } from '../../lib/ui.tsx';
 import { useServerEvent, type GameProps } from '../../lib/net.ts';
 import { toast, useUI, setUI } from '../../lib/ui-store.ts';
-import { t } from '../../lib/i18n.ts';
-import { useShopCatalog, useCart, useShopActors, nuyen } from './common.tsx';
+import { t, tIfKnown } from '../../lib/i18n.ts';
+import { send } from '../../lib/net.ts';
+import { useShopCatalog, useCart, useShopActors, nuyen, useStore, setStoreId } from './common.tsx';
 import { pricedCart, cartDeals } from './Cart.tsx';
 import Storefront from './Storefront.tsx';
 import Cart from './Cart.tsx';
@@ -27,6 +28,22 @@ export default function ShopPage({ game }: GameProps) {
   const [tab, setTabRaw] = useState(memo.tab);
   const [actorId, setActorRaw] = useState(memo.actorId);
   const [cartOpen, setCartOpen] = useState(false);
+  const store = useStore(game);
+  const stores = game.shop?.stores || [];
+  // Keep the selection on a shop this user sees (a removed / hidden one falls back to the first).
+  useEffect(() => {
+    if (store) setStoreId(store.id);
+  }, [store?.id]);
+  const newStore = async () => {
+    const name = await promptText(t('Name of the new shop'), '');
+    if (!name?.trim()) return;
+    try {
+      const r = await send<{ id: string }>('shop/createStore', { name, copyFrom: store?.id });
+      if (r?.id) setStoreId(r.id);
+      setTab('settings');
+      toast(t('Shop « {name} » created: set it up in Settings', { name: name.trim() }), 'success');
+    } catch {}
+  };
   const setTab = (id: string) => {
     memo.tab = id;
     setTabRaw(id);
@@ -54,7 +71,7 @@ export default function ShopPage({ game }: GameProps) {
     'shop:resolved',
     (d: { status?: string; note?: string } | undefined) => {
       if (isGM) return;
-      if (d?.status === 'approved') toast(d.note ? t('Cabana confirms: order approved — « {note} »', { note: d.note }) : t('Cabana confirms: order approved'), 'success', 5000);
+      if (d?.status === 'approved') toast(d.note ? t('Order approved — « {note} »', { note: d.note }) : t('Order approved'), 'success', 5000);
       else if (d?.status === 'denied') toast(d.note ? t('Order denied — « {note} »', { note: d.note }) : t('Order denied'), 'warn', 6000);
     },
     [isGM]
@@ -68,6 +85,7 @@ export default function ShopPage({ game }: GameProps) {
   const pending = orders.filter((o) => o.status === 'pending').length + (game.shop?.trades || []).filter((d) => d.status === 'offered' && (isGM || d.actorId === actor?.id)).length;
 
   if (!game.shop) return <div className="page"><Empty>{t('Shop module unavailable.')}</Empty></div>;
+  if (!store) return <div className="page"><Empty>{t('No shop for your runners right now.')}</Empty></div>;
   if (!isGM && !actors.length) {
     return (
       <div className="page">
@@ -84,7 +102,7 @@ export default function ShopPage({ game }: GameProps) {
         { id: 'orders', label: t('Orders'), badge: pending || null },
         { id: 'loot', label: t('Loot'), badge: (game.loot?.pools || []).length || null },
         { id: 'fence', label: t('Fence') },
-        { id: 'specials', label: t('Cabana’s deals'), badge: (game.shop.specials || []).length || null },
+        { id: 'specials', label: t('{shop}’s deals', { shop: store.name }), badge: store.specials.length || null },
         { id: 'settings', label: t('Settings') },
       ]
     : [
@@ -101,10 +119,26 @@ export default function ShopPage({ game }: GameProps) {
     <div className="page shop-page">
       <div className="page-title shop-title">
         <div className="row wrap">
-          <h2>{t('Shop')}</h2>
-          <span className="muted small shop-fixer">{game.shop.open ? t('Perrine Cabana, fixer — « Tell me what you need, sweetie. »') : t('Cabana can’t be reached')}</span>
-          {!game.shop.open && <Badge color="red">{t('Closed')}</Badge>}
-          {isGM && game.shop.markup ? <Badge color="amber">{t('Markup {pct}%', { pct: `${game.shop.markup > 0 ? '+' : ''}${game.shop.markup}` })}</Badge> : null}
+          {stores.length > 1 || isGM ? (
+            <Select
+              className="shop-store-select"
+              value={store.id}
+              onChange={setStoreId}
+              title={t('Shop')}
+              options={stores.map((st) => ({ value: st.id, label: st.open ? st.name : `${st.name} · ${t('Closed')}` }))}
+            />
+          ) : (
+            <h2>{store.name}</h2>
+          )}
+          {isGM && (
+            <Button small variant="ghost" onClick={newStore} title={t('A new shop with this one’s settings, without its deals')}>
+              {t('+ Shop')}
+            </Button>
+          )}
+          <span className="muted small shop-fixer">{store.open ? (store.tagline ? tIfKnown(store.tagline) : '') : t('{shop} can’t be reached', { shop: store.name })}</span>
+          {!store.open && <Badge color="red">{t('Closed')}</Badge>}
+          {isGM && (store.forActorIds || []).length > 0 && <Badge color="magenta">{t('For {names}', { names: (store.forActorIds || []).map((id) => game.actors?.[id]?.name || '?').join(', ') })}</Badge>}
+          {isGM && store.markup ? <Badge color="amber">{t('Markup {pct}%', { pct: `${store.markup > 0 ? '+' : ''}${store.markup}` })}</Badge> : null}
         </div>
         <div className="row wrap shop-title-right">
           {(isGM || actors.length > 1) && (

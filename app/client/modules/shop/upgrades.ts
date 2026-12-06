@@ -3,7 +3,7 @@
 import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail } from './rules.ts';
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
 import { t, tk } from '../../lib/i18n.ts';
-import type { Actor, ShopState } from '../../../shared/types.ts';
+import type { Actor, ShopSettings } from '../../../shared/types.ts';
 import type { OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
 /** UPGRADE_FILES entry: the actor list it goes on and the sub-list of the target item. */
@@ -63,7 +63,7 @@ export function upgradePreview(
   entry: ShopEntry,
   actor: Actor | null | undefined,
   catalog: ShopCatalog | null | undefined,
-  shop: Partial<ShopState> | null | undefined,
+  shop: Partial<ShopSettings> | null | undefined,
   opts: UpgradeOpts = {},
   sim: Map<string, OwnedItem> = new Map()
 ): UpgradePreview {

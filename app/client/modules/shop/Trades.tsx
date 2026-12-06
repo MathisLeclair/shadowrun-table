@@ -5,7 +5,7 @@ import { Badge, Button, Empty, Modal, Select, TextInput, confirmAction } from '.
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t, tk } from '../../lib/i18n.ts';
-import { nuyen, ownedValue, timeAgo } from './common.tsx';
+import { nuyen, ownedValue, timeAgo, selectedStoreId } from './common.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import { itemLabel } from '../sheet/common.tsx';
 import { isUnarmed } from '../sheet/inventory.ts';
@@ -71,6 +71,7 @@ export function TradeComposer({ game, actor, catalog, lines, priced, onClose, on
     try {
       await send('shop/proposeTrade', {
         actorId: actor.id,
+        storeId: selectedStoreId() || undefined,
         give: lines.map(({ name, ...rest }) => rest),
         take: picked.map(([k, qty]) => {
           const [list, itemId] = k.split(':');
