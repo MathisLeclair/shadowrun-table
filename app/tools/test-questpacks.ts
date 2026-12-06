@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer, login, client, settle } from './test-client.ts';
+import { listLibrary } from '../server/lib/quest-pack.ts';
 import type { Actor, Campaign, QuestPack, QuestPackListing } from '../shared/types.ts';
 
 // The GM's own folder (SR_QUEST_DIR): packs at the top and one subfolder down; `_` and `.` entries are skipped.
@@ -246,9 +247,11 @@ try {
     const r = await call('GET', '/api/questpacks/library', tokC);
     assert.equal(r.status, 200);
     const packs = r.body.packs as QuestPackListing[];
+    // One card for the scenario: the table's language (table C is in English), both versions in `variants`.
     const en = packs.find((p) => p.id === 'stolen-cargo-en');
     assert.ok(en, 'stolen-cargo-en listed');
-    assert.ok(packs.some((p) => p.id === 'stolen-cargo-fr'));
+    assert.ok(!packs.some((p) => p.id === 'stolen-cargo-fr'), 'the French version is not a card of its own');
+    assert.deepEqual(en!.variants?.map((v) => [v.id, v.meta.lang, v.meta.title]), [['stolen-cargo-en', 'en', 'Stolen Cargo'], ['stolen-cargo-fr', 'fr', 'Cargaison volée']]);
     assert.equal(en!.meta.lang, 'en');
     assert.equal(en!.counts.quests, 2);
     const one = await call('GET', '/api/questpacks/library/stolen-cargo-en', tokC);
@@ -265,8 +268,28 @@ try {
     assert.equal(cargo.title, 'Recover the cargo');
     assert.equal(cargo.npcs.length, en!.counts.npcs);
     await rejects(gmC.send('questpack/importLibrary', { id: 'nope' }), /not found/);
+    // Any version can be imported by its own id.
+    const fr = await gmC.send<{ title: string }>('questpack/importLibrary', { id: 'stolen-cargo-fr' });
+    assert.equal(fr.title, 'Cargaison volée');
     await rejects(pC.send('questpack/importLibrary', { id: 'stolen-cargo-en' }), /GM/);
     assert.equal((await call('GET', '/api/questpacks/library', playerTokC)).status, 403);
+  });
+
+  await test('library languages: a French table gets the French version first; a suffix that is not the pack’s language is no version', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-qp-lang-'));
+    try {
+      const write = (name: string, lang: string, title: string) => fs.writeFileSync(path.join(dir, `${name}.quest.json`), JSON.stringify({ ...builtIn, meta: { ...builtIn.meta, lang, title } }));
+      write('heist-en', 'en', 'Heist');
+      write('heist-fr', 'fr', 'Casse');
+      write('notes-fr', 'en', 'Notes'); // « -fr » but written in English: on its own
+      const src = [{ dir, prefix: '', local: false }];
+      const fr = listLibrary(src, 'fr');
+      assert.deepEqual(fr.map((p) => [p.id, p.meta.title, (p.variants || []).length]), [['heist-fr', 'Casse', 2], ['notes-fr', 'Notes', 0]]);
+      assert.equal(listLibrary(src, 'en')[0].id, 'heist-en');
+      assert.equal(listLibrary(src)[0].id, 'heist-en', 'no table language: the first version');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   await test('your packs: the SR_QUEST_DIR folder is listed first, one subfolder deep, `_` and `.` skipped', async () => {

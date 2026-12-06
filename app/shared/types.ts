@@ -2919,6 +2919,11 @@ export interface QuestPackListing {
   local: boolean;
   /** Subfolder of your folder ('' = top level), e.g. one per book. */
   folder: string;
+  /**
+   * The same scenario in other languages (`<name>-<lang>.quest.json` beside each other, each `meta.lang` matching):
+   * one listing, its own fields those of the table's language, every version here (this one included). Absent: one language.
+   */
+  variants?: Array<{ id: string; meta: QuestPackMeta; counts: QuestPackCounts }>;
 }
 export interface QuestPackCounts {
   acts: number;

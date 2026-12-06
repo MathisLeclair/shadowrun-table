@@ -302,6 +302,33 @@ function ExportPanel({ game }: { game: GameView }) {
   );
 }
 
+/** A library pack; a scenario written in several languages shows one card with a language switch (the table's first). */
+function LibraryCard({ pack, lang, onImport }: { pack: QuestPackListing; lang?: string; onImport: (p: Pick<QuestPackListing, 'id' | 'meta' | 'counts'>) => void }) {
+  const [id, setId] = useState(pack.id);
+  const variants = pack.variants || [];
+  const v = variants.find((x) => x.id === id) || pack;
+  return (
+    <div className={cx('qp-card', v.meta.lang !== lang && 'qp-other-lang')}>
+      <div className="qp-card-head">
+        <h3>{v.meta.title}</h3>
+        {variants.length > 1 && (
+          <div className="qp-langs" role="group" aria-label={t('Language')}>
+            {variants.map((x) => (
+              <button key={x.id} type="button" className={cx('qp-lang', x.id === v.id && 'on')} aria-pressed={x.id === v.id} onClick={() => setId(x.id)}>
+                {x.meta.lang.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        )}
+        <Button small variant="primary" onClick={() => onImport(v)}>
+          {t('Import')}
+        </Button>
+      </div>
+      <PackMeta meta={v.meta} counts={v.counts} />
+    </div>
+  );
+}
+
 export default function QuestPacksView({ game, nav }: { game: GameView; nav: CampaignNav }) {
   const [library, setLibrary] = useState<QuestPackListing[] | null>(null);
   const [libError, setLibError] = useState('');
@@ -320,19 +347,9 @@ export default function QuestPacksView({ game, nav }: { game: GameView; nav: Cam
     for (const p of (library || []).filter((x) => x.local)) groups.set(p.folder, [...(groups.get(p.folder) || []), p]);
     return [...groups.entries()];
   }, [library]);
-  const card = (p: QuestPackListing) => (
-    <div key={p.id} className={cx('qp-card', p.meta.lang !== lang && 'qp-other-lang')}>
-      <div className="qp-card-head">
-        <h3>{p.meta.title}</h3>
-        <Button small variant="primary" onClick={() => fromLibrary(p)}>
-          {t('Import')}
-        </Button>
-      </div>
-      <PackMeta meta={p.meta} counts={p.counts} />
-    </div>
-  );
+  const card = (p: QuestPackListing) => <LibraryCard key={p.id} pack={p} lang={lang} onImport={fromLibrary} />;
 
-  const fromLibrary = (p: QuestPackListing) =>
+  const fromLibrary = (p: Pick<QuestPackListing, 'id' | 'meta' | 'counts'>) =>
     setPending({ meta: p.meta, counts: p.counts, run: (target) => send<ImportSummary>('questpack/importLibrary', { id: p.id, ...target }) });
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {

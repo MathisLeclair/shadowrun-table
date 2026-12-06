@@ -284,7 +284,7 @@ const mod: ServerModule = {
   routes(app, h) {
     const a = app as { get(p: string, ...hs: unknown[]): void; post(p: string, ...hs: unknown[]): void };
     // The built-in library (meta and counts only).
-    a.get('/api/questpacks/library', h.requireGM, (_req: Req, res: Res) => res.json({ packs: listLibrary(librarySources()) }));
+    a.get('/api/questpacks/library', h.requireGM, (req: Req, res: Res) => res.json({ packs: listLibrary(librarySources(), req.srTable?.state?.config?.lang) }));
     // One library pack, files left out (preview).
     a.get('/api/questpacks/library/:id', h.requireGM, (req: Req, res: Res) => {
       const p = libraryPack(librarySources(), req.params.id);
