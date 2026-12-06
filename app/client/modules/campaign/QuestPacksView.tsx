@@ -1,5 +1,5 @@
-// GM campaign page, « Quest packs » tab (docs/modules/quest-packs.md): the built-in library of ready-made runs, importing
-// a pack file (.quest.json), exporting quests of this campaign to one. An import adds to the campaign, never replaces.
+// GM campaign page, « Quest packs » tab (docs/modules/quest-packs.md): the built-in library of ready-made runs and
+// campaigns, importing a pack file (.quest.json), exporting this campaign (whole, or chosen acts) to one. An import adds to the campaign, never replaces.
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Badge, Button, Empty, Field, Markdown, Modal, Panel, Select, TextInput } from '../../lib/ui.tsx';
 import { api, send } from '../../lib/net.ts';
@@ -26,14 +26,15 @@ interface ImportSummary {
 
 function countsOf(p: QuestPack): QuestPackCounts {
   return {
-    quests: p.quests.length, handouts: (p.handouts || []).length, npcs: (p.templates || []).length + (p.actors || []).length,
+    acts: (p.acts || []).length, quests: p.quests.length, handouts: (p.handouts || []).length, npcs: (p.templates || []).length + (p.actors || []).length,
     maps: (p.maps || []).length, docs: (p.docs || []).length, files: Object.keys(p.files || {}).length,
   };
 }
 
-/** « 2 quests · 6 NPCs · 1 map · 1 handout ». */
+/** « 3 acts · 12 quests · 6 NPCs · 1 map · 1 handout ». */
 function CountsLine({ c }: { c: QuestPackCounts }) {
   const parts = [
+    c.acts > 1 ? tn(c.acts, '{n} act', '{n} acts') : '',
     tn(c.quests, '{n} quest', '{n} quests'),
     c.npcs ? tn(c.npcs, '{n} NPC', '{n} NPCs') : '',
     c.maps ? tn(c.maps, '{n} map', '{n} maps') : '',
@@ -50,6 +51,7 @@ function PackMeta({ meta, counts }: { meta: QuestPackMeta; counts: QuestPackCoun
     <div className="qp-meta">
       <div className="row gap-s qp-badges">
         <Badge color="cyan">{meta.lang.toUpperCase()}</Badge>
+        <Badge color={meta.kind === 'campaign' ? 'magenta' : 'dim'}>{meta.kind === 'campaign' ? t('pack::Campaign') : t('pack::Run')}</Badge>
         {meta.players && <Badge>{meta.players}</Badge>}
         {meta.rewards && <Badge color="amber">{meta.rewards}</Badge>}
         {meta.tags.map((tag) => (
@@ -109,13 +111,17 @@ function ImportDialog({ game, meta, counts, run, onClose, onDone }: {
     >
       <PackMeta meta={meta} counts={counts} />
       {tableLang && meta.lang !== tableLang && <div className="camp-warn small camp-mt">{t('This pack is written in another language than the table’s.')}</div>}
-      <Field label={t('Add the quests to')} className="camp-mt">
-        <Select
-          value={actId}
-          onChange={setActId}
-          options={[{ value: 'new', label: t('The pack’s own act(s) (new)') }, ...c.acts.map((a) => ({ value: a.id, label: a.title }))]}
-        />
-      </Field>
+      {meta.kind === 'campaign' ? (
+        <p className="small camp-mt">{t('A campaign arrives whole: its acts are added after yours, in their order.')}</p>
+      ) : (
+        <Field label={t('Add the quests to')} className="camp-mt">
+          <Select
+            value={actId}
+            onChange={setActId}
+            options={[{ value: 'new', label: t('The pack’s own act(s) (new)') }, ...c.acts.map((a) => ({ value: a.id, label: a.title }))]}
+          />
+        </Field>
+      )}
       <p className="muted small">
         {t('Nothing on this table is replaced: the quests arrive as upcoming and the handouts hidden; NPC templates go to the bestiary (folder “{folder}”), NPCs and maps join the others.', { folder: meta.title })}
       </p>
@@ -123,9 +129,22 @@ function ImportDialog({ game, meta, counts, run, onClose, onDone }: {
   );
 }
 
-/** Export form: quests (by act), handouts and threads to bring along, credits. */
+/** A checkbox that can show « some of it » (an act with only some quests ticked). */
+function TriCheck({ checked, partial, onChange }: { checked: boolean; partial: boolean; onChange: (on: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = partial;
+  }, [partial]);
+  return <input ref={ref} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />;
+}
+
+/**
+ * Export form. The unit is the act: the whole campaign (every act, quest, handout and thread), or chosen acts with all
+ * their quests (a single quest can still be picked on its own), plus the handouts and threads to bring along; credits.
+ */
 function ExportPanel({ game }: { game: GameView }) {
   const c = campaignOf(game);
+  const [whole, setWhole] = useState(true);
   const [quests, setQuests] = useState<string[]>([]);
   const [handouts, setHandouts] = useState<string[]>([]);
   const [threads, setThreads] = useState<string[]>([]);
@@ -135,15 +154,21 @@ function ExportPanel({ game }: { game: GameView }) {
   const field = (k: keyof typeof meta) => (v: string) => setMeta((m) => ({ ...m, [k]: v }));
   const byAct = c.acts.map((a) => ({ act: a, quests: c.quests.filter((q) => q.actId === a.id) })).filter((g) => g.quests.length);
   const orphans = c.quests.filter((q) => !c.acts.some((a) => a.id === q.actId));
-  if (orphans.length) byAct.push({ act: { id: '', title: t('No act'), summary: '' }, quests: orphans });
+  // Acts whose quests are all ticked go as acts; the other ticked quests on their own.
+  const fullActs = byAct.filter((g) => g.act.id && g.quests.every((q) => quests.includes(q.id))).map((g) => g.act.id);
+  const loose = quests.filter((id) => !fullActs.includes(c.quests.find((q) => q.id === id)?.actId || ''));
+  const actsOut = whole ? c.acts.length : new Set(quests.map((id) => c.quests.find((q) => q.id === id)?.actId)).size;
+  const isCampaign = whole || actsOut > 1;
+  const canExport = whole ? c.quests.length > 0 : quests.length > 0;
 
   const doExport = async () => {
     setBusy(true);
     try {
-      const pack = await api<QuestPack>('/api/questpacks/export', {
-        method: 'POST',
-        body: { questIds: quests, handoutIds: handouts, threadIds: threads, meta: { ...meta, tags: meta.tags.split(',').map((s) => s.trim()).filter(Boolean), lang: game.config?.lang } },
-      });
+      const tags = meta.tags.split(',').map((s) => s.trim()).filter(Boolean);
+      const body = whole
+        ? { whole: true, meta: { ...meta, tags, lang: game.config?.lang } }
+        : { actIds: fullActs, questIds: loose, handoutIds: handouts, threadIds: threads, meta: { ...meta, tags, lang: game.config?.lang } };
+      const pack = await api<QuestPack>('/api/questpacks/export', { method: 'POST', body });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(pack)], { type: 'application/json' }));
       a.download = `${slugify(pack.meta.title) || 'quest'}.quest.json`;
@@ -156,42 +181,67 @@ function ExportPanel({ game }: { game: GameView }) {
   };
 
   return (
-    <Panel title={t('Export quests')} className="qp-export">
+    <Panel title={t('Export')} className="qp-export">
       <p className="muted small">
-        {t('One file with the chosen quests, their acts, NPCs, maps, linked documents and images, and the handouts and threads you tick. Share only what you wrote yourself or what its license lets you share.')}
+        {t('One file with the acts and quests, their NPCs, maps, linked documents and images. Share only what you wrote yourself or what its license lets you share.')}
       </p>
+      <div className="camp-seg camp-mb">
+        <button type="button" className={cx(whole && 'active')} onClick={() => setWhole(true)}>
+          {t('The whole campaign')}
+        </button>
+        <button type="button" className={cx(!whole && 'active')} onClick={() => setWhole(false)}>
+          {t('Chosen acts')}
+        </button>
+      </div>
       <div className="qp-export-grid">
         <div>
-          <div className="camp-md-label">{t('Quests')}</div>
-          {!byAct.length && <div className="faint small camp-none">{t('No quest yet.')}</div>}
-          {byAct.map(({ act, quests: list }) => (
-            <div key={act.id || 'none'} className="qp-group">
-              <div className="small qp-group-title">{act.title}</div>
-              {list.map((q) => (
-                <label key={q.id} className="qp-check">
-                  <input type="checkbox" checked={quests.includes(q.id)} onChange={(e) => toggle(quests, setQuests, q.id, e.target.checked)} />
-                  <span>{q.title}</span>
+          {whole ? (
+            <div className="small">
+              <div>{[tn(c.acts.length, '{n} act', '{n} acts'), tn(c.quests.length, '{n} quest', '{n} quests'), tn(c.handouts.length, '{n} handout', '{n} handouts'), tn(c.threads.length, '{n} plot thread', '{n} plot threads')].join(' · ')}</div>
+              <p className="muted">{t('Every act and quest in its order, every handout (hidden) and plot thread, the news of the quests. Sessions, notes and the player recap stay here.')}</p>
+            </div>
+          ) : (
+            <>
+              <div className="camp-md-label">{t('Acts and quests')}</div>
+              {!byAct.length && !orphans.length && <div className="faint small camp-none">{t('No quest yet.')}</div>}
+              {[...byAct, ...(orphans.length ? [{ act: { id: '', title: t('No act'), summary: '' }, quests: orphans }] : [])].map(({ act, quests: list }) => {
+                const on = list.filter((q) => quests.includes(q.id)).length;
+                const setAll = (v: boolean) => setQuests(v ? [...new Set([...quests, ...list.map((q) => q.id)])] : quests.filter((id) => !list.some((q) => q.id === id)));
+                return (
+                  <div key={act.id || 'none'} className="qp-group">
+                    <label className="qp-check qp-act">
+                      <TriCheck checked={on === list.length} partial={on > 0 && on < list.length} onChange={setAll} />
+                      <span>{act.title}</span>
+                      <span className="faint small">{tn(list.length, '{n} quest', '{n} quests')}</span>
+                    </label>
+                    {list.map((q) => (
+                      <label key={q.id} className="qp-check qp-quest">
+                        <input type="checkbox" checked={quests.includes(q.id)} onChange={(e) => toggle(quests, setQuests, q.id, e.target.checked)} />
+                        <span>{q.title}</span>
+                      </label>
+                    ))}
+                  </div>
+                );
+              })}
+              {!!c.handouts.length && <div className="camp-md-label camp-mt">{t('Handouts')}</div>}
+              {c.handouts.map((h) => (
+                <label key={h.id} className="qp-check">
+                  <input type="checkbox" checked={handouts.includes(h.id)} onChange={(e) => toggle(handouts, setHandouts, h.id, e.target.checked)} />
+                  <span>{h.title}</span>
                 </label>
               ))}
-            </div>
-          ))}
-          {!!c.handouts.length && <div className="camp-md-label camp-mt">{t('Handouts')}</div>}
-          {c.handouts.map((h) => (
-            <label key={h.id} className="qp-check">
-              <input type="checkbox" checked={handouts.includes(h.id)} onChange={(e) => toggle(handouts, setHandouts, h.id, e.target.checked)} />
-              <span>{h.title}</span>
-            </label>
-          ))}
-          {!!c.threads.length && <div className="camp-md-label camp-mt">{t('Plot threads')}</div>}
-          {c.threads.map((th) => (
-            <label key={th.id} className="qp-check">
-              <input type="checkbox" checked={threads.includes(th.id)} onChange={(e) => toggle(threads, setThreads, th.id, e.target.checked)} />
-              <span>{th.label}</span>
-            </label>
-          ))}
+              {!!c.threads.length && <div className="camp-md-label camp-mt">{t('Plot threads')}</div>}
+              {c.threads.map((th) => (
+                <label key={th.id} className="qp-check">
+                  <input type="checkbox" checked={threads.includes(th.id)} onChange={(e) => toggle(threads, setThreads, th.id, e.target.checked)} />
+                  <span>{th.label}</span>
+                </label>
+              ))}
+            </>
+          )}
         </div>
         <div>
-          <Field label={t('Title')} hint={t('Empty: the quest’s or the act’s title')}>
+          <Field label={t('Title')} hint={whole ? t('Empty: the campaign’s name') : t('Empty: the quest’s or the act’s title')}>
             <TextInput live value={meta.title} onChange={field('title')} />
           </Field>
           <Field label={t('Summary')}>
@@ -217,9 +267,12 @@ function ExportPanel({ game }: { game: GameView }) {
           <Field label={t('Tags')} hint={t('Separated by commas')}>
             <TextInput live value={meta.tags} onChange={field('tags')} />
           </Field>
-          <Button variant="primary" disabled={busy || !quests.length} onClick={doExport}>
-            {busy ? t('Exporting…') : tn(quests.length, 'Export {n} quest', 'Export {n} quests')}
-          </Button>
+          <div className="row gap-s">
+            <Button variant="primary" disabled={busy || !canExport} onClick={doExport}>
+              {busy ? t('Exporting…') : isCampaign ? t('Export as a campaign') : t('Export as a run')}
+            </Button>
+            {!whole && quests.length > 0 && <span className="muted small">{tn(quests.length, '{n} quest', '{n} quests')}</span>}
+          </div>
         </div>
       </div>
     </Panel>

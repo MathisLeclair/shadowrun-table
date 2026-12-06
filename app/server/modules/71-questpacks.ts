@@ -24,7 +24,7 @@ type Req = { body?: unknown; params: Record<string, string>; srTable: { slug: st
 type Res = { status(n: number): Res; json(v: unknown): void; setHeader(k: string, v: string): void };
 
 export interface ImportOptions {
-  /** '' / 'new' = the pack's own acts (one made from the pack title when it has none); else an act of this table. */
+  /** '' / 'new' = the pack's own acts (one made from the pack title when it has none); else an act of this table (not for a campaign). */
   actId?: unknown;
 }
 export interface ImportSummary {
@@ -74,6 +74,7 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
   too(pack.maps.length, L.maps, tk('This quest pack holds too many maps ({n}, {max} at most)'));
   too(pack.docs.length, L.docs, tk('This quest pack holds too many documents ({n}, {max} at most)'));
   if (!pack.quests.length) ctx.fail('This quest pack holds no quest');
+  if (pack.meta.kind === 'campaign' && opts.actId && opts.actId !== 'new') ctx.fail('A campaign keeps its own acts: import it as new acts');
   const st = ctx.state;
   const c = st.campaign;
   const folder = pack.meta.title.slice(0, 60);
@@ -270,15 +271,17 @@ const mod: ServerModule = {
       if (!p) return res.status(404).json(errorBody('Quest pack not found'));
       res.json({ ...p, files: {}, counts: packCounts(p) });
     });
-    // Export: { questIds, handoutIds?, threadIds?, meta? } → the pack.
+    // Export: { whole?, actIds?, questIds?, handoutIds?, threadIds?, meta? } → the pack.
     a.post('/api/questpacks/export', h.requireGM, (req: Req, res: Res) => {
       const t = req.srTable;
       const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Raw;
       const list = (v: unknown) => (Array.isArray(v) ? v.map(String).slice(0, 500) : []);
       const prefixes = [t.uploadUrl, t.assetsUrl.replace(/\/foundry$/, '')];
+      const st = h.getState(req)!;
       try {
-        const pack = buildQuestPack(h.getState(req)!, { questIds: list(body.questIds), handoutIds: list(body.handoutIds), threadIds: list(body.threadIds), meta: body.meta }, {
-          docsDir: t.docsDir(), now: Date.now(), lang: t.state.config?.lang === 'en' ? 'en' : 'fr', filePrefixes: prefixes,
+        const sel = { whole: body.whole === true, actIds: list(body.actIds), questIds: list(body.questIds), handoutIds: list(body.handoutIds), threadIds: list(body.threadIds), meta: body.meta };
+        const pack = buildQuestPack(st, sel, {
+          docsDir: t.docsDir(), now: Date.now(), lang: st.config?.lang === 'en' ? 'en' : 'fr', campaignName: st.config?.campaignName, filePrefixes: prefixes,
           fileFor: localFileForUrl, // the request's table (scoped routes)
         });
         res.json(pack);

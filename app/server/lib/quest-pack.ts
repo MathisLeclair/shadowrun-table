@@ -25,6 +25,7 @@ const str = (v: unknown, max: number): string => (typeof v === 'string' ? v : v 
 export function cleanMeta(raw: unknown, fallbackLang: Lang = 'en'): QuestPackMeta {
   const m = isObj(raw) ? raw : {};
   return {
+    kind: m.kind === 'campaign' ? 'campaign' : 'run',
     title: str(m.title, 120).trim() || 'Untitled quest pack',
     summary: str(m.summary, 4000),
     author: str(m.author, 120).trim(),
@@ -61,8 +62,9 @@ export function checkPack(raw: unknown): QuestPack {
 }
 
 /** What a pack holds (library cards, import preview). */
-export function packCounts(p: Pick<QuestPack, 'quests' | 'handouts' | 'templates' | 'actors' | 'maps' | 'docs' | 'files'>): QuestPackCounts {
+export function packCounts(p: Pick<QuestPack, 'acts' | 'quests' | 'handouts' | 'templates' | 'actors' | 'maps' | 'docs' | 'files'>): QuestPackCounts {
   return {
+    acts: p.acts.length,
     quests: p.quests.length,
     handouts: p.handouts.length,
     npcs: p.templates.length + p.actors.length,
@@ -76,7 +78,12 @@ export function packCounts(p: Pick<QuestPack, 'quests' | 'handouts' | 'templates
 // Export
 // ---------------------------------------------------------------------------
 export interface ExportSelection {
-  questIds: string[];
+  /** The whole campaign: every act, quest, handout, thread and news item (the other lists are ignored). */
+  whole?: boolean;
+  /** Acts exported with all their quests. */
+  actIds?: string[];
+  /** Quests on their own (added to those of `actIds`). */
+  questIds?: string[];
   handoutIds?: string[];
   threadIds?: string[];
   meta?: unknown;
@@ -85,6 +92,8 @@ export interface ExportOptions {
   docsDir: string;
   now: number;
   lang: Lang;
+  /** Title of a whole-campaign pack when the GM gives none. */
+  campaignName?: string;
   /** URL prefixes of this table's own files (uploads, imported assets): those files are embedded. */
   filePrefixes: string[];
   /** Local file behind one of those URLs (store.ts localFileForUrl). */
@@ -119,13 +128,15 @@ function portableMap(src: GameMap, keepActor: (id: string) => boolean): GameMap 
 /** Build the pack of the chosen quests (and the handouts / threads ticked with them). Throws { code: 'TOO_BIG' }. */
 export function buildQuestPack(state: TableState, sel: ExportSelection, opts: ExportOptions): QuestPack {
   const c = state.campaign;
-  const wanted = new Set(sel.questIds);
+  // The unit is the act: a chosen act brings all its quests; the whole campaign brings everything.
+  const chosenActs = new Set(sel.whole ? c.acts.map((a) => a.id) : sel.actIds || []);
+  const wanted = new Set([...(sel.questIds || []), ...c.quests.filter((q) => sel.whole || chosenActs.has(q.actId)).map((q) => q.id)]);
   const quests = c.quests.filter((q) => wanted.has(q.id)).map((q) => clone(q));
   if (!quests.length) throw Object.assign(new Error('Choose at least one quest'), { code: 'EMPTY' });
   const actIds = new Set(quests.map((q) => q.actId));
-  const acts = c.acts.filter((a) => actIds.has(a.id)).map((a) => clone(a));
-  const handoutIds = new Set(sel.handoutIds || []);
-  const threadIds = new Set(sel.threadIds || []);
+  const acts = c.acts.filter((a) => actIds.has(a.id) || (sel.whole && chosenActs.has(a.id))).map((a) => clone(a));
+  const handoutIds = new Set(sel.whole ? c.handouts.map((h) => h.id) : sel.handoutIds || []);
+  const threadIds = new Set(sel.whole ? c.threads.map((t) => t.id) : sel.threadIds || []);
   const handouts = c.handouts.filter((h) => handoutIds.has(h.id)).map((h) => ({ ...clone(h), revealedTo: [] as string[], revealedAt: undefined }));
   const threads = c.threads.filter((t) => threadIds.has(t.id)).map((t) => clone(t));
   const news = (c.news || []).filter((n) => wanted.has(n.questId)).map((n) => ({ ...clone(n), revealedTo: [] as string[], revealedAt: undefined, actorIds: [], sessionId: '' }));
@@ -186,7 +197,11 @@ export function buildQuestPack(state: TableState, sel: ExportSelection, opts: Ex
     meta: cleanMeta(sel.meta, opts.lang),
     acts, quests, handouts, threads, news, templates: [...templates.values()], actors: [...actors.values()], maps, docs, files: {},
   };
-  if (!isObj(sel.meta) || !str((sel.meta as Record<string, unknown>).title, 120).trim()) pack.meta.title = quests.length === 1 ? quests[0].title : acts[0]?.title || quests[0].title;
+  // A whole campaign, or several acts, is a campaign: it keeps its acts on import.
+  pack.meta.kind = sel.whole || acts.length > 1 ? 'campaign' : 'run';
+  if (!isObj(sel.meta) || !str((sel.meta as Record<string, unknown>).title, 120).trim()) {
+    pack.meta.title = (sel.whole && opts.campaignName) || (quests.length === 1 ? quests[0].title : acts[0]?.title || quests[0].title);
+  }
   pack.files = embedFiles(pack, opts);
   return pack;
 }

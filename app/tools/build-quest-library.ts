@@ -24,7 +24,7 @@ interface Texts {
 
 const FR: Texts = {
   meta: {
-    title: 'Cargaison volée', lang: 'fr', author: 'Shadowrun Table', license: 'Libre de partage (contenu original de l’application)', source: '',
+    kind: 'run', title: 'Cargaison volée', lang: 'fr', author: 'Shadowrun Table', license: 'Libre de partage (contenu original de l’application)', source: '',
     summary: 'Un run d’une soirée pour débuter : un fixer engage les runners pour récupérer six caisses de drones volées par un gang des docks de Tacoma, avant qu’elles ne soient revendues. Infiltration ou assaut, un combat contre un gang, un coffre à ouvrir, et une piste vers un acheteur trop pressé.',
     tags: ['débutant', 'docks', 'gang', 'une soirée'], players: '3 à 5 runners débutants', rewards: '12 000 ¥ et 5 karma chacun',
   },
@@ -62,7 +62,7 @@ const FR: Texts = {
 
 const EN: Texts = {
   meta: {
-    title: 'Stolen Cargo', lang: 'en', author: 'Shadowrun Table', license: 'Free to share (original content of the app)', source: '',
+    kind: 'run', title: 'Stolen Cargo', lang: 'en', author: 'Shadowrun Table', license: 'Free to share (original content of the app)', source: '',
     summary: 'A one-evening starter run: a fixer hires the runners to recover six crates of drones stolen by a Tacoma dock gang before they are sold on. Sneak in or storm in, a gang fight, a safe to crack, and a lead to a buyer in too much of a hurry.',
     tags: ['starter', 'docks', 'gang', 'one evening'], players: '3–5 starting runners', rewards: '12,000 ¥ and 5 Karma each',
   },

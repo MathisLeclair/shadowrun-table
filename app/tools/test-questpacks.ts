@@ -102,6 +102,7 @@ try {
     assert.equal(pack.meta.author, 'Me');
     assert.deepEqual(pack.meta.tags, ['docks']);
     assert.equal(pack.meta.lang, 'en');
+    assert.equal(pack.meta.kind, 'run');
     assert.deepEqual(pack.acts.map((a) => a.id), [actId]);
     const q = pack.quests[0];
     assert.equal(q.status, 'upcoming');
@@ -116,6 +117,33 @@ try {
     assert.equal(pack.threads.length, 1);
     assert.deepEqual(Object.keys(pack.files).sort(), [bg, flyer].sort());
     assert.equal(Buffer.from(pack.files[bg].data, 'base64').length, PNG.length);
+  });
+
+  let campaignPack: QuestPack = null as unknown as QuestPack;
+  await test('export by act (all its quests) and the whole campaign (a campaign pack)', async () => {
+    const act2 = await gmB.send<string>('campaign/addAct', { title: 'The Fallout' });
+    const q2 = await gmB.send<string>('campaign/addQuest', { actId: act2, title: 'Clean up' });
+    const q3 = await gmB.send<string>('campaign/addQuest', { actId: act2, title: 'Lie low' });
+    await settle();
+    const byAct = (await call('POST', '/api/questpacks/export', tokB, { actIds: [act2] })).body as QuestPack;
+    assert.equal(byAct.meta.kind, 'run');
+    assert.equal(byAct.meta.title, 'The Fallout');
+    assert.deepEqual(byAct.quests.map((q) => q.id), [q2, q3]);
+    assert.deepEqual(byAct.handouts, [], 'handouts only when ticked');
+    const two = (await call('POST', '/api/questpacks/export', tokB, { actIds: [actId], questIds: [q3] })).body as QuestPack;
+    assert.equal(two.meta.kind, 'campaign', 'two acts make a campaign');
+    assert.deepEqual(two.quests.map((q) => q.id), [questId, q3]);
+    const r = await call('POST', '/api/questpacks/export', tokB, { whole: true, questIds: [] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    campaignPack = r.body;
+    assert.equal(campaignPack.meta.kind, 'campaign');
+    assert.equal(campaignPack.meta.title, 'Table B', 'the campaign’s name');
+    assert.deepEqual(campaignPack.acts.map((a) => a.id), [actId, act2]);
+    assert.deepEqual(campaignPack.quests.map((q) => q.id), [questId, q2, q3]);
+    assert.deepEqual(campaignPack.handouts.map((h) => h.id), [handoutId]);
+    assert.deepEqual(campaignPack.handouts[0].revealedTo, []);
+    assert.equal(campaignPack.threads.length, 1);
+    assert.equal(campaignPack.maps.length, 1);
   });
 
   await test('export: refuses an empty selection and players', async () => {
@@ -184,6 +212,18 @@ try {
     await rejects(gmC.send('questpack/import', { pack: { ...pack, files: {}, version: 99 } }), /newer version/);
     await rejects(gmC.send('questpack/import', { pack: { ...pack, files: {}, quests: [] } }), /no quest/);
     await rejects(gmC.send('questpack/import', { pack: { ...pack, files: {} }, actId: 'act_nope' }), /Act not found/);
+  });
+
+  await test('import a campaign: its acts arrive in order after the table’s, never into an existing act', async () => {
+    await rejects(gmC.send('questpack/import', { pack: { ...campaignPack, files: {} }, actId: campOf(gmC).acts[0].id }), /keeps its own acts/);
+    const before = campOf(gmC).acts.length;
+    const s = await gmC.send<{ acts: string[]; quests: string[] }>('questpack/import', { pack: await withUploads(tokC, campaignPack) });
+    await settle();
+    const acts = campOf(gmC).acts;
+    assert.equal(acts.length, before + 2);
+    assert.deepEqual(acts.slice(-2).map((a) => a.title), ['The Docks Job', 'The Fallout']);
+    assert.deepEqual(s.quests.map((id) => campOf(gmC).quests.find((q) => q.id === id)?.title), ['Hit the pier', 'Clean up', 'Lie low']);
+    assert.equal(campOf(gmC).quests.find((q) => q.id === s.quests[2])?.actId, acts[acts.length - 1].id);
   });
 
   await test('library: lists the built-in packs; importing one adds its quests, NPCs and map', async () => {

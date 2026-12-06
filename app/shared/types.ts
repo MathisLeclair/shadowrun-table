@@ -2867,6 +2867,8 @@ export interface Campaign {
 
 /** Who wrote a quest pack and what it holds (shown in the library and on import). */
 export interface QuestPackMeta {
+  /** 'campaign': a whole campaign or several acts, imported with its own acts; 'run': one act or some quests. */
+  kind: 'run' | 'campaign';
   /** ≤ 120, never empty. */
   title: string;
   /** Markdown, ≤ 4 000. */
@@ -2915,6 +2917,7 @@ export interface QuestPackListing {
   counts: QuestPackCounts;
 }
 export interface QuestPackCounts {
+  acts: number;
   quests: number;
   handouts: number;
   npcs: number;

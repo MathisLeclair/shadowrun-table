@@ -346,7 +346,7 @@ mark.camp-hit.current { background: var(--amber); color: #000; box-shadow: 0 0 0
 
 /* Quest packs (QuestPacksView.tsx) */
 .qp-page { display: flex; flex-direction: column; gap: 14px; max-width: 1300px; }
-.qp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.qp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
 .qp-card { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .qp-card.qp-other-lang { opacity: .75; }
 .qp-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -356,9 +356,9 @@ mark.camp-hit.current { background: var(--amber); color: #000; box-shadow: 0 0 0
 .qp-summary { font-size: 13px; }
 .qp-summary > :first-child { margin-top: 0; }
 .qp-summary > :last-child { margin-bottom: 0; }
-.qp-export-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(280px, 1.2fr); gap: 18px; }
+.qp-export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
 .qp-group { margin: 6px 0 10px; }
-.qp-group-title { color: var(--dim); font-weight: 600; margin-bottom: 2px; }
 .qp-check { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; font-size: 13px; }
-.qp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
-@media (max-width: 900px) { .qp-export-grid, .qp-two { grid-template-columns: 1fr; } }
+.qp-act { font-weight: 600; }
+.qp-quest { padding-left: 22px; }
+.qp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }

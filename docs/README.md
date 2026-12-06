@@ -55,7 +55,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/magic.md](modules/magic.md) | Magic tab (cockpit, GM overview), traditions and drain pool, `state.magic` |
 | [modules/audio.md](modules/audio.md) | ambience / music state, music library, standard sfx ids |
 | [modules/campaign.md](modules/campaign.md) | acts, quests, sessions, handouts, campaign docs, campaign facts |
-| [modules/quest-packs.md](modules/quest-packs.md) | quest packs: built-in library of ready-made runs, `.quest.json` export / import, what may be shared |
+| [modules/quest-packs.md](modules/quest-packs.md) | quest packs: built-in library of ready-made runs and campaigns, `.quest.json` export / import (whole campaign, acts, quests), what may be shared |
 | [modules/relations.md](modules/relations.md) | relationship board (Campaign « Connections »): cards, links, refs to campaign data, React Flow |
 | [modules/notes.md](modules/notes.md) | private / party notes, rights, locks, conflicts, markdown extras |
 | [modules/books.md](modules/books.md) | rulebook PDFs: page offsets, search, signed links, viewer, reader, cache |
