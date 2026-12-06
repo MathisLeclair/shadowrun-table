@@ -69,23 +69,32 @@ function PackMeta({ meta, counts }: { meta: QuestPackMeta; counts: QuestPackCoun
   );
 }
 
-/** Where the imported quests go, then the import itself. `run(actId)` does the import and returns its summary. */
+/** Where the imported quests go, then the import itself. `run(target)` does the import and returns its summary. */
+interface ImportTarget {
+  actId: string;
+  /** Into a new storyline named after the pack, played at once (docs/modules/storylines.md). */
+  storyline: boolean;
+}
 function ImportDialog({ game, meta, counts, run, onClose, onDone }: {
   game: GameView;
   meta: QuestPackMeta;
   counts: QuestPackCounts;
-  run: (actId: string) => Promise<ImportSummary>;
+  run: (target: ImportTarget) => Promise<ImportSummary>;
   onClose: () => void;
   onDone: (s: ImportSummary) => void;
 }) {
   const c = campaignOf(game);
   const [actId, setActId] = useState('new');
+  // 'here': this storyline · 'storyline': a new one
+  const [where, setWhere] = useState<'here' | 'storyline'>('here');
+  const storylines = game.storylines && 'list' in game.storylines ? game.storylines : null;
+  const playing = storylines?.list.find((m) => m.id === storylines.activeId)?.title || '';
   const [busy, setBusy] = useState(false);
   const tableLang = game.config?.lang;
   const go = async () => {
     setBusy(true);
     try {
-      const s = await run(actId);
+      const s = await run({ actId: where === 'storyline' ? 'new' : actId, storyline: where === 'storyline' });
       toast(t('“{title}” imported: {n} quest(s) added', { title: s.title, n: s.quests.length }), 'success');
       onDone(s);
     } catch (err) {
@@ -111,7 +120,21 @@ function ImportDialog({ game, meta, counts, run, onClose, onDone }: {
     >
       <PackMeta meta={meta} counts={counts} />
       {tableLang && meta.lang !== tableLang && <div className="camp-warn small camp-mt">{t('This pack is written in another language than the table’s.')}</div>}
-      {meta.kind === 'campaign' ? (
+      {storylines && (
+        <Field label={t('Storyline')} className="camp-mt">
+          <Select<'here' | 'storyline'>
+            value={where}
+            onChange={setWhere}
+            options={[
+              { value: 'here', label: t('The storyline being played ({title})', { title: playing }) },
+              { value: 'storyline', label: t('A new storyline “{title}”, played at once', { title: meta.title }) },
+            ]}
+          />
+        </Field>
+      )}
+      {where === 'storyline' ? (
+        <p className="small camp-mt">{t('The current storyline is put away as it is (switch back from the Storylines tab). The characters, bestiary and maps carry over.')}</p>
+      ) : meta.kind === 'campaign' ? (
         <p className="small camp-mt">{t('A campaign arrives whole: its acts are added after yours, in their order.')}</p>
       ) : (
         <Field label={t('Add the quests to')} className="camp-mt">
@@ -282,7 +305,7 @@ function ExportPanel({ game }: { game: GameView }) {
 export default function QuestPacksView({ game, nav }: { game: GameView; nav: CampaignNav }) {
   const [library, setLibrary] = useState<QuestPackListing[] | null>(null);
   const [libError, setLibError] = useState('');
-  const [pending, setPending] = useState<{ meta: QuestPackMeta; counts: QuestPackCounts; run: (actId: string) => Promise<ImportSummary> } | null>(null);
+  const [pending, setPending] = useState<{ meta: QuestPackMeta; counts: QuestPackCounts; run: (target: ImportTarget) => Promise<ImportSummary> } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lang = game.config?.lang;
   useEffect(() => {
@@ -310,7 +333,7 @@ export default function QuestPacksView({ game, nav }: { game: GameView; nav: Cam
   );
 
   const fromLibrary = (p: QuestPackListing) =>
-    setPending({ meta: p.meta, counts: p.counts, run: (actId) => send<ImportSummary>('questpack/importLibrary', { id: p.id, actId }) });
+    setPending({ meta: p.meta, counts: p.counts, run: (target) => send<ImportSummary>('questpack/importLibrary', { id: p.id, ...target }) });
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -324,7 +347,7 @@ export default function QuestPacksView({ game, nav }: { game: GameView; nav: Cam
     }
     if (!isQuestPack(data)) return toast(t('Not a quest pack (.quest.json)'), 'error');
     const pack = data;
-    setPending({ meta: pack.meta, counts: countsOf(pack), run: async (actId) => send<ImportSummary>('questpack/import', { pack: await withUploads(pack), actId }) });
+    setPending({ meta: pack.meta, counts: countsOf(pack), run: async (target) => send<ImportSummary>('questpack/import', { pack: await withUploads(pack), ...target }) });
   };
 
   return (

@@ -8,7 +8,7 @@ import { errorBody } from '../lib/i18n.ts';
 import {
   buildQuestPack, checkPack, listLibrary, libraryPack, packCounts, QUEST_LIMITS, QUEST_FILES_MAX, type LibrarySource,
 } from '../lib/quest-pack.ts';
-import { normAct, normHandout, normNews, normQuest, normThread } from './70-campaign.ts';
+import { addStoryline, normAct, normHandout, normNews, normQuest, normThread } from './70-campaign.ts';
 import { actorFrom } from './10-characters.ts';
 import { sanitizeTemplate } from './30-combat.ts';
 import { normalizeMap } from './20-maps.ts';
@@ -44,6 +44,8 @@ export interface ImportSummary {
   actors: number;
   maps: string[];
   docs: string[];
+  /** Imported into a new storyline (now the active one). */
+  storylineId?: string;
 }
 
 /** A campaign doc name not taken yet in `dir` (or taken by the same text: written once). */
@@ -221,6 +223,17 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
   return summary;
 }
 
+/** Import a pack into the current storyline, or into a new one named after it (its own acts then). */
+function importInto(ctx: ActionContext, pack: QuestPack, actId: unknown, storyline: boolean): ImportSummary {
+  if (storyline) {
+    addStoryline(ctx, pack.meta.title, pack.meta.summary, true);
+    actId = 'new';
+  }
+  const summary = applyPack(ctx, pack, { actId, docsDir: currentTable()?.docsDir() || null });
+  if (storyline) summary.storylineId = ctx.state.storylines.activeId;
+  return summary;
+}
+
 /** A library pack's embedded files written to this table's uploads; returns the pack with their new URLs. */
 function installFiles(pack: QuestPack): QuestPack {
   const t = currentTable();
@@ -243,26 +256,27 @@ const mod: ServerModule = {
   name: 'questpack',
 
   actions: {
-    // GM: { pack (files already uploaded, URLs rewritten), actId? } → ImportSummary
+    // GM: { pack (files already uploaded, URLs rewritten), actId?, storyline? } → ImportSummary.
+    // storyline: true = into a new storyline named after the pack, played at once (docs/modules/storylines.md).
     'questpack/import': {
       role: 'gm',
-      handler(ctx: ActionContext, { pack, actId }: { pack?: unknown; actId?: unknown } = {}) {
+      handler(ctx: ActionContext, { pack, actId, storyline }: { pack?: unknown; actId?: unknown; storyline?: unknown } = {}) {
         let p: QuestPack;
         try {
           p = checkPack(pack);
         } catch (err) {
           return ctx.fail((err as { key?: string }).key || 'Not a quest pack (.quest.json)');
         }
-        return applyPack(ctx, { ...p, files: {} }, { actId, docsDir: currentTable()?.docsDir() || null });
+        return importInto(ctx, { ...p, files: {} }, actId, !!storyline);
       },
     },
-    // GM: { id, actId? } → ImportSummary. A pack of the built-in library.
+    // GM: { id, actId?, storyline? } → ImportSummary. A pack of the built-in library.
     'questpack/importLibrary': {
       role: 'gm',
-      handler(ctx: ActionContext, { id, actId }: { id?: unknown; actId?: unknown } = {}) {
+      handler(ctx: ActionContext, { id, actId, storyline }: { id?: unknown; actId?: unknown; storyline?: unknown } = {}) {
         const p = libraryPack(librarySources(), id);
         if (!p) return ctx.fail('Quest pack not found');
-        return applyPack(ctx, installFiles(p), { actId, docsDir: currentTable()?.docsDir() || null });
+        return importInto(ctx, installFiles(p), actId, !!storyline);
       },
     },
   },

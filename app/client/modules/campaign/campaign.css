@@ -364,3 +364,19 @@ mark.camp-hit.current { background: var(--amber); color: #000; box-shadow: 0 0 0
 .qp-act { font-weight: 600; }
 .qp-quest { padding-left: 22px; }
 .qp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+
+/* ----- Storylines (StorylinesView.tsx) ----- */
+.camp-sl { max-width: 900px; display: flex; flex-direction: column; gap: 12px; }
+.camp-sl-new .input { flex: 1; min-width: 200px; }
+.camp-sl-list { display: flex; flex-direction: column; gap: 10px; }
+.camp-sl-card { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line2); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.camp-sl-card.active { border-left-color: var(--cyan); }
+.camp-sl-card.finished { opacity: .8; }
+.camp-sl-head { flex-wrap: wrap; align-items: center; }
+.camp-sl-title { flex: 1; min-width: 180px; font-weight: 600; }
+.camp-sl-grow { flex: 1; }
+.camp-sl-switch { max-width: 280px; }
+/* Player files: what a past storyline left (DossiersPage.tsx) */
+.dos-past { margin-top: 18px; }
+.dos-past-head { display: flex; align-items: center; gap: 8px; }
+.camp-sl-head > select { width: auto; flex: 0 0 auto; }

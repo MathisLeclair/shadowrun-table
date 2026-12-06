@@ -257,6 +257,8 @@ function viewSource(state: TableState, user: SessionUser): Omit<TableState, 'ses
       return [id, { ...a, chummer: { ...link, hasFile: true } }];
     })) as TableState['actors'];
   }
+  // Storylines not being played (whole campaigns): the campaign module builds each view's part from the live state.
+  if (rest.storylines?.stored) src.storylines = { ...rest.storylines, stored: {} };
   if (Array.isArray(rest.chummer?.pending)) {
     src.chummer = { ...rest.chummer, pending: rest.chummer.pending.map(({ xml, ...r }) => r) };
   }

@@ -91,7 +91,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `47-magic.ts` | `magic/` | [modules/magic.md](modules/magic.md) |
 | `50-training.ts` | `training/` | [modules/training.md](modules/training.md) |
 | `60-audio.ts` | `audio/` | [modules/audio.md](modules/audio.md) |
-| `70-campaign.ts` | `campaign/` | [modules/campaign.md](modules/campaign.md) |
+| `70-campaign.ts` | `campaign/` | [modules/campaign.md](modules/campaign.md), [modules/storylines.md](modules/storylines.md) |
 | `71-questpacks.ts` | `campaign/QuestPacksView.tsx` | [modules/quest-packs.md](modules/quest-packs.md) |
 | `72-city.ts` | `city/` | [modules/city.md](modules/city.md) |
 | `74-relations.ts` | `relations/` (in Campaign) | [modules/relations.md](modules/relations.md) |

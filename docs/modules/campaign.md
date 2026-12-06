@@ -29,6 +29,9 @@ new cards of the investigation board ([relations.md](relations.md#investigation-
 Quests can be exported to and imported from quest pack files, and ready-made runs imported from the built-in
 library: [quest-packs.md](quest-packs.md).
 
+`state.campaign` is the **active storyline's** campaign: a table can hold several (Project Lazarus, then a run from a
+quest pack…), the others stored whole and swapped in by `campaign/switchStoryline`: [storylines.md](storylines.md).
+
 ## Campaign docs
 
 Campaign markdown docs (the table's docs folder: `data/tables/<id>/docs/`; the legacy table reads `../Shadowrun/`

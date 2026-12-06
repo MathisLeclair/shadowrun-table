@@ -2964,6 +2964,60 @@ export interface PlayerCampaignView {
   playerRecap: string;
 }
 
+// ----- Storylines (70-campaign, server/lib/storylines.ts, docs/modules/storylines.md) -----
+// A table plays one storyline at a time (Project Lazarus, then a run from a quest pack…): its campaign (acts, quests,
+// sessions, threads, handouts, news, recap, GM notes) and its relationship board. The active one IS `state.campaign` and
+// `state.relations`, so every module works on it unchanged; the others wait whole in `stored`. Characters, the bestiary,
+// maps, the shop and the city belong to the table and carry over.
+
+export type StorylineStatus = 'ongoing' | 'finished';
+export interface StorylineMeta {
+  id: string;
+  /** ≤ 80, never empty. */
+  title: string;
+  /** Markdown, ≤ 2 000. */
+  summary: string;
+  status: StorylineStatus;
+  createdAt: Timestamp;
+}
+/** A storyline that is not being played: its whole campaign and board, as they were. */
+export interface StoredStoryline {
+  campaign: Campaign;
+  relations: RelationsState;
+}
+/** `state.storylines`. */
+export interface StorylinesState {
+  activeId: string;
+  /** In the GM's order. */
+  list: StorylineMeta[];
+  /** Every storyline but the active one. */
+  stored: Record<string, StoredStoryline>;
+  /** The storyline the content pack's campaign seed refreshes (null: deleted, the seed is no longer applied). */
+  seededId: string | null;
+}
+/** `view.storylines` of the GM: no stored data, sizes instead. */
+export interface GmStorylinesView {
+  activeId: string;
+  seededId: string | null;
+  list: Array<StorylineMeta & { counts: { acts: number; quests: number; sessions: number; handouts: number } }>;
+}
+/** What a player keeps of a storyline that is not being played: what was revealed to them. */
+export interface PlayerPastStoryline {
+  id: string;
+  title: string;
+  status: StorylineStatus;
+  handouts: PlayerHandout[];
+  news: PlayerNewsItem[];
+  playerRecap: string;
+}
+/** `view.storylines` of a player. */
+export interface PlayerStorylinesView {
+  activeId: string;
+  title: string;
+  /** Other storylines where they received something, newest first. */
+  past: PlayerPastStoryline[];
+}
+
 // =====================================================================================================================
 // Relationship board — owner: 74-relations.ts (docs/modules/relations.md)
 // =====================================================================================================================
@@ -4332,6 +4386,8 @@ export interface TableState {
   audio: AudioState;
   campaign: Campaign;
   relations: RelationsState;
+  /** Storylines of the table (the active one is `campaign` + `relations`). */
+  storylines: StorylinesState;
   notes: NotesState;
   matrix: MatrixState;
   magic: MagicState;
@@ -4393,6 +4449,7 @@ export interface GameView {
   training: TrainingState;
   audio: AudioState;
   campaign: Campaign | PlayerCampaignView;
+  storylines?: GmStorylinesView | PlayerStorylinesView;
   /** GM: the whole board; players: what was revealed to them. */
   relations?: RelationsState | PlayerRelationsView;
   notes: NotesView;
