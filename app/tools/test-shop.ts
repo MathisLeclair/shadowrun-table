@@ -9,7 +9,7 @@ import type { TestClient } from './test-client.ts';
 import { accessoryFit, accessoryMoves, weaponSlots, weaponMounts, vehicleModFit, vehicleVars, vehicleSlots, upgradeAvail, upgradeFields, martialKarma, quote, lowersRent, availBaseHours, availOutcome, durationText, matchAvailTests, needsAvailTest, applyDiscounts } from '../client/modules/shop/rules.ts';
 import type { AvailOutcome } from '../client/modules/shop/rules.ts';
 import { armorTotal } from '../shared/sr5.ts';
-import type { Armor, ArmorMod, Attributes, I18nEntry } from '../shared/types.ts';
+import type { Armor, ArmorMod, Attributes, GameView, I18nEntry } from '../shared/types.ts';
 
 /** Result of the 'shop/availTest' action (server/modules/40-shop.ts). */
 type AvailTestResult = AvailOutcome & { testId: string; hits: number; availHits: number; baseHours: number; tries: number; overpay: number; logId: string };
@@ -473,6 +473,31 @@ try {
   await settle();
   ok(r.monthsPaid === 3 && A(jane, 'pc_jane').nuyen === n3 - 4000, 'pay lifestyle');
   await rejects(bricks.send('shop/payLifestyle', { actorId: 'pc_bricks', months: 1 }), /No lifestyle/, 'no lifestyle → error');
+  // Expenses (shop/requestExpense): asked of the GM, held until answered, debited on approval (amount adjustable).
+  {
+    const b0 = A(bricks, 'pc_bricks').nuyen;
+    ok(b0 === 100, `Bricks has 100 ¥ (${b0})`);
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 10, reason: '' }), /what the nuyen/i, 'expense needs a reason');
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 0, reason: 'x' }), /Invalid amount/, 'expense needs an amount');
+    await rejects(jane.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 10, reason: 'x' }), /not your character/, 'only for an own character');
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 500, reason: 'Bribe' }), /Insufficient funds/, 'not more than the balance');
+    r = await bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 80, reason: 'Bribe the bouncer' });
+    await settle();
+    const exp = (gm.state as GameView).shop!.orders.find((o) => o.id === r.orderId)!;
+    ok(r.status === 'pending' && exp.kind === 'expense' && exp.reason === 'Bribe the bouncer' && A(bricks, 'pc_bricks').nuyen === 100, 'expense pending, nothing debited yet');
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 50, reason: 'Cab' }), /held for pending expenses/, 'the pending amount is held');
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: true, total: 60 });
+    await settle();
+    const bk = A(bricks, 'pc_bricks');
+    ok(bk.nuyen === 40 && bk.history.some((h) => h.nuyen === -60 && h.i18n?.key === 'Expense: {reason}'), 'approved at the adjusted amount, history with the reason');
+    r = await bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 30, reason: 'Cab' });
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: false, note: 'Walk' });
+    await settle();
+    ok(A(bricks, 'pc_bricks').nuyen === 40, 'denied: nothing debited');
+    r = await gm.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 10, reason: 'Soy snack' });
+    await settle();
+    ok(r.status === 'done' && A(bricks, 'pc_bricks').nuyen === 30, 'asked by the GM: paid at once');
+  }
   await rejects(jane.send('shop/payLifestyle', { actorId: 'pc_jane', months: 500 }), /months/, 'months bounded');
 
   console.log('• weapon accessories: mounts, included parts, prices, resale');

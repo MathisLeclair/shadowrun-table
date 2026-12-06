@@ -2170,7 +2170,7 @@ export interface SceneState {
 export type Legality = '' | 'R' | 'F';
 export type ShopApproval = 'never' | 'restricted' | 'always';
 export type AvailTestMode = 'required' | 'helper' | 'off';
-export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence' | 'trade';
+export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence' | 'expense' | 'trade';
 /** When a resale (`shop/sell`) waits for the GM: never (shop approval rules only), looted items only, always. */
 export type SaleApproval = 'never' | 'loot' | 'always';
 export type OrderStatus = 'pending' | 'approved' | 'denied' | 'done' | 'cancelled';
@@ -2297,6 +2297,8 @@ export interface ShopOrder {
   barter?: string;
   /** Buy orders: GM deals applied (`shop.discounts`), nuyen off each; `total` is already net of them. */
   discounts?: { id: string; label?: string; amount: number }[];
+  /** Expense orders (`shop/requestExpense`): what the nuyen pay for (a bribe, a cab…). */
+  reason?: string;
   /** Trade orders (`shop.trades`, accepted): the runner's items that went to the shop; `items` = what they received,
    * `total` = nuyen the runner paid (negative: received). */
   taken?: OrderLine[];

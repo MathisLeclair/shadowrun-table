@@ -83,6 +83,8 @@ export default function ShopPage({ game }: GameProps) {
   const cartTotal = cartPriced.reduce((s, p) => s + p.total, 0) - cartDeals(cartPriced, game, actor?.id).off;
   const orders = game.shop?.orders || [];
   const pending = orders.filter((o) => o.status === 'pending').length + (game.shop?.trades || []).filter((d) => d.status === 'offered' && (isGM || d.actorId === actor?.id)).length;
+  // Expenses asked of the GM, not yet answered: held on the balance (server checkFunds).
+  const held = orders.filter((o) => o.kind === 'expense' && o.status === 'pending' && o.actorId === actor?.id).reduce((s, o) => s + (Number(o.total) || 0), 0);
 
   if (!game.shop) return <div className="page"><Empty>{t('Shop module unavailable.')}</Empty></div>;
   if (!store) return <div className="page"><Empty>{t('No shop for your runners right now.')}</Empty></div>;
@@ -155,6 +157,11 @@ export default function ShopPage({ game }: GameProps) {
             </span>
           )}
           {actor && (isGM || actors.length > 1) && <span className="mono cyan shop-wallet-inline">{nuyen(actor.nuyen)}</span>}
+          {actor && held > 0 && (
+            <span className="small amber" title={t('Expenses waiting for the GM: held, they cannot be spent twice')}>
+              {t('−{cost} held', { cost: nuyen(held) })}
+            </span>
+          )}
           <Button variant={lines.length ? 'primary' : 'default'} disabled={!actor || !catalog} onClick={() => setCartOpen(true)}>
             {t('Cart')}
             {lines.length ? (

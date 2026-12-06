@@ -116,6 +116,13 @@ not per cart: it applies to whatever that runner buys next.
   balances, and a loaded stick cannot be sold or fenced ([trade.md](trade.md)).
 - `'shop/cancel'` (owner or GM) cancels a pending order. Transient event `'shop:resolved'` `{ orderId, status, note }`
   is sent to the actor's owners when the GM approves/denies.
+- `'shop/requestExpense' { actorId, amount, reason, account? }` (owner or GM): spend nuyen on something no shop sells (a
+  bribe, a cab, a fixer's fee). Order `kind: 'expense'`, `items: []`, `reason` (≤ 200 characters), `total` 1 to 100 M ¥.
+  A player's request waits for the GM (`shop/resolve`: approve, with the amount adjustable, or deny); meanwhile it is
+  **held**: `checkFunds` counts pending expenses on the same account, so it cannot be spent twice (« … ({held} held for
+  pending expenses) »). Asked by the GM: paid at once. Approved: nuyen off the account (credsticks for cash), history
+  « Expense: {reason} », shop log. UI: « Spend nuyen » form at the top of the Orders tab; the shop header shows
+  « −X held » while expenses wait.
 - **GM trades** (`shop.trades`, `ShopTrade`; client `Trades.tsx`): `'shop/proposeTrade' { actorId, give: cart lines,
   take: [{ list, itemId, qty }], nuyen, label?, note? }` (GM) → `{ id }`. `give` is priced like a cart (`resolveLines`),
   `take` checked like a resale (weapons, armor, augmentations, gear with a quantity, vehicles; no implant weapon or
