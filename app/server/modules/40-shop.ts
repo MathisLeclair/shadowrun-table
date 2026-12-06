@@ -30,10 +30,10 @@ import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
 import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { thrownGearToWeapons } from './10-characters.ts';
-import { normalizeMagazines } from '../../client/modules/sheet/inventory.ts';
+import { normalizeMagazines, isUnarmed } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
-  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount,
+  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount, ShopTrade,
 } from '../../shared/types.ts';
 
 /** Catalog entries, owned items and their sub-items are read generically here (fields differ per catalog file / actor list). */
@@ -153,6 +153,7 @@ function defaults(): ShopState {
     fenceRating: 3,
     fences: [],
     discounts: [],
+    trades: [],
   };
 }
 
@@ -738,8 +739,8 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
   return notes;
 }
 
-/** Apply a buy/give order to its actor (nuyen, items, stock). Returns notes [{ key, params }]. */
-function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { free = false }: { free?: boolean } = {}): Note[] {
+/** Put an order's lines in the actor's inventory (stock of specials, item refs, throwables). No nuyen, no history. */
+function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, free: boolean): Note[] {
   const notes: Note[] = [];
   for (const line of order.items) {
     notes.push(...addLine(ctx, actor, line, { paid: free ? undefined : (line.unitCost ?? undefined) })); // buy / give lines are always priced
@@ -753,12 +754,18 @@ function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { fr
       if (sp && sp.stock !== null && sp.stock !== undefined) sp.stock = Math.max(0, Number(sp.stock) - line.qty);
     }
   }
+  fillActorRefs(actor); // 📖 source / page of the new items (catalog)
+  thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
+  return notes;
+}
+
+/** Apply a buy/give order to its actor (nuyen, items, stock). Returns notes [{ key, params }]. */
+function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { free = false }: { free?: boolean } = {}): Note[] {
+  const notes = deliverLines(ctx, actor, order, free);
   for (const d of free ? [] : order.discounts || []) {
     if (d.label) notes.push({ key: tk('Deal « {label} »: −{cost}'), params: { label: d.label, cost: nuyen(d.amount) } });
     else notes.push({ key: tk('Deal: −{cost}'), params: { cost: nuyen(d.amount) } });
   }
-  fillActorRefs(actor); // 📖 source / page of the new items (catalog)
-  thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
   if (!free) {
     actor.nuyen = (Number(actor.nuyen) || 0) - order.total!;
     // The SIN chosen at order time burned before the GM approved: the default account pays, noted on the order.
@@ -914,6 +921,7 @@ function ownedAvail(it: Loose): { value: number; legality: Legality; known: bool
 /** Is this item already up for sale (a pending resale / fence order, or a fence deal in progress)? */
 function itemBusy(shop: ShopState, actorId: ActorId, itemId: string): boolean {
   if (shop.orders.some((o) => o.status === 'pending' && o.actorId === actorId && o.items.some((l) => (l.subId || l.itemId) === itemId))) return true;
+  if ((shop.trades || []).some((d) => d.actorId === actorId && d.status === 'offered' && d.take.some((x) => x.itemId === itemId))) return true;
   return (shop.fences || []).some((d) => d.actorId === actorId && ACTIVE_FENCE.includes(d.status) && d.items.some((x) => x.itemId === itemId));
 }
 
@@ -1021,6 +1029,64 @@ function applyFence(ctx: ActionContext, actor: ShopActor, order: ShopOrder): voi
   history(actor, order.barter ? tk('Bartered: {items}') : tk('Fenced: {items}'), { items }, total, 0, order.account);
   shopLog(ctx, actor.id, order.barter ? tk('{actor} barters {items} — {cost}') : tk('{actor} fences {items} — {cost}'), { actor: actor.name, items, cost: nuyen(total) });
   notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
+}
+
+// ---------------------------------------------------------------------------
+// GM trades (shop.trades): items for items and / or a fixed amount of nuyen
+// ---------------------------------------------------------------------------
+const MAX_TRADES = 100;
+const MAX_OPEN_TRADES = 10;
+
+/** The runner's items a trade takes ({ list, itemId, qty }, like a resale): checked, named, never twice. */
+function tradeTakeLines(ctx: ActionContext, actor: ShopActor, raws: unknown, skipTrade?: string): OrderLine[] {
+  const list0 = Array.isArray(raws) ? raws : [];
+  if (list0.length > 20) ctx.fail('Too many items (20 max)');
+  const seen = new Set<string>();
+  return list0.map((raw: Loose) => {
+    const list = str(raw?.list, 20) as FenceItem['list'];
+    const itemId = str(raw?.itemId, 80);
+    if (!FENCE_LISTS.includes(list)) ctx.fail('Invalid list');
+    if (seen.has(itemId)) ctx.fail('This item is listed twice');
+    seen.add(itemId);
+    const it = findOwned(ctx, actor, list, itemId);
+    if (list === 'weapons' && (it.augId || it.natural || isUnarmed(it))) ctx.fail('{item} cannot be traded', { item: it.name });
+    const shop = ctx.state.shop;
+    const busy = (shop.trades || []).some((d) => d.id !== skipTrade && d.actorId === actor.id && d.status === 'offered' && d.take.some((x) => x.itemId === it.id));
+    if (busy || itemBusy({ ...shop, trades: [] }, actor.id, it.id)) ctx.fail('{item} is already up for sale', { item: it.name });
+    const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
+    if (have < 1) ctx.fail('No copy of {item} left to sell', { item: it.name });
+    return { list, itemId: it.id, name: it.name, qty: list === 'gear' ? clampInt(raw?.qty ?? have, 1, have, 1) : 1 } as OrderLine;
+  });
+}
+
+/** Accept a trade: everything is checked before anything changes (a failed check leaves the runner untouched). */
+function applyTrade(ctx: ActionContext, actor: ShopActor, trade: ShopTrade, account: string): ShopOrder {
+  for (const l of trade.take) {
+    const it = findOwned(ctx, actor, l.list, l.itemId);
+    if (l.list === 'gear' && Math.max(0, Number(it.qty ?? 1) || 0) < l.qty) ctx.fail('Only {n} {item} left', { n: Number(it.qty ?? 1) || 0, item: it.name });
+  }
+  checkStock(ctx, trade.give);
+  checkEssence(ctx, actor, trade.give);
+  if (trade.nuyen > 0) checkFunds(ctx, actor, trade.nuyen, account);
+  for (const l of trade.take) removeSoldLine(ctx, actor, l);
+  const order: ShopOrder = {
+    id: ctx.uid('ord'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'trade',
+    items: trade.give, taken: trade.take, total: trade.nuyen, status: 'done', ...(trade.nuyen ? { account } : {}),
+    ...(trade.label ? { gmNote: trade.label } : {}),
+  };
+  const notes = deliverLines(ctx, actor, order, false);
+  if (trade.nuyen) {
+    actor.nuyen = (Number(actor.nuyen) || 0) - trade.nuyen;
+    settleCash(actor, -trade.nuyen, account, ctx.uid);
+  }
+  const given = trade.give.length ? summary(trade.give) : '—';
+  const taken = trade.take.length ? summary(trade.take) : '—';
+  const p = { actor: actor.name, given, taken, cost: nuyen(Math.abs(trade.nuyen)), notes: notesParam(notes) };
+  const key = trade.nuyen > 0 ? tk('Trade: {given} for {taken} + {cost}') : trade.nuyen < 0 ? tk('Trade: {given} for {taken}, {cost} received') : tk('Trade: {given} for {taken}');
+  history(actor, key, p, -trade.nuyen, 0, trade.nuyen ? account : undefined);
+  shopLog(ctx, actor.id, tk('{actor} accepts a trade: gets {given}, gives {taken} ({cost})'), { ...p, cost: trade.nuyen > 0 ? `−${nuyen(trade.nuyen)}` : trade.nuyen < 0 ? `+${nuyen(-trade.nuyen)}` : nuyen(0) });
+  notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
+  return order;
 }
 
 // ---------------------------------------------------------------------------
@@ -1232,6 +1298,19 @@ interface SetAccessoryPayload {
   equipped?: boolean;
   mount?: string;
 }
+interface TradePayload {
+  actorId?: ActorId;
+  give?: CartLine[];
+  take?: Array<{ list?: unknown; itemId?: unknown; qty?: unknown }>;
+  nuyen?: unknown;
+  label?: unknown;
+  note?: unknown;
+}
+interface TradeAnswerPayload {
+  tradeId?: string;
+  accept?: boolean;
+  account?: unknown;
+}
 interface ResolvePayload {
   orderId?: string;
   approve?: boolean;
@@ -1417,6 +1496,7 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.availTests)) shop.availTests = [];
     if (!Array.isArray(shop.fences)) shop.fences = [];
     if (!Array.isArray(shop.discounts)) shop.discounts = [];
+    if (!Array.isArray(shop.trades)) shop.trades = [];
     if (!SALE_APPROVALS.includes(shop.saleApproval)) shop.saleApproval = d.saleApproval;
     if (!AVAIL_TEST_MODES.includes(shop.availTest)) shop.availTest = d.availTest;
     if (!Array.isArray(shop.removedSeedIds)) shop.removedSeedIds = [];
@@ -1750,6 +1830,70 @@ const mod: ServerModule = {
         order.resolvedTs = ctx.now;
         notifyOwners(ctx, order.actorId, 'shop:resolved', { orderId: order.id, status: 'approved', note: order.gmNote || '' });
         return { status: 'approved' };
+      },
+    },
+
+    // GM trade offer (#172): { actorId, give: cart lines, take: [{ list, itemId, qty }], nuyen (> 0 the runner pays,
+    // < 0 the runner is paid), label?, note? } → { id }. The runner answers with shop/answerTrade.
+    'shop/proposeTrade': {
+      role: 'gm',
+      handler(ctx: ActionContext, { actorId, give, take, nuyen: amount, label, note }: TradePayload) {
+        const actor = getActor(ctx, actorId);
+        const shop = ctx.state.shop;
+        if (shop.trades.filter((d) => d.actorId === actor.id && d.status === 'offered').length >= MAX_OPEN_TRADES) ctx.fail('Too many open offers for {name}', { name: actor.name });
+        if (Array.isArray(give) && give.length > 50) ctx.fail('Cart too full (50 lines max)');
+        const lines = Array.isArray(give) && give.length ? resolveLines(ctx, actor, give) : [];
+        const taken = tradeTakeLines(ctx, actor, take);
+        if (!lines.length && !taken.length) ctx.fail('Add something to give or to take');
+        const n = Math.round(Number(amount) || 0);
+        if (!Number.isFinite(n) || Math.abs(n) > 100_000_000) ctx.fail('Invalid amount');
+        const trade: ShopTrade = {
+          id: ctx.uid('trd'), ts: ctx.now, actorId: actor.id, give: lines, take: taken, nuyen: n, status: 'offered',
+          ...(str(label, 120) ? { label: str(label, 120) } : {}), ...(str(note, 500) ? { note: str(note, 500) } : {}),
+        };
+        shop.trades.push(trade);
+        if (shop.trades.length > MAX_TRADES) {
+          let excess = shop.trades.length - MAX_TRADES;
+          shop.trades = shop.trades.filter((d) => !(excess > 0 && d.status !== 'offered' && excess--));
+        }
+        shopLog(ctx, actor.id, tk('The GM offers {actor} a trade: {given} for {taken} ({cost})'), {
+          actor: actor.name, given: lines.length ? summary(lines) : '—', taken: taken.length ? summary(taken) : '—', cost: n > 0 ? `−${nuyen(n)}` : n < 0 ? `+${nuyen(-n)}` : nuyen(0),
+        });
+        notifyOwners(ctx, actor.id, 'sfx', { id: 'notify' });
+        return { id: trade.id };
+      },
+    },
+
+    // The runner's owner answers a trade offer: { tradeId, accept, account? }. Accepted: items and nuyen move at once.
+    'shop/answerTrade': {
+      role: 'any',
+      handler(ctx: ActionContext, { tradeId, accept, account }: TradeAnswerPayload) {
+        const trade = ctx.state.shop.trades.find((d) => d.id === tradeId);
+        if (!trade) return ctx.fail('Offer not found');
+        if (trade.status !== 'offered') ctx.fail('This offer is no longer open');
+        const actor = getActor(ctx, trade.actorId);
+        if (!accept) {
+          Object.assign(trade, { status: 'declined', resolvedTs: ctx.now });
+          shopLog(ctx, actor.id, tk('{actor} declines the trade'), { actor: actor.name });
+          return { status: 'declined' };
+        }
+        const acc = askedAccount(ctx, actor, account);
+        const order = applyTrade(ctx, actor, trade, acc);
+        pushOrder(ctx.state.shop, order);
+        Object.assign(trade, { status: 'accepted', resolvedTs: ctx.now, orderId: order.id, ...(trade.nuyen ? { account: acc } : {}) });
+        return { status: 'accepted', orderId: order.id };
+      },
+    },
+
+    // The GM withdraws an open trade offer: { tradeId }.
+    'shop/cancelTrade': {
+      role: 'gm',
+      handler(ctx: ActionContext, { tradeId }: { tradeId?: string }) {
+        const trade = ctx.state.shop.trades.find((d) => d.id === tradeId);
+        if (!trade) return ctx.fail('Offer not found');
+        if (trade.status !== 'offered') ctx.fail('This offer is no longer open');
+        Object.assign(trade, { status: 'cancelled', resolvedTs: ctx.now });
+        return { status: 'cancelled' };
       },
     },
 
@@ -2209,6 +2353,7 @@ const mod: ServerModule = {
     view.shop.availTests = (view.shop.availTests || []).filter((x) => mine.has(x.actorId));
     view.shop.fences = (view.shop.fences || []).filter((d) => mine.has(d.actorId));
     view.shop.discounts = (view.shop.discounts || []).filter((d) => mine.has(d.actorId));
+    view.shop.trades = (view.shop.trades || []).filter((d) => mine.has(d.actorId));
     // Who can search for each of the player's runners (bestiary / NPC stats are not in a player's view).
     view.shop.contactSearch = {};
     for (const id of mine) {

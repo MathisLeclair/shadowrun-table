@@ -7,9 +7,10 @@ import { t, tk } from '../../lib/i18n.ts';
 import { nuyen, gradeLabel, timeAgo, STATUS_LABEL, STATUS_COLOR, FLAG_LABEL, FLAG_COLOR } from './common.tsx';
 import { durText } from './avail.tsx';
 import { FenceSummary } from './Fence.tsx';
+import { TradeOffers } from './Trades.tsx';
 import type { Actor, GameView, OrderLine, ShopOrder } from '../../../shared/types.ts';
 
-const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)'), fence: tk('Fencing') };
+const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)'), fence: tk('Fencing'), trade: tk('Trade') };
 /** Money comes in (resale, fencing) rather than going out. */
 const incoming = (k: string) => k === 'sell' || k === 'fence';
 const kindLabel = (k: string) => (KIND_LABEL[k] ? t(KIND_LABEL[k]) : k);
@@ -182,6 +183,7 @@ export default function Orders({ game, actor }: OrdersProps) {
 
   return (
     <div className="shop-orders">
+      <TradeOffers game={game} actor={actor} />
       <div className="section-title">{isGM ? t('To approve ({n})', { n: pending.length }) : t('Pending ({n})', { n: pending.length })}</div>
       {!pending.length && <Empty>{t('No pending orders.')}</Empty>}
       {pending.map((o) =>
@@ -244,11 +246,15 @@ export default function Orders({ game, actor }: OrdersProps) {
                   <td className="small">{kindLabel(o.kind)}</td>
                   <td className="small">{game.actors?.[o.actorId]?.name || '—'}</td>
                   <td className="small">
-                    {o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
+                    {o.kind === 'trade'
+                      ? t('gets {given} · hands over {taken}', { given: o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—', taken: (o.taken || []).map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—' })
+                      : o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
                     {o.gmNote ? <div className="faint">« {o.gmNote} »</div> : null}
                   </td>
-                  <td className={'num-cell small' + (incoming(o.kind) ? ' green' : '')}>
-                    {o.kind === 'karma'
+                  <td className={'num-cell small' + (incoming(o.kind) || (o.kind === 'trade' && Number(o.total) < 0) ? ' green' : '')}>
+                    {o.kind === 'trade'
+                      ? Number(o.total) > 0 ? `−${nuyen(o.total)}` : Number(o.total) < 0 ? `+${nuyen(-Number(o.total))}` : '—'
+                      : o.kind === 'karma'
                       ? t('{n} karma', { n: `−${o.karma}` })
                       : o.kind === 'give'
                         ? t('free')

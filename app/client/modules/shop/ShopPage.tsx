@@ -65,7 +65,7 @@ export default function ShopPage({ game }: GameProps) {
   const cartPriced = catalog ? pricedCart(lines, catalog, game, actor) : [];
   const cartTotal = cartPriced.reduce((s, p) => s + p.total, 0) - cartDeals(cartPriced, game, actor?.id).off;
   const orders = game.shop?.orders || [];
-  const pending = orders.filter((o) => o.status === 'pending').length;
+  const pending = orders.filter((o) => o.status === 'pending').length + (game.shop?.trades || []).filter((d) => d.status === 'offered' && (isGM || d.actorId === actor?.id)).length;
 
   if (!game.shop) return <div className="page"><Empty>{t('Shop module unavailable.')}</Empty></div>;
   if (!isGM && !actors.length) {

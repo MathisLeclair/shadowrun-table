@@ -11,6 +11,7 @@ import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKe
 import { needsAvailTest, matchAvailTests, overpaySurcharge, applyDiscounts } from './rules.ts';
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import { TradeComposer } from './Trades.tsx';
 import CartDeals, { openDeals } from './Deals.tsx';
 import type { Actor, GameView, I18nEntry } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PricedLine, ShopCatalog, ShopEntry } from './types.ts';
@@ -71,6 +72,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
   const isGM = game.me.role === 'gm';
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useAccount(actor);
+  const [trading, setTrading] = useState(false);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', k);
@@ -249,6 +251,9 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                   <Button className="grow" disabled={busy || priced.some((p) => p.missing || p.stockOut)} onClick={() => checkout('give')}>
                     {t('Give (free)')}
                   </Button>
+                  <Button className="grow" disabled={busy || priced.some((p) => p.missing || p.stockOut)} onClick={() => setTrading(true)} title={t('Offer these items for a fixed amount, and / or for some of the runner’s items')}>
+                    {t('Propose a trade…')}
+                  </Button>
                 </>
               )}
               <Button variant="ghost" small onClick={() => setCart(actor.id, [])}>
@@ -258,6 +263,21 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
           </footer>
         )}
       </aside>
+      {trading && (
+        <TradeComposer
+          game={game}
+          actor={actor}
+          catalog={catalog}
+          lines={lines}
+          priced={priced}
+          onClose={() => setTrading(false)}
+          onSent={() => {
+            setTrading(false);
+            setCart(actor.id, []);
+            onClose();
+          }}
+        />
+      )}
     </div>,
     document.body,
   );

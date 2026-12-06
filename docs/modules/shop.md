@@ -91,6 +91,18 @@ not per cart: it applies to whatever that runner buys next.
   balances, and a loaded stick cannot be sold or fenced ([trade.md](trade.md)).
 - `'shop/cancel'` (owner or GM) cancels a pending order. Transient event `'shop:resolved'` `{ orderId, status, note }`
   is sent to the actor's owners when the GM approves/denies.
+- **GM trades** (`shop.trades`, `ShopTrade`; client `Trades.tsx`): `'shop/proposeTrade' { actorId, give: cart lines,
+  take: [{ list, itemId, qty }], nuyen, label?, note? }` (GM) → `{ id }`. `give` is priced like a cart (`resolveLines`),
+  `take` checked like a resale (weapons, armor, augmentations, gear with a quantity, vehicles; no implant weapon or
+  unarmed attack; not an item already for sale or in another open offer — `itemBusy`). `nuyen` > 0: the runner pays,
+  < 0: the runner is paid, 0: a straight swap. 10 open offers per runner, 100 kept. `'shop/answerTrade' { tradeId,
+  accept, account? }` (the runner's owner): declined, or accepted at once — everything is checked first (items still
+  there, stock, Essence, funds), then the items leave, the new ones arrive (`deliverLines`, paid =
+  their unit cost), nuyen move, history « Trade: … », and an order `kind: 'trade'` (`items` received, `taken` handed
+  over, `total` = nuyen paid, negative when received) joins the history. `'shop/cancelTrade' { tradeId }` (GM)
+  withdraws an open offer. Players see their runners' offers only. UI: the GM's cart has « Propose a trade… » (the cart
+  = what the runner gets; tick the runner's items, set the amount and its direction); open offers sit at the top of the
+  Orders tab (runner: Accept / Decline with the account; GM: Withdraw), counted in the tab's badge.
 - Selling: gear can only be sold up to its current `qty` (≥ 1); implant weapons (`augId`) are not sellable (sell the
   augmentation). Hot loot (`item.loot.hot`) cannot be resold by players (« only a fence will take it »); a resale of a
   looted item carries `lootFrom` / `hot` on its line and the flag `loot`. An item already in a pending resale / fence
