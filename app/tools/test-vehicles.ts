@@ -148,6 +148,14 @@ await test('qualities (R5 p. 33-34): Chaser, Stunt Driver, Speed Demon (aboard, 
   assert.equal(subtlePilotPenalty(ace, car), -2);
   assert.equal(subtlePilotPenalty(ace, { ...car, control: 'auto' }), 0);
 });
+await test('Steely Eyed Wheelman (RF p. 150): terrain modifier −1, minimum 0, only when the character drives', () => {
+  const wheelman = { ...rigger, qualities: [{ name: 'Steely Eyed Wheelman' }] } as unknown as ActorLike;
+  const manual = { ...car, control: 'manual' } as Vehicle;
+  assert.equal(vehicleTestPlan(manual, 'control', NO_CONTROLLER, wheelman, { threshold: 2, terrain: 4 }).threshold, 5);
+  assert.equal(vehicleTestPlan(manual, 'control', NO_CONTROLLER, wheelman, { threshold: 2, terrain: 0 }).threshold, 2);
+  assert.equal(vehicleTestPlan(manual, 'control', NO_CONTROLLER, rigger, { threshold: 2, terrain: 4 }).threshold, 6);
+  assert.equal(vehicleTestPlan({ ...car, control: 'auto' }, 'control', NO_CONTROLLER, wheelman, { threshold: 2, terrain: 4 }).threshold, 6, 'autopilot: no bonus');
+});
 await test('repair (R5 p. 29-30): mechanic skill per vehicle, parts 5 % per box, extended test loses a die per interval', () => {
   assert.equal(mechanicSkillFor(car), 'automotive_mechanic');
   assert.equal(mechanicSkillFor({ name: 'Nightwing', notes: 'Type : air' }), 'aeronautics_mechanic');

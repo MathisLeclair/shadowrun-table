@@ -7,7 +7,7 @@ no effect data, only unsupported Chummer tags, or a narrative effect), **creatio
 nothing to do at the table). The sheet shows a marker on « partly » and « not automated » qualities. ✍ = hand-written effect
 (`tools/lib/effect-overrides.ts`). Unsupported tags: see [effects-coverage.md](effects-coverage.md).
 
-Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70; with hand-written data: 303.
+Qualities: 795 — automated 221, partly 146, not automated 359, creation only 69; with hand-written data: 454.
 
 ## By book
 
@@ -26,7 +26,7 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | KC | 22 | 7 | 27 | 3 |
 | NF | 0 | 0 | 1 | 3 |
 | R5 | 7 | 0 | 2 | 0 |
-| RF | 75 | 29 | 167 | 18 |
+| RF | 82 | 79 | 111 | 17 |
 | RG | 5 | 5 | 5 | 1 |
 | SAG | 0 | 0 | 3 | 0 |
 | SASS | 1 | 0 | 0 | 1 |
@@ -36,7 +36,7 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | TCT | 5 | 1 | 5 | 2 |
 | TSG | 0 | 0 | 0 | 1 |
 
-## Not automated (415)
+## Not automated (359)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -234,70 +234,46 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Candle in the Darkness | NF 177 | 5 |  | GM: the GM applies it (No Future p. 177) |
 | Dealer Connection | R5 33 | 3 |  | `dealerconnection` |
 | Motion Sickness | R5 33 | -4 |  | GM: Nausea while in a fast vehicle (SR5 p. 409) |
-| 360-degree Eyesight | RF 111 | 4 |  | no effect data |
-| Adrenaline Surge | RF 145 | 12 |  | no effect data |
-| Albinism I | RF 151 | -4 |  | no effect data |
-| Albinism II | RF 151 | -8 |  | no effect data |
-| Amnesia (Neural Deletion) | RF 152 | -8 |  | no effect data |
-| Amnesia (Surface Loss) | RF 152 | -4 |  | no effect data |
-| Animal Pelage (Camo Fur) | RF 111 | 3 |  | no effect data |
-| Animal Pelage (Quills) | RF 111 | 5 |  | no effect data |
-| Asthma | RF 152 | -8 |  | no effect data |
-| Astral Hazing | RF 119 | -5 |  | no effect data |
-| Berserker | RF 119 | -6 |  | no effect data |
-| Bi-Polar | RF 152 | -7 |  | no effect data |
-| Bicardiac | RF 112 | 4 |  | no effect data |
-| Big Regret | RF 153 | -5 |  |  |
-| Bioluminescence | RF 119 | -5 |  | no effect data |
-| Biosonar | RF 112 | 4 |  | no effect data |
+| Adrenaline Surge | RF 145 | 12 |  | GM: acts first in the first Initiative Pass of a new combat (initiative order is the GM’s) |
+| Albinism I | RF 151 | -4 |  | GM: Glare one level worse (Weak indoors and on overcast days, Moderate in the sun); sunburn twice as fast |
+| Albinism II | RF 151 | -8 |  | GM: Glare one level worse (Weak indoors and on overcast days, Moderate in the sun); sunburn twice as fast |
+| Amnesia (Neural Deletion) | RF 152 | -8 |  | GM: the GM keeps the character sheet secret |
+| Amnesia (Surface Loss) | RF 152 | -4 |  | GM: Knowledge skills known only to the GM until bought back |
+| Animal Pelage (Quills) | RF 111 | 5 |  | GM: natural weapon, DV (STR + 1)P, AP +1, Exotic Melee Weapon: add it to the character’s weapons (Chummer exports include it); whoever grapples the character resists the same damage |
+| Asthma | RF 152 | -8 |  | GM: Fatigue twice as often, with the Asthma Effects table (the GM times Fatigue) |
+| Astral Hazing | RF 119 | -5 |  | GM: Rating 3 tainted background count around the character (magic tests set by the GM) |
+| Bicardiac | RF 112 | 4 |  | GM: Fatigue damage interval doubled for strenuous activity (the GM times Fatigue) |
+| Bioluminescence | RF 119 | -5 |  | GM: changes other characters’ visibility modifiers (one level better) |
 | Black Market Pipeline | RF 145 | 10 |  | `blackmarketdiscount` |
-| Blind | RF 153 | -15 |  | no effect data |
-| Borrowed Time | RF 153 | -20 |  | no effect data |
-| Broadened Auditory System (Infrasound) | RF 111 | 4 |  | no effect data |
-| Broadened Auditory System (Ultrasound) | RF 112 | 4 |  | no effect data |
-| Camouflage | RF 113 | 4 |  | no effect data |
-| Carrier (HMHVV Strain II) | RF 141 | -10 | stat:notoriety +1 |  |
-| Carrier (HMHVV Strain III) | RF 141 | -10 | stat:notoriety +1 |  |
+| Borrowed Time | RF 153 | -20 |  | GM: the GM rolls three dice each session: three of a kind, the character dies |
+| Camouflage | RF 113 | 4 |  | GM: changes other characters’ visual Perception tests (−2 while standing still), and the Freaks social modifier |
 | Celerity | RF 113 | 6 |  | `movementreplace`, `sprintbonus` |
-| Cephalopod Skull | RF 120 | -6 |  | no effect data |
-| Claws | RF 113 | 3 |  | no effect data |
-| Climate Adaptation (Arctic) | RF 113 | 4 |  | no effect data |
-| Climate Adaptation (Desert) | RF 113 | 4 |  | no effect data |
-| Cold-Blooded | RF 120 | -5 |  | no effect data |
-| Common Sense | RF 145 | 3 |  | no effect data |
-| Corrosive Spit | RF 113 | 5 |  | no effect data |
-| Creature of Comfort (High) | RF 153 | -17 |  | no effect data |
-| Creature of Comfort (Luxury) | RF 153 | -25 |  | no effect data |
-| Creature of Comfort (Middle) | RF 153 | -10 |  | no effect data |
-| Daredevil | RF 146 | 6 |  | no effect data |
-| Day Job (10 hrs) | RF 154 | -5 |  |  |
-| Day Job (20 hrs) | RF 154 | -10 |  |  |
-| Day Job (40 hrs) | RF 154 | -15 |  |  |
-| Deaf | RF 154 | -15 |  | no effect data |
-| Defensive Secretion | RF 114 | 4 |  | no effect data |
+| Claws | RF 113 | 3 |  | GM: natural weapon, DV (STR)P, AP +1, Unarmed Combat: add it to the character’s weapons (Chummer exports include it); +2 on digging tests |
+| Common Sense | RF 145 | 3 |  | GM: the GM warns the character, up to Edge times per session |
+| Corrosive Spit | RF 113 | 5 |  | GM: natural weapon, DV 6P Acid, range BOD m, once every 30 minutes, Exotic Ranged Weapon: add it to the character’s weapons (Chummer exports include it) |
+| Daredevil | RF 146 | 6 |  | GM: two points of Edge back for an exceptionally daring action |
+| Day Job (10 hrs) | RF 154 | -5 |  | GM: salary and working hours |
+| Day Job (20 hrs) | RF 154 | -10 |  | GM: salary and working hours |
+| Day Job (40 hrs) | RF 154 | -15 |  | GM: salary and working hours |
+| Defensive Secretion | RF 114 | 4 |  | GM: whoever touches the agitated character’s bare skin: −1 on every test for 24 hours |
 | Did You Just Call Me Dumb? | RF 154 | -3 |  | GM: glitches on Social tests become critical glitches |
-| Digital Doppelganger | RF 146 | 7 |  |  |
-| Disgraced | RF 146 | 2 |  |  |
-| Dynamic Coloration | RF 113 | 8 |  | no effect data |
-| Emotional Attachment | RF 154 | -5 |  |  |
+| Digital Doppelganger | RF 146 | 7 |  | GM: +2 threshold to Matrix Searches tracking the character on that SIN (rolled by others) |
+| Dynamic Coloration | RF 113 | 8 |  | GM: changes other characters’ visual Perception tests (−2 moving, −4 still), and the Freaks social modifier |
+| Emotional Attachment | RF 154 | -5 |  | GM: always uses the item; −1 on its tests for six months if it is lost |
 | Erased | RF 146 | 8 |  | `erased` |
 | Ex-Con | RF 155 | -15 |  | `excon` |
-| Fangs | RF 115 | 4 |  | no effect data |
-| Feathers | RF 120 | -3 |  | no effect data |
-| Flashbacks I | RF 155 | -7 |  |  |
-| Flashbacks II | RF 155 | -15 |  |  |
+| Fangs | RF 115 | 4 |  | GM: natural weapon, DV (STR + 1)P, Reach −1, Unarmed Combat: add it to the character’s weapons (Chummer exports include it) |
+| Flashbacks I | RF 155 | -7 |  | GM: Composure tests the GM calls |
+| Flashbacks II | RF 155 | -15 |  | GM: Composure tests the GM calls |
 | Friends in High Places | RF 147 | 8 |  | `friendsinhighplaces` |
-| Frog Tongue | RF 115 | 4 |  | no effect data |
-| Functional Tail (Thagomizer) | RF 115 | 5 |  | no effect data |
-| Gills (Air) | RF 115 | 4 |  | no effect data |
-| Gills (Aqua) | RF 115 | 4 |  | no effect data |
-| Gills (Full) | RF 115 | 6 |  | no effect data |
-| Goring Horns | RF 115 | 5 |  | no effect data |
-| Greasy Skin | RF 116 | 3 |  | no effect data |
-| Hobo with a Shotgun | RF 155 | -10 |  | no effect data |
-| Hung Out to Dry | RF 155 | -8 |  | no effect data |
-| Illiterate | RF 155 | -5 |  | no effect data |
-| Incomplete Deprogramming | RF 156 | -10 |  | no effect data |
+| Frog Tongue | RF 115 | 4 |  | GM: snatches objects up to STR × 100 g; applies Natural Venom with a touch attack |
+| Gills (Air) | RF 115 | 4 |  | GM: breathes underwater; Fatigue tests twice as often in water |
+| Gills (Aqua) | RF 115 | 4 |  | GM: breathes underwater; Fatigue tests twice as often in air |
+| Gills (Full) | RF 115 | 6 |  | GM: breathes in air and water |
+| Goring Horns | RF 115 | 5 |  | GM: natural weapon, DV (STR + 2)P, AP −1, Exotic Melee Weapon: add it to the character’s weapons (Chummer exports include it) |
+| Greasy Skin | RF 116 | 3 |  | GM: changes other characters’ subduing attacks (−2) |
+| Hung Out to Dry | RF 155 | -8 |  | GM: contacts stop answering |
+| Incomplete Deprogramming | RF 156 | -10 |  | GM: Composure tests the GM calls |
 | Infected Optional Power: Armor | RF 136 | 6 |  | `critterpowers` |
 | Infected Optional Power: Compulsion | RF 136 | 9 |  | `critterpowers` |
 | Infected Optional Power: Enhanced Sense (Hearing) | RF 136 | 3 |  | `critterpowers` |
@@ -313,93 +289,61 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Infected Optional Power: Mist Form | RF 136 | 12 |  | `critterpowers` |
 | Infected Optional Power: Paralyzing Howl | RF 136 | 9 |  | `critterpowers` |
 | Infected Optional Power: Regeneration | RF 136 | 12 |  | `critterpowers` |
-| Insectoid Features | RF 121 | -6 |  | no effect data |
-| Keen-Eared | RF 116 | 3 |  | no effect data |
-| Larger Tusks | RF 116 | 5 |  | no effect data |
-| Legendary Rep | RF 149 | 4 |  |  |
+| Legendary Rep | RF 149 | 4 |  | GM: reputation +2 with one group |
 | Made Man | RF 148 | 5 |  | `mademan` |
-| Magic Sense | RF 116 | 7 |  | no effect data |
-| Marsupial Pouch | RF 116 | 3 |  | no effect data |
-| Metahuman Traits | RF 116 | 2 |  |  |
-| Monkey Paws | RF 116 | 4 |  | no effect data |
-| Mood Hair | RF 121 | -4 |  | no effect data |
-| Natural Venom (Exhaled, Deadly) | RF 117 | 18 |  | no effect data |
-| Natural Venom (Exhaled, Mild) | RF 117 | 6 |  | no effect data |
-| Natural Venom (Exhaled, Moderate) | RF 117 | 8 |  | no effect data |
-| Natural Venom (Exhaled, Serious) | RF 117 | 13 |  | no effect data |
-| Natural Venom (Injected, Deadly) | RF 117 | 15 |  | no effect data |
-| Natural Venom (Injected, Mild) | RF 117 | 3 |  | no effect data |
-| Natural Venom (Injected, Moderate) | RF 117 | 5 |  | no effect data |
-| Natural Venom (Injected, Serious) | RF 117 | 10 |  | no effect data |
-| Natural Venom (Spat, Deadly) | RF 117 | 20 |  | no effect data |
-| Natural Venom (Spat, Mild) | RF 117 | 8 |  | no effect data |
-| Natural Venom (Spat, Moderate) | RF 117 | 10 |  | no effect data |
-| Natural Venom (Spat, Serious) | RF 117 | 15 |  | no effect data |
-| Natural Weapon: Bite (Naga) | RF 105 | 0 |  | no effect data |
-| Natural Weapon: Kick (Centaur) | RF 105 | 0 |  | no effect data |
-| Night Blindness | RF 156 | -6 |  | no effect data |
-| Nocturnal | RF 121 | -4 |  | no effect data |
+| Magic Sense | RF 116 | 7 |  | GM: Detect Magic with INT + WIL [Astral], range Magic × 5 m (minimum 5 m) |
+| Marsupial Pouch | RF 116 | 3 |  | GM: a smuggling compartment (Concealability −6) on the body |
+| Mood Hair | RF 121 | -4 |  | GM: +2 to Judge Intentions tests against the character (rolled by others) |
+| Natural Venom (Exhaled, Deadly) | RF 117 | 18 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Exhaled, Mild) | RF 117 | 6 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Exhaled, Moderate) | RF 117 | 8 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Exhaled, Serious) | RF 117 | 13 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Injected, Deadly) | RF 117 | 15 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Injected, Mild) | RF 117 | 3 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Injected, Moderate) | RF 117 | 5 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Injected, Serious) | RF 117 | 10 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Spat, Deadly) | RF 117 | 20 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Spat, Mild) | RF 117 | 8 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Spat, Moderate) | RF 117 | 10 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Venom (Spat, Serious) | RF 117 | 15 |  | GM: natural venom attack (Animal Toxins table, Run Faster p. 117): the GM applies the toxin |
+| Natural Weapon: Bite (Naga) | RF 105 | 0 |  | GM: natural weapon, DV (STR + 1)P, AP −2, Reach −1: add it to the character’s weapons (Chummer exports include it) |
+| Natural Weapon: Kick (Centaur) | RF 105 | 0 |  | GM: natural weapon, DV (STR + 2)P, AP +1, Reach +1: add it to the character’s weapons (Chummer exports include it) |
+| Night Blindness | RF 156 | -6 |  | GM: Light / Glare modifiers one level worse (environment modifiers set by the GM) |
 | Overclocker | RF 148 | 5 |  | `overclocker` |
-| Pacifist I | RF 157 | -10 |  | no effect data |
-| Pacifist II | RF 157 | -15 |  | no effect data |
-| Paranoia | RF 157 | -7 |  | no effect data |
-| Paraplegic | RF 157 | -10 | stat:lifestyleCost +10 |  |
-| Perfect Time | RF 148 | 5 |  | no effect data |
-| Phobia (Common, Mild) | RF 157 | -8 |  |  |
-| Phobia (Common, Moderate) | RF 157 | -10 |  |  |
-| Phobia (Common, Severe) | RF 157 | -15 |  |  |
-| Phobia (Uncommon, Mild) | RF 157 | -5 |  |  |
-| Phobia (Uncommon, Moderate) | RF 157 | -7 |  |  |
-| Phobia (Uncommon, Severe) | RF 157 | -12 |  |  |
-| Photometabolism | RF 117 | 4 | stat:lifestyleCost -10 |  |
-| Poor Link | RF 148 | 8 |  | no effect data |
-| Poor Self Control (Braggart) | RF 158 | -5 |  | no effect data |
-| Poor Self Control (Combat Monster) | RF 158 | -10 |  | no effect data |
-| Poor Self Control (Compulsive I, Personal) | RF 158 | -4 |  |  |
-| Poor Self Control (Compulsive I, Public Broad Aspect) | RF 158 | -6 |  |  |
-| Poor Self Control (Compulsive I, Public Single Aspect) | RF 158 | -5 |  |  |
-| Poor Self Control (Compulsive II, Personal) | RF 158 | -6 |  |  |
-| Poor Self Control (Compulsive II, Public Broad Aspect) | RF 158 | -8 |  |  |
-| Poor Self Control (Compulsive II, Public Single Aspect) | RF 158 | -7 |  |  |
-| Poor Self Control (Compulsive III, Personal) | RF 158 | -8 |  |  |
-| Poor Self Control (Compulsive III, Public Broad Aspect) | RF 158 | -10 |  |  |
-| Poor Self Control (Compulsive III, Public Single Aspect) | RF 158 | -9 |  |  |
-| Poor Self Control (Compulsive IV, Personal) | RF 158 | -10 |  |  |
-| Poor Self Control (Compulsive IV, Public Broad Aspect) | RF 158 | -12 |  |  |
-| Poor Self Control (Compulsive IV, Public Single Aspect) | RF 158 | -11 |  |  |
-| Poor Self Control (Thrill Seeker) | RF 158 | -4 |  | no effect data |
-| Poor Self Control (Vindictive) | RF 158 | -5 |  | no effect data |
-| Privileged Family Name | RF 149 | 7 |  | no effect data |
-| Proboscis | RF 117 | 5 |  | no effect data |
-| Rank (Military or Law Enforcement) I | RF 86 | 20 |  |  |
-| Rank (Military or Law Enforcement) II | RF 86 | 25 |  |  |
-| Rank (Military or Law Enforcement) III | RF 86 | 30 |  |  |
-| Rank (Neither Military nor Law Enforcement) I | RF 86 | 5 |  |  |
-| Rank (Neither Military nor Law Enforcement) II | RF 86 | 10 |  |  |
-| Rank (Neither Military nor Law Enforcement) III | RF 86 | 15 |  |  |
-| Razor Claws | RF 113 | 5 |  | no effect data |
-| Records on File | RF 158 | -1 |  |  |
-| Retractable Claws | RF 113 | 7 |  | no effect data |
-| Satyr Legs | RF 118 | 10 |  | `movementreplace`, `sprintbonus` |
-| Scales | RF 121 | -5 |  | no effect data |
-| Scent Glands | RF 121 | -4 |  | no effect data |
-| Sensory Overload Syndrome | RF 159 | -15 |  | no effect data |
-| Setae | RF 118 | 4 |  | no effect data |
-| Signature | RF 159 | -10 |  |  |
-| Solid Rep | RF 149 | 2 |  |  |
-| Speed Reading | RF 149 | 2 |  | no effect data |
-| Spike Resistance | RF 150 | 10 |  | no effect data |
-| Spirit Whisperer | RF 150 | 8 |  | no effect data |
-| Steely Eyed Wheelman | RF 150 | 2 |  | no effect data |
+| Pacifist I | RF 157 | -10 |  | GM: violence only in self-defense |
+| Paraplegic | RF 157 | -10 | stat:lifestyleCost +10 | GM: moves in a wheelchair: walk AGI × 3, run AGI × 4, stairs and curbs |
+| Poor Self Control (Braggart) | RF 158 | -5 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Combat Monster) | RF 158 | -10 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive I, Personal) | RF 158 | -4 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive I, Public Broad Aspect) | RF 158 | -6 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive I, Public Single Aspect) | RF 158 | -5 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive II, Personal) | RF 158 | -6 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive II, Public Broad Aspect) | RF 158 | -8 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive II, Public Single Aspect) | RF 158 | -7 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive III, Personal) | RF 158 | -8 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive III, Public Broad Aspect) | RF 158 | -10 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive III, Public Single Aspect) | RF 158 | -9 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive IV, Personal) | RF 158 | -10 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive IV, Public Broad Aspect) | RF 158 | -12 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Compulsive IV, Public Single Aspect) | RF 158 | -11 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Thrill Seeker) | RF 158 | -4 |  | GM: Composure tests the GM calls |
+| Poor Self Control (Vindictive) | RF 158 | -5 |  | GM: Composure tests the GM calls |
+| Privileged Family Name | RF 149 | 7 |  | GM: minor NPCs −2 on Social tests against the character; small offenses forgiven |
+| Razor Claws | RF 113 | 5 |  | GM: natural weapon, DV (STR + 1)P, AP −1, Unarmed Combat: add it to the character’s weapons (Chummer exports include it) |
+| Records on File | RF 158 | -1 |  | GM: a megacorp gets +2 to identify or track the character (rolled by others) |
+| Retractable Claws | RF 113 | 7 |  | GM: natural weapon, DV (STR + 1)P, AP −1, Unarmed Combat, retractable: add it to the character’s weapons (Chummer exports include it) |
+| Sensory Overload Syndrome | RF 159 | -15 |  | GM: WIL + Edge (4) test against seizures in AR-saturated areas |
+| Setae | RF 118 | 4 |  | GM: assisted climbing rates with bare hands (movement) |
+| Signature | RF 159 | -10 |  | GM: others get Street Cred + Public Awareness dice to identify or track the character |
+| Solid Rep | RF 149 | 2 |  | GM: reputation +1 with one group |
+| Speed Reading | RF 149 | 2 |  | GM: reads 800 words in five seconds; LOG + INT extended test to find something |
+| Spirit Whisperer | RF 150 | 8 |  | GM: spirits get +1 die to resist summoning and come at Force + 1 |
 | Striking Skin Pigmentation | RF 122 | -4 |  | GM: helps others identify or locate the character |
-| Symbiosis | RF 122 | -5 |  | no effect data |
 | Thermal Sensitivity | RF 118 | 4 |  | GM: non-visual heat sense within 10 m (Perception tests); in combat it lowers Visibility and Light / Glare by one level |
-| Third Eye | RF 122 | -3 |  | no effect data |
-| Underwater Vision | RF 118 | 3 |  | no effect data |
-| Unusual Hair | RF 122 | -3 |  | no effect data |
-| Vendetta | RF 159 | -7 |  |  |
-| Vestigial Tail | RF 123 | -6 |  | no effect data |
-| Wanted | RF 159 | -10 |  |  |
+| Underwater Vision | RF 118 | 3 |  | GM: underwater visibility as with goggles (environment modifiers set by the GM) |
+| Unusual Hair | RF 122 | -3 |  | GM: helps others identify or locate the character |
+| Vendetta | RF 159 | -7 |  | GM: Composure tests the GM calls |
+| Wanted | RF 159 | -10 |  | GM: a bounty on the character’s head |
 | Witness My Hate | RF 151 | 7 |  | `spelldescriptordamage`, `spelldescriptordrain` |
 | Brand Loyalty (Manufacturer) | RG 127 | 3 |  | GM: +1 die with gear of the brand, −1 with any other maker’s |
 | Brand Loyalty (Product) | RG 127 | 3 |  | GM: +1 die with that one product, −1 with others of the same type |
@@ -456,7 +400,7 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Human Lifespan | TCT 188 | 10 |  | GM: narrative |
 | Trog Traitor | TCT 189 | -5 |  | GM: Notoriety +5 in ork and troll neighborhoods |
 
-## Partly automated (96)
+## Partly automated (146)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -490,13 +434,42 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Resonant Stream: Machinist | KC 90 | 20 | skill:compiling +2 (if t-machine-sprite); skill:compiling +2 (if t-generalist-sprite); skill:decompiling +2 (if t-machine-sprite); skill:decompiling +2 (if t-generalist-sprite) | `fadingvalue` |
 | Silence is Golden | KC 76 | 9 |  | GM: the Noise of other people within 10 m |
 | Unique Avatar | KC 98 | 5 | skillCategory:social +2 (if q-persona-visible) ✍ | GM: others remember the persona more easily |
+| 360-degree Eyesight | RF 111 | 4 | skill:perception +1 (if t-visual) ✍; stat:surprise +1 ✍; allTests -1 (if q-moving) ✍; skillCategory:combat -1 (if q-ranged-far) ✍; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
 | Adiposis | RF 119 | -10 | skillCategory:physical -1 | `movementreplace` |
+| Animal Pelage (Camo Fur) | RF 111 | 3 | skill:sneaking +1 (if q-camo-fur) ✍ | GM: counts as Unusual Hair: others identify or locate the character more easily |
+| Beak | RF 112 | 3 | stat:lifestyleCost -10; resist:toxiningestionresist +1; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Berserker | RF 119 | -6 | skillAttribute:BOD +1 (if q-berserk) ✍; skillAttribute:AGI +1 (if q-berserk) ✍; skillAttribute:REA +1 (if q-berserk) ✍; skillAttribute:STR +1 (if q-berserk) ✍; skillAttribute:WIL -1 (if q-berserk) ✍; skillAttribute:LOG -1 (if q-berserk) ✍; skillAttribute:INT -1 (if q-berserk) ✍; skillAttribute:CHA -1 (if q-berserk) ✍ | GM: the Composure (3) test, attacking anyone nearby, attribute-only tests |
+| Bi-Polar | RF 152 | -7 | skillAttribute:AGI +1 (if q-manic) ✍; skillAttribute:REA +1 (if q-manic) ✍; skillAttribute:LOG -2 (if q-manic) ✍; skillAttribute:INT -2 (if q-manic) ✍; skillAttribute:AGI -2 (if q-depressive) ✍; skillAttribute:REA -2 (if q-depressive) ✍; skillAttribute:LOG -2 (if q-depressive) ✍; skillAttribute:INT -2 (if q-depressive) ✍ | GM: the GM rolls the mood (1-2 depressive, 3-4 manic, 5-6 stable) |
+| Big Regret | RF 153 | -5 | limit:social -3 (if q-knows-past) ✍ | GM: blackmail; Notoriety +1 once it goes public |
+| Biosonar | RF 112 | 4 | skill:perception +1 (if t-hearing) ✍ | GM: echolocation picture out to 50 m (Free Action), +1 DV from sonic attacks against the character |
+| Blind | RF 153 | -15 | skill:perception -4 ✍; stat:surprise -3 ✍ | GM: visual Perception fails; Blind Fire and Total Darkness on attacks; astral perception at −2 |
+| Broadened Auditory System (Infrasound) | RF 111 | 4 | limit:mental +1 (if t-hearing) ✍ | GM: hears infrasound; noises others cannot hear may distract the character |
+| Broadened Auditory System (Ultrasound) | RF 112 | 4 | limit:mental +1 (if t-hearing) ✍ | GM: hears ultrasound; noises others cannot hear may distract the character |
+| Carrier (HMHVV Strain II) | RF 141 | -10 | stat:notoriety +1; skillCategory:social -2 (if q-knows-hmhvv) ✍ | GM: spreads the virus through bodily fluids |
+| Carrier (HMHVV Strain III) | RF 141 | -10 | stat:notoriety +1; skillCategory:social -2 (if q-knows-hmhvv) ✍ | GM: spreads the virus through bodily fluids |
+| Cephalopod Skull | RF 120 | -6 | stat:soak -3 (if q-head-hit) ✍; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Cold-Blooded | RF 120 | -5 | skillAttribute:BOD -1 (if q-below-30c) ✍; skillAttribute:AGI -1 (if q-below-30c) ✍; skillAttribute:REA -1 (if q-below-30c) ✍; skillAttribute:STR -1 (if q-below-30c) ✍; skillAttribute:BOD -3 (if q-below-20c) ✍; skillAttribute:AGI -3 (if q-below-20c) ✍; skillAttribute:REA -3 (if q-below-20c) ✍; skillAttribute:STR -3 (if q-below-20c) ✍; skillAttribute:BOD -5 (if q-below-10c) ✍; skillAttribute:AGI -5 (if q-below-10c) ✍; skillAttribute:REA -5 (if q-below-10c) ✍; skillAttribute:STR -5 (if q-below-10c) ✍ | GM: coma at 0 °C; −2 to be detected or attacked through thermographic vision or thermal sensitivity only |
+| Creature of Comfort (High) | RF 153 | -17 | skillCategory:social -1 (if q-slumming) ✍ | GM: −1 more per extra Lifestyle category below the usual one, and the same on Healing tests |
+| Creature of Comfort (Luxury) | RF 153 | -25 | skillCategory:social -1 (if q-slumming) ✍ | GM: −1 more per extra Lifestyle category below the usual one, and the same on Healing tests |
+| Creature of Comfort (Middle) | RF 153 | -10 | skillCategory:social -1 (if q-slumming) ✍ | GM: −1 more per extra Lifestyle category below the usual one, and the same on Healing tests |
+| Cyclopean Eye | RF 120 | -6 | skillCategory:combat -1; skill:gunnery -1; stat:defense -1; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Deaf | RF 154 | -15 | skill:perception -2 ✍; stat:surprise -3 ✍ | GM: audio Perception fails automatically |
+| Deformity (Picasso) | RF 120 | -5 | skill:perception -2; skillCategory:social -2 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Deformity (Quasimodo) | RF 120 | -15 | skillCategory:physical -2; skillCategory:social -2 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
 | Dimmer Bulb | RF 154 | -5 | skillAttribute:LOG -Rating; skillAttribute:INT -Rating; stat:judgeIntentions -Rating; stat:memory -Rating; resist:mentalmanipulationresist -Rating; resist:manaillusionresist -Rating; resist:physicalillusionresist -Rating; resist:decreaselogresist -Rating; resist:decreaseintresist -Rating; resist:detectionspellresist -Rating; stat:defense -Rating; stat:surprise -Rating | `physiologicaladdictionfirsttime`, `physiologicaladdictionalreadyaddicted` |
+| Disgraced | RF 146 | 2 | skill:intimidation +2 (if q-criminals) ✍ | GM: upright citizens treat the character as Prejudiced on Etiquette tests |
 | Driven | RF 154 | -2 | skillAttribute:WIL +1 (if q-driven) ✍ | GM: WIL + LOG (4) test not to drop everything for a lead |
 | Fame: Global | RF 147 | 16 | limit:social +3; stat:publicAwareness +8; skillCategory:social +3 | `fame` |
 | Fame: Local | RF 146 | 4 | limit:social +1 (if sprawl); stat:publicAwareness +2; skillCategory:social +1 | `fame` |
 | Fame: Megacorporate | RF 147 | 12 | limit:social +2 (if megacorp); stat:publicAwareness +5; skillCategory:social +2 | `fame` |
 | Fame: National | RF 146 | 8 | limit:social +1 (if national-language-ranks); stat:publicAwareness +3; skillCategory:social +2 | `fame` |
+| Feathers | RF 120 | -3 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); helps others identify or locate the character (+1) |
+| Functional Tail (Balance) | RF 115 | 6 | skill:gymnastics +1; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); the −1 on every action while sitting on the tail |
+| Functional Tail (Paddle) | RF 115 | 4 | skill:swimming +2; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); the −1 on every action while sitting on the tail |
+| Functional Tail (Prehensile) | RF 115 | 6 | skill:gymnastics +1; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); the −1 on every action while sitting on the tail; −4 on fine manipulation with the tail |
+| Functional Tail (Thagomizer) | RF 115 | 5 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); natural weapon, DV (STR + 3)P, Reach 1, AP −1, Exotic Melee Weapon: add it to the character’s weapons (Chummer exports include it); the −1 on every action while sitting on the tail |
+| Hobo with a Shotgun | RF 155 | -10 | skillAttribute:WIL -2 (if q-above-squatter) ✍; skillAttribute:LOG -2 (if q-above-squatter) ✍; skillAttribute:INT -2 (if q-above-squatter) ✍; skillAttribute:CHA -2 (if q-above-squatter) ✍ | GM: attribute-only tests and values derived from Mental attributes |
+| Illiterate | RF 155 | -5 | limit:social -1 (if q-knows-illiterate) ✍; allTests -2 (if q-unfamiliar-electronics) ✍ | GM: cannot read; Knowledge skills that need reading cost double |
 | Infected: Bandersnatch | RF 136 | 22 | stat:reach +1 | `critterpowers` |
 | Infected: Banshee | RF 136 | 32 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
 | Infected: Dzoo-Noo-Qua | RF 137 | 43 | armor +1; initiativeDice +1; stat:reach +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
@@ -517,8 +490,29 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Infected: Vampire (Human) | RF 140 | 27 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
 | Infected: Vampire (Non-Human) | RF 140 | 37 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
 | Infected: Wendigo | RF 140 | 47 | initiativeDice +1 | `critterpowers`, `optionalpowers`, `runmultiplier`, `walkmultiplier` |
-| Low-Light Vision (Feline) | RF 116 | 2 | flag:lowLightVision +1 ✍ | GM: social modifiers of the reflective slit eyes (Freaks sidebar, p. 123) |
+| Insectoid Features | RF 121 | -6 | skillCategory:social -3 (if t-meeting-people-the-first-time) ✍; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); people may attack the character first; helps others identify or locate the character (+1) |
+| Larger Tusks | RF 116 | 5 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); natural weapon, DV (STR + 2)P, Unarmed Combat: add it to the character’s weapons (Chummer exports include it) |
+| Low-Light Vision (Feline) | RF 116 | 2 | flag:lowLightVision +1 ✍; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Monkey Paws | RF 116 | 4 | skill:gymnastics +2 (if climbing-tests) ✍ | GM: +1 only in ordinary shoes; also non-tumbling Gymnastics and zero-G movement |
+| Neoteny | RF 121 | -6 | monitor:physical -2; stat:lifestyleCost +10; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
 | Night Vision | RF 148 | 2 | flag:lowLightVision +1 ✍ | GM: sun glare (Blinding on a clear day, Moderate when overcast) unless the character wears sunglasses |
+| Nocturnal | RF 121 | -4 | skillAttribute:WIL -1 (if q-daylight) ✍; skillAttribute:LOG -1 (if q-daylight) ✍; skillAttribute:INT -1 (if q-daylight) ✍; skillAttribute:CHA -1 (if q-daylight) ✍ | GM: attribute-only tests and values derived from Mental attributes |
+| Pacifist II | RF 157 | -15 | skillAttribute:WIL -1 (if q-pacifist-guilt) ✍; skillAttribute:LOG -1 (if q-pacifist-guilt) ✍; skillAttribute:INT -1 (if q-pacifist-guilt) ✍; skillAttribute:CHA -1 (if q-pacifist-guilt) ✍ | GM: the CHA + WIL (20, 1 day) test, losing a point of WIL or CHA, −2 and Mental limit −1 after a kill |
+| Perfect Time | RF 148 | 5 | skill:performance +1 (if q-rhythm) ✍ | GM: one more Free Action in every Action Phase |
+| Phobia (Common, Moderate) | RF 157 | -10 | allTests -3 (if q-phobia) ✍ | GM: Composure (2) test or get away from the source |
+| Phobia (Common, Severe) | RF 157 | -15 | allTests -6 (if q-phobia) ✍ | GM: Composure (5) test or flee for (5 − hits) Combat Turns |
+| Phobia (Uncommon, Moderate) | RF 157 | -7 | allTests -3 (if q-phobia) ✍ | GM: Composure (2) test or get away from the source |
+| Phobia (Uncommon, Severe) | RF 157 | -12 | allTests -6 (if q-phobia) ✍ | GM: Composure (5) test or flee for (5 − hits) Combat Turns |
+| Poor Link | RF 148 | 8 | stat:spellResistance +2 (if q-ritual) ✍ | GM: −2 on the Seal the Ritual test of every ritual aimed at the character (the caster’s test) |
+| Proboscis | RF 117 | 5 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); natural weapon, DV (STR − 1)P, AP +1, Exotic Melee Weapon: add it to the character’s weapons (Chummer exports include it); −2 on manipulating objects with the trunk |
+| Raptor Beak | RF 112 | 5 | stat:lifestyleCost -10; resist:toxiningestionresist +1; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Satyr Legs | RF 118 | 10 | skillCategory:social -1 (if q-freak-visible) ✍ | `movementreplace`, `sprintbonus` — GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); Running rate AGI × 6, Sprint +1 m, +2 STR on kick damage |
+| Scales | RF 121 | -5 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); helps others identify or locate the character (+2) |
+| Scent Glands | RF 121 | -4 | skillCategory:social -1 (if q-odor-unmasked) ✍ | GM: −2 instead when stressed; others locate the character by scent (+1 / +2) |
+| Shiva Arms (Pair) | RF 118 | 8 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123); extra arms: more items held, off-hand weapons and Multiple Attacks |
+| Symbiosis | RF 122 | -5 | skillGroup:outdoors +1 (if q-attuned-home) ✍ | GM: the monthly BOD + WIL (3) test, Social tests with residents, Healing +1, Mild Allergy when the area suffers |
+| Third Eye | RF 122 | -3 | skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
+| Vestigial Tail | RF 123 | -6 | skill:gymnastics -1 ✍; skill:running -1 ✍; skillCategory:social -1 (if q-freak-visible) ✍ | GM: Social limit −1 for every three Freaks qualities (Run Faster p. 123) |
 | Acrobatic Defender | RG 127 | 4 |  | GM: the Physical limit on that defense test |
 | Blighted (12 Months) | RG 169 | -10 | allTests -1 (if q-blighted) ✍ | GM: the Edge (3) test at the start of each session |
 | Blighted (24 Months) | RG 169 | -15 | skillAttribute:BOD -1 (if q-blighted) ✍; skillAttribute:AGI -1 (if q-blighted) ✍; skillAttribute:REA -1 (if q-blighted) ✍; skillAttribute:STR -1 (if q-blighted) ✍; allTests -1 (if q-blighted) ✍ | GM: the Edge (3) test at the start of each session |
@@ -557,7 +551,7 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Unsteady Hands | SR5 87 | -7 | skillAttribute:AGI -2 (if q-symptoms) ✍ | GM: AGI + BOD (4) test after each stressful encounter |
 | Elevated Stress | TCT 189 | -8 | resist:toxincontactresist -1; resist:toxiningestionresist -1; resist:toxininhalationresist -1; resist:toxininjectionresist -1 | `physiologicaladdictionalreadyaddicted`, `physiologicaladdictionfirsttime`, `psychologicaladdictionalreadyaddicted`, `psychologicaladdictionfirsttime` |
 
-## Automated (214)
+## Automated (221)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -659,14 +653,12 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Animal Pelage (Insulating Pelt) | RF 111 | 4 | resist:coldarmor +4 |  |
 | Arcane Arrester | RF 111 | 10 | stat:spellResistance +2 |  |
 | Balance Receptor | RF 112 | 6 | skill:gymnastics +1 |  |
-| Beak | RF 112 | 3 | stat:lifestyleCost -10; resist:toxiningestionresist +1 |  |
 | Bone Spikes | RF 112 | 5 | stat:unarmedDV +2; flag:unarmedPhysical +1 |  |
 | City Slicker | RF 145 | 7 | skillGroup:outdoors +1 (if t-urban); skill:perception -1 (if t-not-urban); skill:survival -1; skill:survival +2 (if t-urban) |  |
+| Climate Adaptation (Arctic) | RF 113 | 4 | skill:survival +1 (if t-polar) ✍; stat:fatigueResist +1 (if t-polar) ✍; skill:survival -1 (if t-desert) ✍; stat:fatigueResist -1 (if t-desert) ✍ |  |
+| Climate Adaptation (Desert) | RF 113 | 4 | skill:survival +1 (if t-desert) ✍; stat:fatigueResist +1 (if t-desert) ✍; skill:survival -1 (if t-polar) ✍; stat:fatigueResist -1 (if t-polar) ✍ |  |
 | Computer Illiterate | RF 153 | -7 | skillGroup:electronics -4 |  |
 | Critter Spook | RF 120 | -5 | skill:animal_handling -2 |  |
-| Cyclopean Eye | RF 120 | -6 | skillCategory:combat -1; skill:gunnery -1; stat:defense -1 |  |
-| Deformity (Picasso) | RF 120 | -5 | skill:perception -2 |  |
-| Deformity (Quasimodo) | RF 120 | -15 | skillCategory:physical -2 |  |
 | Dermal Alteration (Bark Skin) | RF 113 | 5 | armor +2 |  |
 | Dermal Alteration (Blubber) | RF 112 | 3 | resist:coldarmor +2 |  |
 | Dermal Alteration (Dragon Skin) | RF 113 | 3 | resist:firearmor +2 |  |
@@ -674,9 +666,6 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Dermal Alteration (Rhino Hide) | RF 113 | 8 | armor +3 |  |
 | Dermal Deposits | RF 114 | 3 | armor +1 |  |
 | Elongated Limbs | RF 114 | 4 | stat:reach +1 |  |
-| Functional Tail (Balance) | RF 115 | 6 | skill:gymnastics +1 |  |
-| Functional Tail (Paddle) | RF 115 | 4 | skill:swimming +2 |  |
-| Functional Tail (Prehensile) | RF 115 | 6 | skill:gymnastics +1 |  |
 | Glamour | RF 115 | 12 | skillCategory:social +1; limit:social +2 |  |
 | Hawk Eye | RF 147 | 3 | skill:perception +1 |  |
 | Impaired Attribute (Agility) | RF 120 | -8 | attributeMax:AGI -2 |  |
@@ -690,6 +679,7 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Infected Optional Power: Enhanced Sense (Low-Light Vision) | RF 136 | 3 | flag:lowLightVision +1 ✍ |  |
 | Infected Optional Power: Enhanced Sense (Thermographic Vision) | RF 136 | 3 | flag:thermographicVision +1 ✍ |  |
 | Infirm | RF 156 | -5 | attributeMax:BOD -1; attributeMax:AGI -1; attributeMax:REA -1; attributeMax:STR -1 |  |
+| Keen-Eared | RF 116 | 3 | skill:perception +1 (if t-hearing) ✍ |  |
 | Liar | RF 156 | -7 | limit:social -1 |  |
 | Lightning Reflexes | RF 148 | 20 | stat:defense +1; initiative +1; initiativeDice +1 |  |
 | Linguist | RF 148 | 4 | skillCategory:knowledge:language +1 |  |
@@ -703,15 +693,24 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Metagenic Improvement (Reaction) | RF 116 | 15 | attributeMax:REA +1 |  |
 | Metagenic Improvement (Strength) | RF 116 | 15 | attributeMax:STR +1 |  |
 | Metagenic Improvement (Willpower) | RF 116 | 15 | attributeMax:WIL +1 |  |
+| Metahuman Traits | RF 116 | 2 | skill:disguise +1 (if q-disguise-metatype) ✍ |  |
 | Nasty Vibe | RF 117 | 5 | skill:intimidation +2 |  |
-| Neoteny | RF 121 | -6 | monitor:physical -2; stat:lifestyleCost +10 |  |
 | Oblivious I | RF 157 | -6 | skill:perception -2 |  |
 | Oblivious II | RF 157 | -10 | skill:perception -2 |  |
 | Ogre Stomach | RF 117 | 8 | stat:lifestyleCost -20; resist:toxiningestionresist +2 |  |
 | Outdoorsman | RF 148 | 3 | skillGroup:outdoors +2 (if t-rural); skillGroup:outdoors +2 (if t-desert); skillGroup:outdoors +2 (if t-forest); skillGroup:outdoors +2 (if t-jungle); skillGroup:outdoors +2 (if t-mountain); skillGroup:outdoors +2 (if t-polar); skill:perception -1 (if t-urban); skill:survival -1 (if t-urban) |  |
+| Paranoia | RF 157 | -7 | skillCategory:social -2 (if q-unfamiliar-people) ✍ |  |
 | Perceptive | RF 148 | 5 | skill:perception +1; skill:assensing +1 |  |
+| Phobia (Common, Mild) | RF 157 | -8 | allTests -1 (if q-phobia) ✍ |  |
+| Phobia (Uncommon, Mild) | RF 157 | -5 | allTests -1 (if q-phobia) ✍ |  |
+| Photometabolism | RF 117 | 4 | stat:lifestyleCost -10; skillCategory:social -1 (if q-dark) ✍ |  |
 | Progeria | RF 121 | -9 | skillCategory:physical -2 |  |
-| Raptor Beak | RF 112 | 5 | stat:lifestyleCost -10; resist:toxiningestionresist +1 |  |
+| Rank (Military or Law Enforcement) I | RF 86 | 20 | limit:social +1 (if q-public-authority) ✍ |  |
+| Rank (Military or Law Enforcement) II | RF 86 | 25 | limit:social +2 (if q-public-authority) ✍ |  |
+| Rank (Military or Law Enforcement) III | RF 86 | 30 | limit:social +3 (if q-public-authority) ✍ |  |
+| Rank (Neither Military nor Law Enforcement) I | RF 86 | 5 | limit:social +1 (if q-own-organization) ✍ |  |
+| Rank (Neither Military nor Law Enforcement) II | RF 86 | 10 | limit:social +2 (if q-own-organization) ✍ |  |
+| Rank (Neither Military nor Law Enforcement) III | RF 86 | 15 | limit:social +3 (if q-own-organization) ✍ |  |
 | Reduced Sense (Astral Sight) | RF 159 | -5 | skill:assensing -2 |  |
 | Reduced Sense (Hearing) | RF 159 | -5 | skill:perception -2 (if t-hearing) |  |
 | Reduced Sense (Sight) | RF 159 | -5 | skill:perception -2 (if t-visual) |  |
@@ -720,6 +719,8 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Reduced Sense (Touch) | RF 159 | -10 | skill:perception -2 (if t-touch) |  |
 | Sense of Direction | RF 149 | 3 | skill:navigation +1 |  |
 | Slow Healer | RF 122 | -3 | stat:physicalRecovery -2; stat:stunRecovery -2 |  |
+| Spike Resistance | RF 150 | 10 | stat:biofeedback +1 ✍ |  |
+| Steely Eyed Wheelman | RF 150 | 2 |  | elsewhere: terrain modifier −1 (minimum 0) on Vehicle Tests the character drives (shared/vehicles.ts controlThreshold) |
 | Stubby Arms | RF 122 | -10 | stat:reach -1 |  |
 | Thermographic Vision (SURGE) | RF 118 | 3 | flag:thermographicVision +1 ✍ |  |
 | Thorns | RF 118 | 2 | skillCategory:physical -1; stat:unarmedDV +1 |  |
@@ -776,7 +777,7 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Trog Leader | TCT 188 | 7 | skill:leadership +2 (if t-groups-of-exclusively-orks-and-or-trolls) |  |
 | Trog Networker | TCT 189 | 12 | skill:etiquette +2 (if t-communities-of-majority-orks-and-or-trolls); skill:navigation +1 (if t-communities-of-majority-orks-and-or-trolls) |  |
 
-## Creation only (70)
+## Creation only (69)
 
 | quality | book | karma | applied | not handled |
 |---|---|---:|---|---|
@@ -824,7 +825,6 @@ Qualities: 795 — automated 214, partly 96, not automated 415, creation only 70
 | Restricted Gear | RF 149 | 10 |  |  |
 | School of Hard Knocks | RF 149 | 4 |  |  |
 | Sensei | RF 149 | 5 |  |  |
-| Shiva Arms (Pair) | RF 118 | 8 |  |  |
 | Technical School Education | RF 150 | 4 |  |  |
 | Trust Fund I | RF 151 | 5 |  |  |
 | Trust Fund II | RF 151 | 10 |  |  |

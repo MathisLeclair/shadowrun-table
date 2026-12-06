@@ -250,11 +250,15 @@ export function controlLimit(v: VehicleLike, control: VehicleControl, c: Control
   return { ...r, label: 'handling' };
 }
 
-/** Threshold: base + terrain, minus the control rig rating when jumped in (minimum 1, SR5 p. 201). */
-export function controlThreshold(base: number | null | undefined, terrain: number, control: VehicleControl, c: ControllerInfo): { threshold: number | null; lines: PlanLine[] } {
+/**
+ * Threshold: base + terrain, minus the control rig rating when jumped in (minimum 1, SR5 p. 201). A Steely Eyed Wheelman
+ * driver lowers the terrain modifier by 1, minimum 0 (Run Faster p. 150).
+ */
+export function controlThreshold(base: number | null | undefined, terrain: number, control: VehicleControl, c: ControllerInfo, wheelman = false): { threshold: number | null; lines: PlanLine[] } {
   if (base === null || base === undefined || !Number.isFinite(Number(base))) return { threshold: null, lines: [] };
   const lines: PlanLine[] = [{ label: tk('threshold'), value: Math.max(0, Math.round(Number(base))) }];
   if (terrain) lines.push({ label: tk('terrain'), value: terrain });
+  if (terrain > 0 && wheelman) lines.push({ label: tk('Steely Eyed Wheelman'), value: -1 });
   let t = lines.reduce((s, l) => s + l.value, 0);
   if (control === 'rigged' && c.rig) {
     const after = Math.max(1, t - c.rig);
@@ -314,10 +318,11 @@ export function vehicleTestPlan(v: VehicleLike, test: VehicleTestKind, c: Contro
     return { roller, bonus: [...(auto ? [] : riggerBonus(control, c)), ...vehicleLines(v, 'other')], limit: lim.limit, limitLabel: lim.label, limitLines: lim.lines, ...thresholdOf(opts, 0, control, NO_CONTROLLER) };
   }
   const roller: RollerPlan = auto ? pilotRoller(v, 'maneuvering', tk('Maneuvering')) : { kind: 'driver', skillId, attr: 'REA' };
-  return { roller, bonus: [...(auto ? [] : riggerBonus(control, c)), ...vehicleLines(v, 'control')], limit: lim.limit, limitLabel: lim.label, limitLines: lim.lines, ...thresholdOf(opts, opts.terrain || 0, auto ? 'auto' : control, c) };
+  const wheelman = !auto && riggerQualities(driver).has('steelyEyed');
+  return { roller, bonus: [...(auto ? [] : riggerBonus(control, c)), ...vehicleLines(v, 'control')], limit: lim.limit, limitLabel: lim.label, limitLines: lim.lines, ...thresholdOf(opts, opts.terrain || 0, auto ? 'auto' : control, c, wheelman) };
 }
-function thresholdOf(opts: VehicleTestOpts, terrain: number, control: VehicleControl, c: ControllerInfo): { threshold: number | null; thresholdLines: PlanLine[] } {
-  const r = controlThreshold(opts.threshold, terrain, control, c);
+function thresholdOf(opts: VehicleTestOpts, terrain: number, control: VehicleControl, c: ControllerInfo, wheelman = false): { threshold: number | null; thresholdLines: PlanLine[] } {
+  const r = controlThreshold(opts.threshold, terrain, control, c, wheelman);
   return { threshold: r.threshold, thresholdLines: r.lines };
 }
 
@@ -475,6 +480,7 @@ const QUALITY_RX = {
   tooMuchData: /^(too much data|trop d.informations)/i,
   motionSickness: /^(motion sickness|mal des transports)/i,
   greaseMonkey: /^(grease monkey|m[ée]cano)/i,
+  steelyEyed: /^(steely.eyed wheelman|pilote au regard d.acier)/i,
 };
 export type RiggerQuality = keyof typeof QUALITY_RX;
 /** The rigger qualities an actor has (names in English or French, as Chummer / the shop store them). */
