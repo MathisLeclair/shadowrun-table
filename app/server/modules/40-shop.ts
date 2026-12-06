@@ -33,7 +33,7 @@ import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines, isUnarmed } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
-  ShopOrder, ShopSpecial, ShopState, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount, ShopTrade,
+  ShopOrder, ShopSpecial, ShopState, ShopSettings, ShopStore, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount, ShopTrade,
 } from '../../shared/types.ts';
 
 /** Catalog entries, owned items and their sub-items are read generically here (fields differ per catalog file / actor list). */
@@ -134,7 +134,7 @@ const catalogOf = (it: Loose | null | undefined): IndexEntry | null => (it?.cata
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-function defaults(): ShopState {
+function storeDefaults(): ShopSettings {
   return {
     open: true,
     markup: 0,
@@ -145,16 +145,53 @@ function defaults(): ShopState {
     approval: 'restricted',
     availTest: 'required',
     availFree: 0,
+    saleApproval: 'never',
     categories: Object.fromEntries(SHOP_FILES.map((f) => [f, true])),
     specials: [],
-    orders: [],
-    availTests: [],
-    saleApproval: 'never',
-    fenceRating: 3,
-    fences: [],
-    discounts: [],
-    trades: [],
   };
+}
+function defaults(): Omit<ShopState, 'stores'> {
+  return { orders: [], availTests: [], fenceRating: 3, fences: [], discounts: [], trades: [] };
+}
+/** Per-shop fields of older saves (one shop at the top of state.shop), moved into the first shop. */
+const STORE_FIELDS = [...Object.keys(storeDefaults()), 'removedSeedIds'] as Array<keyof ShopSettings>;
+/** The shop of the seed deals (data/seed/shop.json): today's Cabana, the first shop of older saves. */
+const SEED_STORE = 'cabana';
+const MAX_STORES = 30;
+
+/** A shop the request may use: by id, else the first one the actor sees. Players only reach shops meant for their runner. */
+function storeOf(ctx: ActionContext, storeId: unknown, actor?: { id: ActorId } | null): ShopStore {
+  const stores = ctx.state.shop.stores;
+  const sees = (st: ShopStore) => ctx.isGM || !actor || !st.forActorIds?.length || st.forActorIds.includes(actor.id);
+  const id = str(storeId, 80);
+  const st = id ? stores.find((x) => x.id === id) : stores.find(sees);
+  if (!st || !sees(st)) return ctx.fail('Shop not found');
+  return st;
+}
+/** Fails when a player's shop is closed. */
+function checkOpen(ctx: ActionContext, store: ShopStore): void {
+  if (!ctx.isGM && !store.open) ctx.fail('{shop} can’t be reached right now', { shop: store.name });
+}
+/** Missing / invalid settings of a shop filled in (older saves, new shops). */
+function normalizeStore(st: ShopStore): void {
+  const d = storeDefaults();
+  const loose = st as unknown as Loose;
+  for (const [k, v] of Object.entries(d)) if (loose[k] === undefined) loose[k] = v;
+  st.categories = { ...d.categories, ...(st.categories || {}) };
+  if (!Array.isArray(st.specials)) st.specials = [];
+  if (!Array.isArray(st.removedSeedIds)) st.removedSeedIds = [];
+  if (!SALE_APPROVALS.includes(st.saleApproval)) st.saleApproval = d.saleApproval;
+  if (!AVAIL_TEST_MODES.includes(st.availTest)) st.availTest = d.availTest;
+  if (!APPROVAL_MODES.includes(st.approval)) st.approval = d.approval;
+  st.name = String(st.name || '').slice(0, 80) || 'Shop';
+}
+/** A deal (special) in any shop. */
+function findSpecial(shop: ShopState, id: unknown): { sp: ShopSpecial; store: ShopStore } | null {
+  for (const store of shop.stores) {
+    const sp = store.specials.find((x) => x.id === id);
+    if (sp) return { sp, store };
+  }
+  return null;
 }
 
 const int = (v: unknown, d = 0): number => {
@@ -267,8 +304,7 @@ function upgradeTarget(ctx: ActionContext, actor: ShopActor, file: string, raw: 
 }
 
 /** Price + fit of an upgrade line on its (simulated) target; pushes the planned sub-item on the simulated target. */
-function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: Cat, raw: CartLine, sim: Sim): Loose {
-  const shop = ctx.state.shop;
+function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: Cat, raw: CartLine, sim: Sim, store: ShopStore): Loose {
   const t = upgradeTarget(ctx, actor, file, raw, sim);
   const out = { target: { list: t.list, itemId: t.real.id, name: t.real.name } };
   if (file === 'lifestylequalities') {
@@ -294,7 +330,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   if (file === 'accessories') {
     const value = baseValue(t.real);
     if (item.stats?.targetCost && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
-    const q = priced({ rating: raw.rating, markup: shop.markup, vars: { WeaponCost: value ?? 0 } });
+    const q = priced({ rating: raw.rating, markup: store.markup, vars: { WeaponCost: value ?? 0 } });
     const fit = accessoryFit(t.target, t.cat, item, { mount: raw.mount === undefined ? undefined : str(raw.mount, 20) });
     if (fit.problem) failWith(ctx, fit.problem);
     t.target.accessories.push({ catalogId: item.id, mount: fit.mount });
@@ -304,7 +340,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
     const value = baseValue(t.real);
     if (item.stats?.targetCost && value === null && /ArmorCost/.test(item.costFormula || '')) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
     const cap = armorCapacity(t.target, t.cat);
-    const q = priced({ rating: raw.rating, markup: shop.markup, vars: { ArmorCost: value ?? 0, Capacity: cap } });
+    const q = priced({ rating: raw.rating, markup: store.markup, vars: { ArmorCost: value ?? 0, Capacity: cap } });
     const fit = armorModFit(t.target, t.cat, item, q.rating);
     if (fit.problem) failWith(ctx, fit.problem);
     t.target.mods.push({ catalogId: item.id, capacity: fit.need });
@@ -316,7 +352,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   if (/VehicleCost/.test(item.costFormula || '') && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
   const max = vehicleModMaxRating(item, vars);
   const wanted = raw.rating === undefined || raw.rating === null ? item.rating?.min : Math.min(int(raw.rating, 1), max ?? int(raw.rating, 1));
-  const q = priced({ rating: wanted, markup: shop.markup, vars });
+  const q = priced({ rating: wanted, markup: store.markup, vars });
   const fit = vehicleModFit(t.target, t.cat, item, q.rating, vars);
   if (fit.problem) failWith(ctx, fit.problem);
   t.target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
@@ -327,8 +363,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
 // Purchase lines
 // ---------------------------------------------------------------------------
 /** Normalize one cart line into a priced, validated line. sim = simulated upgrade targets of the order. */
-function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: Sim = new Map()): OrderLine {
-  const shop = ctx.state.shop;
+function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: Sim = new Map(), store: ShopStore = ctx.state.shop.stores[0]): OrderLine {
   const actorId = actor.id;
   const ref = str(raw?.ref, 120);
   if (!ref) ctx.fail('Missing item');
@@ -337,7 +372,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
   if (qty > 999) ctx.fail('Quantity too high');
 
   if (ref.startsWith('special:')) {
-    const sp = shop.specials.find((s) => s.id === ref.slice(8));
+    const sp = store.specials.find((s) => s.id === ref.slice(8));
     if (!sp || (!ctx.isGM && sp.hidden)) return ctx.fail('This deal no longer exists');
     if (!ctx.isGM && sp.forActorIds?.length && !sp.forActorIds.includes(actorId)) ctx.fail('This deal is reserved for another runner');
     const cat = sp.catalogRef ? INDEX.get(sp.catalogRef) : null;
@@ -361,7 +396,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
   if (!entry) return ctx.fail('Item not in the catalog');
   const { item, file } = entry;
   if (isUpgradeFile(file)) {
-    const p = priceUpgrade(ctx, actor, file, item, raw || {}, sim);
+    const p = priceUpgrade(ctx, actor, file, item, raw || {}, sim, store);
     const line: OrderLine & Loose = {
       ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: 1, rating: p.q.rating,
       unitCost: p.unitCost, availValue: p.q.availValue, legality: p.q.legality, target: p.target,
@@ -372,7 +407,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
   }
   const ware = file === 'cyberware' || file === 'bioware';
   if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: itemName(item) });
-  const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : shop.markup, price: raw.price });
+  const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : store.markup, price: raw.price });
   const line: OrderLine = {
     ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: file === 'lifestyles' ? Math.min(qty, 24) : qty,
     rating: q.rating, grade: ware ? q.grade || 'standard' : null,
@@ -388,16 +423,16 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
 }
 
 /** Resolve all lines of a cart (upgrade lines are checked together against the same simulated targets). */
-function resolveLines(ctx: ActionContext, actor: ShopActor, raws: CartLine[]): OrderLine[] {
+function resolveLines(ctx: ActionContext, actor: ShopActor, raws: CartLine[], store?: ShopStore): OrderLine[] {
   const sim: Sim = new Map();
   return raws.map((raw) => {
-    const l = resolveLine(ctx, raw || {}, actor, sim);
+    const l = resolveLine(ctx, raw || {}, actor, sim, store);
     if (raw?.setMatrix) l.setMatrix = true;
     return l;
   });
 }
 
-function lineFlags(shop: ShopState, l: OrderLine): string[] {
+function lineFlags(shop: ShopSettings, l: OrderLine): string[] {
   const f: string[] = [];
   if (l.legality === 'R') f.push('restricted');
   if (l.legality === 'F') f.push('forbidden');
@@ -408,14 +443,13 @@ function lineFlags(shop: ShopState, l: OrderLine): string[] {
 }
 
 /** Player-side shop rules (the GM bypasses them). */
-function checkRules(ctx: ActionContext, lines: OrderLine[]): void {
-  const shop = ctx.state.shop;
-  if (!shop.open) ctx.fail('Cabana can’t be reached right now');
+function checkRules(ctx: ActionContext, lines: OrderLine[], shop: ShopStore): void {
+  if (!shop.open) ctx.fail('{shop} can’t be reached right now', { shop: shop.name });
   for (const l of lines) {
     if (l.specialId) continue; // fixer deals are GM-curated
     if (shop.categories[l.file!] === false) ctx.fail('{section}: section closed for now', { section: FILE_LABELS[l.file!] ? { t: FILE_LABELS[l.file!] } : l.file! });
     if (l.availValue! > shop.maxAvail) ctx.fail('{item}: availability {avail} above the limit ({max}) — see the GM', { item: l.name, avail: l.availValue!, max: shop.maxAvail });
-    if (l.legality === 'F' && !shop.allowForbidden) ctx.fail('{item} is forbidden: Cabana won’t take the risk', { item: l.name });
+    if (l.legality === 'F' && !shop.allowForbidden) ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: l.name, shop: shop.name });
     if (l.legality === 'R' && !shop.allowRestricted) ctx.fail('{item} is restricted: no sale without a license for now', { item: l.name });
   }
 }
@@ -424,7 +458,7 @@ function checkStock(ctx: ActionContext, lines: OrderLine[]): void {
   const need: Record<string, number> = {};
   for (const l of lines) if (l.specialId) need[l.specialId] = (need[l.specialId] || 0) + l.qty;
   for (const [id, n] of Object.entries(need)) {
-    const sp = ctx.state.shop.specials.find((s) => s.id === id);
+    const sp = findSpecial(ctx.state.shop, id)?.sp;
     if (!sp) return ctx.fail('A deal in the order no longer exists');
     if (sp.stock !== null && sp.stock !== undefined && Number(sp.stock) < n) {
       if (sp.stock > 1) ctx.fail('{item}: not enough stock ({n} left)', { item: sp.name, n: sp.stock });
@@ -453,13 +487,13 @@ function liveTest(state: TableState, test: AvailTest) {
  * Player purchase: the successful tests the lines need, written on the lines (`availTest`). Mode « required » refuses a line
  * without one; « helper » only records the tests that exist. Returns the ids of the tests to mark as used.
  */
-function claimAvailTests(ctx: ActionContext, actor: ShopActor, lines: OrderLine[]): string[] {
+function claimAvailTests(ctx: ActionContext, actor: ShopActor, lines: OrderLine[], store: ShopStore): string[] {
   const shop = ctx.state.shop;
-  const need = lines.map((l) => ({ ref: l.ref, targetId: l.target?.itemId || '', availValue: l.availValue, needsTest: needsAvailTest(shop, { file: l.file, special: !!l.specialId, availValue: l.availValue }) }));
+  const need = lines.map((l) => ({ ref: l.ref, targetId: l.target?.itemId || '', availValue: l.availValue, needsTest: needsAvailTest(store, { file: l.file, special: !!l.specialId, availValue: l.availValue }) }));
   if (!need.some((n) => n.needsTest)) return [];
   const tests = shop.availTests.filter((x) => x.actorId === actor.id && x.status === 'open').map((x) => liveTest(ctx.state, x));
   const matched = matchAvailTests(need, tests);
-  if (shop.availTest === 'required') {
+  if (store.availTest === 'required') {
     const i = matched.findIndex((m: unknown, j: number) => need[j].needsTest && !m);
     if (i >= 0) ctx.fail('{item}: pass an availability test first (Availability {avail})', { item: lines[i].name, avail: lines[i].availValue! });
   }
@@ -750,7 +784,7 @@ function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, fr
       else notes.push({ key: tk('{item}: found in {delay}'), params: p });
     }
     if (line.specialId) {
-      const sp = ctx.state.shop.specials.find((s) => s.id === line.specialId);
+      const sp = findSpecial(ctx.state.shop, line.specialId)?.sp;
       if (sp && sp.stock !== null && sp.stock !== undefined) sp.stock = Math.max(0, Number(sp.stock) - line.qty);
     }
   }
@@ -1256,12 +1290,15 @@ export function restoreUpgrades(actor: ShopActor, spec: Loose, makeId: (prefix: 
 // ---------------------------------------------------------------------------
 interface BuyPayload {
   actorId?: ActorId;
+  /** Shop (default: the first one the runner sees). */
+  storeId?: string;
   /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
   account?: unknown;
   items?: CartLine[];
 }
 interface AvailTestPayload {
   actorId?: ActorId;
+  storeId?: string;
   item?: CartLine;
   useSpec?: boolean;
   /** Edge: Push the Limit. */
@@ -1272,10 +1309,12 @@ interface AvailTestPayload {
 }
 interface GivePayload extends CartLine {
   actorId?: ActorId;
+  storeId?: string;
   items?: CartLine[];
 }
 interface SellPayload {
   actorId?: ActorId;
+  storeId?: string;
   /** Payment account (a SIN id or 'cash'; shared/bank.ts). Default: the actor's default account. */
   account?: unknown;
   list?: string;
@@ -1300,6 +1339,8 @@ interface SetAccessoryPayload {
 }
 interface TradePayload {
   actorId?: ActorId;
+  /** Shop whose prices / deals the given lines take (default: the first). */
+  storeId?: string;
   give?: CartLine[];
   take?: Array<{ list?: unknown; itemId?: unknown; qty?: unknown }>;
   nuyen?: unknown;
@@ -1329,6 +1370,10 @@ interface MartialArtPayload {
   free?: boolean;
 }
 interface SettingsPayload {
+  storeId?: string;
+  name?: string;
+  tagline?: string;
+  forActorIds?: unknown[];
   open?: boolean;
   markup?: number;
   sellRate?: number;
@@ -1344,6 +1389,8 @@ interface SettingsPayload {
 }
 interface FencePayload {
   actorId?: ActorId;
+  /** The shop the runner goes through (it must be open). */
+  storeId?: string;
   items?: Array<{ list?: unknown; itemId?: unknown; qty?: unknown }>;
   method?: string;
   contactId?: string;
@@ -1370,6 +1417,7 @@ interface FenceBuyerPayload {
   rating?: number | null;
 }
 interface AddSpecialPayload {
+  storeId?: string;
   special?: Loose;
   fromRef?: string;
   rating?: number;
@@ -1490,20 +1538,24 @@ const mod: ServerModule = {
     const shop = state.shop;
     const loose = shop as unknown as Loose;
     for (const [k, v] of Object.entries(d)) if (loose[k] === undefined) loose[k] = v;
-    shop.categories = { ...d.categories, ...(shop.categories || {}) };
-    if (!Array.isArray(shop.specials)) shop.specials = [];
     if (!Array.isArray(shop.orders)) shop.orders = [];
     if (!Array.isArray(shop.availTests)) shop.availTests = [];
     if (!Array.isArray(shop.fences)) shop.fences = [];
     if (!Array.isArray(shop.discounts)) shop.discounts = [];
     if (!Array.isArray(shop.trades)) shop.trades = [];
-    if (!SALE_APPROVALS.includes(shop.saleApproval)) shop.saleApproval = d.saleApproval;
-    if (!AVAIL_TEST_MODES.includes(shop.availTest)) shop.availTest = d.availTest;
-    if (!Array.isArray(shop.removedSeedIds)) shop.removedSeedIds = [];
+    // One shop at the top of state.shop (older saves) → the first shop, Cabana.
+    if (!Array.isArray(shop.stores) || !shop.stores.length) {
+      const first: Loose = { id: SEED_STORE, name: 'Cabana', tagline: tk('Perrine Cabana, fixer — « Tell me what you need, sweetie. »') };
+      for (const k of STORE_FIELDS) if (loose[k] !== undefined) first[k] = loose[k];
+      shop.stores = [first as ShopStore];
+    }
+    for (const k of STORE_FIELDS) delete loose[k];
+    for (const st of shop.stores) normalizeStore(st);
+    const seedStore = shop.stores.find((st) => st.id === SEED_STORE);
     const seed = readSeed<{ specials?: ShopSpecial[] }>('shop.json', { specials: [] }) || {};
-    for (const sp of seed.specials || []) {
-      if (!sp?.id || shop.specials.some((s) => s.id === sp.id) || shop.removedSeedIds.includes(sp.id)) continue;
-      shop.specials.push({ stock: null, ...JSON.parse(JSON.stringify(sp)) });
+    for (const sp of seedStore ? seed.specials || [] : []) {
+      if (!sp?.id || findSpecial(shop, sp.id) || seedStore!.removedSeedIds!.includes(sp.id)) continue;
+      seedStore!.specials.push({ stock: null, ...JSON.parse(JSON.stringify(sp)) });
     }
     // Lifestyles: the characters module migrated actor.lifestyle → actor.lifestyles[] (normalizeActor); keep costs derived.
     for (const a of Object.values(state.actors || {}) as ShopActor[]) {
@@ -1549,27 +1601,28 @@ const mod: ServerModule = {
     // Player: own actor only, shop rules apply, may create a pending order. GM: immediate ("Vendre au PJ").
     'shop/buy': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, items, account }: BuyPayload) {
+      handler(ctx: ActionContext, { actorId, items, account, storeId }: BuyPayload) {
         const actor = getActor(ctx, actorId);
         if (!Array.isArray(items) || !items.length) return ctx.fail('Empty cart');
         const acc = askedAccount(ctx, actor, account);
         if (items.length > 50) ctx.fail('Cart too full (50 lines max)');
         const shop = ctx.state.shop;
-        const lines = resolveLines(ctx, actor, items);
-        if (!ctx.isGM) checkRules(ctx, lines);
+        const store = storeOf(ctx, storeId, actor);
+        const lines = resolveLines(ctx, actor, items, store);
+        if (!ctx.isGM) checkRules(ctx, lines, store);
         checkStock(ctx, lines);
         checkEssence(ctx, actor, lines);
-        const testIds = ctx.isGM ? [] : claimAvailTests(ctx, actor, lines);
+        const testIds = ctx.isGM ? [] : claimAvailTests(ctx, actor, lines, store);
         const deals = cartDiscounts(shop, actor.id, lines);
         const total = lines.reduce((s, l) => s + ((l.unitCost ?? 0) + (l.surcharge || 0)) * l.qty, 0) - deals.off;
         checkFunds(ctx, actor, total, acc);
-        const flags = [...new Set(lines.flatMap((l) => lineFlags(shop, l)))];
+        const flags = [...new Set(lines.flatMap((l) => lineFlags(store, l)))];
         // Lifestyle options that lower the rent (negative qualities: Thrifty, Dangerous Area…) always wait for the GM.
         const needsApproval =
           !ctx.isGM &&
-          (shop.approval === 'always' || lines.some((l) => l.lowersRent) || (shop.approval === 'restricted' && lines.some((l) => !l.specialId && (l.legality || l.variablePrice))));
+          (store.approval === 'always' || lines.some((l) => l.lowersRent) || (store.approval === 'restricted' && lines.some((l) => !l.specialId && (l.legality || l.variablePrice))));
         const order: ShopOrder = {
-          id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'buy',
+          id: ctx.uid('ord'), ts: ctx.now, storeId: store.id, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'buy',
           items: lines, total, status: needsApproval ? 'pending' : 'done', flags, ...(total ? { account: acc } : {}),
           ...(deals.applied.length ? { discounts: deals.applied } : {}),
         };
@@ -1593,15 +1646,16 @@ const mod: ServerModule = {
     // contactId: one of the runner's contacts searches instead (contactStats: their own Charisma + Negotiation, Social limit + Connection).
     'shop/availTest': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, item, useSpec, explode, modifier, contactId, overpay: rawOverpay }: AvailTestPayload) {
+      handler(ctx: ActionContext, { actorId, item, useSpec, explode, modifier, contactId, overpay: rawOverpay, storeId }: AvailTestPayload) {
         const actor = getActor(ctx, actorId);
         const shop = ctx.state.shop;
-        if (!ctx.isGM && shop.availTest === 'off') ctx.fail('No availability tests at this table');
-        if (!ctx.isGM && !shop.open) ctx.fail('Cabana can’t be reached right now');
+        const store = storeOf(ctx, storeId, actor);
+        if (!ctx.isGM && store.availTest === 'off') ctx.fail('No availability tests in this shop');
+        checkOpen(ctx, store);
         if (!item || typeof item !== 'object' || Array.isArray(item)) ctx.fail('Missing item');
-        const [line] = resolveLines(ctx, actor, [item as CartLine]);
+        const [line] = resolveLines(ctx, actor, [item as CartLine], store);
         if (!availTestable({ file: line.file, special: !!line.specialId, availValue: line.availValue })) ctx.fail('{item}: no availability test needed', { item: line.name });
-        if (!ctx.isGM) checkRules(ctx, [line]);
+        if (!ctx.isGM) checkRules(ctx, [line], store);
         const targetId = line.target?.itemId || '';
         const tries = shop.availTests.filter((x) => x.actorId === actor.id && x.ref === line.ref && (x.targetId || '') === targetId && x.status !== 'used').length + 1;
         const opp = rollDice(line.availValue!);
@@ -1642,13 +1696,14 @@ const mod: ServerModule = {
     // GM gift (no cost, no rules): { actorId, ref, qty?, rating?, grade?, setMatrix?, target?, mount? } or { actorId, items: [...] }
     'shop/give': {
       role: 'gm',
-      handler(ctx: ActionContext, { actorId, items, ...single }: GivePayload) {
+      handler(ctx: ActionContext, { actorId, items, storeId, ...single }: GivePayload) {
         const actor = getActor(ctx, actorId);
         const raws = Array.isArray(items) && items.length ? items : [single];
-        const lines = resolveLines(ctx, actor, raws);
+        const store = storeOf(ctx, storeId);
+        const lines = resolveLines(ctx, actor, raws, store);
         checkStock(ctx, lines);
         checkEssence(ctx, actor, lines);
-        const order: ShopOrder = { id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: 'MJ', kind: 'give', items: lines, total: 0, status: 'done', flags: [] };
+        const order: ShopOrder = { id: ctx.uid('ord'), ts: ctx.now, storeId: store.id, actorId: actorId as ActorId, userId: ctx.user.id, by: 'MJ', kind: 'give', items: lines, total: 0, status: 'done', flags: [] };
         const notes = applyOrder(ctx, actor, order, { free: true });
         pushOrder(ctx.state.shop, order);
         return { status: 'done', orderId: order.id, notes: notes.map((n) => formatSource(n.key, n.params)), notesI18n: notes };
@@ -1659,11 +1714,12 @@ const mod: ServerModule = {
     //         qty?, price? (GM: total override) }
     'shop/sell': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, list, itemId, subId, qty, price, account }: SellPayload) {
+      handler(ctx: ActionContext, { actorId, list, itemId, subId, qty, price, account, storeId }: SellPayload) {
         const actor = getActor(ctx, actorId);
         const acc = askedAccount(ctx, actor, account);
         const shop = ctx.state.shop;
-        if (!ctx.isGM && !shop.open) ctx.fail('Cabana can’t be reached right now');
+        const store = storeOf(ctx, storeId, actor);
+        checkOpen(ctx, store);
         const it = findOwned(ctx, actor, list, itemId);
         let name = it.name;
         let value: number | null;
@@ -1685,20 +1741,20 @@ const mod: ServerModule = {
         const key = String(subId || itemId);
         if (ctx.state.shop.orders.some((o) => o.status === 'pending' && o.kind === 'sell' && (o.items[0]?.subId || o.items[0]?.itemId) === key)) ctx.fail('A resale of this item is already waiting for the GM');
         if (itemBusy(shop, actor.id, key)) ctx.fail('{item} is already up for sale', { item: name });
-        let total = value === null ? null : Math.round(value * n * (Number(shop.sellRate) || 0) / 100);
+        let total = value === null ? null : Math.round(value * n * (Number(store.sellRate) || 0) / 100);
         if (ctx.isGM && price !== undefined && price !== null && price !== '') total = Math.max(0, int(price));
         if (ctx.isGM && total === null) ctx.fail('Unknown price: enter a resale amount');
         // unitCost null = unknown value (the GM sets the price).
-        const line = { list, itemId, name, qty: n, rating: it.rating ?? null, unitCost: value === null ? null : Math.round(value * (Number(shop.sellRate) || 0) / 100) } as OrderLine;
+        const line = { list, itemId, name, qty: n, rating: it.rating ?? null, unitCost: value === null ? null : Math.round(value * (Number(store.sellRate) || 0) / 100) } as OrderLine;
         if (it.loot) Object.assign(line, { lootFrom: it.loot.from, ...(it.loot.hot ? { hot: true } : {}) });
         if (subId) Object.assign(line, { subId, target: { list, itemId, name: it.name } });
         const order: ShopOrder = {
-          id: ctx.uid('ord'), ts: ctx.now, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'sell',
+          id: ctx.uid('ord'), ts: ctx.now, storeId: store.id, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'sell',
           items: [line], total, status: 'pending', flags: [...(total === null ? ['price'] : []), ...(it.loot ? ['loot'] : [])], account: acc,
         };
         // GM review of resales (setting « sales need GM approval »): always, or looted items only.
-        const review = shop.saleApproval === 'always' || (shop.saleApproval === 'loot' && !!it.loot);
-        if (!ctx.isGM && (shop.approval === 'always' || total === null || review)) {
+        const review = store.saleApproval === 'always' || (store.saleApproval === 'loot' && !!it.loot);
+        if (!ctx.isGM && (store.approval === 'always' || total === null || review)) {
           pushOrder(shop, order);
           const item = lineText(line);
           if (total !== null) shopLog(ctx, actorId as ActorId, tk('{actor} offers to sell {item} — {cost} (awaiting the GM)'), { actor: actor.name, item, cost: nuyen(total) });
@@ -1837,12 +1893,12 @@ const mod: ServerModule = {
     // < 0 the runner is paid), label?, note? } → { id }. The runner answers with shop/answerTrade.
     'shop/proposeTrade': {
       role: 'gm',
-      handler(ctx: ActionContext, { actorId, give, take, nuyen: amount, label, note }: TradePayload) {
+      handler(ctx: ActionContext, { actorId, give, take, nuyen: amount, label, note, storeId }: TradePayload) {
         const actor = getActor(ctx, actorId);
         const shop = ctx.state.shop;
         if (shop.trades.filter((d) => d.actorId === actor.id && d.status === 'offered').length >= MAX_OPEN_TRADES) ctx.fail('Too many open offers for {name}', { name: actor.name });
         if (Array.isArray(give) && give.length > 50) ctx.fail('Cart too full (50 lines max)');
-        const lines = Array.isArray(give) && give.length ? resolveLines(ctx, actor, give) : [];
+        const lines = Array.isArray(give) && give.length ? resolveLines(ctx, actor, give, storeOf(ctx, storeId)) : [];
         const taken = tradeTakeLines(ctx, actor, take);
         if (!lines.length && !taken.length) ctx.fail('Add something to give or to take');
         const n = Math.round(Number(amount) || 0);
@@ -1919,10 +1975,10 @@ const mod: ServerModule = {
     // 'pawn' (15 %, legal clean goods, Run Faster p. 222), 'barter' (to a contact for a service, the GM sets the value, RF p. 174).
     'shop/fence': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, items, method, contactId }: FencePayload) {
+      handler(ctx: ActionContext, { actorId, items, method, contactId, storeId }: FencePayload) {
         const actor = getActor(ctx, actorId);
         const shop = ctx.state.shop;
-        if (!ctx.isGM && !shop.open) ctx.fail('Cabana can’t be reached right now');
+        checkOpen(ctx, storeOf(ctx, storeId, actor));
         const m = FENCE_METHODS.includes(method as FenceMethod) ? (method as FenceMethod) : ctx.fail('Unknown fencing method');
         if (!Array.isArray(items) || !items.length) ctx.fail('Choose what to fence');
         if (items.length > 20) ctx.fail('Too many items (20 max)');
@@ -2143,34 +2199,76 @@ const mod: ServerModule = {
       },
     },
 
-    // GM: { open?, markup?, sellRate?, maxAvail?, allowRestricted?, allowForbidden?, approval?, availTest?, availFree?, categories?: { file: bool } }
+    // GM: { storeId? (default: the first shop), name?, tagline?, forActorIds?, open?, markup?, sellRate?, maxAvail?,
+    // allowRestricted?, allowForbidden?, approval?, availTest?, availFree?, saleApproval?, categories?: { file: bool } } —
+    // fenceRating? is table-wide (the fence is not a shop).
     'shop/updateSettings': {
       role: 'gm',
       handler(ctx: ActionContext, p: SettingsPayload) {
         const shop = ctx.state.shop;
-        if (p.open !== undefined) shop.open = !!p.open;
-        if (p.markup !== undefined) shop.markup = clampInt(p.markup, -90, 500, 0);
-        if (p.sellRate !== undefined) shop.sellRate = clampInt(p.sellRate, 0, 100, 50);
-        if (p.maxAvail !== undefined) shop.maxAvail = clampInt(p.maxAvail, 0, 40, 12);
-        if (p.allowRestricted !== undefined) shop.allowRestricted = !!p.allowRestricted;
-        if (p.allowForbidden !== undefined) shop.allowForbidden = !!p.allowForbidden;
-        if (p.approval !== undefined) {
-          if (!APPROVAL_MODES.includes(p.approval)) ctx.fail('Unknown approval mode');
-          shop.approval = p.approval as ShopState['approval'];
+        const st = storeOf(ctx, p.storeId);
+        if (p.approval !== undefined && !APPROVAL_MODES.includes(p.approval)) ctx.fail('Unknown approval mode');
+        if (p.availTest !== undefined && !AVAIL_TEST_MODES.includes(p.availTest)) ctx.fail('Unknown availability test mode');
+        if (p.saleApproval !== undefined && !SALE_APPROVALS.includes(p.saleApproval as SaleApproval)) ctx.fail('Unknown approval mode');
+        if (p.name !== undefined) st.name = str(p.name, 80) || st.name;
+        if (p.tagline !== undefined) {
+          const tl = str(p.tagline, 300);
+          if (tl) st.tagline = tl;
+          else delete st.tagline;
         }
-        if (p.availTest !== undefined) {
-          if (!AVAIL_TEST_MODES.includes(p.availTest)) ctx.fail('Unknown availability test mode');
-          shop.availTest = p.availTest as ShopState['availTest'];
+        if (p.forActorIds !== undefined) {
+          const ids = Array.isArray(p.forActorIds) ? [...new Set(p.forActorIds.map((id) => str(id, 80) as ActorId).filter((id) => ctx.state.actors?.[id]))] : [];
+          if (ids.length) st.forActorIds = ids;
+          else delete st.forActorIds;
         }
-        if (p.availFree !== undefined) shop.availFree = clampInt(p.availFree, 0, 40, 0);
-        if (p.saleApproval !== undefined) {
-          if (!SALE_APPROVALS.includes(p.saleApproval as SaleApproval)) ctx.fail('Unknown approval mode');
-          shop.saleApproval = p.saleApproval as SaleApproval;
-        }
+        if (p.open !== undefined) st.open = !!p.open;
+        if (p.markup !== undefined) st.markup = clampInt(p.markup, -90, 500, 0);
+        if (p.sellRate !== undefined) st.sellRate = clampInt(p.sellRate, 0, 100, 50);
+        if (p.maxAvail !== undefined) st.maxAvail = clampInt(p.maxAvail, 0, 40, 12);
+        if (p.allowRestricted !== undefined) st.allowRestricted = !!p.allowRestricted;
+        if (p.allowForbidden !== undefined) st.allowForbidden = !!p.allowForbidden;
+        if (p.approval !== undefined) st.approval = p.approval as ShopSettings['approval'];
+        if (p.availTest !== undefined) st.availTest = p.availTest as ShopSettings['availTest'];
+        if (p.availFree !== undefined) st.availFree = clampInt(p.availFree, 0, 40, 0);
+        if (p.saleApproval !== undefined) st.saleApproval = p.saleApproval as SaleApproval;
         if (p.fenceRating !== undefined) shop.fenceRating = clampInt(p.fenceRating, 0, 12, 3);
         if (p.categories && typeof p.categories === 'object') {
-          for (const [k, v] of Object.entries(p.categories)) if (SHOP_FILES.includes(k as CatalogFile)) shop.categories[k as CatalogFile] = !!v;
+          for (const [k, v] of Object.entries(p.categories)) if (SHOP_FILES.includes(k as CatalogFile)) st.categories[k as CatalogFile] = !!v;
         }
+        return { ok: true };
+      },
+    },
+
+    // GM: a new shop { name, copyFrom? (shop id: its settings, not its deals) } → { id }.
+    'shop/createStore': {
+      role: 'gm',
+      handler(ctx: ActionContext, { name, copyFrom }: { name?: string; copyFrom?: string }) {
+        const shop = ctx.state.shop;
+        if (shop.stores.length >= MAX_STORES) ctx.fail('Too many shops ({n} max)', { n: MAX_STORES });
+        const nm = str(name, 80);
+        if (!nm) ctx.fail('Give the shop a name');
+        const src = copyFrom ? storeOf(ctx, copyFrom) : null;
+        const st: ShopStore = { ...storeDefaults(), ...(src ? JSON.parse(JSON.stringify({ ...src, specials: [], removedSeedIds: [] })) : {}), id: ctx.uid('store'), name: nm };
+        delete st.tagline;
+        delete st.forActorIds;
+        normalizeStore(st);
+        shop.stores.push(st);
+        return { id: st.id };
+      },
+    },
+
+    // GM: { storeId } removes a shop and its deals; one shop always stays. Pending orders keep their storeId (the GM still
+    // resolves them).
+    'shop/removeStore': {
+      role: 'gm',
+      handler(ctx: ActionContext, { storeId }: { storeId?: string }) {
+        const shop = ctx.state.shop;
+        if (!storeId) ctx.fail('Shop not found');
+        const st = storeOf(ctx, storeId);
+        if (shop.stores.length < 2) ctx.fail('The last shop cannot be removed');
+        const deals = new Set(st.specials.map((sp) => `special:${sp.id}`));
+        shop.discounts = shop.discounts.filter((d) => !(d.status === 'open' && d.ref && deals.has(d.ref)));
+        shop.stores = shop.stores.filter((x) => x.id !== st.id);
         return { ok: true };
       },
     },
@@ -2178,7 +2276,8 @@ const mod: ServerModule = {
     // GM: { special: {...fields} } or { fromRef: catalogId, rating?, grade?, cost?, stock?, notes? }. Returns { id }.
     'shop/addSpecial': {
       role: 'gm',
-      handler(ctx: ActionContext, { special, fromRef, ...rest }: AddSpecialPayload) {
+      handler(ctx: ActionContext, { special, fromRef, storeId, ...rest }: AddSpecialPayload) {
+        const store = storeOf(ctx, storeId);
         let src: Loose = special && typeof special === 'object' ? { ...special } : {};
         if (fromRef) {
           const entry = INDEX.get(fromRef);
@@ -2205,7 +2304,7 @@ const mod: ServerModule = {
         }
         if (!src.name) src.name = ctx.t(tk('New deal')); // stored in the table language
         const sp = sanitizeSpecial(ctx, src, { id: ctx.uid('spc') });
-        ctx.state.shop.specials.push(sp);
+        store.specials.push(sp);
         return { id: sp.id };
       },
     },
@@ -2214,10 +2313,10 @@ const mod: ServerModule = {
     'shop/updateSpecial': {
       role: 'gm',
       handler(ctx: ActionContext, { id, patch }: UpdateSpecialPayload) {
-        const shop = ctx.state.shop;
-        const i = shop.specials.findIndex((s) => s.id === id);
-        if (i < 0) ctx.fail('Deal not found');
-        shop.specials[i] = sanitizeSpecial(ctx, patch || {}, shop.specials[i]);
+        const found = findSpecial(ctx.state.shop, id);
+        if (!found) return ctx.fail('Deal not found');
+        const i = found.store.specials.indexOf(found.sp);
+        found.store.specials[i] = sanitizeSpecial(ctx, patch || {}, found.sp);
         return { ok: true };
       },
     },
@@ -2226,10 +2325,11 @@ const mod: ServerModule = {
     'shop/removeSpecial': {
       role: 'gm',
       handler(ctx: ActionContext, { id }: IdPayload) {
-        const shop = ctx.state.shop;
-        if (!shop.specials.some((s) => s.id === id)) ctx.fail('Deal not found');
-        shop.specials = shop.specials.filter((s) => s.id !== id);
-        if (!shop.removedSeedIds!.includes(id as string)) shop.removedSeedIds!.push(id as string);
+        const found = findSpecial(ctx.state.shop, id);
+        if (!found) return ctx.fail('Deal not found');
+        const st = found.store;
+        st.specials = st.specials.filter((s) => s.id !== id);
+        if (!st.removedSeedIds!.includes(id as string)) st.removedSeedIds!.push(id as string);
         return { ok: true };
       },
     },
@@ -2305,7 +2405,7 @@ const mod: ServerModule = {
         };
         if (d.scope === 'item') {
           const r = str(ref, 120);
-          const sp = r.startsWith('special:') ? shop.specials.find((s) => s.id === r.slice(8)) : null;
+          const sp = r.startsWith('special:') ? findSpecial(shop, r.slice(8))?.sp : null;
           const cat = r.startsWith('special:') ? null : INDEX.get(r);
           if (!sp && !cat) return ctx.fail('Item not in the catalog');
           d.ref = r;
@@ -2360,10 +2460,13 @@ const mod: ServerModule = {
       const a = fullState.actors?.[id];
       if (a) view.shop.contactSearch[id] = (Array.isArray(a.contacts) ? a.contacts : []).filter((c) => c?.id && c.name).map((c) => contactInfo(fullState, c));
     }
-    view.shop.specials = (view.shop.specials || [])
-      .filter((s) => !s.hidden && (!s.forActorIds?.length || s.forActorIds.some((id) => mine.has(id))))
-      .map(({ gmNotes, ...s }) => s);
-    delete view.shop.removedSeedIds;
+    const forMe = (ids?: ActorId[]) => !ids?.length || ids.some((id) => mine.has(id));
+    view.shop.stores = (view.shop.stores || [])
+      .filter((st) => forMe(st.forActorIds))
+      .map(({ removedSeedIds, forActorIds, ...st }) => ({
+        ...st,
+        specials: (st.specials || []).filter((sp) => !sp.hidden && forMe(sp.forActorIds)).map(({ gmNotes, ...sp }) => sp),
+      }));
     delete view.shop.restored;
   },
 };

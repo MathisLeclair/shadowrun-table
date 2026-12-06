@@ -38,7 +38,7 @@ export default function MartialArts({ game, actor, styles, wide }: MartialArtsPr
       .sort((a, b) => compare(itemName(a), itemName(b)));
   }, [styles, search]);
 
-  if (!styles) return <div className="shop-loading">{t('Connecting to Cabana’s catalog…')}</div>;
+  if (!styles) return <div className="shop-loading">{t('Connecting to the catalog…')}</div>;
   const style = sel ? styles.find((s) => s.id === sel) : null;
   const known = style ? (actor?.martialArts || []).find((m) => m.catalogId === style.id) : undefined;
   const knownTech = new Set((known?.techniques || []).map((x) => x.catalogId));

@@ -7,9 +7,9 @@ import { t, tk, attrShort, skillLabel, fmtNumber } from '../../lib/i18n.ts';
 import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { targetsFor, upgradePreview, msgText } from './upgrades.ts';
-import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel } from './common.tsx';
+import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId } from './common.tsx';
 import type { ReactNode } from 'react';
-import type { Actor, GameView } from '../../../shared/types.ts';
+import type { Actor, GameView, ShopStore } from '../../../shared/types.ts';
 import type { CartLine, LooseStats, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
@@ -154,7 +154,7 @@ interface ItemDetailProps {
 }
 
 export default function ItemDetail({ entry, game, actor, catalog, compact, targetId: presetTarget, mount: presetMount }: ItemDetailProps) {
-  const shop = game.shop || {};
+  const shop: Partial<ShopStore> = currentStore(game) || {};
   const isGM = game.me.role === 'gm';
   const item = entry.item;
   const sp = entry.special;
@@ -261,8 +261,8 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   };
   const gmSpecial = async () => {
     try {
-      await send('shop/addSpecial', { fromRef: item?.id, rating: opts.rating, grade: opts.grade });
-      toast(t('Deal added at Cabana’s — adjust it in « Cabana’s deals »'), 'success');
+      await send('shop/addSpecial', { storeId: selectedStoreId() || undefined, fromRef: item?.id, rating: opts.rating, grade: opts.grade });
+      toast(t('Deal added at {shop} — adjust it in its deals tab', { shop: shop.name || '' }), 'success');
     } catch {}
   };
 
@@ -278,7 +278,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
           <h3>{entry.name}</h3>
           {altName && <div className="muted small">{altName}</div>}
           <div className="row wrap gap-s shop-detail-tags">
-            {sp ? <Badge color="magenta">{t('Cabana’s deal')}</Badge> : null}
+            {sp ? <Badge color="magenta">{t('Deal')}</Badge> : null}
             <Badge>{entry.category}</Badge>
             <AvailBadge avail={q.avail} value={q.availValue} legality={q.legality} max={isGM || sp ? undefined : shop.maxAvail} />
             <span className="muted small">{legal}</span>
@@ -433,7 +433,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
       </div>
 
       {upgrade && status.ok && pv?.problem && !pv.missingTarget && <div className="shop-blocked">{msgText(pv.problem)}</div>}
-      {!status.ok && <div className="shop-blocked">{status.closed ? t('Cabana can’t be reached right now.') : t('Unavailable: {reason}', { reason: status.reason })}</div>}
+      {!status.ok && <div className="shop-blocked">{status.closed ? t('{shop} can’t be reached right now.', { shop: shop.name || '' }) : t('Unavailable: {reason}', { reason: status.reason })}</div>}
       {status.ok && status.approval && <div className="shop-approval">{t('This purchase will be submitted to the GM before delivery.')}</div>}
       {stockOut && <div className="shop-blocked">{t('Not enough stock.')}</div>}
 
@@ -451,8 +451,8 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
               {t('Give')}
             </Button>
             {!sp && !upgrade && entry.file !== 'lifestyles' && (
-              <Button variant="ghost" small onClick={gmSpecial} title={t('Creates a Cabana deal from this item')}>
-                {t('+ Cabana deal')}
+              <Button variant="ghost" small onClick={gmSpecial} title={t('Creates a deal of {shop} from this item', { shop: shop.name || '' })}>
+                {t('+ Deal')}
               </Button>
             )}
           </>

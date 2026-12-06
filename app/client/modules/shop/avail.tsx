@@ -9,7 +9,7 @@ import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { skillPool, attr, derive } from '/shared/sr5.ts';
 import { availOutcome, availBaseHours, durationText, MAX_OVERPAY_DICE, clampOverpay, overpaySurcharge } from './rules.ts';
-import { nuyen } from './common.tsx';
+import { nuyen, selectedStoreId } from './common.tsx';
 import type { Actor, ActorId, AvailTest, GameView, RollRecord } from '../../../shared/types.ts';
 import type { PricedLine } from './types.ts';
 
@@ -105,7 +105,7 @@ export function AvailCartRow({ game, actor, p, match, last, required }: AvailCar
     setBusy(true);
     try {
       const { name, qty, ...item } = p.line;
-      const payload = contact ? { actorId: actor.id, item, contactId: contact.id, modifier: mod, overpay: extra } : { actorId: actor.id, item, useSpec, explode, modifier: mod, overpay: extra };
+      const payload = contact ? { actorId: actor.id, storeId: selectedStoreId() || undefined, item, contactId: contact.id, modifier: mod, overpay: extra } : { actorId: actor.id, storeId: selectedStoreId() || undefined, item, useSpec, explode, modifier: mod, overpay: extra };
       const r = await send<TestLike>('shop/availTest', payload);
       if (r.found) toast(foundText(r), r.glitch ? 'warn' : 'success', 6000);
       else toast(failText(r), 'warn', 7000);

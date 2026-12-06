@@ -4,7 +4,7 @@ import { Badge, type BadgeColor } from '../../lib/ui.tsx';
 import { loadCatalog } from '../../lib/net.ts';
 import { t, tk, fmtNuyen, fmtDate, itemName, getLang, compare } from '../../lib/i18n.ts';
 import { SHOP_FILES, STORE_SECTIONS, quote, parseAvailString, fold, GRADES, lowersRent } from './rules.ts';
-import type { Actor, CatalogFile, CatalogItem, GameView, ShopSpecial, ShopState, Timestamp } from '../../../shared/types.ts';
+import type { Actor, CatalogFile, CatalogItem, GameView, ShopSettings, ShopSpecial, ShopStore, Timestamp } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
 
 /** Nuyen amount in the UI language ('12 500¥' / '12,500¥'). */
@@ -120,7 +120,7 @@ export interface PriceOpts {
 }
 
 /** Price sheet for an entry: { unitCost, availValue, legality, avail, rating, grade, essence }. */
-export function priceEntry(entry: ShopEntry, opts: PriceOpts, shop: Partial<ShopState> | null | undefined): PriceQuote {
+export function priceEntry(entry: ShopEntry, opts: PriceOpts, shop: Partial<ShopSettings> | null | undefined): PriceQuote {
   if (entry.special) {
     const sp = entry.special;
     const av = parseAvailString(sp.avail);
@@ -150,7 +150,7 @@ function safeQuote(item: ShopItem, opts: PriceOpts & { markup?: number }): Price
  * Can this user buy it? → { ok, reason?, approval: bool } — reason is already translated.
  * Mirrors the server rules (server/modules/40-shop.js checkRules) — the server stays the authority.
  */
-export function buyStatus(shop: Partial<ShopState> | null | undefined, entry: ShopEntry, q: PriceQuote, isGM: boolean): BuyStatus {
+export function buyStatus(shop: Partial<ShopSettings> | null | undefined, entry: ShopEntry, q: PriceQuote, isGM: boolean): BuyStatus {
   if (isGM) return { ok: true, approval: false };
   if (!shop?.open) return { ok: false, reason: t('Shop closed'), approval: false, closed: true };
   if (entry.special) {
@@ -168,7 +168,40 @@ export function buyStatus(shop: Partial<ShopState> | null | undefined, entry: Sh
 }
 
 // ---------------------------------------------------------------------------
-// Cart store (per actor, kept in localStorage so it survives tab switches and reloads)
+// Selected shop (state.shop.stores; per browser tab): the storefront, cart, resale and settings follow it.
+// ---------------------------------------------------------------------------
+/** The shop of older carts (kept under the actor id alone). */
+const FIRST_STORE = 'cabana';
+let storeSel = '';
+/** The selected shop among the ones this user sees (else the first one). */
+export function currentStore(game: Pick<GameView, 'shop'>): ShopStore | null {
+  const stores = game.shop?.stores || [];
+  return stores.find((st) => st.id === storeSel) || stores[0] || null;
+}
+/** Id of the selected shop for actions ('shop/buy', 'shop/sell'…; '' = the server's default, the first shop). */
+export const selectedStoreId = (): string => storeSel;
+export function setStoreId(id: string) {
+  if (id === storeSel) return;
+  storeSel = id;
+  for (const l of cartListeners) l(); // carts are per shop
+}
+/** Hook: the selected shop (re-renders when another one is picked). */
+export function useStore(game: Pick<GameView, 'shop'>): ShopStore | null {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    cartListeners.add(l);
+    return () => {
+      cartListeners.delete(l);
+    };
+  }, []);
+  return currentStore(game);
+}
+/** Cart key of an actor in the selected shop. */
+const cartKey = (actorId: string): string => (!storeSel || storeSel === FIRST_STORE ? actorId : `${actorId}@${storeSel}`);
+
+// ---------------------------------------------------------------------------
+// Cart store (per actor and shop, kept in localStorage so it survives tab switches and reloads)
 // ---------------------------------------------------------------------------
 const CART_KEY = 'sr.shop.cart';
 let carts: Record<string, CartLine[]> = {};
@@ -189,12 +222,13 @@ export const lineKey = (l: CartLine): string =>
   [l.ref, l.rating ?? '', l.grade ?? '', l.price ?? '', l.setMatrix ? 1 : '', l.target?.itemId ?? '', l.mount ?? '', l.lifestyleName ?? ''].join('|');
 
 export function getCart(actorId: string | null | undefined): CartLine[] {
-  return (actorId && carts[actorId]) || [];
+  return (actorId && carts[cartKey(actorId)]) || [];
 }
 export function setCart(actorId: string | null | undefined, lines: CartLine[]) {
   if (!actorId) return;
-  carts = { ...carts, [actorId]: lines };
-  if (!lines.length) delete carts[actorId];
+  const k = cartKey(actorId);
+  carts = { ...carts, [k]: lines };
+  if (!lines.length) delete carts[k];
   saveCarts();
 }
 export function addToCart(actorId: string, line: CartLine) {

@@ -105,6 +105,7 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
             {actor?.name || t('Deleted character')}
           </button>
           <span className="faint small">{t('by {name} · {when}', { name: byLabel(order.by), when: timeAgo(order.ts) })}</span>
+          <StoreTag game={game} storeId={order.storeId} />
         </div>
         <div className="row gap-s">
           {(order.flags || []).map((f) => (
@@ -243,7 +244,9 @@ export default function Orders({ game, actor }: OrdersProps) {
               {done.slice(0, 150).map((o) => (
                 <tr key={o.id}>
                   <td className="small faint">{timeAgo(o.resolvedTs || o.ts)}</td>
-                  <td className="small">{kindLabel(o.kind)}</td>
+                  <td className="small">
+                    {kindLabel(o.kind)} <StoreTag game={game} storeId={o.storeId} />
+                  </td>
                   <td className="small">{game.actors?.[o.actorId]?.name || '—'}</td>
                   <td className="small">
                     {o.kind === 'trade'
@@ -273,4 +276,12 @@ export default function Orders({ game, actor }: OrdersProps) {
       )}
     </div>
   );
+}
+
+/** The shop of an order, when the table has several (orders of older saves have none). */
+function StoreTag({ game, storeId }: { game: GameView; storeId?: string }) {
+  const stores = game.shop?.stores || [];
+  if (stores.length < 2 || !storeId) return null;
+  const st = stores.find((x) => x.id === storeId);
+  return <span className="faint small">· {st ? st.name : t('removed shop')}</span>;
 }

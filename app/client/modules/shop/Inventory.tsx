@@ -7,8 +7,8 @@ import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk, tn, tIfKnown } from '../../lib/i18n.ts';
 import { costBreakdown } from '/shared/lifestyle.ts';
 import { MOUNT_LABELS } from './rules.ts';
-import { ownedValue, subValue, nuyen, gradeLabel, timeAgo } from './common.tsx';
-import type { Actor, GameView, HistoryEntry, Lifestyle } from '../../../shared/types.ts';
+import { ownedValue, subValue, nuyen, gradeLabel, timeAgo, currentStore, selectedStoreId } from './common.tsx';
+import type { Actor, GameView, HistoryEntry, Lifestyle, ShopStore } from '../../../shared/types.ts';
 import type { OwnedItem, ShopCatalog } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { itemLabel, categoryLabel, modeLabel, damageLabel } from '../sheet/common.tsx';
@@ -71,7 +71,7 @@ interface InventoryProps {
 }
 
 export default function Inventory({ game, actor, catalog }: InventoryProps) {
-  const shop = game.shop || {};
+  const shop: Partial<ShopStore> = currentStore(game) || {};
   const isGM = game.me.role === 'gm';
   const [months, setMonths] = useState<Record<string, number>>({});
   const [qtys, setQtys] = useState<Record<string, number>>({});
@@ -79,10 +79,10 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
   if (!actor) return <Empty>{t('No character selected.')}</Empty>;
   const rate = Number(shop.sellRate) || 0;
   const pendingSales = new Set(
-    (shop.orders || []).filter((o) => o.status === 'pending' && o.kind === 'sell').map((o) => o.items[0]?.subId || o.items[0]?.itemId)
+    (game.shop?.orders || []).filter((o) => o.status === 'pending' && o.kind === 'sell').map((o) => o.items[0]?.subId || o.items[0]?.itemId)
   );
   const canSell = isGM || shop.open;
-  const fencing = new Set((shop.fences || []).filter((d) => d.actorId === actor.id && ['searching', 'found', 'offer', 'pending'].includes(d.status)).flatMap((d) => d.items.map((l) => l.itemId)));
+  const fencing = new Set((game.shop?.fences || []).filter((d) => d.actorId === actor.id && ['searching', 'found', 'offer', 'pending'].includes(d.status)).flatMap((d) => d.items.map((l) => l.itemId)));
 
   const sell = async (list: string, it: OwnedItem, sub?: OwnedItem) => {
     const have = list === 'gear' && !sub ? Math.max(1, Number(it.qty) || 1) : 1;
@@ -100,14 +100,14 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
       const p = { item, cost: nuyen(offer), rate };
       const msg =
         offer === null
-          ? t('Sell {item}? Cabana will set the price (GM approval).', { item: name })
+          ? t('Sell {item}? {shop} will set the price (GM approval).', { item: name, shop: shop.name || '' })
           : list === 'augmentations'
-            ? t('Sell {item} to Cabana for {cost} ({rate}% of its value)?\nLost Essence does not come back.', p)
-            : t('Sell {item} to Cabana for {cost} ({rate}% of its value)?', p);
+            ? t('Sell {item} to {shop} for {cost} ({rate}% of its value)?\nLost Essence does not come back.', { ...p, shop: shop.name || '' })
+            : t('Sell {item} to {shop} for {cost} ({rate}% of its value)?', { ...p, shop: shop.name || '' });
       if (!(await confirmAction(msg))) return;
     }
     try {
-      const res = await send<{ status?: string; total?: number }>('shop/sell', { actorId: actor.id, list, itemId: it.id, ...(sub ? { subId: sub.id } : { qty: n }), ...(isGM ? { price } : {}), account });
+      const res = await send<{ status?: string; total?: number }>('shop/sell', { actorId: actor.id, storeId: selectedStoreId() || undefined, list, itemId: it.id, ...(sub ? { subId: sub.id } : { qty: n }), ...(isGM ? { price } : {}), account });
       if (res?.status === 'pending') toast(t('Resale offer sent to the GM'), 'info');
       else toast(t('Sold: +{cost}', { cost: nuyen(res?.total) }), 'success');
     } catch {}
@@ -233,7 +233,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                                   small
                                   variant="ghost"
                                   disabled={!canSell || (hot && !isGM)}
-                                  title={hot && !isGM ? t('Hot goods: only a fence will take them') : canSell ? t('Sell to Cabana') : t('Cabana can’t be reached')}
+                                  title={hot && !isGM ? t('Hot goods: only a fence will take them') : canSell ? t('Sell to {shop}', { shop: shop.name || '' }) : t('{shop} can’t be reached', { shop: shop.name || '' })}
                                   onClick={() => sell(L.id, it)}
                                 >
                                   {t('Sell')}

@@ -2272,6 +2272,8 @@ export interface OrderLine {
 export interface ShopOrder {
   id: string;
   ts: Timestamp;
+  /** Shop of a buy / sell (absent: older orders, the first shop). */
+  storeId?: string;
   actorId: ActorId;
   userId: UserId;
   /** 'MJ' or the player's name. */
@@ -2560,8 +2562,8 @@ export interface ContactSheet {
   limit?: number;
 }
 
-/** `state.shop`. */
-export interface ShopState {
+/** Settings and goods of one shop (each `state.shop.stores` entry). */
+export interface ShopSettings {
   open: boolean;
   /** Percent. */
   markup: number;
@@ -2574,19 +2576,35 @@ export interface ShopState {
   availTest: AvailTestMode;
   /** Items with Availability ≤ availFree need no test. */
   availFree: number;
+  /** When a resale needs the GM (fence deals always do). */
+  saleApproval: SaleApproval;
   /** Catalog files on sale. */
   categories: Partial<Record<CatalogFile, boolean>>;
   specials: ShopSpecial[];
+  /** Seed specials the GM deleted (GM only; the 'cabana' shop holds the seed deals). */
+  removedSeedIds?: string[];
+}
+
+/** A shop of the table: the GM creates, renames and removes them (at least one stays). The first one is Cabana. */
+export interface ShopStore extends ShopSettings {
+  id: string;
+  name: string;
+  /** Line players see under the name (the fixer's words). Seed text is an English key, translated. */
+  tagline?: string;
+  /** Runners who see this shop (absent / empty: every runner). Stripped from players' views. */
+  forActorIds?: ActorId[];
+}
+
+/** `state.shop`. */
+export interface ShopState {
+  /** The shops (players see the ones meant for their runners). */
+  stores: ShopStore[];
   orders: ShopOrder[];
   availTests: AvailTest[];
-  /** Seed specials the GM deleted (GM only). */
-  removedSeedIds?: string[];
   /** Actors whose historic Chummer upgrades were restored (GM only). */
   restored?: ActorId[];
   /** Player view only: who can run an availability search for each of their runners. */
   contactSearch?: Record<ActorId, ContactSheet[]>;
-  /** When a resale needs the GM (fence deals always do). */
-  saleApproval: SaleApproval;
   /** Professional Rating of the default fence buyer (haggle). */
   fenceRating: number;
   fences: FenceDeal[];
