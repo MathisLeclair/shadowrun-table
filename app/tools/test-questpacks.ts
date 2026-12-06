@@ -4,11 +4,27 @@
 // questpack/import), then imports a pack of the built-in library.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startServer, login, client, settle } from './test-client.ts';
 import type { Actor, Campaign, QuestPack, QuestPackListing } from '../shared/types.ts';
 
-const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3935 });
+// The GM's own folder (SR_QUEST_DIR): packs at the top and one subfolder down; `_` and `.` entries are skipped.
+const questDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-quests-'));
+const builtIn = JSON.parse(fs.readFileSync(new URL('../data/quests/stolen-cargo-en.quest.json', import.meta.url), 'utf8')) as QuestPack;
+const mine = (title: string) => JSON.stringify({ ...builtIn, meta: { ...builtIn.meta, title } });
+fs.mkdirSync(path.join(questDir, 'my-book'));
+fs.mkdirSync(path.join(questDir, '_sources'));
+fs.mkdirSync(path.join(questDir, 'my-book', 'deeper'));
+fs.writeFileSync(path.join(questDir, 'top.quest.json'), mine('Top pack'));
+fs.writeFileSync(path.join(questDir, 'my-book', '01-first.quest.json'), mine('Book pack'));
+fs.writeFileSync(path.join(questDir, 'my-book', 'deeper', 'too-deep.quest.json'), mine('Too deep'));
+fs.writeFileSync(path.join(questDir, '_old.quest.json'), mine('Old'));
+fs.writeFileSync(path.join(questDir, '.hidden.quest.json'), mine('Hidden'));
+fs.writeFileSync(path.join(questDir, '_sources', 'SW.quest.json'), mine('Source'));
+fs.writeFileSync(path.join(questDir, 'broken.quest.json'), '{ not json');
+
+const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3935, env: { SR_QUEST_DIR: questDir } });
 let failures = 0;
 async function test(name: string, fn: () => unknown) {
   try {
@@ -253,11 +269,30 @@ try {
     assert.equal((await call('GET', '/api/questpacks/library', playerTokC)).status, 403);
   });
 
+  await test('your packs: the SR_QUEST_DIR folder is listed first, one subfolder deep, `_` and `.` skipped', async () => {
+    const packs = (await call('GET', '/api/questpacks/library', tokC)).body.packs as QuestPackListing[];
+    const local = packs.filter((p) => p.local);
+    assert.deepEqual(local.map((p) => [p.id, p.folder, p.meta.title]), [
+      ['my~top', '', 'Top pack'],
+      ['my~my-book~01-first', 'my-book', 'Book pack'],
+    ]);
+    assert.ok(packs.indexOf(local[local.length - 1]) < packs.findIndex((p) => !p.local), 'your packs come first');
+    assert.ok(packs.some((p) => p.id === 'stolen-cargo-en' && !p.local), 'the built-in ones still listed');
+    const one = await call('GET', '/api/questpacks/library/my~my-book~01-first', tokC);
+    assert.equal(one.body.meta.title, 'Book pack');
+    assert.equal((await call('GET', '/api/questpacks/library/my~_old', tokC)).status, 404);
+    assert.equal((await call('GET', '/api/questpacks/library/my~..~seed', tokC)).status, 404);
+    const s = await gmC.send<{ title: string; quests: string[] }>('questpack/importLibrary', { id: 'my~my-book~01-first' });
+    assert.equal(s.title, 'Book pack');
+    assert.equal(s.quests.length, 2);
+  });
+
   gmB.close();
   gmC.close();
   pC.close();
 } finally {
   await srv.stopAndWait();
+  fs.rmSync(questDir, { recursive: true, force: true });
 }
 console.log(failures ? `\n${failures} test(s) failed` : '\nAll quest pack tests passed');
 process.exit(failures ? 1 : 0);

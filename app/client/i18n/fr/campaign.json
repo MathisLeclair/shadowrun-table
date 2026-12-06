@@ -364,5 +364,7 @@
   "{n} acts": "{n} actes",
   "{n} plot thread": "{n} intrigue",
   "{n} plot threads": "{n} intrigues",
-  "A campaign keeps its own acts: import it as new acts": "Une campagne garde ses propres actes : importez-la en nouveaux actes"
+  "A campaign keeps its own acts: import it as new acts": "Une campagne garde ses propres actes : importez-la en nouveaux actes",
+  "Your packs": "Vos scénarios",
+  "From the server’s “quests” folder. Packs made from your books are for your table only: never share them.": "Depuis le dossier « quests » du serveur. Les scénarios tirés de vos livres sont pour votre table seulement : ne les partagez jamais."
 }

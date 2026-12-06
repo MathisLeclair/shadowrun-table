@@ -9,6 +9,7 @@
   -Action update    (default) Snapshot the data, git pull, rebuild and restart, wait until healthy.
   -Action assets    Copy app/data/assets/foundry (~490 MB, Foundry images/music of Project Lazarus) to the VPS.
   -Action music     Copy app/data/assets/music (~330 MB, shared music library: Karl Casey, Dan Cramp) to the VPS.
+  -Action quests    Copy your quest packs (app/quests, never in git) to the VPS: they show up in Campaign → Quest packs.
   -Action migrate   Send the local Project Lazarus table (state, uploads, campaign docs) to the VPS.
   -Action ai-setup  GM assistant: write the Claude Workload Identity Federation ids (org, rule…) to .env, restart.
   -Action backup    Download a .tar.gz of every table from the VPS into -BackupDir (assistant signing key left out).
@@ -22,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet('setup', 'update', 'assets', 'music', 'migrate', 'ai-setup', 'backup', 'rollback', 'status', 'logs')]
+  [ValidateSet('setup', 'update', 'assets', 'music', 'quests', 'migrate', 'ai-setup', 'backup', 'rollback', 'status', 'logs')]
   [string]$Action = 'update',
   [string]$VpsHost = '152.228.134.90',
   [string]$VpsUser = 'ubuntu',
@@ -236,6 +237,28 @@ echo "data/assets/__FOLDER__: $(du -sh "$APP/data/assets/__FOLDER__" | cut -f1)"
 '@ -Vars @{ FOLDER = $folder }
     } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
     Write-Host "Files in place (served under /assets/$folder, no restart needed)." -ForegroundColor Green
+  }
+
+  'quests' {
+    # Your quest packs (app/quests/*.quest.json and one subfolder level): added or replaced on the VPS, never deleted there.
+    $src = Join-Path $AppDir 'quests'
+    $files = @(Get-ChildItem $src -Recurse -File -Filter '*.quest.json' -ErrorAction SilentlyContinue)
+    if (-not $files.Count) { throw "No quest pack in $src" }
+    Write-Step ("Sending {0} quest pack(s) ({1:N1} MB)" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB))
+    $tmp = Join-Path $env:TEMP 'sr-quests.tar'
+    if (Test-Path $tmp) { Remove-Item $tmp -Force }
+    & $Tar -cf $tmp --exclude='.*' --exclude='_*' -C $AppDir quests
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the tar archive' }
+    try {
+      Send-File $tmp 'sr-quests.tar'
+      Invoke-Remote @'
+tar -xf "$HOME/sr-quests.tar" -C "$APP" --exclude=quests/README.md --exclude=quests/.gitignore
+rm -f "$HOME/sr-quests.tar"
+fix_owner "$APP/quests"
+echo "quests: $(find "$APP/quests" -name '*.quest.json' | wc -l) pack(s)"
+'@
+    } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    Write-Host 'Packs in place (listed at once, no restart needed).' -ForegroundColor Green
   }
 
   'migrate' {

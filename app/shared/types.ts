@@ -2910,11 +2910,15 @@ export interface QuestPack {
   files: Record<string, { name: string; data: string }>;
 }
 
-/** A pack of the built-in library (`data/quests/*.quest.json`): its meta and what it holds. */
+/** A pack of the library: built-in (`data/quests/`) or your own folder (`quests/`, `local`). */
 export interface QuestPackListing {
   id: string;
   meta: QuestPackMeta;
   counts: QuestPackCounts;
+  /** From your own folder (never in git; packs made from your books are for your table only). */
+  local: boolean;
+  /** Subfolder of your folder ('' = top level), e.g. one per book. */
+  folder: string;
 }
 export interface QuestPackCounts {
   acts: number;

@@ -226,12 +226,20 @@ function embedFiles(pack: QuestPack, opts: ExportOptions): QuestPack['files'] {
 }
 
 // ---------------------------------------------------------------------------
-// Built-in library: data/quests/*.quest.json
+// Library: the built-in packs (data/quests/*.quest.json, in git) and your own (quests/, never in git: packs made from
+// books you own, packs you were given). Your folder is read at the top level and one subfolder deep (one per book).
 // ---------------------------------------------------------------------------
-const libCache = new Map<string, { mtime: number; pack: QuestPack }>();
+/** A folder of packs. `prefix` makes its ids distinct; `local` = your own folder (packs marked private). */
+export interface LibrarySource {
+  dir: string;
+  prefix: string;
+  local: boolean;
+  /** Read one level of subfolders too. */
+  deep?: boolean;
+}
 
-/** Library id of a file: its name without « .quest.json ». */
-const libId = (file: string): string => path.basename(file).replace(/\.quest\.json$/i, '');
+const libCache = new Map<string, { mtime: number; pack: QuestPack }>();
+const PACK_RE = /\.quest\.json$/i;
 
 function readLibraryPack(file: string): QuestPack | null {
   try {
@@ -247,21 +255,43 @@ function readLibraryPack(file: string): QuestPack | null {
   }
 }
 
-/** The packs of the library folder, sorted by title. */
-export function listLibrary(dir: string): QuestPackListing[] {
-  if (!fs.existsSync(dir)) return [];
-  const out: QuestPackListing[] = [];
-  for (const f of fs.readdirSync(dir).filter((x) => x.toLowerCase().endsWith('.quest.json')).sort()) {
-    const pack = readLibraryPack(path.join(dir, f));
-    if (pack) out.push({ id: libId(f), meta: pack.meta, counts: packCounts(pack) });
+/** Pack files of a source: [relative path without « .quest.json » (folder/name), absolute path]. */
+function sourceFiles(src: LibrarySource): Array<[string, string]> {
+  if (!fs.existsSync(src.dir)) return [];
+  const out: Array<[string, string]> = [];
+  for (const e of fs.readdirSync(src.dir, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || e.name.startsWith('_')) continue;
+    if (e.isFile() && PACK_RE.test(e.name)) out.push([e.name.replace(PACK_RE, ''), path.join(src.dir, e.name)]);
+    else if (e.isDirectory() && src.deep) {
+      for (const f of fs.readdirSync(path.join(src.dir, e.name))) {
+        if (PACK_RE.test(f) && !f.startsWith('.')) out.push([`${e.name}/${f.replace(PACK_RE, '')}`, path.join(src.dir, e.name, f)]);
+      }
+    }
   }
-  return out.sort((a, b) => a.meta.title.localeCompare(b.meta.title));
+  return out.sort((a, b) => a[0].localeCompare(b[0]));
+}
+/** Library id of a pack: prefix + relative path, « / » written « ~ » (ids travel in URLs). */
+const libId = (src: LibrarySource, rel: string): string => src.prefix + rel.split('/').join('~');
+
+/** The packs of every source; your own folder first, then sorted by title. */
+export function listLibrary(sources: LibrarySource[]): QuestPackListing[] {
+  const out: QuestPackListing[] = [];
+  for (const src of sources) {
+    for (const [rel, file] of sourceFiles(src)) {
+      const pack = readLibraryPack(file);
+      if (pack) out.push({ id: libId(src, rel), meta: pack.meta, counts: packCounts(pack), local: src.local, folder: rel.includes('/') ? rel.split('/')[0] : '' });
+    }
+  }
+  return out.sort((a, b) => Number(b.local) - Number(a.local) || a.folder.localeCompare(b.folder) || a.id.localeCompare(b.id));
 }
 
 /** One library pack by id, or null. */
-export function libraryPack(dir: string, id: unknown): QuestPack | null {
+export function libraryPack(sources: LibrarySource[], id: unknown): QuestPack | null {
   const clean = String(id || '');
-  if (!/^[\w.-]{1,80}$/.test(clean)) return null;
-  const file = path.join(dir, `${clean}.quest.json`);
-  return fs.existsSync(file) ? readLibraryPack(file) : null;
+  if (!/^[\w.~-]{1,200}$/.test(clean)) return null;
+  for (const src of sources) {
+    const hit = sourceFiles(src).find(([rel]) => libId(src, rel) === clean);
+    if (hit) return readLibraryPack(hit[1]);
+  }
+  return null;
 }

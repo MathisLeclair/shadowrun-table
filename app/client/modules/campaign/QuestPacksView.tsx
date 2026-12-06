@@ -290,8 +290,24 @@ export default function QuestPacksView({ game, nav }: { game: GameView; nav: Cam
       .then((r) => setLibrary(r.packs))
       .catch((err: Error) => setLibError(err.message));
   }, []);
-  // The table's language first.
-  const sorted = useMemo(() => (library ? [...library].sort((a, b) => Number(b.meta.lang === lang) - Number(a.meta.lang === lang)) : []), [library, lang]);
+  // Built-in packs: the table's language first. Your own packs (quests/ folder) grouped by subfolder (one per book).
+  const builtIn = useMemo(() => (library || []).filter((p) => !p.local).sort((a, b) => Number(b.meta.lang === lang) - Number(a.meta.lang === lang)), [library, lang]);
+  const mine = useMemo(() => {
+    const groups = new Map<string, QuestPackListing[]>();
+    for (const p of (library || []).filter((x) => x.local)) groups.set(p.folder, [...(groups.get(p.folder) || []), p]);
+    return [...groups.entries()];
+  }, [library]);
+  const card = (p: QuestPackListing) => (
+    <div key={p.id} className={cx('qp-card', p.meta.lang !== lang && 'qp-other-lang')}>
+      <div className="qp-card-head">
+        <h3>{p.meta.title}</h3>
+        <Button small variant="primary" onClick={() => fromLibrary(p)}>
+          {t('Import')}
+        </Button>
+      </div>
+      <PackMeta meta={p.meta} counts={p.counts} />
+    </div>
+  );
 
   const fromLibrary = (p: QuestPackListing) =>
     setPending({ meta: p.meta, counts: p.counts, run: (actId) => send<ImportSummary>('questpack/importLibrary', { id: p.id, actId }) });
@@ -321,22 +337,22 @@ export default function QuestPacksView({ game, nav }: { game: GameView; nav: Cam
         <span className="muted small">{t('Official adventures stay in your own books: add their PDFs to the rulebook library and build the quests here; never share them as packs.')}</span>
       </div>
 
-      <Panel title={t('Ready-made runs')}>
-        {libError && <div className="camp-warn small">{libError}</div>}
-        {library && !library.length && <Empty>{t('No quest pack on this server yet.')}</Empty>}
-        <div className="qp-grid">
-          {sorted.map((p) => (
-            <div key={p.id} className={cx('qp-card', p.meta.lang !== lang && 'qp-other-lang')}>
-              <div className="qp-card-head">
-                <h3>{p.meta.title}</h3>
-                <Button small variant="primary" onClick={() => fromLibrary(p)}>
-                  {t('Import')}
-                </Button>
-              </div>
-              <PackMeta meta={p.meta} counts={p.counts} />
+      {libError && <div className="camp-warn small">{libError}</div>}
+      {!!mine.length && (
+        <Panel title={t('Your packs')}>
+          <p className="muted small">{t('From the server’s “quests” folder. Packs made from your books are for your table only: never share them.')}</p>
+          {mine.map(([folder, packs]) => (
+            <div key={folder || '.'} className="qp-folder">
+              {folder && <div className="camp-md-label">{folder}</div>}
+              <div className="qp-grid">{packs.map(card)}</div>
             </div>
           ))}
-        </div>
+        </Panel>
+      )}
+
+      <Panel title={t('Ready-made runs')}>
+        {library && !builtIn.length && <Empty>{t('No quest pack on this server yet.')}</Empty>}
+        <div className="qp-grid">{builtIn.map(card)}</div>
       </Panel>
 
       <ExportPanel game={game} />

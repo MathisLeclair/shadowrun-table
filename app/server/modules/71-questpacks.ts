@@ -3,10 +3,10 @@
 // quest, handout, thread, news item, NPC, map and doc gets a fresh id, quests start « upcoming », handouts hidden.
 import fs from 'node:fs';
 import path from 'node:path';
-import { currentTable, localFileForUrl, DATA_DIR } from '../store.ts';
+import { currentTable, localFileForUrl, DATA_DIR, ROOT } from '../store.ts';
 import { errorBody } from '../lib/i18n.ts';
 import {
-  buildQuestPack, checkPack, listLibrary, libraryPack, packCounts, QUEST_LIMITS, QUEST_FILES_MAX,
+  buildQuestPack, checkPack, listLibrary, libraryPack, packCounts, QUEST_LIMITS, QUEST_FILES_MAX, type LibrarySource,
 } from '../lib/quest-pack.ts';
 import { normAct, normHandout, normNews, normQuest, normThread } from './70-campaign.ts';
 import { actorFrom } from './10-characters.ts';
@@ -14,8 +14,14 @@ import { sanitizeTemplate } from './30-combat.ts';
 import { normalizeMap } from './20-maps.ts';
 import type { ActionContext, Actor, GameMap, Lang, QuestPack, ServerModule, Token } from '../../shared/types.ts';
 
-/** Built-in packs. SR_QUEST_LIBRARY_DIR overrides (tests). */
-const libraryDir = (): string => (process.env.SR_QUEST_LIBRARY_DIR ? path.resolve(process.env.SR_QUEST_LIBRARY_DIR) : path.join(DATA_DIR, 'quests'));
+/**
+ * Where packs are read: your own folder (`quests/`, SR_QUEST_DIR; mounted on the VPS) and the built-in packs
+ * (`data/quests/`, SR_QUEST_LIBRARY_DIR). Read at every request: a file dropped in shows up without a restart.
+ */
+const librarySources = (): LibrarySource[] => [
+  { dir: process.env.SR_QUEST_DIR ? path.resolve(process.env.SR_QUEST_DIR) : path.join(ROOT, 'quests'), prefix: 'my~', local: true, deep: true },
+  { dir: process.env.SR_QUEST_LIBRARY_DIR ? path.resolve(process.env.SR_QUEST_LIBRARY_DIR) : path.join(DATA_DIR, 'quests'), prefix: '', local: false },
+];
 /** File types a library pack may write to the uploads folder (same list as /api/upload, minus documents). */
 const FILE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp3', '.ogg', '.wav', '.m4a', '.webm']);
 const tk = (s: string): string => s;
@@ -254,7 +260,7 @@ const mod: ServerModule = {
     'questpack/importLibrary': {
       role: 'gm',
       handler(ctx: ActionContext, { id, actId }: { id?: unknown; actId?: unknown } = {}) {
-        const p = libraryPack(libraryDir(), id);
+        const p = libraryPack(librarySources(), id);
         if (!p) return ctx.fail('Quest pack not found');
         return applyPack(ctx, installFiles(p), { actId, docsDir: currentTable()?.docsDir() || null });
       },
@@ -264,10 +270,10 @@ const mod: ServerModule = {
   routes(app, h) {
     const a = app as { get(p: string, ...hs: unknown[]): void; post(p: string, ...hs: unknown[]): void };
     // The built-in library (meta and counts only).
-    a.get('/api/questpacks/library', h.requireGM, (_req: Req, res: Res) => res.json({ packs: listLibrary(libraryDir()) }));
+    a.get('/api/questpacks/library', h.requireGM, (_req: Req, res: Res) => res.json({ packs: listLibrary(librarySources()) }));
     // One library pack, files left out (preview).
     a.get('/api/questpacks/library/:id', h.requireGM, (req: Req, res: Res) => {
-      const p = libraryPack(libraryDir(), req.params.id);
+      const p = libraryPack(librarySources(), req.params.id);
       if (!p) return res.status(404).json(errorBody('Quest pack not found'));
       res.json({ ...p, files: {}, counts: packCounts(p) });
     });
