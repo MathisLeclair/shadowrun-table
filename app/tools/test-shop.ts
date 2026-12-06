@@ -912,6 +912,56 @@ try {
     await rejects(gm.send('shop/removeDiscount', { id: dKatana.id }), /not found/, 'withdrawn deal is gone');
   }
 
+  console.log('• GM trades (shop.trades)');
+  {
+    const knife = cat('weapons').find((w) => w.name === 'Combat Knife')!;
+    const g0 = A(jane, 'pc_jane').gear.find((g) => (Number(g.qty ?? 1) || 0) >= 2)!;
+    const w0 = A(jane, 'pc_jane').weapons.find((w) => !w.augId && !(w as { natural?: boolean }).natural)!;
+    ok(!!knife && !!g0 && !!w0, 'trade fixtures');
+    await rejects(jane.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id }], nuyen: 0 }), /GM/, 'only the GM proposes');
+    await rejects(gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [], take: [], nuyen: 100 }), /something to give or to take/, 'empty trade refused');
+    await rejects(gm.send('shop/proposeTrade', { actorId: 'pc_jane', take: [{ list: 'gear', itemId: 'nope' }] }), /./, 'unknown item refused');
+    let tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id, qty: 2 }], take: [{ list: 'gear', itemId: g0.id, qty: 1 }, { list: 'weapons', itemId: w0.id }], nuyen: 150, label: 'Clearance' });
+    await settle();
+    const T = (c: TestClient, id: string) => (c.state.shop.trades || []).find((d) => d.id === id);
+    ok(T(jane, tr.id)?.status === 'offered' && T(jane, tr.id)?.label === 'Clearance' && !(bricks.state.shop.trades || []).length, 'the runner sees the offer, others do not');
+    await rejects(jane.send('shop/sell', { actorId: 'pc_jane', list: 'weapons', itemId: w0.id }), /already up for sale/, 'an item in an open offer cannot be sold');
+    await rejects(bricks.send('shop/answerTrade', { tradeId: tr.id, accept: true }), /not your character/, 'only the runner’s owner answers');
+    const n0 = A(jane, 'pc_jane').nuyen;
+    const knives0 = A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === knife.id).length;
+    const q0 = Number(g0.qty ?? 1);
+    let r = await jane.send('shop/answerTrade', { tradeId: tr.id, accept: true });
+    await settle();
+    const ja = A(jane, 'pc_jane');
+    ok(r.status === 'accepted' && ja.nuyen === n0 - 150, 'accepted: 150 ¥ paid');
+    ok(ja.weapons.filter((w) => w.catalogId === knife.id).length === knives0 + 2 && !ja.weapons.some((w) => w.id === w0.id), 'items given and taken');
+    ok(Number(ja.gear.find((g) => g.id === g0.id)?.qty ?? 0) === q0 - 1, 'partial gear quantity taken');
+    const ord = gm.state.shop.orders.find((o) => o.id === r.orderId)!;
+    ok(ord.kind === 'trade' && ord.total === 150 && ord.taken?.length === 2 && ord.items.length === 1, 'recorded in the history as a trade');
+    ok(ja.history.some((h) => h.nuyen === -150 && h.i18n?.key === 'Trade: {given} for {taken} + {cost}'), 'ledger line');
+    await rejects(jane.send('shop/answerTrade', { tradeId: tr.id, accept: true }), /no longer open/, 'answered once');
+    // The runner is paid; decline; withdraw; not enough nuyen leaves everything as it was.
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', take: [{ list: 'gear', itemId: g0.id, qty: 1 }], nuyen: -300 });
+    const n1 = A(jane, 'pc_jane').nuyen;
+    await jane.send('shop/answerTrade', { tradeId: tr.id, accept: true });
+    await settle();
+    ok(A(jane, 'pc_jane').nuyen === n1 + 300, 'runner paid 300 ¥ for an item');
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id }], nuyen: 10 });
+    await jane.send('shop/answerTrade', { tradeId: tr.id, accept: false });
+    await settle();
+    ok(T(gm, tr.id)?.status === 'declined' && A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === knife.id).length === knives0 + 2, 'declined: nothing moves');
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_jane', give: [{ ref: knife.id }], nuyen: 10 });
+    await gm.send('shop/cancelTrade', { tradeId: tr.id });
+    await settle();
+    ok(T(gm, tr.id)?.status === 'cancelled', 'GM withdraws an offer');
+    const items0 = JSON.stringify(A(bricks, 'pc_bricks').weapons);
+    const bg = A(bricks, 'pc_bricks').gear.find((g) => g.id)!;
+    tr = await gm.send('shop/proposeTrade', { actorId: 'pc_bricks', give: [{ ref: knife.id }], take: [{ list: 'gear', itemId: bg.id, qty: 1 }], nuyen: 10_000_000 });
+    await rejects(bricks.send('shop/answerTrade', { tradeId: tr.id, accept: true }), /Insufficient funds/, 'not enough nuyen: refused');
+    await settle();
+    ok(JSON.stringify(A(bricks, 'pc_bricks').weapons) === items0 && A(bricks, 'pc_bricks').gear.some((g) => g.id === bg.id), 'refused: nothing taken, nothing given');
+  }
+
   console.log('• i18n');
   const shopLog = gm.state.log.filter((e) => e.kind === 'shop');
   ok(shopLog.some((x) => / buys: /.test(x.text)), 'English shop log (stored)');

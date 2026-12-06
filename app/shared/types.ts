@@ -2170,7 +2170,7 @@ export interface SceneState {
 export type Legality = '' | 'R' | 'F';
 export type ShopApproval = 'never' | 'restricted' | 'always';
 export type AvailTestMode = 'required' | 'helper' | 'off';
-export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence';
+export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence' | 'trade';
 /** When a resale (`shop/sell`) waits for the GM: never (shop approval rules only), looted items only, always. */
 export type SaleApproval = 'never' | 'loot' | 'always';
 export type OrderStatus = 'pending' | 'approved' | 'denied' | 'done' | 'cancelled';
@@ -2295,6 +2295,31 @@ export interface ShopOrder {
   barter?: string;
   /** Buy orders: GM deals applied (`shop.discounts`), nuyen off each; `total` is already net of them. */
   discounts?: { id: string; label?: string; amount: number }[];
+  /** Trade orders (`shop.trades`, accepted): the runner's items that went to the shop; `items` = what they received,
+   * `total` = nuyen the runner paid (negative: received). */
+  taken?: OrderLine[];
+}
+
+/**
+ * A GM's trade offer to one runner (`shop.trades`): items the runner gets (`give`, priced like cart lines) and items
+ * they hand over (`take`: list / itemId / qty, like a resale), for a fixed amount of nuyen (`nuyen` > 0: the runner
+ * pays; < 0: the runner is paid; 0: a straight swap). The runner accepts or declines; the GM can withdraw it.
+ */
+export interface ShopTrade {
+  id: string;
+  ts: Timestamp;
+  actorId: ActorId;
+  label?: string;
+  note?: string;
+  give: OrderLine[];
+  take: OrderLine[];
+  nuyen: number;
+  status: 'offered' | 'accepted' | 'declined' | 'cancelled';
+  resolvedTs?: Timestamp;
+  /** Accepted: the order recorded in the history (`kind: 'trade'`). */
+  orderId?: string;
+  /** Account the runner paid with / was paid on. */
+  account?: string;
 }
 
 /**
@@ -2567,6 +2592,8 @@ export interface ShopState {
   fences: FenceDeal[];
   /** GM deals on runners' carts (players see their own runners' ones). */
   discounts: ShopDiscount[];
+  /** GM trade offers (players see their own runners' ones). */
+  trades: ShopTrade[];
 }
 
 // =====================================================================================================================
