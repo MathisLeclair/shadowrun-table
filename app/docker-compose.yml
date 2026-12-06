@@ -37,6 +37,8 @@ services:
       - ./data/assets/foundry:/app/data/assets/foundry
       # Shared music library, every table (~330 MB, copied with deploy.ps1 -Action music; credits in CREDITS.md there).
       - ./data/assets/music:/app/data/assets/music
+      # Your quest packs (quests/*.quest.json, never in git): listed in Campaign → Quest packs as soon as they are copied here.
+      - ./quests:/app/quests
     mem_limit: 512m
     logging:
       driver: json-file

@@ -1942,5 +1942,9 @@
   "Load (GM, no dose used)": "Charger (MJ, sans dose)",
   "Load": "Charger",
   "Show older (1 more)": "Plus anciens (1 de plus)",
-  "Show older ({n} more)": "Plus anciens ({n} de plus)"
+  "Show older ({n} more)": "Plus anciens ({n} de plus)",
+  "Not full yet: another {action} to fill it": "Pas encore plein : encore une {action} pour le remplir",
+  "Not full after one action: {n} × {action} to fill it ({missing} rounds missing).": "Pas plein après une action : {n} × {action} pour le remplir ({missing} balles manquantes).",
+  "{name} reloads {weapon}: +{n} → {loaded}/{max} ({ammo}) — {action}; another one to fill it": "{name} recharge {weapon} : +{n} → {loaded}/{max} ({ammo}) — {action} ; encore une pour le remplir",
+  "Device used for this test": "Appareil utilisé pour ce test"
 }

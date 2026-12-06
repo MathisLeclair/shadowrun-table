@@ -14,20 +14,45 @@ Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delive
 
 ## State
 
-`ShopState`, `ShopOrder`, `OrderLine`, `AvailTest`, `ShopSpecial`, `ContactSheet` in types.ts. Facts the types don't
-say:
-- Settings: `markup` (percent), `sellRate` (50: percent of price paid back), `maxAvail` (12), `allowRestricted`,
-  `allowForbidden`, `approval: 'never'|'restricted'|'always'` (when a purchase needs GM approval), `saleApproval:
-  'never'|'loot'|'always'` (when a resale needs the GM besides `approval: 'always'`: never, looted items only, always),
-  `fenceRating` (3: Professional Rating of the default fence buyer), `availTest:
-  'required'|'helper'|'off'`, `availFree` (items with Availability ≤ availFree need no test), `categories` (which
-  catalogs are on sale).
-- `specials` = GM-curated items / fixer deals (`{ id, name, category, cost, avail, stock, notes, stats?, catalogRef? }`).
+`ShopState`, `ShopStore` / `ShopSettings`, `ShopOrder`, `OrderLine`, `AvailTest`, `ShopSpecial`, `ContactSheet` in
+types.ts. Facts the types don't say:
+- `stores`: the table's shops ([below](#several-shops)). Each has its own settings: `open`, `markup` (percent), `sellRate`
+  (50: percent of price paid back), `maxAvail` (12), `allowRestricted`, `allowForbidden`, `approval:
+  'never'|'restricted'|'always'` (when a purchase needs GM approval), `saleApproval: 'never'|'loot'|'always'` (when a
+  resale needs the GM besides `approval: 'always'`: never, looted items only, always), `availTest:
+  'required'|'helper'|'off'`, `availFree` (items with Availability ≤ availFree need no test), `categories` (which catalogs
+  are on sale) — and its `specials` = GM-curated items / fixer deals (`{ id, name, category, cost, avail, stock, notes,
+  stats?, catalogRef? }`).
+- Table-wide: `fenceRating` (3: Professional Rating of the default fence buyer), orders, availability tests, fence deals,
+  GM deals on carts, trades.
 - `orders[].kind`: 'buy'|'sell'|'give'|'karma'|'fence'; `status`: 'pending'|'approved'|'denied'|'done'|'cancelled'; lines may
   carry `target`, `mount`, `subId`, `karma`, `techniqueIds`, `availTest`, `surcharge`; `flags` (e.g. `rent`), `gmNote`.
 - `discounts` (max 300, used ones dropped first; players see their actors' only): GM deals on a runner's cart, below.
 - `availTests` (max 300; players see their actors' only); `restored` (historic Chummer upgrades already restored, GM
   view only); `contactSearch` (player view only, below).
+
+## Several shops
+
+`state.shop.stores` (max 30, at least one). Older saves had one shop at the top of `state.shop`: `init` moves those fields
+into the first shop, `{ id: 'cabana', name: 'Cabana', tagline }` (the seed deals of `data/seed/shop.json` go to the
+shop with id `cabana`, while it exists).
+- `'shop/createStore' { name, copyFrom? }` (GM) → `{ id }`: a new shop with the settings of `copyFrom` (not its deals,
+  tagline or visibility), else the defaults.
+- `'shop/updateSettings' { storeId?, … }` (GM): the shop's settings plus `name`, `tagline` (shown under the name; seed
+  text is an English key, translated) and `forActorIds` (runners who see it; empty = everyone). `fenceRating` stays
+  table-wide.
+- `'shop/removeStore' { storeId }` (GM): the shop and its deals go, with the open GM deals on them; not the last one.
+  Pending orders keep their `storeId` and are resolved as usual.
+- Players' actions name the shop (`storeId`: `buy`, `availTest`, `sell`, `fence`; GM `give`, `addSpecial`,
+  `proposeTrade`); without one, the first shop the runner sees. `storeOf()` refuses a shop not meant for the runner
+  (« Shop not found »); a closed shop refuses players. Deals belong to one shop: a cart line `special:<id>` resolves in
+  the shop of the order; `updateSpecial` / `removeSpecial` find a deal in any shop. Orders record `storeId`.
+- Player view: only the shops meant for their runners, without `forActorIds` / `removedSeedIds`, deals filtered as
+  before.
+- UI: a shop selector in the title (GM: always, with « + Shop »; players: when they see several), the tagline, the
+  shop's deals tab and Settings (name, tagline, who sees it, remove). The selection is per browser tab
+  (`common.tsx` `useStore` / `currentStore`); carts are per runner **and** shop (the first shop keeps the older key, the
+  actor id). Orders show their shop when the table has several.
 
 ## Availability test
 
@@ -98,6 +123,18 @@ not per cart: it applies to whatever that runner buys next.
   pending expenses) »). Asked by the GM: paid at once. Approved: nuyen off the account (credsticks for cash), history
   « Expense: {reason} », shop log. UI: « Spend nuyen » form at the top of the Orders tab; the shop header shows
   « −X held » while expenses wait.
+- **GM trades** (`shop.trades`, `ShopTrade`; client `Trades.tsx`): `'shop/proposeTrade' { actorId, give: cart lines,
+  take: [{ list, itemId, qty }], nuyen, label?, note? }` (GM) → `{ id }`. `give` is priced like a cart (`resolveLines`),
+  `take` checked like a resale (weapons, armor, augmentations, gear with a quantity, vehicles; no implant weapon or
+  unarmed attack; not an item already for sale or in another open offer — `itemBusy`). `nuyen` > 0: the runner pays,
+  < 0: the runner is paid, 0: a straight swap. 10 open offers per runner, 100 kept. `'shop/answerTrade' { tradeId,
+  accept, account? }` (the runner's owner): declined, or accepted at once — everything is checked first (items still
+  there, stock, Essence, funds), then the items leave, the new ones arrive (`deliverLines`, paid =
+  their unit cost), nuyen move, history « Trade: … », and an order `kind: 'trade'` (`items` received, `taken` handed
+  over, `total` = nuyen paid, negative when received) joins the history. `'shop/cancelTrade' { tradeId }` (GM)
+  withdraws an open offer. Players see their runners' offers only. UI: the GM's cart has « Propose a trade… » (the cart
+  = what the runner gets; tick the runner's items, set the amount and its direction); open offers sit at the top of the
+  Orders tab (runner: Accept / Decline with the account; GM: Withdraw), counted in the tab's badge.
 - Selling: gear can only be sold up to its current `qty` (≥ 1); implant weapons (`augId`) are not sellable (sell the
   augmentation). Hot loot (`item.loot.hot`) cannot be resold by players (« only a fence will take it »); a resale of a
   looted item carries `lootFrom` / `hot` on its line and the flag `loot`. An item already in a pending resale / fence

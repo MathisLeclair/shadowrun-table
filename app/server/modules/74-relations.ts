@@ -25,7 +25,8 @@ function coord(v: unknown): number {
 function imageUrl(v: unknown): string {
   const s = str(v, 500).trim();
   if (!s) return '';
-  return /^(\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
+  // /uploads/… (legacy table), /t/<slug>/uploads/… (every other table), imported assets, or a web image.
+  return /^((\/t\/[a-z0-9-]+)?\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
 }
 function tagList(v: unknown): string[] {
   if (!Array.isArray(v)) return [];

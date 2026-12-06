@@ -91,7 +91,8 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `47-magic.ts` | `magic/` | [modules/magic.md](modules/magic.md) |
 | `50-training.ts` | `training/` | [modules/training.md](modules/training.md) |
 | `60-audio.ts` | `audio/` | [modules/audio.md](modules/audio.md) |
-| `70-campaign.ts` | `campaign/` | [modules/campaign.md](modules/campaign.md) |
+| `70-campaign.ts` | `campaign/` | [modules/campaign.md](modules/campaign.md), [modules/storylines.md](modules/storylines.md) |
+| `71-questpacks.ts` | `campaign/QuestPacksView.tsx` | [modules/quest-packs.md](modules/quest-packs.md) |
 | `72-city.ts` | `city/` | [modules/city.md](modules/city.md) |
 | `74-relations.ts` | `relations/` (in Campaign) | [modules/relations.md](modules/relations.md) |
 | `75-notes.ts` | `notes/` | [modules/notes.md](modules/notes.md) |
@@ -101,6 +102,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `95-assistant.ts` | `assistant/`, `admin/AssistantAdmin.tsx` | [modules/assistant.md](modules/assistant.md) |
 | (core) `server/lib/tables.ts`, `admin.ts` | `admin/` | [multi-table](modules/multi-table.md), [demo table](modules/demo-table.md) |
 | `96-display.ts` (auth in `index.ts`) | `display/` | [modules/display.md](modules/display.md) |
+| `08-houserules.ts`, `shared/house-rules.ts` | `core/HouseRulesPanel.tsx` (Settings) | [modules/house-rules.md](modules/house-rules.md) |
 | (cross-cutting) `shared/modifiers.ts`, `server/lib/modifiers.ts` | `sheet/modifiers-ui.tsx` | [modules/modifiers.md](modules/modifiers.md) |
 
 ## Server module contract
@@ -236,7 +238,7 @@ Several tabs can be on screen at once (split pane, floating panels, pop-out wind
 | assistant/AssistantDock.tsx | `({game})` GM assistant chat (Claude), see [assistant](modules/assistant.md) | dock `assistant` (GM) |
 | audio/AudioEngine.tsx | `({game})` global, renders nothing/tiny; plays audio for everyone | global |
 | sheet/Dice3D.tsx | `({game})` global 3D dice overlay (see [dice](modules/dice.md)) | global |
-| campaign/CampaignPage.tsx | `({game})` GM campaign: acts, quests, sessions, threads, relationship board (`relations/RelationsBoard.tsx`), handouts, docs, notes | main tab `campaign` |
+| campaign/CampaignPage.tsx | `({game})` GM campaign: acts, quests, sessions, threads, relationship board (`relations/RelationsBoard.tsx`), handouts, docs, notes, quest packs (`QuestPacksView.tsx`) | main tab `campaign` |
 | campaign/DossiersPage.tsx | `({game})` player handouts + recap | main tab `dossiers` |
 | matrix/MatrixPage.tsx | `({game})` decker cockpit (players) / Matrix overview, hosts & IC (GM) | main tab `matrix` |
 | magic/MagicPage.tsx | `({game})` cockpit of an awakened character (players) / overview + cockpit (GM) | main tab `magic` |

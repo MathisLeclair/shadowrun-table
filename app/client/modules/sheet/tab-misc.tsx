@@ -3,6 +3,7 @@ import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, NumberInput, TextInput, Toggle, Markdown, Select } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
+import { rollDevices } from '/shared/matrix.ts';
 import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName, localizeNote } from '../../lib/i18n.ts';
 import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel, containerLabel } from './common.tsx';
 import { containerOf, isGrenade, usesAmmo } from './inventory.ts';
@@ -161,6 +162,8 @@ export function MatrixTab({ s }: { s: SheetCtx }) {
     { label: tk('Electronic Warfare'), skillId: 'electronic_warfare', limit: m.dataProcessing, matrixLimit: 'dataProcessing', sub: tk('EW + LOG [Data Processing]') },
     { label: tk('Software'), skillId: 'software', limit: m.dataProcessing, matrixLimit: 'dataProcessing', sub: tk('Software + LOG [Data Processing]') },
   ].filter((a) => SKILL_BY_ID[a.skillId] && (hasSkill(actor, a.skillId) || SKILL_BY_ID[a.skillId].def));
+  // Another commlink / deck in the gear: the roll dialog lets the test use it (#175).
+  const otherDevice = rollDevices(actor).some((d) => !d.main);
   const mv = m as unknown as Record<string, number | undefined>;
   const num = (k: keyof ActorMatrix, label: string) => <div className="field">
     <span className="field-label">{label}</span>
@@ -192,7 +195,7 @@ export function MatrixTab({ s }: { s: SheetCtx }) {
       <RollStat label={t('AR Init.')} value={d.initiative.text} book={ruleRef('matrixInitiative')} />
       <RollStat label={t('Cold-sim VR Init.')} value={`${dm.matrixInitiative.cold.base} + ${dm.matrixInitiative.cold.dice}D6`} book={ruleRef('matrixInitiative')} title={sourcesTitle(dm.sources.matrixInitiative)} />
       <RollStat label={t('Hot-sim VR Init.')} value={`${dm.matrixInitiative.hot.base} + ${dm.matrixInitiative.hot.dice}D6`} accent="magenta" book={ruleRef('matrixInitiative')} title={sourcesTitle(dm.sources.matrixInitiative)} />
-      {actions.map((a) => <RollStat key={a.skillId} label={t(a.label)} value={a.limit ?? '—'} sub={t(a.sub)} book={skillRef(a.skillId)} onClick={() => s.roll({ skillId: a.skillId, label: a.label, ...(a.limit ? { matrixLimit: a.matrixLimit } : {}) })} />)}
+      {actions.map((a) => <RollStat key={a.skillId} label={t(a.label)} value={a.limit ?? '—'} sub={t(a.sub)} book={skillRef(a.skillId)} onClick={() => s.roll({ skillId: a.skillId, label: a.label, ...(a.limit || otherDevice ? { matrixLimit: a.matrixLimit } : {}) })} />)}
       <RollStat label={t('Matrix Defense')} value={attr(actor, 'INT') + (m.firewall || 0)} sub={t('{attr} + Firewall', { attr: attrShort('INT') })} onClick={() => s.roll({ attr: 'INT', label: tk('Matrix Defense'), limit: null, bonus: [{ label: 'Firewall', value: m.firewall || 0 }] })} />
       <RollStat label={t('Resist (damage)')} value={(m.rating || 0) + (m.firewall || 0)} sub={t('Rating + Firewall')} book={ruleRef('matrixDamage')} onClick={() => s.roll({ pool: (m.rating || 0) + (m.firewall || 0), label: tk('Matrix Damage Resistance'), limit: null, applyWounds: false })} />
       {(m.attack || m.sleaze) ? <RollStat label={t('Biofeedback')} value={attr(actor, 'WIL') + (m.firewall || 0)} sub={t('{attr} + Firewall', { attr: attrShort('WIL') })} book={ruleRef('biofeedback')} onClick={() => s.roll({ attr: 'WIL', label: tk('Biofeedback Resistance'), limit: null, applyWounds: false, test: 'biofeedback', bonus: [{ label: 'Firewall', value: m.firewall || 0 }] })} /> : null}

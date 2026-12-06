@@ -6,7 +6,7 @@ import { useServerEvent, type GameProps } from '../../lib/net.ts';
 import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tn, metatypeLabel } from '../../lib/i18n.ts';
 import { HandoutCard, NewsCard, cx, usePersistent, handoutReadKey, newsReadKey } from './common.tsx';
-import type { Actor, GameView, PlayerHandout, PlayerNewsItem } from '../../../shared/types.ts';
+import type { Actor, GameView, PlayerHandout, PlayerNewsItem, PlayerPastStoryline, PlayerStorylinesView } from '../../../shared/types.ts';
 import { InvestigationBoard, PinFileButton } from '../relations/PlayerBoard.tsx';
 
 function useReadSet(key: string) {
@@ -135,9 +135,53 @@ function Newsfeed({ game }: { game: GameView }) {
   );
 }
 
+/** What a storyline the table no longer plays left this player: its handouts, news and recap, folded by default. */
+function PastStoryline({ game, story }: { game: GameView; story: PlayerPastStoryline }) {
+  const [open, setOpen] = usePersistent<boolean>(`sr.dos.past.${story.id}`, false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const dName = (id: string) => (id ? game.city?.districts?.find((d) => d.id === id)?.name || '' : '');
+  const names = (ids: string[]) => (ids || []).map((id) => game.actors?.[id]?.name).filter((n): n is string => !!n);
+  const handouts = [...story.handouts].sort((a, b) => (b.revealedAt || b.ts || 0) - (a.revealedAt || a.ts || 0));
+  const news = [...story.news].sort((a, b) => (b.revealedAt || b.ts || 0) - (a.revealedAt || a.ts || 0));
+  return (
+    <section className="dos-section dos-past">
+      <div className="dos-past-head">
+        <Button small variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? '▾' : '▸'} {story.title}
+        </Button>
+        {story.status === 'finished' && <Badge>{t('storyline::Finished')}</Badge>}
+        <span className="faint small">{[handouts.length ? tn(handouts.length, '{n} handout', '{n} handouts') : '', news.length ? tn(news.length, '{n} news item', '{n} news items') : ''].filter(Boolean).join(' · ')}</span>
+      </div>
+      {open && (
+        <div className="dos-layout">
+          <div className="dos-list">
+            {handouts.map((h) => (
+              <HandoutCard key={h.id} handout={h} unread={false} open={openId === h.id} stamp={h.toAll ? t('Team') : t('Personal')} onToggle={() => setOpenId(openId === h.id ? null : h.id)} />
+            ))}
+            {news.map((n) => (
+              <NewsCard key={n.id} item={n} unread={false} open={openId === n.id} district={dName(n.district)} actors={names(n.actorIds)} onToggle={() => setOpenId(openId === n.id ? null : n.id)} />
+            ))}
+          </div>
+          {story.playerRecap.trim() && (
+            <div className="dos-side">
+              <section className="dos-section dos-story">
+                <h3 className="dos-h">{t('The story so far')}</h3>
+                <div className="dos-journal">
+                  <Markdown text={story.playerRecap} />
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function DossiersPage({ game }: GameProps) {
   const handouts = [...((game.campaign?.handouts || []) as PlayerHandout[])].sort((a, b) => (b.revealedAt || b.ts || 0) - (a.revealedAt || a.ts || 0));
   const recap = game.campaign?.playerRecap || '';
+  const past = ((game.storylines as PlayerStorylinesView | undefined)?.past || []).filter((s) => s && Array.isArray(s.handouts));
   const read = useReadSet(handoutReadKey(game.me.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const unread = handouts.filter((h) => !read.has(h.id));
@@ -215,6 +259,14 @@ export default function DossiersPage({ game }: GameProps) {
           </section>
         </div>
       </div>
+      {past.length > 0 && (
+        <>
+          <h3 className="dos-h dos-past">{t('Earlier storylines')}</h3>
+          {past.map((s) => (
+            <PastStoryline key={s.id} game={game} story={s} />
+          ))}
+        </>
+      )}
     </div>
   );
 }

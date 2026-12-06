@@ -12,6 +12,12 @@ Payload `{ pool, label, actorId?, skillId?, attr?, attr2?, useSpec?, … }` plus
   `checkedTest`).
 - `weaponId?`: the weapon's skill is used; only the GM may roll it with another `skillId`.
 - `matrixLimit?` ('attack'|'sleaze'|'dataProcessing'|'firewall'; Matrix skills only: `MATRIX_LIMIT_SKILLS`).
+- `matrixDevice?`: the device of a `matrixLimit` roll — `'main'` (the sheet's Matrix device, default) or the id of another
+  commlink / cyberdeck of the gear (#175). `rollDevices(actor, gearMatrixStats)` (`shared/matrix.ts`) lists them with
+  their catalog stats (`server/lib/gear-stats.ts`; else Rating: commlink Data Processing = Firewall = Device Rating, no
+  Attack / Sleaze). A device without that attribute leaves the skill's own limit; another device than the sheet's shows
+  as « Data Processing (Fairlight Caliban) 7 » in the limit breakdown. The roll dialog shows a device selector when there
+  are several and remembers the last choice per character (browser tab).
 - `conditions?: [switch keys]`, `ignore?: [modifier ids]` ([modifiers.md](modifiers.md)).
 - `limit?` (number = that limit; null/0 = none; absent = computed — what players may change:
   [rules](../rules/dice-and-tests.md#limits-sr5-p-46)).

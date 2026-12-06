@@ -9,6 +9,10 @@ import type {
   Quest, QuestPhase, QuestStatus, ServerEvents, ServerModule, TableState, ThreadState, UserId,
 } from '../../shared/types.ts';
 import { isNewsStyle, NEWS_STYLES } from '../../shared/news.ts';
+import {
+  STORYLINE_LIMITS, cleanStorylineTitle, emptyCampaign, emptyRelations, ensureStorylines, gmStorylinesView, playerStorylinesView, swapStoryline,
+} from '../lib/storylines.ts';
+import { ensureRelations } from './74-relations.ts';
 
 /** Raw item of a seed file or of a client payload: every field is sanitized by the normalizers. */
 type Raw = Record<string, unknown>;
@@ -63,16 +67,17 @@ function docRef(v: unknown): string {
 function imageUrl(v: unknown): string {
   const s = str(v, 500).trim();
   if (!s) return '';
-  return /^(\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
+  // /uploads/… (legacy table), /t/<slug>/uploads/… (every other table), imported assets, or a web image.
+  return /^((\/t\/[a-z0-9-]+)?\/(uploads|assets)\/|https?:\/\/)/.test(s) && !/["'<>\s]/.test(s) ? s : '';
 }
 
-function normAct(a: Raw = {}, uid: Uid): CampaignAct {
+export function normAct(a: Raw = {}, uid: Uid): CampaignAct {
   return { id: cleanId(a.id) || uid('act'), title: str(a.title) || 'New act', summary: md(a.summary) };
 }
 function normPhase(p: Raw = {}, uid: Uid): QuestPhase {
   return { id: cleanId(p.id) || uid('ph'), title: str(p.title) || 'New phase', text: md(p.text), done: !!p.done };
 }
-function normQuest(q: Raw = {}, uid: Uid): Quest {
+export function normQuest(q: Raw = {}, uid: Uid): Quest {
   // Phases without id get a deterministic one (p1, p2…) so seeds hash identically at every boot.
   const phases = Array.isArray(q.phases)
     ? q.phases.slice(0, 50).filter((p) => p && typeof p === 'object').map((p, i) => normPhase({ ...p, id: cleanId(p.id) || `p${i + 1}` }, uid))
@@ -110,7 +115,7 @@ function normSession(s: Raw = {}, uid: Uid): CampaignSession {
     doc: docRef(s.doc),
   };
 }
-function normThread(t: Raw = {}, uid: Uid): CampaignThread {
+export function normThread(t: Raw = {}, uid: Uid): CampaignThread {
   return {
     id: cleanId(t.id) || uid('th'),
     label: str(t.label) || 'New thread',
@@ -122,7 +127,7 @@ function revealList(v: unknown): 'all' | UserId[] {
   if (v === 'all') return 'all';
   return idList(v);
 }
-function normHandout(h: Raw = {}, uid: Uid, now = Date.now()): Handout {
+export function normHandout(h: Raw = {}, uid: Uid, now = Date.now()): Handout {
   const out: Handout = {
     id: cleanId(h.id) || uid('ho'),
     title: str(h.title) || 'New handout',
@@ -139,7 +144,7 @@ function newsDay(v: unknown): number {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(MAX_DAY, Math.max(0, n)) : 0;
 }
-function normNews(h: Raw = {}, uid: Uid, now = Date.now()): NewsItem {
+export function normNews(h: Raw = {}, uid: Uid, now = Date.now()): NewsItem {
   const out: NewsItem = {
     id: cleanId(h.id) || uid('news'),
     headline: str(h.headline, MAX_HEADLINE).trim() || 'News',
@@ -263,7 +268,13 @@ export function applySeed(campaign: Campaign, seed: Partial<CampaignSeed>, uid: 
 }
 
 function ensureSlice(state: TableState, uid: Uid): Campaign {
-  const c = (state.campaign = state.campaign && typeof state.campaign === 'object' ? state.campaign : ({} as Campaign));
+  state.campaign = normalizeCampaign(state.campaign, uid);
+  return state.campaign;
+}
+
+/** A stored campaign (any shape) brought to the canonical one, in place when it is an object. */
+function normalizeCampaign(raw: unknown, uid: Uid): Campaign {
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Campaign;
   // Loose view of the slice while it is sanitized (stored data may be anything).
   const loose = c as unknown as Record<string, unknown>;
   for (const key of COLLECTIONS) {
@@ -274,6 +285,13 @@ function ensureSlice(state: TableState, uid: Uid): Campaign {
   for (const key of TEXTS) if (typeof c[key] !== 'string') loose[key] = undefined;
   if (c.currentActId !== undefined && typeof c.currentActId !== 'string') c.currentActId = null;
   return c;
+}
+
+/** Texts and the current act of a campaign once seeded (every storyline's, at boot). */
+function finishCampaign(c: Campaign): void {
+  for (const key of TEXTS) if (typeof c[key] !== 'string') c[key] = '';
+  if (c.currentActId && !c.acts.some((a) => a.id === c.currentActId)) c.currentActId = null;
+  if (c.currentActId === undefined) c.currentActId = null;
 }
 
 let fallbackCounter = 0;
@@ -482,24 +500,108 @@ const emitHandout = (ctx: ActionContext, to: 'players' | UserId[], data: ServerE
 // ---------------------------------------------------------------------------
 // Module
 // ---------------------------------------------------------------------------
+// ----- Storylines (server/lib/storylines.ts)
+function storylineOf(ctx: ActionContext, id: unknown) {
+  return ctx.state.storylines?.list.find((m) => m.id === id) || ctx.fail('Storyline not found');
+}
+
+/** Make `id` the active storyline, its campaign and board brought to their canonical shape. */
+export function switchTo(ctx: ActionContext, id: string): void {
+  swapStoryline(ctx.state, id);
+  ensureSlice(ctx.state, ctx.uid);
+  finishCampaign(ctx.state.campaign);
+  ensureRelations(ctx.state);
+}
+
+/** A new, empty storyline (the board keeps the GM's settings); `activate` plays it at once. Returns its id. */
+export function addStoryline(ctx: ActionContext, title: unknown, summary: unknown, activate: boolean): string {
+  const sl = ctx.state.storylines;
+  if (sl.list.length >= STORYLINE_LIMITS.count) ctx.fail('{max} storylines at most', { max: STORYLINE_LIMITS.count });
+  const name = cleanStorylineTitle(title) || ctx.fail('The storyline needs a title');
+  const id = ctx.uid('sl');
+  sl.list.push({ id, title: name, summary: md(summary).slice(0, STORYLINE_LIMITS.summary), status: 'ongoing', createdAt: ctx.now });
+  sl.stored[id] = { campaign: emptyCampaign(), relations: emptyRelations(ctx.state.relations) };
+  if (activate) {
+    switchTo(ctx, id);
+    ctx.log({ kind: 'system', author: 'MJ', i18n: { key: 'Storyline: {title}', params: { title: name } } });
+  }
+  return id;
+}
+
 const mod: ServerModule = {
   name: 'campaign',
 
-  init(state, { seedDir } = {} as InitOptions) {
+  init(state, { seedDir, table } = {} as InitOptions) {
     const c = ensureSlice(state, localUid);
+    // The campaign a table already has is its first storyline.
+    const sl = ensureStorylines(state, state.config?.campaignName || table?.name || 'Campaign');
+    for (const s of Object.values(sl.stored)) s.campaign = normalizeCampaign(s.campaign, localUid);
     let seeds: unknown[] = [];
     try {
       if (seedDir) seeds = readCampaignSeeds(seedDir);
     } catch (err) {
       console.error('[campaign] cannot read seeds:', err);
     }
-    applySeed(c, mergeSeeds(seeds), localUid);
-    for (const key of TEXTS) if (typeof c[key] !== 'string') c[key] = '';
-    if (c.currentActId && !c.acts.some((a) => a.id === c.currentActId)) c.currentActId = null;
-    if (c.currentActId === undefined) c.currentActId = null;
+    // The content pack's seed only ever refreshes its own storyline, never a later one.
+    const seeded = sl.seededId === sl.activeId ? c : sl.seededId ? sl.stored[sl.seededId]?.campaign : null;
+    if (seeded) applySeed(seeded, mergeSeeds(seeds), localUid);
+    finishCampaign(c);
+    for (const s of Object.values(sl.stored)) finishCampaign(s.campaign);
   },
 
   actions: {
+    // ----- Storylines: { title, summary?, activate? } → id. A new storyline starts empty.
+    'campaign/addStoryline': {
+      role: 'gm',
+      handler(ctx: ActionContext, { title, summary, activate }: { title?: unknown; summary?: unknown; activate?: unknown } = {}) {
+        return addStoryline(ctx, title, summary, !!activate);
+      },
+    },
+    'campaign/updateStoryline': {
+      role: 'gm',
+      handler(ctx: ActionContext, { storylineId, patch }: { storylineId?: unknown; patch?: Raw } = {}) {
+        const m = storylineOf(ctx, storylineId);
+        const p = patch && typeof patch === 'object' ? patch : {};
+        if (p.title !== undefined) m.title = cleanStorylineTitle(p.title) || ctx.fail('The storyline needs a title');
+        if (p.summary !== undefined) m.summary = md(p.summary).slice(0, STORYLINE_LIMITS.summary);
+        if (p.status !== undefined) m.status = p.status === 'finished' ? 'finished' : 'ongoing';
+      },
+    },
+    // { storylineId }: the current storyline is put away whole, this one comes back.
+    'campaign/switchStoryline': {
+      role: 'gm',
+      handler(ctx: ActionContext, { storylineId }: { storylineId?: unknown } = {}) {
+        const m = storylineOf(ctx, storylineId);
+        if (m.id === ctx.state.storylines.activeId) return;
+        switchTo(ctx, m.id);
+        ctx.log({ kind: 'system', author: 'MJ', i18n: { key: 'Storyline: {title}', params: { title: m.title } } });
+      },
+    },
+    // { storylineId }: a storyline that is not being played, deleted with everything in it.
+    'campaign/deleteStoryline': {
+      role: 'gm',
+      handler(ctx: ActionContext, { storylineId }: { storylineId?: unknown } = {}) {
+        const m = storylineOf(ctx, storylineId);
+        const sl = ctx.state.storylines;
+        if (m.id === sl.activeId) ctx.fail('Switch to another storyline before deleting this one');
+        sl.list = sl.list.filter((x) => x.id !== m.id);
+        delete sl.stored[m.id];
+        if (sl.seededId === m.id) sl.seededId = null;
+      },
+    },
+    // { storylineId, dir: -1 | 1 }
+    'campaign/moveStoryline': {
+      role: 'gm',
+      handler(ctx: ActionContext, { storylineId, dir }: { storylineId?: unknown; dir?: unknown } = {}) {
+        const m = storylineOf(ctx, storylineId);
+        const list = ctx.state.storylines.list;
+        const i = list.indexOf(m);
+        const j = i + (Number(dir) < 0 ? -1 : 1);
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+      },
+    },
+
     // ----- acts -----
     'campaign/addAct': {
       handler(ctx: ActionContext, { title, summary }: ActPayload = {}) {
@@ -762,13 +864,19 @@ const mod: ServerModule = {
     },
   },
 
-  filter(view, user) {
+  filter(view, user, full) {
     const c = (view.campaign || {}) as Partial<Campaign>;
     const handouts = (c.handouts || [])
       .filter((h) => h.revealedTo === 'all' || (Array.isArray(h.revealedTo) && h.revealedTo.includes(user.id)))
       .map((h) => ({ id: h.id, title: h.title, body: h.body, image: h.image || '', ts: h.ts, revealedAt: h.revealedAt || h.ts, toAll: h.revealedTo === 'all' }));
     const news = (c.news || []).filter((n) => n.revealedTo === 'all' || (Array.isArray(n.revealedTo) && n.revealedTo.includes(user.id))).map(playerNews);
     view.campaign = { handouts, news, playerRecap: c.playerRecap || '' } satisfies PlayerCampaignView;
+    if (full?.storylines) view.storylines = playerStorylinesView(full, user.id, playerNews);
+    else delete view.storylines;
+  },
+
+  gmFilter(view, _user, full) {
+    if (full?.storylines) view.storylines = gmStorylinesView(full);
   },
 };
 

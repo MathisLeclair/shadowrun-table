@@ -8,9 +8,10 @@ import { nuyen, gradeLabel, timeAgo, STATUS_LABEL, STATUS_COLOR, FLAG_LABEL, FLA
 import { durText } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import { FenceSummary } from './Fence.tsx';
+import { TradeOffers } from './Trades.tsx';
 import type { Actor, GameView, OrderLine, ShopOrder } from '../../../shared/types.ts';
 
-const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)'), fence: tk('Fencing'), expense: tk('Expense') };
+const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)'), fence: tk('Fencing'), expense: tk('Expense'), trade: tk('Trade') };
 /** Money comes in (resale, fencing) rather than going out. */
 const incoming = (k: string) => k === 'sell' || k === 'fence';
 const kindLabel = (k: string) => (KIND_LABEL[k] ? t(KIND_LABEL[k]) : k);
@@ -106,6 +107,7 @@ function PendingCard({ order, game }: { order: ShopOrder; game: GameView }) {
             {actor?.name || t('Deleted character')}
           </button>
           <span className="faint small">{t('by {name} · {when}', { name: byLabel(order.by), when: timeAgo(order.ts) })}</span>
+          <StoreTag game={game} storeId={order.storeId} />
         </div>
         <div className="row gap-s">
           {(order.flags || []).map((f) => (
@@ -220,6 +222,7 @@ export default function Orders({ game, actor }: OrdersProps) {
 
   return (
     <div className="shop-orders">
+      <TradeOffers game={game} actor={actor} />
       {actor && <ExpenseForm actor={actor} isGM={isGM} />}
       <div className="section-title">{isGM ? t('To approve ({n})', { n: pending.length }) : t('Pending ({n})', { n: pending.length })}</div>
       {!pending.length && <Empty>{t('No pending orders.')}</Empty>}
@@ -280,14 +283,22 @@ export default function Orders({ game, actor }: OrdersProps) {
               {done.slice(0, 150).map((o) => (
                 <tr key={o.id}>
                   <td className="small faint">{timeAgo(o.resolvedTs || o.ts)}</td>
-                  <td className="small">{kindLabel(o.kind)}</td>
+                  <td className="small">
+                    {kindLabel(o.kind)} <StoreTag game={game} storeId={o.storeId} />
+                  </td>
                   <td className="small">{game.actors?.[o.actorId]?.name || '—'}</td>
                   <td className="small">
-                    {o.kind === 'expense' ? `« ${o.reason || ''} »` : o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
+                    {o.kind === 'expense'
+                      ? `« ${o.reason || ''} »`
+                      : o.kind === 'trade'
+                      ? t('gets {given} · hands over {taken}', { given: o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—', taken: (o.taken || []).map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—' })
+                      : o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
                     {o.gmNote ? <div className="faint">« {o.gmNote} »</div> : null}
                   </td>
-                  <td className={'num-cell small' + (incoming(o.kind) ? ' green' : '')}>
-                    {o.kind === 'karma'
+                  <td className={'num-cell small' + (incoming(o.kind) || (o.kind === 'trade' && Number(o.total) < 0) ? ' green' : '')}>
+                    {o.kind === 'trade'
+                      ? Number(o.total) > 0 ? `−${nuyen(o.total)}` : Number(o.total) < 0 ? `+${nuyen(-Number(o.total))}` : '—'
+                      : o.kind === 'karma'
                       ? t('{n} karma', { n: `−${o.karma}` })
                       : o.kind === 'give'
                         ? t('free')
@@ -306,4 +317,12 @@ export default function Orders({ game, actor }: OrdersProps) {
       )}
     </div>
   );
+}
+
+/** The shop of an order, when the table has several (orders of older saves have none). */
+function StoreTag({ game, storeId }: { game: GameView; storeId?: string }) {
+  const stores = game.shop?.stores || [];
+  if (stores.length < 2 || !storeId) return null;
+  const st = stores.find((x) => x.id === storeId);
+  return <span className="faint small">· {st ? st.name : t('removed shop')}</span>;
 }

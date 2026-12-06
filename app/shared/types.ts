@@ -2170,7 +2170,7 @@ export interface SceneState {
 export type Legality = '' | 'R' | 'F';
 export type ShopApproval = 'never' | 'restricted' | 'always';
 export type AvailTestMode = 'required' | 'helper' | 'off';
-export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence' | 'expense';
+export type OrderKind = 'buy' | 'sell' | 'give' | 'karma' | 'fence' | 'expense' | 'trade';
 /** When a resale (`shop/sell`) waits for the GM: never (shop approval rules only), looted items only, always. */
 export type SaleApproval = 'never' | 'loot' | 'always';
 export type OrderStatus = 'pending' | 'approved' | 'denied' | 'done' | 'cancelled';
@@ -2272,6 +2272,8 @@ export interface OrderLine {
 export interface ShopOrder {
   id: string;
   ts: Timestamp;
+  /** Shop of a buy / sell (absent: older orders, the first shop). */
+  storeId?: string;
   actorId: ActorId;
   userId: UserId;
   /** 'MJ' or the player's name. */
@@ -2297,6 +2299,31 @@ export interface ShopOrder {
   discounts?: { id: string; label?: string; amount: number }[];
   /** Expense orders (`shop/requestExpense`): what the nuyen pay for (a bribe, a cab…). */
   reason?: string;
+  /** Trade orders (`shop.trades`, accepted): the runner's items that went to the shop; `items` = what they received,
+   * `total` = nuyen the runner paid (negative: received). */
+  taken?: OrderLine[];
+}
+
+/**
+ * A GM's trade offer to one runner (`shop.trades`): items the runner gets (`give`, priced like cart lines) and items
+ * they hand over (`take`: list / itemId / qty, like a resale), for a fixed amount of nuyen (`nuyen` > 0: the runner
+ * pays; < 0: the runner is paid; 0: a straight swap). The runner accepts or declines; the GM can withdraw it.
+ */
+export interface ShopTrade {
+  id: string;
+  ts: Timestamp;
+  actorId: ActorId;
+  label?: string;
+  note?: string;
+  give: OrderLine[];
+  take: OrderLine[];
+  nuyen: number;
+  status: 'offered' | 'accepted' | 'declined' | 'cancelled';
+  resolvedTs?: Timestamp;
+  /** Accepted: the order recorded in the history (`kind: 'trade'`). */
+  orderId?: string;
+  /** Account the runner paid with / was paid on. */
+  account?: string;
 }
 
 /**
@@ -2537,8 +2564,8 @@ export interface ContactSheet {
   limit?: number;
 }
 
-/** `state.shop`. */
-export interface ShopState {
+/** Settings and goods of one shop (each `state.shop.stores` entry). */
+export interface ShopSettings {
   open: boolean;
   /** Percent. */
   markup: number;
@@ -2551,24 +2578,42 @@ export interface ShopState {
   availTest: AvailTestMode;
   /** Items with Availability ≤ availFree need no test. */
   availFree: number;
+  /** When a resale needs the GM (fence deals always do). */
+  saleApproval: SaleApproval;
   /** Catalog files on sale. */
   categories: Partial<Record<CatalogFile, boolean>>;
   specials: ShopSpecial[];
+  /** Seed specials the GM deleted (GM only; the 'cabana' shop holds the seed deals). */
+  removedSeedIds?: string[];
+}
+
+/** A shop of the table: the GM creates, renames and removes them (at least one stays). The first one is Cabana. */
+export interface ShopStore extends ShopSettings {
+  id: string;
+  name: string;
+  /** Line players see under the name (the fixer's words). Seed text is an English key, translated. */
+  tagline?: string;
+  /** Runners who see this shop (absent / empty: every runner). Stripped from players' views. */
+  forActorIds?: ActorId[];
+}
+
+/** `state.shop`. */
+export interface ShopState {
+  /** The shops (players see the ones meant for their runners). */
+  stores: ShopStore[];
   orders: ShopOrder[];
   availTests: AvailTest[];
-  /** Seed specials the GM deleted (GM only). */
-  removedSeedIds?: string[];
   /** Actors whose historic Chummer upgrades were restored (GM only). */
   restored?: ActorId[];
   /** Player view only: who can run an availability search for each of their runners. */
   contactSearch?: Record<ActorId, ContactSheet[]>;
-  /** When a resale needs the GM (fence deals always do). */
-  saleApproval: SaleApproval;
   /** Professional Rating of the default fence buyer (haggle). */
   fenceRating: number;
   fences: FenceDeal[];
   /** GM deals on runners' carts (players see their own runners' ones). */
   discounts: ShopDiscount[];
+  /** GM trade offers (players see their own runners' ones). */
+  trades: ShopTrade[];
 }
 
 // =====================================================================================================================
@@ -2865,6 +2910,78 @@ export interface Campaign {
   _seed?: { hashes: Record<string, string>; deleted: string[] };
 }
 
+// ----- Quest packs (server/modules/71-questpacks.ts, docs/modules/quest-packs.md) -----
+
+/** Who wrote a quest pack and what it holds (shown in the library and on import). */
+export interface QuestPackMeta {
+  /** 'campaign': a whole campaign or several acts, imported with its own acts; 'run': one act or some quests. */
+  kind: 'run' | 'campaign';
+  /** ≤ 120, never empty. */
+  title: string;
+  /** Markdown, ≤ 4 000. */
+  summary: string;
+  author: string;
+  /** « CC-BY 4.0 », « Free to share »… ('' = unknown: keep the pack to yourself). */
+  license: string;
+  /** Where it comes from (a URL or a book reference), ''. */
+  source: string;
+  lang: Lang;
+  tags: string[];
+  /** Free text: « 3–5 runners », « 8 Karma », « 12,000 ¥ each »… */
+  players: string;
+  rewards: string;
+}
+
+/**
+ * A quest pack: quests with everything they need, in one JSON file (`<name>.quest.json`), to move between tables and
+ * servers or to ship ready-made runs. Ids are the exporting table's: the import gives everything fresh ids.
+ * Uploaded files are embedded (`files`, base64) by the URL written in the pack.
+ */
+export interface QuestPack {
+  format: 'shadowrun-table/quest';
+  version: number;
+  exportedAt: Timestamp;
+  meta: QuestPackMeta;
+  acts: CampaignAct[];
+  quests: Quest[];
+  handouts: Handout[];
+  threads: CampaignThread[];
+  news: NewsItem[];
+  /** Bestiary templates (quest NPCs). */
+  templates: Template[];
+  /** NPC actors (quest NPCs, tokens of the maps). Never PCs. */
+  actors: Actor[];
+  maps: GameMap[];
+  /** Campaign docs (`quest.doc`): file name + markdown. */
+  docs: Array<{ name: string; text: string }>;
+  files: Record<string, { name: string; data: string }>;
+}
+
+/** A pack of the library: built-in (`data/quests/`) or your own folder (`quests/`, `local`). */
+export interface QuestPackListing {
+  id: string;
+  meta: QuestPackMeta;
+  counts: QuestPackCounts;
+  /** From your own folder (never in git; packs made from your books are for your table only). */
+  local: boolean;
+  /** Subfolder of your folder ('' = top level), e.g. one per book. */
+  folder: string;
+  /**
+   * The same scenario in other languages (`<name>-<lang>.quest.json` beside each other, each `meta.lang` matching):
+   * one listing, its own fields those of the table's language, every version here (this one included). Absent: one language.
+   */
+  variants?: Array<{ id: string; meta: QuestPackMeta; counts: QuestPackCounts }>;
+}
+export interface QuestPackCounts {
+  acts: number;
+  quests: number;
+  handouts: number;
+  npcs: number;
+  maps: number;
+  docs: number;
+  files: number;
+}
+
 /** A handout as a player receives it. */
 export interface PlayerHandout {
   id: string;
@@ -2897,6 +3014,60 @@ export interface PlayerCampaignView {
   handouts: PlayerHandout[];
   news: PlayerNewsItem[];
   playerRecap: string;
+}
+
+// ----- Storylines (70-campaign, server/lib/storylines.ts, docs/modules/storylines.md) -----
+// A table plays one storyline at a time (Project Lazarus, then a run from a quest pack…): its campaign (acts, quests,
+// sessions, threads, handouts, news, recap, GM notes) and its relationship board. The active one IS `state.campaign` and
+// `state.relations`, so every module works on it unchanged; the others wait whole in `stored`. Characters, the bestiary,
+// maps, the shop and the city belong to the table and carry over.
+
+export type StorylineStatus = 'ongoing' | 'finished';
+export interface StorylineMeta {
+  id: string;
+  /** ≤ 80, never empty. */
+  title: string;
+  /** Markdown, ≤ 2 000. */
+  summary: string;
+  status: StorylineStatus;
+  createdAt: Timestamp;
+}
+/** A storyline that is not being played: its whole campaign and board, as they were. */
+export interface StoredStoryline {
+  campaign: Campaign;
+  relations: RelationsState;
+}
+/** `state.storylines`. */
+export interface StorylinesState {
+  activeId: string;
+  /** In the GM's order. */
+  list: StorylineMeta[];
+  /** Every storyline but the active one. */
+  stored: Record<string, StoredStoryline>;
+  /** The storyline the content pack's campaign seed refreshes (null: deleted, the seed is no longer applied). */
+  seededId: string | null;
+}
+/** `view.storylines` of the GM: no stored data, sizes instead. */
+export interface GmStorylinesView {
+  activeId: string;
+  seededId: string | null;
+  list: Array<StorylineMeta & { counts: { acts: number; quests: number; sessions: number; handouts: number } }>;
+}
+/** What a player keeps of a storyline that is not being played: what was revealed to them. */
+export interface PlayerPastStoryline {
+  id: string;
+  title: string;
+  status: StorylineStatus;
+  handouts: PlayerHandout[];
+  news: PlayerNewsItem[];
+  playerRecap: string;
+}
+/** `view.storylines` of a player. */
+export interface PlayerStorylinesView {
+  activeId: string;
+  title: string;
+  /** Other storylines where they received something, newest first. */
+  past: PlayerPastStoryline[];
 }
 
 // =====================================================================================================================
@@ -4267,6 +4438,8 @@ export interface TableState {
   audio: AudioState;
   campaign: Campaign;
   relations: RelationsState;
+  /** Storylines of the table (the active one is `campaign` + `relations`). */
+  storylines: StorylinesState;
   notes: NotesState;
   matrix: MatrixState;
   magic: MagicState;
@@ -4296,6 +4469,8 @@ export interface TableState {
   loot?: LootState;
   /** Items offered between characters, waiting for the receiver (42-trade). */
   trade?: TradeState;
+  /** Table house rules the GM turned on (08-houserules; registry in shared/house-rules.ts). Missing id = rules as written. */
+  houseRules?: HouseRules;
 }
 
 /**
@@ -4328,6 +4503,7 @@ export interface GameView {
   training: TrainingState;
   audio: AudioState;
   campaign: Campaign | PlayerCampaignView;
+  storylines?: GmStorylinesView | PlayerStorylinesView;
   /** GM: the whole board; players: what was revealed to them. */
   relations?: RelationsState | PlayerRelationsView;
   notes: NotesView;
@@ -4368,6 +4544,29 @@ export interface GameView {
   trade?: TradeState;
   /** Runner files waiting for the GM (players: their own; never the file itself). */
   runnerRequests?: RunnerRequest[];
+  /** Table house rules (everyone: the client computes plans with them, e.g. reloadPlan). */
+  houseRules?: HouseRules;
+}
+
+// =====================================================================================================================
+// House rules — owner: 08-houserules.ts, registry and readers in shared/house-rules.ts (docs/modules/house-rules.md)
+// =====================================================================================================================
+
+/** Value of one house rule: a switch for now (the registry entry's `default` gives its type). */
+export type HouseRuleValue = boolean;
+/** state.houseRules: rule id → value. Only ids of the registry with a valid value are kept; a missing id = its default. */
+export type HouseRules = Record<string, HouseRuleValue>;
+/** One known house rule (HOUSE_RULES in shared/house-rules.ts). */
+export interface HouseRuleDef {
+  id: string;
+  /** English label and description (translated by the client, client/i18n/fr/core.json). */
+  label: string;
+  description: string;
+  /** Default value: off = the rule as written. */
+  default: HouseRuleValue;
+  /** The book rule it overrides (book code as in the catalogue: 'SR5', 'SL', 'RG'…, and page). */
+  source: string;
+  page: number;
 }
 
 // =====================================================================================================================

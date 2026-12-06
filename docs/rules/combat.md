@@ -44,7 +44,12 @@ Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.
 - Reloading (SR5 p. 163, simplified, `reloadPlan`): a spare clip of that weapon = clip change: ONE Simple Action
   (simplification: SR5 counts remove + insert clip as a Simple Action each; drum / belt: Complex); without one (« Fill
   Clip / Belt / Drum ») = AGI rounds per Complex Action; internal magazine / cylinder AGI rounds, break action 2,
-  muzzle loader 1 per Complex Action; cylinder + speed loader: Complex, full.
+  muzzle loader 1 per Complex Action; cylinder + speed loader: Complex, full. When loose rounds leave the weapon not
+  full, the log line, the reply (`more`) and the sheet's reload dialog say another Complex Action is needed.
+  **House rule** `internalMagazineFull` (off by default, [house rules](../modules/house-rules.md)): a firearm's internal
+  magazine (m) fills in one Complex Action. Crossbows and heavy weapons (assault cannons, grenade and missile launchers,
+  also `(m)` in the catalogue) keep the book rule. Example: a Beretta Northstar « 6(m) × 2 » (SL p. 39: the second
+  magazine is a second built-in tube, not a clip) loads 5 of 6 shells with AGI 5 by the book, 6 with the house rule.
 - Unload / load (SR5 p. 163 « remove clip » / « insert clip », a Simple Action each): unloading a clip, drum or belt
   weapon takes the clip out (a spare clip for it, its rounds back in their box) and leaves it with no clip; loading uses
   up one spare clip filled with the ammunition picked (a clip is assumed filled out of combat). Reloading a weapon with
