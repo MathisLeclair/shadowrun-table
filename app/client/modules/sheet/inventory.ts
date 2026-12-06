@@ -363,7 +363,8 @@ export function reloadPlan(w: WeaponLike | null | undefined, { agi = 3, clip = f
   if (t === 'c' || t === 'cb') return clip ? { action: 'simple', perAction: Infinity, swap: true } : byHand;
   if (t === 'd' || t === 'belt') return clip ? { action: 'complex', perAction: Infinity, swap: true } : byHand;
   if (t === 'b') return { action: 'complex', perAction: 2, swap: false };
-  if (t === 'm') return byHand;
+  // House rule (table decision): an internal magazine is filled in one Complex Action (SR5 p. 163: Agility rounds per action).
+  if (t === 'm') return { action: 'complex', perAction: Infinity, swap: false };
   if (t === 'cy') return loader ? { action: 'complex', perAction: Infinity, swap: true } : byHand;
   if (t === 'ml') return { action: 'complex', perAction: 1, swap: false };
   if (cls === 'bow' || cls === 'crossbow') return { action: 'simple', perAction: Infinity, swap: false };

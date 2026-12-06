@@ -101,7 +101,7 @@ await test('reload plans (SR5 p. 163 « Reloading Weapons »)', () => {
   assert.deepEqual(reloadPlan({ ammoType: 'd' }, { clip: false, agi: 4 }), { action: 'complex', perAction: 4, swap: false });
   assert.deepEqual(reloadPlan({ ammoType: 'belt' }, { clip: false, agi: 4 }), { action: 'complex', perAction: 4, swap: false });
   assert.deepEqual(reloadPlan({ ammoType: 'belt' }, { clip: true }), { action: 'complex', perAction: Infinity, swap: true });
-  assert.deepEqual(reloadPlan({ ammoType: 'm' }, { agi: 5 }), { action: 'complex', perAction: 5, swap: false });
+  assert.deepEqual(reloadPlan({ ammoType: 'm' }, { agi: 5 }), { action: 'complex', perAction: Infinity, swap: false }, 'internal magazine: full in one Complex Action (house rule; Beretta Northstar 6(m) with AGI 5)');
   assert.deepEqual(reloadPlan({ ammoType: 'b' }), { action: 'complex', perAction: 2, swap: false });
   // Regression: speed loader = Complex Action (not Simple).
   assert.deepEqual(reloadPlan({ ammoType: 'cy' }, { agi: 4, loader: true }), { action: 'complex', perAction: Infinity, swap: true });
