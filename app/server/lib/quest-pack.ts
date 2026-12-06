@@ -273,13 +273,30 @@ function sourceFiles(src: LibrarySource): Array<[string, string]> {
 /** Library id of a pack: prefix + relative path, « / » written « ~ » (ids travel in URLs). */
 const libId = (src: LibrarySource, rel: string): string => src.prefix + rel.split('/').join('~');
 
-/** The packs of every source; your own folder first, then sorted by title. */
-export function listLibrary(sources: LibrarySource[]): QuestPackListing[] {
+/**
+ * The packs of every source; your own folder first, then sorted by title. The language versions of one scenario
+ * (« stolen-cargo-en », « stolen-cargo-fr » in the same folder, each pack's `meta.lang` matching its suffix) make one
+ * listing: the version in `lang` (the table's), else the first, with every version in `variants`.
+ */
+export function listLibrary(sources: LibrarySource[], lang?: Lang): QuestPackListing[] {
   const out: QuestPackListing[] = [];
   for (const src of sources) {
+    const groups = new Map<string, QuestPackListing[]>();
     for (const [rel, file] of sourceFiles(src)) {
       const pack = readLibraryPack(file);
-      if (pack) out.push({ id: libId(src, rel), meta: pack.meta, counts: packCounts(pack), local: src.local, folder: rel.includes('/') ? rel.split('/')[0] : '' });
+      if (!pack) continue;
+      const item: QuestPackListing = { id: libId(src, rel), meta: pack.meta, counts: packCounts(pack), local: src.local, folder: rel.includes('/') ? rel.split('/')[0] : '' };
+      const m = /^(.+)-([a-z]{2})$/.exec(rel);
+      const key = m && m[2] === pack.meta.lang ? m[1] : `one:${rel}`;
+      groups.set(key, [...(groups.get(key) || []), item]);
+    }
+    for (const list of groups.values()) {
+      if (list.length === 1) {
+        out.push(list[0]);
+        continue;
+      }
+      const main = list.find((x) => x.meta.lang === lang) || list[0];
+      out.push({ ...main, variants: list.map(({ id, meta, counts }) => ({ id, meta, counts })) });
     }
   }
   return out.sort((a, b) => Number(b.local) - Number(a.local) || a.folder.localeCompare(b.folder) || a.id.localeCompare(b.id));
