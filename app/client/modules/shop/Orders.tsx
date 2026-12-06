@@ -278,10 +278,10 @@ export default function Orders({ game, actor }: OrdersProps) {
   );
 }
 
-/** The shop of an order, when the table has several (orders of older saves have none). */
+/** Where an order was placed (street or shop), when the table has shops (orders of older saves have none). */
 function StoreTag({ game, storeId }: { game: GameView; storeId?: string }) {
   const stores = game.shop?.stores || [];
-  if (stores.length < 2 || !storeId) return null;
+  if (!stores.length || !storeId) return null;
   const st = stores.find((x) => x.id === storeId);
-  return <span className="faint small">· {st ? st.name : t('removed shop')}</span>;
+  return <span className="faint small">· {storeId === 'street' ? t('The street') : st ? st.name : t('removed shop')}</span>;
 }

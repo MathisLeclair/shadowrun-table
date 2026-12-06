@@ -6,7 +6,7 @@ import { toast } from '../../lib/ui-store.ts';
 import { t, tIfKnown, skillLabel } from '../../lib/i18n.ts';
 import { SKILLS } from '/shared/sr5.ts';
 import { SHOP_FILES, FILE_LABELS, GRADE_IDS, UPGRADE_FILES } from './rules.ts';
-import { nuyen, gradeLabel, currentStore, setStoreId } from './common.tsx';
+import { nuyen, gradeLabel, currentStore, setStoreId, isStreet, STREET_ID } from './common.tsx';
 import type { Actor, CatalogFile, GameView, ShopSpecial, ShopState, ShopStore } from '../../../shared/types.ts';
 import type { LooseStats } from './types.ts';
 
@@ -18,7 +18,6 @@ const SHOP_FILE_LIST = SHOP_FILES as CatalogFile[];
 
 export function SettingsPanel({ game }: GameProps) {
   const s: Partial<ShopStore> = currentStore(game) || {};
-  const stores = game.shop?.stores || [];
   const settings = (patch: SettingsPatch) => send('shop/updateSettings', { storeId: s.id, ...patch }).catch(() => {});
   const pcs = Object.values(game.actors || {}).filter((a): a is Actor => a.type === 'pc' && !(a as Actor).retired);
   const forIds = s.forActorIds || [];
@@ -26,19 +25,22 @@ export function SettingsPanel({ game }: GameProps) {
     if (!(await confirmAction(t('Remove the shop « {name} » and its deals? Pending orders stay in the list.', { name: s.name || '' })))) return;
     try {
       await send('shop/removeStore', { storeId: s.id });
-      setStoreId(stores.find((x) => x.id !== s.id)?.id || '');
+      setStoreId(STREET_ID);
       toast(t('Shop removed'), 'info');
     } catch {}
   };
+  const street = isStreet(s);
   return (
     <div className="shop-settings grid-2">
-      <Panel title={t('Shop')}>
+      <Panel title={street ? t('The street') : t('Shop')}>
         <div className="col gap-l">
+          {street && <div className="muted small">{t('Shopping with no shop: unknown sources and the runners’ contacts. No deals here; create a shop (« + Shop ») for those.')}</div>}
+          {!street && <>
           <div className="row wrap gap-l">
             <Field label={t('Name')}>
               <TextInput value={s.name || ''} onChange={(v) => v.trim() && settings({ name: v })} maxLength={80} />
             </Field>
-            <Button small variant="danger" disabled={stores.length < 2} title={stores.length < 2 ? t('The last shop cannot be removed') : ''} onClick={remove}>
+            <Button small variant="danger" onClick={remove}>
               {t('Remove this shop')}
             </Button>
           </div>
@@ -52,7 +54,14 @@ export function SettingsPanel({ game }: GameProps) {
             ))}
             {!forIds.length && <span className="faint small">{t('every runner')}</span>}
           </div>
-          <Toggle value={s.open} onChange={(v) => settings({ open: v })} label={s.open ? t('Open — {shop} answers', { shop: s.name || '' }) : t('Closed — {shop} can’t be reached', { shop: s.name || '' })} />
+          </>}
+          <Toggle
+            value={s.open}
+            onChange={(v) => settings({ open: v })}
+            label={street
+              ? (s.open ? t('Open — runners can buy without a shop') : t('Closed — no one is selling'))
+              : s.open ? t('Open — {shop} answers', { shop: s.name || '' }) : t('Closed — {shop} can’t be reached', { shop: s.name || '' })}
+          />
           <div className="row wrap gap-l">
             <Field label={t('Markup (%)')} hint={t('Applied to catalog prices (not to deals)')}>
               <NumberInput value={s.markup} min={-90} max={500} step={5} onChange={(v) => settings({ markup: v })} />
@@ -116,12 +125,17 @@ export function SettingsPanel({ game }: GameProps) {
         </div>
       </Panel>
       <Panel title={t('Open sections')}>
+        <div className="row gap-s">
+          <Button small onClick={() => settings({ categories: Object.fromEntries(SHOP_FILE_LIST.map((f) => [f, true])) })}>{t('All on')}</Button>
+          <Button small onClick={() => settings({ categories: Object.fromEntries(SHOP_FILE_LIST.map((f) => [f, false])) })}>{t('All off')}</Button>
+          {!street && <span className="faint small">{t('All off: the shop only sells its deals.')}</span>}
+        </div>
         <div className="shop-cat-toggles">
           {SHOP_FILE_LIST.map((f) => (
             <Toggle key={f} value={s.categories?.[f] !== false} onChange={(v) => settings({ categories: { [f]: v } })} label={fileLabel(f)} />
           ))}
         </div>
-        <div className="faint small">{t('The shop’s deals stay visible even if their section is closed.')}</div>
+        {!street && <div className="faint small">{t('The shop’s deals stay visible even if their section is closed.')}</div>}
       </Panel>
     </div>
   );

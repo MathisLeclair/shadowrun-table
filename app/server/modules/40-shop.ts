@@ -150,7 +150,7 @@ function storeDefaults(): ShopSettings {
     specials: [],
   };
 }
-function defaults(): Omit<ShopState, 'stores'> {
+function defaults(): Omit<ShopState, 'stores' | 'street'> {
   return { orders: [], availTests: [], fenceRating: 3, fences: [], discounts: [], trades: [] };
 }
 /** Per-shop fields of older saves (one shop at the top of state.shop), moved into the first shop. */
@@ -159,18 +159,24 @@ const STORE_FIELDS = [...Object.keys(storeDefaults()), 'removedSeedIds'] as Arra
 const SEED_STORE = 'cabana';
 const MAX_STORES = 30;
 
-/** A shop the request may use: by id, else the first one the actor sees. Players only reach shops meant for their runner. */
+/** The street (`state.shop.street`): no shop at all — unknown sources and the runner's contacts. Its own settings, no deals. */
+const STREET_ID = 'street';
+const isStreet = (st: ShopStore): boolean => st.id === STREET_ID;
+/** Where the request shops: the street (no id / 'street'), else a shop by id. Players only reach shops meant for their runner. */
 function storeOf(ctx: ActionContext, storeId: unknown, actor?: { id: ActorId } | null): ShopStore {
-  const stores = ctx.state.shop.stores;
-  const sees = (st: ShopStore) => ctx.isGM || !actor || !st.forActorIds?.length || st.forActorIds.includes(actor.id);
   const id = str(storeId, 80);
-  const st = id ? stores.find((x) => x.id === id) : stores.find(sees);
-  if (!st || !sees(st)) return ctx.fail('Shop not found');
+  if (!id || id === STREET_ID) return ctx.state.shop.street;
+  const st = ctx.state.shop.stores.find((x) => x.id === id);
+  if (!st || (!ctx.isGM && actor && st.forActorIds?.length && !st.forActorIds.includes(actor.id))) return ctx.fail('Shop not found');
   return st;
 }
-/** Fails when a player's shop is closed. */
+/** Fails when a player's shop (or the street) is closed. */
 function checkOpen(ctx: ActionContext, store: ShopStore): void {
-  if (!ctx.isGM && !store.open) ctx.fail('{shop} can’t be reached right now', { shop: store.name });
+  if (!ctx.isGM && !store.open) failClosed(ctx, store);
+}
+function failClosed(ctx: ActionContext, store: ShopStore): never {
+  if (isStreet(store)) return ctx.fail('No one is selling right now');
+  return ctx.fail('{shop} can’t be reached right now', { shop: store.name });
 }
 /** Missing / invalid settings of a shop filled in (older saves, new shops). */
 function normalizeStore(st: ShopStore): void {
@@ -363,7 +369,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
 // Purchase lines
 // ---------------------------------------------------------------------------
 /** Normalize one cart line into a priced, validated line. sim = simulated upgrade targets of the order. */
-function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: Sim = new Map(), store: ShopStore = ctx.state.shop.stores[0]): OrderLine {
+function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: Sim = new Map(), store: ShopStore = ctx.state.shop.street): OrderLine {
   const actorId = actor.id;
   const ref = str(raw?.ref, 120);
   if (!ref) ctx.fail('Missing item');
@@ -444,12 +450,15 @@ function lineFlags(shop: ShopSettings, l: OrderLine): string[] {
 
 /** Player-side shop rules (the GM bypasses them). */
 function checkRules(ctx: ActionContext, lines: OrderLine[], shop: ShopStore): void {
-  if (!shop.open) ctx.fail('{shop} can’t be reached right now', { shop: shop.name });
+  if (!shop.open) failClosed(ctx, shop);
   for (const l of lines) {
     if (l.specialId) continue; // fixer deals are GM-curated
     if (shop.categories[l.file!] === false) ctx.fail('{section}: section closed for now', { section: FILE_LABELS[l.file!] ? { t: FILE_LABELS[l.file!] } : l.file! });
     if (l.availValue! > shop.maxAvail) ctx.fail('{item}: availability {avail} above the limit ({max}) — see the GM', { item: l.name, avail: l.availValue!, max: shop.maxAvail });
-    if (l.legality === 'F' && !shop.allowForbidden) ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: l.name, shop: shop.name });
+    if (l.legality === 'F' && !shop.allowForbidden) {
+      if (isStreet(shop)) ctx.fail('{item} is forbidden: no one will take the risk', { item: l.name });
+      ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: l.name, shop: shop.name });
+    }
     if (l.legality === 'R' && !shop.allowRestricted) ctx.fail('{item} is restricted: no sale without a license for now', { item: l.name });
   }
 }
@@ -1544,12 +1553,21 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.discounts)) shop.discounts = [];
     if (!Array.isArray(shop.trades)) shop.trades = [];
     // One shop at the top of state.shop (older saves) → the first shop, Cabana.
-    if (!Array.isArray(shop.stores) || !shop.stores.length) {
+    if (!Array.isArray(shop.stores)) {
       const first: Loose = { id: SEED_STORE, name: 'Cabana', tagline: tk('Perrine Cabana, fixer — « Tell me what you need, sweetie. »') };
       for (const k of STORE_FIELDS) if (loose[k] !== undefined) first[k] = loose[k];
       shop.stores = [first as ShopStore];
     }
     for (const k of STORE_FIELDS) delete loose[k];
+    // The street (shopping with no shop): saves from before it take the first shop's rules.
+    if (!shop.street || typeof shop.street !== 'object') {
+      const src = shop.stores.find((st) => st.id === SEED_STORE) || shop.stores[0];
+      shop.street = { ...(src ? JSON.parse(JSON.stringify(src)) : storeDefaults()), id: STREET_ID, name: 'Street' };
+    }
+    Object.assign(shop.street, { id: STREET_ID, name: 'Street', specials: [], removedSeedIds: [] });
+    delete shop.street.tagline;
+    delete shop.street.forActorIds;
+    normalizeStore(shop.street);
     for (const st of shop.stores) normalizeStore(st);
     const seedStore = shop.stores.find((st) => st.id === SEED_STORE);
     const seed = readSeed<{ specials?: ShopSpecial[] }>('shop.json', { specials: [] }) || {};
@@ -2210,13 +2228,14 @@ const mod: ServerModule = {
         if (p.approval !== undefined && !APPROVAL_MODES.includes(p.approval)) ctx.fail('Unknown approval mode');
         if (p.availTest !== undefined && !AVAIL_TEST_MODES.includes(p.availTest)) ctx.fail('Unknown availability test mode');
         if (p.saleApproval !== undefined && !SALE_APPROVALS.includes(p.saleApproval as SaleApproval)) ctx.fail('Unknown approval mode');
-        if (p.name !== undefined) st.name = str(p.name, 80) || st.name;
-        if (p.tagline !== undefined) {
+        // The street has no name, tagline or visibility of its own.
+        if (p.name !== undefined && !isStreet(st)) st.name = str(p.name, 80) || st.name;
+        if (p.tagline !== undefined && !isStreet(st)) {
           const tl = str(p.tagline, 300);
           if (tl) st.tagline = tl;
           else delete st.tagline;
         }
-        if (p.forActorIds !== undefined) {
+        if (p.forActorIds !== undefined && !isStreet(st)) {
           const ids = Array.isArray(p.forActorIds) ? [...new Set(p.forActorIds.map((id) => str(id, 80) as ActorId).filter((id) => ctx.state.actors?.[id]))] : [];
           if (ids.length) st.forActorIds = ids;
           else delete st.forActorIds;
@@ -2239,33 +2258,30 @@ const mod: ServerModule = {
       },
     },
 
-    // GM: a new shop { name, copyFrom? (shop id: its settings, not its deals) } → { id }.
+    // GM: a new shop { name } → { id }. It starts with its deals page only (every section off) and no availability test
+    // (it has the stock); the GM opens the sections it sells.
     'shop/createStore': {
       role: 'gm',
-      handler(ctx: ActionContext, { name, copyFrom }: { name?: string; copyFrom?: string }) {
+      handler(ctx: ActionContext, { name }: { name?: string }) {
         const shop = ctx.state.shop;
         if (shop.stores.length >= MAX_STORES) ctx.fail('Too many shops ({n} max)', { n: MAX_STORES });
         const nm = str(name, 80);
         if (!nm) ctx.fail('Give the shop a name');
-        const src = copyFrom ? storeOf(ctx, copyFrom) : null;
-        const st: ShopStore = { ...storeDefaults(), ...(src ? JSON.parse(JSON.stringify({ ...src, specials: [], removedSeedIds: [] })) : {}), id: ctx.uid('store'), name: nm };
-        delete st.tagline;
-        delete st.forActorIds;
+        const st: ShopStore = { ...storeDefaults(), categories: Object.fromEntries(SHOP_FILES.map((f) => [f, false])), availTest: 'off', id: ctx.uid('store'), name: nm };
         normalizeStore(st);
         shop.stores.push(st);
         return { id: st.id };
       },
     },
 
-    // GM: { storeId } removes a shop and its deals; one shop always stays. Pending orders keep their storeId (the GM still
+    // GM: { storeId } removes a shop and its deals (the street stays). Pending orders keep their storeId (the GM still
     // resolves them).
     'shop/removeStore': {
       role: 'gm',
       handler(ctx: ActionContext, { storeId }: { storeId?: string }) {
         const shop = ctx.state.shop;
-        if (!storeId) ctx.fail('Shop not found');
         const st = storeOf(ctx, storeId);
-        if (shop.stores.length < 2) ctx.fail('The last shop cannot be removed');
+        if (isStreet(st)) ctx.fail('The street cannot be removed');
         const deals = new Set(st.specials.map((sp) => `special:${sp.id}`));
         shop.discounts = shop.discounts.filter((d) => !(d.status === 'open' && d.ref && deals.has(d.ref)));
         shop.stores = shop.stores.filter((x) => x.id !== st.id);
@@ -2277,7 +2293,8 @@ const mod: ServerModule = {
     'shop/addSpecial': {
       role: 'gm',
       handler(ctx: ActionContext, { special, fromRef, storeId, ...rest }: AddSpecialPayload) {
-        const store = storeOf(ctx, storeId);
+        const store = storeId ? storeOf(ctx, storeId) : ctx.state.shop.stores[0];
+        if (!store || isStreet(store)) return ctx.fail('Deals belong to a shop: create or pick one');
         let src: Loose = special && typeof special === 'object' ? { ...special } : {};
         if (fromRef) {
           const entry = INDEX.get(fromRef);
@@ -2461,6 +2478,10 @@ const mod: ServerModule = {
       if (a) view.shop.contactSearch[id] = (Array.isArray(a.contacts) ? a.contacts : []).filter((c) => c?.id && c.name).map((c) => contactInfo(fullState, c));
     }
     const forMe = (ids?: ActorId[]) => !ids?.length || ids.some((id) => mine.has(id));
+    if (view.shop.street) {
+      const { removedSeedIds, ...street } = view.shop.street;
+      view.shop.street = street as ShopStore;
+    }
     view.shop.stores = (view.shop.stores || [])
       .filter((st) => forMe(st.forActorIds))
       .map(({ removedSeedIds, forActorIds, ...st }) => ({

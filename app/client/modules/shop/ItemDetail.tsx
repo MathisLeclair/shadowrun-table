@@ -7,7 +7,7 @@ import { t, tk, attrShort, skillLabel, fmtNumber } from '../../lib/i18n.ts';
 import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { targetsFor, upgradePreview, msgText } from './upgrades.ts';
-import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId } from './common.tsx';
+import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
 import type { ReactNode } from 'react';
 import type { Actor, GameView, ShopStore } from '../../../shared/types.ts';
 import type { CartLine, LooseStats, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
@@ -433,7 +433,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
       </div>
 
       {upgrade && status.ok && pv?.problem && !pv.missingTarget && <div className="shop-blocked">{msgText(pv.problem)}</div>}
-      {!status.ok && <div className="shop-blocked">{status.closed ? t('{shop} can’t be reached right now.', { shop: shop.name || '' }) : t('Unavailable: {reason}', { reason: status.reason })}</div>}
+      {!status.ok && <div className="shop-blocked">{status.closed ? closedText(shop) : t('Unavailable: {reason}', { reason: status.reason })}</div>}
       {status.ok && status.approval && <div className="shop-approval">{t('This purchase will be submitted to the GM before delivery.')}</div>}
       {stockOut && <div className="shop-blocked">{t('Not enough stock.')}</div>}
 
@@ -450,7 +450,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
             <Button disabled={busy || !actor || stockOut || (upgrade && !!pv?.problem)} onClick={gmGive} title={t('Free, no checks')}>
               {t('Give')}
             </Button>
-            {!sp && !upgrade && entry.file !== 'lifestyles' && (
+            {!sp && !upgrade && entry.file !== 'lifestyles' && !isStreet(shop) && (
               <Button variant="ghost" small onClick={gmSpecial} title={t('Creates a deal of {shop} from this item', { shop: shop.name || '' })}>
                 {t('+ Deal')}
               </Button>
