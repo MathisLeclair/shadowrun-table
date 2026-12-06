@@ -38,6 +38,8 @@ COPY data/catalog ./data/catalog
 COPY data/maplib ./data/maplib
 # City map district shapes (data/city/<id>.json, traced by tools/city-districts.ts; the map image itself is a mounted asset)
 COPY data/city ./data/city
+# Built-in quest packs (data/quests/*.quest.json, original content). Your own packs (quests/) are mounted, never baked in.
+COPY data/quests ./data/quests
 # The app writes only to the mounted folders; everything else stays root-owned (read-only for the app user).
 RUN mkdir -p /app/runtime /app/data/assets/foundry && chown -R node:node /app/runtime /app/data/assets
 USER node

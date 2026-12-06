@@ -35,6 +35,7 @@ run at the same time.
 
 | test file | ports | area page |
 |---|---|---|
+| `test-adventure-packs.ts` | no server (runs `tools/adventure-packs.ts build` in a temp folder) | [quest-packs](modules/quest-packs.md#packs-from-your-rulebooks-adventures) |
 | `test-assistant.ts` | 3990-3999 (uses 3991) | [assistant](modules/assistant.md) |
 | `test-attacks.ts` | 3291 — same as `test-restore-lifestyles.ts` | [attacks](modules/attacks.md) |
 | `test-audio.ts` | 3912 — same as `test-maplib.ts` | [audio](modules/audio.md) |
@@ -87,6 +88,7 @@ run at the same time.
 | `test-shop.ts` | 3250 (fencing included) | [shop](modules/shop.md) |
 | `test-loot.ts` | 3480 (`LOOT_TEST_PORT`) | [loot](modules/loot.md) |
 | `test-trade.ts` | 3277 (`TRADE_TEST_PORT`) | [trade](modules/trade.md) |
+| `test-questpacks.ts` | 3935 (`SR_TEST_PORT`) | [quest-packs](modules/quest-packs.md) |
 | `test-relations.ts` | 3700-3709 (uses 3700, `SR_TEST_PORT`) | [relations](modules/relations.md) |
 | `test-social.ts` | 3670 | [social](modules/social.md) |
 | `test-demolitions.ts` | 3680 | [demolitions](modules/demolitions.md) |
