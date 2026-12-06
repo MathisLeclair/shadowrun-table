@@ -76,11 +76,13 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const isToc = (text: string): boolean => (text.match(/(?:\.\s?){4,}\s*\d+/g) || []).length >= 4;
 
 /** Page text without its running header (folio, book name, dot leaders, « >> BOOK << » bands, chapter bands). */
-export function cleanPage(text: string, bookName: string): string {
+export function cleanPage(text: string, bookName: string, folio?: number | null): string {
   let t = ` ${squash(text)} `;
   // « 12 SCENE 1: YOU KNOW THE DRILL >> SPLINTERED STATE << »: a band near the top, with the scene's running title.
   const band = t.slice(0, 160).search(/>>[^<>]{2,60}<<|<<[^<>]{2,60}>>/);
   if (band >= 0) t = ' ' + t.slice(band).replace(/^(>>[^<>]{2,60}<<|<<[^<>]{2,60}>>)/, ' ');
+  // No band: « PLOT SYNOPSIS 5 unbeknownst to everyone… », a heading in capitals then the folio, mid-sentence.
+  else if (folio) t = t.replace(new RegExp(`^(\\s*(?:[A-Z][A-Z0-9’'&:,\\-]*\\s+){1,8})${folio}\\s+(?=[a-z])`), '$1');
   // Folio and book name repeated at the top: « 9 Sprawl Wilds SPRAWL WILDS. . . . . . »
   const name = escapeRe(bookName);
   t = t.replace(new RegExp(`^\\s*\\d{1,3}\\s+(${name}\\s+)?`, 'i'), ' ');
@@ -163,6 +165,8 @@ export function headings(s: string): Hit[] {
 /** Upper-case words that open a paragraph in the text, kept as bold lines: « INVESTIGATING SEATTLE The investigation… ». */
 function proseOf(raw: string): string {
   return squash(raw)
+    // The first word right after a heading is printed in small caps: « unbeknownst to everyone » → « Unbeknownst ».
+    .replace(/^[a-z]/, (c) => c.toUpperCase())
     .replace(/(^|[.!?”"]\s+)((?:[A-Z][A-Z0-9’'&\-]+\s+){1,6}[A-Z][A-Z0-9’'&\-]+)(?=\s+[A-Z][a-z])/g, (_m, a: string, h: string) => `${a}\n\n**${titleCase(h)}**\n\n`)
     .replace(/ ?• ?/g, '\n- ')
     .trim();
@@ -785,7 +789,7 @@ export function parseBook(book: BookText, opts: { catalog?: Catalog } = {}): Par
   const txt: Text = { s: '', marks: [] };
   pages.forEach((p, i) => {
     txt.marks.push({ at: txt.s.length, page: p.page ?? p.pdfPage });
-    let t = isToc(p.text) || toc.pages.has(i) ? '' : cleanPage(p.text, name);
+    let t = isToc(p.text) || toc.pages.has(i) ? '' : cleanPage(p.text, name, p.page);
     for (const re of running) t = t.replace(re, ' ').trim();
     txt.s += t + ' ';
   });

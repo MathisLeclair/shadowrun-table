@@ -43,6 +43,9 @@ missions.pages.splice(1, 0, page(1, '. . . FIRST BLOOD . . . . . . SECOND WIND .
 test('cleanPage drops the folio, the running header and the dot leaders', () => {
   assert.equal(cleanPage(`9 Test Missions TEST MISSIONS${dots} SCENE 2: INTO THE BARRENS`, 'Test Missions'), 'SCENE 2: INTO THE BARRENS');
   assert.equal(cleanPage('12 SCENE 1: YOU KNOW THE DRILL >> TEST MISSIONS << they refuse', 'Test Missions'), 'they refuse');
+  // No band: the heading in capitals, then the folio, mid-sentence.
+  assert.equal(cleanPage('PLOT SYNOPSIS 5 unbeknownst to everyone', 'Test Missions', 5), 'PLOT SYNOPSIS unbeknownst to everyone');
+  assert.equal(cleanPage('HEAVY WEAPONS 5 dice', 'Test Missions', 6), 'HEAVY WEAPONS 5 dice', 'only the page’s own folio');
 });
 
 test('one pack per mission, scenes as phases, read-aloud as hidden handouts', () => {
