@@ -81,6 +81,12 @@ is saved as `name (2).md`; the same text is not written twice. A GM-only log lin
 NPCs. To change it, edit `tools/build-quest-library.ts` and run it again (it reads the demo pack's map and NPCs). A
 new pack: export it from a table, check its texts and license, drop the file in `data/quests/`.
 
+**Languages.** The versions of one scenario sit side by side as `<name>-<lang>.quest.json`, each pack's `meta.lang`
+matching its suffix (`stolen-cargo-en`, `stolen-cargo-fr`), in `data/quests/` or in one folder of `quests/`.
+`listLibrary(sources, lang)` lists them as **one** card: the version in the table's language (else the first), every
+version in `variants` (`{ id, meta, counts }`). The card has a language switch (EN | FR); « Import » takes the version
+shown, by its own id. A suffix that is not the pack's language (`notes-fr` written in English) is no version.
+
 ## Your folder: `quests/`
 
 `app/quests/` holds the GM's own packs: exported from another table, given by a friend, or converted from a book

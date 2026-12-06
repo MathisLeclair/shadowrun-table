@@ -364,3 +364,7 @@ mark.camp-hit.current { background: var(--amber); color: #000; box-shadow: 0 0 0
 .qp-act { font-weight: 600; }
 .qp-quest { padding-left: 22px; }
 .qp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+.qp-card-head h3 { flex: 1; }
+.qp-langs { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; flex: 0 0 auto; }
+.qp-lang { background: var(--bg2); border: none; color: var(--dim); padding: 3px 8px; font: inherit; font-size: 11px; cursor: pointer; }
+.qp-lang.on { background: var(--cyan); color: var(--bg); font-weight: 600; }
