@@ -6,10 +6,10 @@
 //     test? ('composure'|'judgeIntentions'|'memory'|'liftCarry'|'defense'|'soak'|'drainResist'|'biofeedback'|'toxinResist': attribute tests with
 //     modifiers of their own or without wound modifier — kept only on their own attributes, shared/modifiers.js checkedTest),
 //     weaponId? (attack: limit = Accuracy + accessories, accessory dice), matrixLimit? ('attack'|'sleaze'|'dataProcessing'|'firewall') }
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, IconButton, NumberInput, Toggle, promptText } from '../../lib/ui.tsx';
 import { canPin, findPin, togglePin } from './pinned.ts';
-import { send } from '../../lib/net.ts';
+import { send, loadCatalog } from '../../lib/net.ts';
 import { attr, skillPool, SKILL_BY_ID, ATTR_LABELS, skillDefaultLimit, skillEn, parseDamage } from '/shared/sr5.ts';
 import { rollContext, derivedWithModifiers, checkedTest, woundsApply, TEST_BY_LABEL, ROLL_TESTS, MATRIX_LIMIT_SKILLS } from '/shared/modifiers.ts';
 import { t, tk, tn, tIfKnown, attrShort, attrLabel, limitLabel } from '../../lib/i18n.ts';
@@ -33,7 +33,7 @@ import { isLauncherProfile, launcherRounds } from './inventory.ts';
 import type { Actor, FireInfo, GameView, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
-import { panMaster, panDevices, connectionOf, wirelessOn } from '/shared/matrix.ts';
+import { panMaster, panDevices, rollDevices, isMatrixDevice, connectionOf, wirelessOn, type GearMatrixStats, type RollDevice } from '/shared/matrix.ts';
 import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
 import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, aimCap, ignoresRecoil } from '/shared/recoil.ts';
 import { vehicleStats } from '/shared/vehicles.ts';
@@ -58,6 +58,26 @@ export interface PoolPreview {
 }
 
 const MATRIX_LIMIT_LABELS: Record<string, string> = { attack: tk('Attack'), sleaze: tk('Sleaze'), dataProcessing: tk('Data Processing'), firewall: tk('Firewall') };
+
+/** Device last chosen for a sheet Matrix test, per actor (this browser tab). */
+const lastDevice = new Map<string, string>();
+type MatrixStats = NonNullable<ReturnType<GearMatrixStats>>;
+
+/** Catalog Matrix stats of the gear's commlinks / decks, loaded only when the actor has one besides the sheet's device. */
+function useGearStats(needed: boolean): GearMatrixStats | undefined {
+  const [ix, setIx] = useState<Map<string, MatrixStats> | null>(null);
+  useEffect(() => {
+    if (!needed || ix) return;
+    let alive = true;
+    loadCatalog<{ id: string; stats?: MatrixStats }>('gear').then((list) => {
+      if (alive) setIx(new Map((list || []).filter((g) => g?.stats?.deviceRating).map((g) => [g.id, g.stats!])));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [needed, ix]);
+  return ix ? (id) => ix.get(id) || null : undefined;
+}
 
 /** Client-side preview of the server pool computation (the server stays authoritative). Part labels are display text. */
 export function previewPool(actor: Actor | null | undefined, preset: RollPreset, { useSpec }: { useSpec?: boolean } = {}): PoolPreview {
@@ -142,7 +162,7 @@ export function presetDisplayLabel(actor: Actor | null | undefined, preset: Roll
 }
 
 /** Limit of the test: fixed by the caller, weapon Accuracy, device attribute, or the skill's limit — with its modifiers. */
-function computeLimit(actor: Actor | null, preset: RollPreset, prev: PoolPreview, mods: SheetModifier[], rctx: { skillId?: string }, opts: object): LimitInfo | null {
+function computeLimit(actor: Actor | null, preset: RollPreset, prev: PoolPreview, mods: SheetModifier[], rctx: { skillId?: string }, opts: object, device?: RollDevice | null): LimitInfo | null {
   if (preset.limit !== undefined) return { total: preset.limit, lines: [], parts: [], fixed: true };
   if (!actor) return null;
   if (preset.weaponId) {
@@ -152,8 +172,10 @@ function computeLimit(actor: Actor | null, preset: RollPreset, prev: PoolPreview
     return acc.total === null ? null : { total: acc.total, lines: acc.lines, parts: acc.parts.map(([l, v], i): [string, number] => [i === 0 || l === 'accessories' ? t(l) : l, v]) };
   }
   if (preset.matrixLimit && (MATRIX_LIMIT_SKILLS as string[]).includes(rctx.skillId ?? '')) {
-    const v = Number((actor.matrix as unknown as Record<string, unknown> | undefined)?.[preset.matrixLimit]) || 0;
-    return v > 0 ? { total: v, lines: [], parts: [[t(MATRIX_LIMIT_LABELS[preset.matrixLimit] || preset.matrixLimit), v]] } : null;
+    const v = device ? Number(device[preset.matrixLimit as 'attack' | 'sleaze' | 'dataProcessing' | 'firewall']) || 0 : 0;
+    const label = t(MATRIX_LIMIT_LABELS[preset.matrixLimit] || preset.matrixLimit);
+    if (v > 0) return { total: v, lines: [], parts: [[device!.main ? label : `${label} (${itemLabel(device!)})`, v]] };
+    // A device without that attribute (a commlink's Attack / Sleaze): the skill's own limit, as the server does.
   }
   if (!prev.defaultLimit) return null;
   const l = limitOf(actor, prev.defaultLimit, mods, rctx, opts);
@@ -330,7 +352,18 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const aims = weapon && weapon.kind === 'ranged' && sheet && !deployCost ? Math.min(Number(myEntry?.aim) || 0, aimCap(attr(sheet, 'WIL'))) : 0;
   const [aimAcc, setAimAcc] = useState(0);
   const takeAim = aimBonus(aims, sheet ? attr(sheet, 'WIL') : 0, aimAcc);
-  const lim = computeLimit(sheet, preset, prev, mods, rctx, opts);
+  // Sheet Matrix test (#175): the device that sets the limit — the sheet's Matrix device or another commlink / deck of the gear.
+  const matrixRoll = !!sheet && !!preset.matrixLimit && (MATRIX_LIMIT_SKILLS as string[]).includes(rctx.skillId ?? '');
+  const gearStats = useGearStats(matrixRoll && (sheet?.gear || []).some((g) => isMatrixDevice(g)));
+  const devices = matrixRoll ? rollDevices(sheet, gearStats) : [];
+  const [deviceId, setDeviceIdRaw] = useState(() => (viewActor && lastDevice.get(viewActor.id)) || 'main');
+  const setDeviceId = (id: string) => {
+    setDeviceIdRaw(id);
+    setManualLimit(null);
+    if (viewActor) lastDevice.set(viewActor.id, id);
+  };
+  const device = devices.find((d) => d.id === deviceId) || devices[0] || null;
+  const lim = computeLimit(sheet, preset, prev, mods, rctx, opts, device);
   const autoLimit0 = lim ? (lim.fixed || lim.total === null ? lim.total : Math.max(1, lim.total)) : null; // server: a computed limit is ≥ 1
   const autoLimit = autoLimit0 !== null && autoLimit0 !== undefined && weapon && takeAim.accuracy && !lim?.fixed ? autoLimit0 + takeAim.accuracy : autoLimit0;
   const [wantNoLimit, setNoLimit] = useState(autoLimit === null || autoLimit === undefined);
@@ -412,7 +445,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
       const payload: Record<string, unknown> = {
         label, actorId: viewActor?.id, skillId: preset.skillId, attr: preset.attr, attr2: preset.attr2, useSpec,
         modifier, applyWounds: wounds, explode, secret: gm && secret, bonus: preset.bonus,
-        ...(test ? { test } : {}), ...(preset.weaponId ? { weaponId: preset.weaponId } : {}), ...(preset.matrixLimit ? { matrixLimit: preset.matrixLimit } : {}),
+        ...(test ? { test } : {}), ...(preset.weaponId ? { weaponId: preset.weaponId } : {}), ...(preset.matrixLimit ? { matrixLimit: preset.matrixLimit, ...(device && !device.main ? { matrixDevice: device.id } : {}) } : {}),
         ...(fire ? { fireMode: fire.id } : {}), ...(gm && ammoOverride && outOfAmmo ? { ammoOverride: true } : {}),
         ...(dep ? { deploy: deployed } : {}), ...(takeAim.accuracy ? { aimAccuracy: takeAim.accuracy } : {}),
         conditions: [...toggles], ignore: [...ignored],
@@ -624,6 +657,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>
         <div className="field">
           <span className="field-label">{t('Limit')}{' '}<RuleRef rule="limits" /></span>
+          {devices.length > 1 && <Select className="sh-rd-device" value={device?.id || 'main'} onChange={setDeviceId} title={t('Device used for this test')}
+            options={devices.map((d) => ({ value: d.id, label: d.main ? `${d.name || t('Device')} · ${t('Matrix device')}` : itemLabel(d) }))} />}
           <div className="row">
             {!explode && !noLimit ? <NumberInput value={limit} min={1} max={30} onChange={setManualLimit} small /> : <span className="muted small">{explode ? t('none (Edge)') : t('none')}</span>}{!explode && !noLimit && manualLimit !== null && autoLimit !== null && manualLimit !== autoLimit ? <Button small variant="ghost" onClick={() => setManualLimit(null)} title={t('Back to the computed limit')}>↺ {autoLimit}</Button> : null}{!explode && canRemoveLimit && <Toggle value={!noLimit} onChange={(v) => setNoLimit(!v)} title={t('Apply a limit')} />}
           </div>

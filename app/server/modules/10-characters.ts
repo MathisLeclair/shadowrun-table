@@ -47,7 +47,8 @@ import type {
   TableState, GameView, InitOptions, Weapon, AmmoKind, Template, GameMap, User, BiName, Gear, ActorMatrix, SinCheckInfo, ContactRollInfo,
   GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry, RunnerRequest,
 } from '../../shared/types.ts';
-import { panMaster, panDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
+import { panMaster, panDevices, rollDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
+import { gearMatrixStats } from '../lib/gear-stats.ts';
 import { findWeapon, STRIKE_SUFFIX } from '../../shared/strikes.ts';
 
 /**
@@ -1237,6 +1238,8 @@ export type RollPayload = {
   applyWounds?: boolean | null;
   explode?: boolean;
   matrixLimit?: string;
+  /** Device of a matrixLimit roll: 'main' (sheet's Matrix device, default) or the id of another commlink / deck of the gear (#175). */
+  matrixDevice?: string;
   /** number → that limit; null / 0 / '' → no limit; absent → computed. */
   limit?: unknown;
   pool?: unknown;
@@ -1523,6 +1526,9 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   let limit = null;
   let limitLabel = null;
   let limitBreakdown = null;
+  const matrixDevs = actor && MATRIX_LIMITS.includes(payload.matrixLimit as string) && MATRIX_LIMIT_SKILLS.includes(rctx.skillId) ? rollDevices(actor, gearMatrixStats) : [];
+  const matrixDev = matrixDevs.find((d) => d.id === payload.matrixDevice) || matrixDevs[0] || null;
+  const matrixValue = matrixDev ? matrixDev[payload.matrixLimit as 'attack' | 'sleaze' | 'dataProcessing' | 'firewall'] || 0 : 0;
   if (!explode) {
     // Computed limit: the weapon's Accuracy (+ accessories) or the skill's default limit, with the limit modifiers.
     let auto = null;
@@ -1534,13 +1540,13 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
         for (const l of acc.lines) pushLine(l, 'limit');
         if (acc.parts.length > 1) limitBreakdown = acc.parts.map(([n, v], i) => (i ? `${n} ${v >= 0 ? '+' : '−'}${Math.abs(v)}` : `${n} ${v}`)).join(' + ');
       }
-    } else if (actor && MATRIX_LIMITS.includes(payload.matrixLimit as string) && actor.matrix && MATRIX_LIMIT_SKILLS.includes(rctx.skillId)) {
+    } else if (matrixDev && matrixValue > 0) {
       // Matrix test from the sheet (Matrix skills only): the device attribute is the limit (no physical / mental / social modifier).
-      const v = Number(actor.matrix[payload.matrixLimit as keyof ActorMatrix]) || 0;
-      if (v > 0) {
-        auto = v;
-        limitLabel = MATRIX_LIMIT_LABEL[payload.matrixLimit as string];
-      }
+      // The device: the sheet's Matrix device, or another commlink / deck of the gear chosen in the dialog (#175). A device
+      // without that attribute (a commlink's Attack / Sleaze) leaves the skill's own limit.
+      auto = matrixValue;
+      limitLabel = MATRIX_LIMIT_LABEL[payload.matrixLimit as string];
+      if (!matrixDev.main) limitBreakdown = `${limitLabel} (${matrixDev.name}) ${matrixValue}`;
     } else if (defaultLimit && actor) {
       const lim = limitFor(actor, defaultLimit, mods, rctx, modOpts);
       if (lim.total !== null) {

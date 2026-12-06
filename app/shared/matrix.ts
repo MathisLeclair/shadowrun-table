@@ -841,7 +841,24 @@ export interface PanMaster {
   firewall: number;
 }
 /** Matrix stats of a catalog gear entry (commlinks, cyberdecks). */
-export type GearMatrixStats = (catalogId: string) => { deviceRating?: number; dataProcessing?: number; firewall?: number } | null | undefined;
+export type GearMatrixStats = (catalogId: string) => {
+  deviceRating?: number; dataProcessing?: number; firewall?: number; attack?: number; sleaze?: number;
+  /** Cyberdecks: Attack, Sleaze, Data Processing, Firewall (any order once configured). */
+  attributeArray?: number[];
+} | null | undefined;
+/** A device a sheet Matrix test can use (#175): the sheet's Matrix device ('main') or another commlink / deck of the gear. */
+export interface RollDevice {
+  id: string;
+  name: string;
+  nameFr?: string;
+  nameEn?: string;
+  main: boolean;
+  deviceRating: number;
+  attack: number;
+  sleaze: number;
+  dataProcessing: number;
+  firewall: number;
+}
 
 interface PanItem { id?: string; name?: string; nameFr?: string; nameEn?: string; rating?: number | string | null; catalogId?: string; category?: string; wirelessOff?: boolean }
 const names = (it: PanItem) => ({ name: String(it.name || ''), ...(it.nameFr ? { nameFr: it.nameFr } : {}), ...(it.nameEn ? { nameEn: it.nameEn } : {}) });
@@ -968,6 +985,37 @@ export function panMaster(actor: ActorLike | null | undefined, stats?: GearMatri
     if (!best || cand.deviceRating > best.deviceRating) best = cand;
   }
   return best;
+}
+
+/**
+ * Devices a sheet Matrix test (Computer, Hacking…) can use for its limit (#175): the sheet's Matrix device first ('main'),
+ * then every other commlink / cyberdeck of the gear, with its catalog stats (else its Rating: commlinks have Data
+ * Processing and Firewall = Device Rating and no Attack / Sleaze, SR5 p. 438). A gear deck is taken in its catalog order.
+ */
+export function rollDevices(actor: ActorLike | null | undefined, stats?: GearMatrixStats): RollDevice[] {
+  const out: RollDevice[] = [];
+  const m = actor?.matrix as Record<string, unknown> | null | undefined;
+  const mainName = m ? String(m.device || '') : '';
+  if (m && (Number(m.rating) > 0 || Number(m.dataProcessing) > 0)) {
+    out.push({
+      id: 'main', name: mainName, main: true, deviceRating: Number(m.rating) || 0,
+      attack: Number(m.attack) || 0, sleaze: Number(m.sleaze) || 0, dataProcessing: Number(m.dataProcessing) || 0, firewall: Number(m.firewall) || 0,
+    });
+  }
+  const mainGear = m ? String(m.gearId || '') : '';
+  for (const g of ((actor?.gear || []) as PanItem[])) {
+    if (!g?.id || !isMatrixDevice(g)) continue;
+    if (out.length && (mainGear ? g.id === mainGear : String(g.name || '') === mainName)) continue;
+    const st = (g.catalogId && stats?.(g.catalogId)) || null;
+    const dr = Number(st?.deviceRating) || Number(g.rating) || AVERAGE_DEVICE_RATING;
+    const arr = Array.isArray(st?.attributeArray) && st!.attributeArray!.length === 4 ? st!.attributeArray!.map((v) => Number(v) || 0) : null;
+    out.push({
+      id: g.id, ...names(g), main: false, deviceRating: dr,
+      attack: arr ? arr[0] : Number(st?.attack) || 0, sleaze: arr ? arr[1] : Number(st?.sleaze) || 0,
+      dataProcessing: arr ? arr[2] : Number(st?.dataProcessing) || dr, firewall: arr ? arr[3] : Number(st?.firewall) || dr,
+    });
+  }
+  return out;
 }
 
 /**

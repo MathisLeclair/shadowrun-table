@@ -746,6 +746,24 @@ try {
     const hack = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'cybercombat', matrixLimit: 'attack' });
     assert.equal(hack.limit, 9);
   });
+  await test('sheet Matrix test with another device of the gear (#175): Fairlight Caliban Data Processing 7', async () => {
+    const caliban = CAT_ID('gear', 'Fairlight Caliban');
+    await gm.send('actor/addItem', { actorId: 'pc_bricks', list: 'gear', item: { name: 'Fairlight Caliban', category: 'Commlinks', catalogId: caliban, qty: 1 } });
+    await settle();
+    const g = gm.state.actors.pc_bricks.gear.find((x) => x.catalogId === caliban)!;
+    const main = gm.state.actors.pc_bricks.matrix!;
+    const r0 = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'computer', matrixLimit: 'dataProcessing' });
+    assert.equal(r0.limit, main.dataProcessing, 'default: the sheet’s Matrix device');
+    const r = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'computer', matrixLimit: 'dataProcessing', matrixDevice: g.id });
+    assert.equal(r.limit, 7);
+    assert.equal(r.limitLabel, 'Data Processing');
+    assert.match(r.limitBreakdown || '', /Data Processing \(Fairlight Caliban\) 7/);
+    // A commlink has no Attack: the skill's own (mental) limit.
+    const bf = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'cybercombat', matrixLimit: 'attack', matrixDevice: g.id });
+    assert.equal(bf.limitLabel, 'mental');
+    const unknown = await bricks.send<Roll>('dice/roll', { actorId: 'pc_bricks', skillId: 'computer', matrixLimit: 'dataProcessing', matrixDevice: 'nope' });
+    assert.equal(unknown.limit, main.dataProcessing, 'unknown device: the sheet’s');
+  });
   await test('limits: a player cannot remove a computed limit (null / 0), the GM can; a limit lowered to 0 stays 1', async () => {
     for (const limit of [null, 0]) assert.equal((await jane.send<Roll>('dice/roll', { actorId: 'pc_jane', skillId: 'con', limit })).limit, 9);
     assert.equal((await gm.send<Roll>('dice/roll', { actorId: 'pc_jane', skillId: 'con', limit: null })).limit, null);
