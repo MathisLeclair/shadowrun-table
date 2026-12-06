@@ -69,7 +69,9 @@ embedded (their URL stays).
 `applyPack` never replaces anything: every act, quest, handout, thread, news item, template, NPC and map gets a fresh
 id, and every link follows (quest → act / NPCs / maps / doc, token → NPC, NPC → template, news → quest). `actId`
 empty or `'new'` = the pack's own acts (one made from the pack title for quests without act); else an act of this
-table that receives every quest (refused for a campaign pack: « A campaign keeps its own acts »). Templates go to the bestiary folder named after the pack. Quests arrive `upcoming`,
+table that receives every quest (refused for a campaign pack: « A campaign keeps its own acts »). `storyline: true`
+(both import actions) first creates and plays a new storyline named after the pack, then imports into it with its own
+acts ([storylines.md](storylines.md)). Templates go to the bestiary folder named after the pack. Quests arrive `upcoming`,
 handouts and news hidden, news lose their PCs, session and unknown district. A doc whose name is taken by another text
 is saved as `name (2).md`; the same text is not written twice. A GM-only log line sums it up. Returns
 `{ title, acts, quests, maps, docs, handouts, threads, news, templates, actors }`.

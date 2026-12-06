@@ -14,6 +14,7 @@ import DocsView from './DocsView.tsx';
 import HandoutsView from './HandoutsView.tsx';
 import NewsView, { pendingNews } from './NewsView.tsx';
 import QuestPacksView from './QuestPacksView.tsx';
+import StorylinesView, { StorylineSwitch } from './StorylinesView.tsx';
 import RelationsBoard from '../relations/RelationsBoard.tsx';
 import type { CampaignOpen } from '../relations/common.tsx';
 import type { CampaignNav, DocTarget, Focus, FocusKind } from './types.ts';
@@ -73,6 +74,7 @@ export default function CampaignPage({ game }: GameProps) {
     { id: 'notes', label: t('GM notes') },
     { id: 'recap', label: t('Player recap') },
     { id: 'packs', label: t('Quest packs') },
+    { id: 'storylines', label: t('Storylines') },
   ];
   const current = tabs.some((x) => x.id === tab) ? tab : 'dash';
   const act = currentAct(c);
@@ -103,6 +105,9 @@ export default function CampaignPage({ game }: GameProps) {
       break;
     case 'packs':
       body = <QuestPacksView game={game} nav={nav} />;
+      break;
+    case 'storylines':
+      body = <StorylinesView game={game} />;
       break;
     case 'notes':
       body = (
@@ -144,6 +149,7 @@ export default function CampaignPage({ game }: GameProps) {
     <div className="page camp-page">
       <div className="page-title">
         <h2>{t('Campaign')}</h2>
+        <StorylineSwitch game={game} />
         {act && (
           <div className="row gap-s camp-act-chip" title={t('Current act')}>
             <Badge color="magenta">{act.title}</Badge>
