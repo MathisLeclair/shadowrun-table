@@ -8,6 +8,7 @@ import { impulse } from './synth.ts';
 import { AMBIENCES } from './ambiences.ts';
 import { MUSIC } from './music.ts';
 import { SFX } from './sfx.ts';
+import { SYNTH_SLOT_S } from './playlists.ts';
 import type { Handle } from './synth.ts';
 import type { AudioChannel, AudioTrack } from '../../../shared/types.ts';
 
@@ -32,6 +33,8 @@ interface ChannelSpec {
   track: AudioTrack;
   volume: number;
   startedAt: number;
+  /** Inside a playlist: play once, then report the end (see onTrackEnded). */
+  once: boolean;
 }
 interface PlayingTrack {
   key: string | null;
@@ -89,6 +92,8 @@ const activeSfx = new Set<SfxOutput>(); // per-call gain nodes, for stopAllSfx()
 const lastSfx = new Map<string, number>(); // id -> timestamp (dedupe double emissions)
 const bufferCache = new Map<string, Promise<AudioBuffer>>(); // url -> Promise<AudioBuffer>
 const warned = new Set<string>();
+/** Called when a playlist track ends on this device (AudioEngine reports it to the server). */
+let trackEndHandler: ((trackId: string, startedAt: number) => void) | null = null;
 
 const ui: AudioUiState = {
   supported: !!AC,
@@ -227,16 +232,26 @@ if (typeof document !== 'undefined' && AC) {
 // ---------------------------------------------------------------------------
 // Track playback
 // ---------------------------------------------------------------------------
-function trackKey(track: AudioTrack | null | undefined): string | null {
-  return track ? `${track.id}|${track.source === 'url' ? track.url : track.preset}` : null;
+/** Identity of what a channel plays: a playlist replaying the same track (new startedAt) is a new play. */
+function trackKey(spec: ChannelSpec | null | undefined): string | null {
+  const track = spec?.track;
+  if (!track) return null;
+  return `${track.id}|${track.source === 'url' ? track.url : track.preset}` + (spec.once ? `|${spec.startedAt}` : '');
 }
 
-/** Loop an uploaded file through a media element (streams, no full decode). */
-function playUrlLoop(url: string, dest: AudioNode, { startedAt = 0, fadeIn = XFADE }: { startedAt?: number; fadeIn?: number } = {}): Handle {
+interface StartOptions {
+  startedAt?: number;
+  fadeIn?: number;
+  /** Set = play once (playlist): called once, shortly before the end so the next track can crossfade. */
+  onEnd?: (() => void) | null;
+}
+
+/** Play an uploaded file through a media element (streams, no full decode): loops, or once with onEnd. */
+function playUrlLoop(url: string, dest: AudioNode, { startedAt = 0, fadeIn = XFADE, onEnd = null }: StartOptions = {}): Handle {
   const ac = ctx as AudioContext; // callers check ctx
   const el = new Audio();
   el.preload = 'auto';
-  el.loop = true;
+  el.loop = !onEnd;
   el.src = url;
   const src = ac.createMediaElementSource(el);
   const g = ac.createGain();
@@ -247,9 +262,33 @@ function playUrlLoop(url: string, dest: AudioNode, { startedAt = 0, fadeIn = XFA
   g.gain.setValueAtTime(0, now);
   g.gain.linearRampToValueAtTime(1, now + Math.max(0.02, fadeIn));
   let stopped = false;
+  let ended = false;
+  const end = () => {
+    if (ended || stopped || !onEnd) return;
+    ended = true;
+    onEnd();
+  };
+  if (onEnd) {
+    // Report a little before the real end, so the next track fades in over the tail of this one.
+    el.addEventListener('timeupdate', () => {
+      if (el.duration > XFADE * 2 && el.duration - el.currentTime < XFADE) end();
+    });
+    el.addEventListener('ended', end);
+  }
   el.addEventListener(
     'loadedmetadata',
     () => {
+      if (onEnd) {
+        // Played once: a late joiner seeks to the elapsed time (no wrap-around); past the end = already over.
+        const elapsed = startedAt > 0 ? (Date.now() - startedAt) / 1000 : 0;
+        if (Number.isFinite(el.duration) && el.duration > 0 && elapsed >= el.duration - 0.5) return end();
+        if (elapsed > 0.5) {
+          try {
+            el.currentTime = elapsed;
+          } catch {}
+        }
+        return;
+      }
       const off = syncOffset(startedAt, Date.now(), el.duration);
       if (off > 0.5) {
         try {
@@ -259,7 +298,10 @@ function playUrlLoop(url: string, dest: AudioNode, { startedAt = 0, fadeIn = XFA
     },
     { once: true }
   );
-  el.addEventListener('error', () => warnOnce('url:' + url, 'fichier audio illisible :', url));
+  el.addEventListener('error', () => {
+    warnOnce('url:' + url, 'fichier audio illisible :', url);
+    end(); // an unreadable file in a playlist must not stall it
+  });
   el.play().catch((err: Error) => {
     if (!stopped) warnOnce('play:' + url, 'lecture impossible :', url, err?.message || err);
   });
@@ -288,13 +330,26 @@ function playUrlLoop(url: string, dest: AudioNode, { startedAt = 0, fadeIn = XFA
   };
 }
 
-/** Start a looping track (synth preset or file) into `dest`. Returns a handle { stop(fade) } or null. */
-function startTrack(track: AudioTrack | null | undefined, dest: AudioNode, { startedAt = 0, fadeIn = XFADE }: { startedAt?: number; fadeIn?: number } = {}): Handle | null {
+/** A synth generator never ends: inside a playlist, it gets SYNTH_SLOT_S seconds from startedAt. */
+function withSlot(handle: Handle | null, startedAt: number, onEnd: () => void): Handle | null {
+  if (!handle) return null;
+  const left = (startedAt > 0 ? startedAt : Date.now()) + SYNTH_SLOT_S * 1000 - Date.now() - XFADE * 1000;
+  const timer = setTimeout(onEnd, Math.max(0, left));
+  return {
+    stop(fade?: number) {
+      clearTimeout(timer);
+      handle.stop(fade);
+    },
+  };
+}
+
+/** Start a track (synth preset or file) into `dest`: loops, or once with `onEnd`. Returns a handle { stop(fade) } or null. */
+function startTrack(track: AudioTrack | null | undefined, dest: AudioNode, { startedAt = 0, fadeIn = XFADE, onEnd = null }: StartOptions = {}): Handle | null {
   if (!track || !ctx) return null;
   try {
     if (track.source === 'url') {
       if (!track.url) return null;
-      return playUrlLoop(track.url, dest, { startedAt, fadeIn });
+      return playUrlLoop(track.url, dest, { startedAt, fadeIn, onEnd });
     }
     const preset = track.preset as string; // undefined → no generator (warned below)
     const gen = (track.kind === 'music' ? MUSIC : AMBIENCES)[preset] || AMBIENCES[preset] || MUSIC[preset];
@@ -302,7 +357,8 @@ function startTrack(track: AudioTrack | null | undefined, dest: AudioNode, { sta
       warnOnce('preset:' + track.preset, 'unknown preset:', track.preset);
       return null;
     }
-    return gen(ctx, dest, { fadeIn });
+    const handle = gen(ctx, dest, { fadeIn });
+    return onEnd ? withSlot(handle, startedAt, onEnd) : handle;
   } catch (err) {
     warnOnce('start:' + track.id, 'impossible de lancer', track.id, err);
     return null;
@@ -320,7 +376,7 @@ function applyChannel(name: ChannelName): void {
   const spec = desired[name];
   const chGain = (nodes as AudioNodes)[name];
   rampTo(chGain.gain, spec ? toGain(spec.volume) : 0, 0.4);
-  const key = trackKey(spec?.track);
+  const key = trackKey(spec);
   const cur = playing[name];
   if (cur && cur.key === key) {
     const tv = trackGain(spec?.track);
@@ -349,7 +405,9 @@ function applyChannel(name: ChannelName): void {
   const tv = trackGain(spec.track);
   g.gain.value = tv;
   g.connect(chGain);
-  const handle = startTrack(spec.track, g, { startedAt: spec.startedAt, fadeIn: cur?.handle ? XFADE : 1.2 });
+  const { track, startedAt } = spec;
+  const onEnd = spec.once ? () => trackEndHandler?.(track.id, startedAt) : null;
+  const handle = startTrack(track, g, { startedAt, fadeIn: cur?.handle ? XFADE : 1.2, onEnd });
   if (!handle) {
     g.disconnect();
     // Remember the failure so the next state sync doesn't retry it over and over.
@@ -378,9 +436,20 @@ export function syncAudio(audio: AudioSync | null | undefined): void {
   for (const name of ['ambient', 'music'] as const) {
     const ch = audio?.[name];
     const track = ch?.trackId ? tracksById.get(ch.trackId) : null;
-    desired[name] = track && ch ? { track, volume: cleanVolume(ch.volume, 0.5), startedAt: Number(ch.startedAt) || 0 } : null;
+    desired[name] = track && ch ? { track, volume: cleanVolume(ch.volume, 0.5), startedAt: Number(ch.startedAt) || 0, once: name === 'music' && !!ch.playlistId } : null;
   }
   applyAll();
+}
+
+/** Register who hears about playlist tracks ending on this device (null to stop). */
+export function onTrackEnded(fn: ((trackId: string, startedAt: number) => void) | null): void {
+  trackEndHandler = fn;
+}
+
+/** The music this device wants now (trackId + startedAt), to check that a delayed end report is still current. */
+export function currentMusic(): { trackId: string; startedAt: number } | null {
+  const m = desired.music;
+  return m ? { trackId: m.track.id, startedAt: m.startedAt } : null;
 }
 
 // ---------------------------------------------------------------------------

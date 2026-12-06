@@ -142,6 +142,24 @@ await test('catalog: ids, unique track ids, metadata', () => {
   assert.equal(catalog.trackIcon({ kind: 'music', source: 'url' }), '🎵');
 });
 
+const PL = await import('../client/modules/audio/playlists.ts');
+await test('playlists: automatic per tag, resolution, rounds', () => {
+  const mk = (id: string, tags: string[], kind: AudioTrack['kind'] = 'music'): AudioTrack => ({ id, name: id.toUpperCase(), kind, source: 'url', url: '/uploads/' + id, tags });
+  const src = { tracks: [mk('c', ['combat']), mk('a', ['combat', 'boss']), mk('b', ['calm']), mk('d', ['combat'], 'ambient'), mk('e', ['calm'])], playlists: [{ id: 'pl_1', name: 'Mix', trackIds: ['b', 'd', 'nope', 'b'], tags: ['combat'], shuffle: false }] };
+  assert.deepEqual(PL.autoPlaylists(src).map((p) => p.id), ['tag:calm', 'tag:combat'], 'one per tag with ≥ 2 music tracks (ambient ignored)');
+  assert.deepEqual(PL.playlistTracks(src, PL.findPlaylist(src, 'tag:combat')).map((t) => t.id), ['a', 'c']);
+  assert.deepEqual(PL.playlistTracks(src, PL.findPlaylist(src, 'pl_1')).map((t) => t.id), ['b', 'a', 'c'], 'listed first, then tagged by name, no ambient, no duplicate');
+  assert.equal(PL.findPlaylist(src, 'pl_x'), null);
+  assert.equal(PL.findPlaylist(src, 'tag:'), null);
+  assert.equal(PL.findPlaylist(src, 42), null);
+  assert.ok(PL.isAutoPlaylist('tag:x') && !PL.isAutoPlaylist('pl_1'));
+  assert.deepEqual(PL.nextRound(['x', 'y', 'z'], false), ['x', 'y', 'z']);
+  const r = PL.nextRound(['x', 'y', 'z'], true, 'x', () => 0.99); // identity shuffle: x first, then avoided
+  assert.notEqual(r[0], 'x');
+  assert.deepEqual([...r].sort(), ['x', 'y', 'z']);
+  assert.deepEqual(PL.nextRound(['x'], true, 'x'), ['x'], 'a single track replays');
+});
+
 // ===========================================================================
 // 2. Strict Web Audio mock + fake timers
 // ===========================================================================
@@ -611,11 +629,19 @@ globalThis.localStorage = {
   removeItem: (k: string) => delete store[k],
 } as unknown as Storage;
 let audioEls = 0;
+interface MockAudioEl {
+  listeners: Record<string, () => void>;
+  loop: boolean;
+  duration: number;
+  currentTime: number;
+}
+let lastAudioEl: MockAudioEl | null = null;
 globalThis.Audio = class {
   declare listeners: Record<string, unknown>;
   constructor() {
     audioEls++;
     this.listeners = {};
+    lastAudioEl = this as unknown as MockAudioEl;
   }
   addEventListener(ev: string, fn: unknown) {
     this.listeners[ev] = fn;
@@ -710,6 +736,48 @@ await test('private preview toggles and stops', async () => {
   core.togglePreview(tracks.find((t) => t.id === 'ping'));
   advance(6000);
   assert.equal(ctx._live.size, 0);
+});
+
+await test('playlist tracks play once and report their end (file: near the end; synth: after its slot)', async () => {
+  const ends: Array<[string, number]> = [];
+  core.onTrackEnded((id, at) => ends.push([id, at]));
+  const file: AudioTrack = { id: 'trk_song', name: 'Song', kind: 'music', source: 'url', url: '/uploads/song.mp3' };
+  const list = [...tracks, file];
+  const t0 = Date.now() - 1000;
+  core.syncAudio({ master: 0.8, ambient: null, music: { trackId: 'trk_song', volume: 0.5, startedAt: t0, playlistId: 'tag:x' }, tracks: list });
+  const el = lastAudioEl!;
+  assert.equal(el.loop, false, 'a playlist track must not loop');
+  el.duration = 120;
+  el.currentTime = 60;
+  el.listeners.timeupdate();
+  assert.equal(ends.length, 0);
+  el.currentTime = 119;
+  el.listeners.timeupdate();
+  el.listeners.ended();
+  assert.deepEqual(ends, [['trk_song', t0]], 'reported once, before the end');
+  assert.deepEqual(core.currentMusic(), { trackId: 'trk_song', startedAt: t0 });
+  // Same track again (one-track playlist): a new startedAt is a new play.
+  const before = audioEls;
+  core.syncAudio({ master: 0.8, ambient: null, music: { trackId: 'trk_song', volume: 0.5, startedAt: t0 + 5000, playlistId: 'tag:x' }, tracks: list });
+  assert.equal(audioEls, before + 1);
+  // A late joiner past the end reports at once.
+  core.syncAudio({ master: 0.8, ambient: null, music: { trackId: 'trk_song', volume: 0.5, startedAt: Date.now() - 200_000, playlistId: 'tag:x' }, tracks: list });
+  lastAudioEl!.duration = 120;
+  lastAudioEl!.listeners.loadedmetadata();
+  assert.equal(ends.length, 2);
+  // Without a playlist the same file loops.
+  core.syncAudio({ master: 0.8, ambient: null, music: { trackId: 'trk_song', volume: 0.5, startedAt: t0 }, tracks: list });
+  assert.equal(lastAudioEl!.loop, true);
+  // Synth track: its slot ends SYNTH_SLOT_S after startedAt.
+  const s0 = Date.now() - (PL.SYNTH_SLOT_S - 5) * 1000;
+  core.syncAudio({ master: 0.8, ambient: null, music: { trackId: 'mus-combat', volume: 0.5, startedAt: s0, playlistId: 'tag:x' }, tracks: list });
+  advance(2000);
+  assert.equal(ends.length, 2);
+  advance(2000);
+  assert.deepEqual(ends[2], ['mus-combat', s0]);
+  core.syncAudio({ master: 0.8, ambient: null, music: null, tracks: list });
+  advance(8000);
+  core.onTrackEnded(null);
 });
 
 await test('local volume & mute persist per device', () => {
@@ -977,6 +1045,105 @@ try {
     assert.deepEqual(p1.state.audio.tracks, []);
   });
 
+  await test('playlists: create, play, next / prev, queue hidden from players', async () => {
+    await fails(gm.send('audio/savePlaylist', { name: 'x', trackIds: ['amb-rain'] }), /Only music tracks/);
+    const id = await gm.send('audio/savePlaylist', { name: '  Ma playlist ', trackIds: ['mus-combat', 'mus-chase', 'mus-combat'], shuffle: false });
+    await sync();
+    const pl = gm.state.audio.playlists!.find((x) => x.id === id)!;
+    assert.deepEqual({ name: pl.name, ids: pl.trackIds, shuffle: pl.shuffle }, { name: 'Ma playlist', ids: ['mus-combat', 'mus-chase'], shuffle: false });
+    await fails(p1.send('audio/savePlaylist', { name: 'x' }), /GM-only/);
+    await fails(gm.send('audio/next'), /No playlist/);
+
+    assert.equal(await gm.send('audio/setMusic', { trackId: id }), id, 'setMusic accepts a playlist id');
+    await sync();
+    let m = gm.state.audio.music;
+    assert.deepEqual({ pl: m.playlistId, tr: m.trackId, q: m.queue }, { pl: id, tr: 'mus-combat', q: ['mus-chase'] });
+    const pm = p1.state.audio.music;
+    assert.equal(pm.playlistId, id, 'players know a playlist plays (no loop)');
+    assert.equal(pm.queue, undefined);
+    assert.equal(pm.history, undefined);
+    assert.ok(p1.state.audio.tracks.some((t) => t.id === 'mus-combat'));
+    assert.equal(p1.state.audio.playlists, undefined);
+    const started = m.startedAt;
+    await gm.send('audio/setMusic', { trackId: id }); // same playlist: no restart
+    await sync();
+    assert.equal(gm.state.audio.music.startedAt, started);
+
+    assert.equal(await gm.send('audio/next'), 'mus-chase');
+    assert.equal(await gm.send('audio/next'), 'mus-combat', 'a new round starts when the queue is empty');
+    assert.equal(await gm.send('audio/prev'), 'mus-chase');
+    await sync();
+    m = gm.state.audio.music;
+    assert.deepEqual(m.queue, ['mus-combat', 'mus-chase'], 'the skipped track goes back to the front');
+    assert.equal(await gm.send('audio/playPlaylist', { playlistId: id, trackId: 'mus-chase' }), 'mus-chase');
+    await sync();
+    assert.deepEqual(gm.state.audio.music.queue, [], 'sequential: starts at the chosen track');
+
+    // A plain track ends playlist mode.
+    await gm.send('audio/setMusic', { trackId: 'mus-tension' });
+    await sync();
+    assert.equal(gm.state.audio.music.playlistId, undefined);
+    assert.equal(gm.state.audio.music.queue, undefined);
+  });
+
+  await test('playlists: track ended reports (any device, first one counts), tags, delete', async () => {
+    const id = await gm.send('audio/savePlaylist', { name: 'Tags', tags: ['action'], shuffle: false });
+    await gm.send('audio/playPlaylist', { playlistId: id });
+    await sync();
+    const m = gm.state.audio.music;
+    assert.equal(m.trackId, 'mus-chase', 'tagged tracks by name (Chase < Combat)');
+    assert.equal(await p1.send('audio/trackEnded', { trackId: m.trackId, startedAt: m.startedAt }), null, 'too early: ignored');
+    assert.equal(await p1.send('audio/trackEnded', { trackId: 'mus-combat', startedAt: m.startedAt }), null, 'not the current track');
+    await new Promise((r) => setTimeout(r, 4100));
+    assert.equal(await p1.send('audio/trackEnded', { trackId: m.trackId, startedAt: m.startedAt }), 'mus-combat', 'a player device may advance');
+    assert.equal(await gm.send('audio/trackEnded', { trackId: m.trackId, startedAt: m.startedAt }), null, 'second report: stale');
+
+    // Automatic tag playlist + scenes.
+    const tagId = 'tag:calm';
+    assert.equal(await gm.send('audio/setMusic', { trackId: tagId }), tagId);
+    await sync();
+    assert.ok(['mus-investigation', 'mus-sad', 'mus-menu'].includes(gm.state.audio.music.trackId!));
+    await fails(gm.send('audio/setMusic', { trackId: 'tag:nothing-has-this' }), /no music track/);
+    const sc = await gm.send('audio/saveScene', { name: 'Avec playlist', ambient: 'keep', music: id });
+    await gm.send('audio/stopAll');
+    await gm.send('audio/applyScene', { sceneId: sc });
+    await sync();
+    assert.equal(gm.state.audio.music.playlistId, id);
+
+    await gm.send('audio/deletePlaylist', { id });
+    await fails(gm.send('audio/deletePlaylist', { id }), /Playlist not found/);
+    await sync();
+    assert.equal(gm.state.audio.music.playlistId, undefined, 'deleting the playing playlist keeps its track as a loop');
+    assert.ok(gm.state.audio.music.trackId);
+    assert.equal(gm.state.audio.scenes!.find((s) => s.id === sc)!.music, null);
+    await gm.send('audio/deleteScene', { sceneId: sc });
+  });
+
+  await test('combat music: starts with the combat, restores the previous music after', async () => {
+    await fails(gm.send('audio/setOptions', { combatMusic: 'nope' }), /Track not found/);
+    await fails(gm.send('audio/setOptions', { combatMusic: 'dice' }), /cannot loop/);
+    await gm.send('audio/setOptions', { combatMusic: 'tag:action' });
+    await gm.send('audio/setMusic', { trackId: 'mus-menu' });
+    assert.equal(await gm.send('audio/combatMusic', { active: true }), 'tag:action');
+    assert.equal(await gm.send('audio/combatMusic', { active: true }), 'tag:action', 'second GM tab: no-op');
+    await sync();
+    assert.equal(gm.state.audio.music.playlistId, 'tag:action');
+    assert.equal(gm.state.audio.resumeMusic, 'mus-menu');
+    await gm.send('audio/combatMusic', { active: false });
+    await sync();
+    assert.equal(gm.state.audio.music.trackId, 'mus-menu');
+    assert.equal(gm.state.audio.music.playlistId, undefined);
+    // The GM changed the music during the fight: left alone at the end.
+    await gm.send('audio/combatMusic', { active: true });
+    await gm.send('audio/setMusic', { trackId: 'mus-victory' });
+    await gm.send('audio/combatMusic', { active: false });
+    await sync();
+    assert.equal(gm.state.audio.music.trackId, 'mus-victory');
+    await fails(p1.send('audio/combatMusic', { active: true }), /GM-only/);
+    await gm.send('audio/setOptions', { combatMusic: null });
+    assert.equal(await gm.send('audio/combatMusic', { active: true }), null, 'off: nothing happens');
+  });
+
   await test('bad payloads never crash the server', async () => {
     for (const [type, payload] of [
       ['audio/setAmbient', { trackId: { evil: 1 } }],
@@ -986,6 +1153,10 @@ try {
       ['audio/saveScene', { name: '', ambient: 12 }],
       ['audio/applyScene', {}],
       ['audio/updateTrack', { id: 'dice', volume: 'x' }],
+      ['audio/savePlaylist', { name: { x: 1 }, trackIds: 'nope', tags: [{}] }],
+      ['audio/playPlaylist', { playlistId: ['x'] }],
+      ['audio/trackEnded', { trackId: {}, startedAt: 'x' }],
+      ['audio/setOptions', { combatMusic: { x: 1 } }],
     ] as Array<[string, ActionPayload]>) { // deliberately bad payloads (null included)
       try {
         await gm.send(type, payload);

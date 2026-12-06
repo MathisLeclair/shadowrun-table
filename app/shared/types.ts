@@ -2690,9 +2690,27 @@ export interface AudioChannel {
   /** 0–1. */
   volume: number;
   startedAt: Timestamp;
+  /** Music only: the playlist feeding this channel (custom id or 'tag:<tag>'); tracks then play once, not loop. */
+  playlistId?: string | null;
+  /** Music only, GM only: track ids still to play in this round of the playlist. */
+  queue?: string[];
+  /** Music only, GM only: track ids already played (latest last), for « previous ». */
+  history?: string[];
 }
 
-/** One-click preset: track ids, null = silence, 'keep' = leave the channel as is. */
+/**
+ * GM music playlist: the listed tracks (in order) plus every music track carrying one of `tags`.
+ * Every tag found on music tracks is also an automatic playlist, id 'tag:<tag>' (not stored).
+ */
+export interface AudioPlaylist {
+  id: string;
+  name: string;
+  trackIds: string[];
+  tags: string[];
+  shuffle: boolean;
+}
+
+/** One-click preset: track ids (music: or a playlist id), null = silence, 'keep' = leave the channel as is. */
 export interface AudioScene {
   id: string;
   name: string;
@@ -2714,6 +2732,12 @@ export interface AudioState {
   scenes?: AudioScene[];
   /** GM only: apply a scene when its map is shown. */
   autoScenes?: boolean;
+  /** GM only. */
+  playlists?: AudioPlaylist[];
+  /** GM only: music source (track or playlist id) started when a combat starts; null = off. */
+  combatMusic?: string | null;
+  /** GM only: music source to restore when the combat ends (null = silence). */
+  resumeMusic?: string | null;
 }
 
 // =====================================================================================================================

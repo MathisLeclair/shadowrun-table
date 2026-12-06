@@ -3,15 +3,17 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { Button, IconButton, Modal, Tabs, Field, Select, Toggle, Badge, Empty, SearchBox, confirmAction } from '../../lib/ui.tsx';
 import { send, upload, type GameProps } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { t, tk, compare } from '../../lib/i18n.ts';
+import { t, tk, tn, compare } from '../../lib/i18n.ts';
 import { presetMeta, trackIcon, KIND_LABELS } from './catalog.ts';
 import { togglePreview, stopPreview, useAudioState } from './audio-core.ts';
 import {
   ChannelControl, UnlockNotice, LocalVolume, VolumeSlider, tracksOf, findTrack, sceneIsActive, sceneValueLabel,
   setChannelTrack, broadcastSfx, useSfxVolume, sendVolume, lsGet, lsSet, trackName, presetDesc, tagLabel, type Channel,
+  allPlaylists, playlistName, playlistIcon, playlistOptions, playlistTracksOf, musicSourceOf, findGamePlaylist,
 } from './widgets.tsx';
+import { isAutoPlaylist } from './playlists.ts';
 import { SfxButton } from './SoundDock.tsx';
-import type { AudioScene, AudioTrack, GameView, TrackKind } from '../../../shared/types.ts';
+import type { AudioPlaylist, AudioScene, AudioTrack, GameView, TrackKind } from '../../../shared/types.ts';
 import './audio.css';
 
 const AUDIO_EXT = /\.(mp3|ogg|wav|m4a|webm)$/i;
@@ -58,8 +60,9 @@ function sceneChannelOptions(game: GameView, kind: Channel, current: string | nu
   const list = tracksOf(game, kind);
   const cur = findTrack(game, current);
   if (cur && !list.includes(cur)) list.unshift(cur);
-  const opts = [{ value: 'keep', label: t('(don’t change)') }, { value: '', label: t('— Silence —') }, ...list.map((tr) => ({ value: tr.id, label: `${trackIcon(tr)} ${trackName(tr)}` }))];
-  if (current && current !== 'keep' && !cur) opts.push({ value: current, label: t('(track deleted)') });
+  const lists = kind === 'music' ? playlistOptions(game) : [];
+  const opts = [{ value: 'keep', label: t('(don’t change)') }, { value: '', label: t('— Silence —') }, ...lists, ...list.map((tr) => ({ value: tr.id, label: `${trackIcon(tr)} ${trackName(tr)}` }))];
+  if (current && current !== 'keep' && !cur && !lists.some((o) => o.value === current)) opts.push({ value: current, label: t('(track deleted)') });
   return opts;
 }
 
@@ -192,6 +195,171 @@ function SceneCard({ game, scene, onEdit }: { game: GameView; scene: AudioScene;
         />
         <IconButton icon="🗑" title={t('Delete')} onClick={remove} />
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Playlists
+// ---------------------------------------------------------------------------
+/** A playlist being created or edited in PlaylistModal (no id = new). */
+type PlaylistDraft = Partial<AudioPlaylist>;
+
+function PlaylistModal({ game, playlist, onClose }: { game: GameView; playlist: PlaylistDraft; onClose: () => void }) {
+  const isNew = !playlist.id;
+  const [name, setName] = useState(playlist.name || '');
+  const [shuffle, setShuffle] = useState(playlist.shuffle ?? true);
+  const [tags, setTags] = useState<string[]>(playlist.tags || []);
+  const [ids, setIds] = useState<string[]>(playlist.trackIds || []);
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const music = tracksOf(game, 'music');
+  // Tags shown once per label: a built-in tag and a typed one may read the same (« corp » → « corpo »).
+  const byLabel = new Map<string, string[]>();
+  for (const tag of new Set(music.flatMap((tr) => tr.tags || []))) byLabel.set(tagLabel(tag), [...(byLabel.get(tagLabel(tag)) || []), tag]);
+  const tagGroups = [...byLabel].sort((a, b) => compare(a[0], b[0]));
+  const result = playlistTracksOf(game, { id: '', name, trackIds: ids, tags, shuffle });
+  const shown = music.filter((tr) => matches(tr, q));
+  const toggleTags = (group: string[]) => setTags(group.some((g) => tags.includes(g)) ? tags.filter((x) => !group.includes(x)) : [...tags, ...group]);
+  const toggleId = (id: string) => setIds(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+
+  const save = async (e?: FormEvent) => {
+    e?.preventDefault();
+    const clean = name.trim();
+    if (!clean) return toast(t('Give the playlist a name'), 'warn');
+    setBusy(true);
+    try {
+      await send('audio/savePlaylist', { id: playlist.id, name: clean, trackIds: ids, tags, shuffle });
+      toast(isNew ? t('Playlist “{name}” created', { name: clean }) : t('Playlist saved'), 'success');
+      onClose();
+    } catch {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={isNew ? t('New playlist') : t('Edit playlist')} width={620} onClose={onClose}>
+      <form className="col gap-l" onSubmit={save}>
+        <div className="grid-2">
+          <Field label={t('Name')}>
+            <input className="input" value={name} maxLength={80} placeholder={t('e.g. Boss fight')} autoFocus onChange={(e) => setName(e.currentTarget.value)} />
+          </Field>
+          <Field label={t('Order')}>
+            <Toggle value={shuffle} onChange={setShuffle} label={t('Shuffle')} />
+          </Field>
+        </div>
+        <Field label={t('Tags')} hint={t('Every music track with one of these tags is in the playlist, including the ones you add later.')}>
+          {tagGroups.length ? (
+            <div className="row wrap gap-s">
+              {tagGroups.map(([label, group]) => (
+                <button type="button" key={label} className={'audio-chip' + (group.some((g) => tags.includes(g)) ? ' active' : '')} onClick={() => toggleTags(group)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="muted small">{t('No music track has tags yet.')}</span>
+          )}
+        </Field>
+        <Field label={t('Tracks')} hint={t('Picked tracks play first, in the order picked (unless shuffled).')}>
+          <div className="col gap-s">
+            <SearchBox value={q} onChange={setQ} placeholder={t('Filter…')} />
+            <div className="audio-pl-picker">
+              {shown.map((tr) => (
+                <label key={tr.id} className="audio-pl-pick">
+                  <input type="checkbox" checked={ids.includes(tr.id)} onChange={() => toggleId(tr.id)} />
+                  <span className="audio-pl-pick-name">
+                    {trackIcon(tr)} {trackName(tr)}
+                  </span>
+                  {ids.includes(tr.id) && <Badge color="cyan">{ids.indexOf(tr.id) + 1}</Badge>}
+                </label>
+              ))}
+            </div>
+          </div>
+        </Field>
+        <div className="row spread">
+          <span className="muted small">{tn(result.length, '{n} track', '{n} tracks')}</span>
+          <div className="row">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {t('Save')}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PlaylistCard({ game, playlist, onEdit }: { game: GameView; playlist: AudioPlaylist; onEdit: (pl: PlaylistDraft) => void }) {
+  const auto = isAutoPlaylist(playlist.id);
+  const name = playlistName(playlist);
+  const count = playlistTracksOf(game, playlist).length;
+  const active = game.audio?.music?.playlistId === playlist.id;
+  const play = () => send(active ? 'audio/next' : 'audio/playPlaylist', active ? {} : { playlistId: playlist.id }).catch(() => {});
+  const remove = async (e: MouseEvent) => {
+    e.stopPropagation();
+    if (await confirmAction(t('Delete the playlist “{name}”?', { name }))) send('audio/deletePlaylist', { id: playlist.id }).catch(() => {});
+  };
+  return (
+    <div
+      className={'audio-scene audio-playlist' + (active ? ' active' : '')}
+      role="button"
+      tabIndex={0}
+      title={active ? t('Skip to the next track') : t('Play this playlist for everyone')}
+      onClick={play}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          play();
+        }
+      }}
+    >
+      <div className="audio-scene-name" title={name}>
+        {playlistIcon(playlist)} {name}
+      </div>
+      <div className="audio-scene-line">
+        {tn(count, '{n} track', '{n} tracks')}
+        {playlist.shuffle ? ' · 🔀' : ''}
+      </div>
+      <div className="audio-scene-line">{auto ? t('Automatic (tag)') : playlist.tags.length ? t('Tags: {tags}', { tags: playlist.tags.map(tagLabel).join(', ') }) : t('Hand-picked')}</div>
+      <div className="audio-scene-tools">
+        <IconButton
+          icon={auto ? '⧉' : '✎'}
+          title={auto ? t('Make an editable copy') : t('Edit')}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(auto ? { name, tags: [...playlist.tags], trackIds: [], shuffle: true } : playlist);
+          }}
+        />
+        {!auto && <IconButton icon="🗑" title={t('Delete')} onClick={remove} />}
+      </div>
+    </div>
+  );
+}
+
+/** Track playing in the playlist + what comes next (click = jump to it). */
+function UpNext({ game }: { game: GameView }) {
+  const m = game.audio?.music;
+  const pl = findGamePlaylist(game, m?.playlistId);
+  if (!pl || !m) return null;
+  const next = (m.queue || []).map((id) => findTrack(game, id)).filter((x): x is AudioTrack => !!x);
+  return (
+    <div className="audio-upnext">
+      <span className="muted small">{t('Playing “{name}”', { name: playlistName(pl) })}</span>
+      {next.length > 0 && (
+        <>
+          <span className="muted small">· {t('Up next:')}</span>
+          {next.slice(0, 8).map((tr) => (
+            <button key={tr.id} className="audio-chip" title={t('Play this track now')} onClick={() => send('audio/playPlaylist', { playlistId: pl.id, trackId: tr.id }).catch(() => {})}>
+              {trackName(tr)}
+            </button>
+          ))}
+          {next.length > 8 && <span className="muted small">+{next.length - 8}</span>}
+        </>
+      )}
     </div>
   );
 }
@@ -378,6 +546,7 @@ export default function AudioPage({ game }: GameProps) {
   const [q, setQ] = useState('');
   const [sceneEdit, setSceneEdit] = useState<SceneDraft | null>(null);
   const [trackEdit, setTrackEdit] = useState<AudioTrack | null>(null);
+  const [playlistEdit, setPlaylistEdit] = useState<PlaylistDraft | null>(null);
   const [sfxVol, setSfxVol] = useSfxVolume();
   useEffect(
     () => () => {
@@ -411,7 +580,7 @@ export default function AudioPage({ game }: GameProps) {
     setSceneEdit({
       name: '',
       ambient: audio.ambient?.trackId || null,
-      music: audio.music?.trackId || null,
+      music: musicSourceOf(audio),
       mapId: game.scene?.activeMapId || undefined,
     });
 
@@ -443,6 +612,8 @@ export default function AudioPage({ game }: GameProps) {
         </div>
       </div>
 
+      <UpNext game={game} />
+
       <div className="section-title">{t('Scenes')}</div>
       <div className="audio-toolbar">
         <Button small variant="primary" onClick={fromCurrent} title={t('Creates a scene from the ambience and music currently playing')}>
@@ -461,6 +632,31 @@ export default function AudioPage({ game }: GameProps) {
         </div>
       ) : (
         <Empty>{t('No scenes. Start an ambience and some music, then “Scene from current ambience”.')}</Empty>
+      )}
+
+      <div className="section-title">{t('Playlists')}</div>
+      <div className="audio-toolbar">
+        <Button small variant="primary" onClick={() => setPlaylistEdit({ name: '', trackIds: [], tags: [], shuffle: true })}>
+          + {t('New playlist')}
+        </Button>
+        <label className="row gap-s" title={t('Starts when a combat starts; the previous music comes back when it ends')}>
+          <span className="muted small">{t('Combat music')}</span>
+          <Select
+            value={audio.combatMusic || ''}
+            options={[{ value: '', label: t('— Off —') }, ...playlistOptions(game), ...tracksOf(game, 'music').map((tr) => ({ value: tr.id, label: `${trackIcon(tr)} ${trackName(tr)}` }))]}
+            onChange={(v) => send('audio/setOptions', { combatMusic: v || null }).catch(() => {})}
+          />
+        </label>
+        <span className="muted small">{t('Tracks of a playlist follow one another instead of looping. Every music tag is also a playlist.')}</span>
+      </div>
+      {allPlaylists(game).length ? (
+        <div className="audio-scenes">
+          {allPlaylists(game).map((pl) => (
+            <PlaylistCard key={pl.id} game={game} playlist={pl} onEdit={setPlaylistEdit} />
+          ))}
+        </div>
+      ) : (
+        <Empty>{t('No playlists. Tag some music tracks (e.g. “combat”) or create one.')}</Empty>
       )}
 
       <div className="section-title">{t('Library')}</div>
@@ -520,6 +716,7 @@ export default function AudioPage({ game }: GameProps) {
 
       {sceneEdit && <SceneModal game={game} scene={sceneEdit} onClose={() => setSceneEdit(null)} />}
       {trackEdit && <TrackModal track={trackEdit} onClose={() => setTrackEdit(null)} />}
+      {playlistEdit && <PlaylistModal game={game} playlist={playlistEdit} onClose={() => setPlaylistEdit(null)} />}
     </div>
   );
 }
