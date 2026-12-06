@@ -16,7 +16,8 @@ Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delive
 
 `ShopState`, `ShopStore` / `ShopSettings`, `ShopOrder`, `OrderLine`, `AvailTest`, `ShopSpecial`, `ContactSheet` in
 types.ts. Facts the types don't say:
-- `stores`: the table's shops ([below](#several-shops)). Each has its own settings: `open`, `markup` (percent), `sellRate`
+- `street` (where runners shop by default) and `stores` (the table's shops), [below](#the-street-and-shops). Each has
+  its own settings: `open`, `markup` (percent), `sellRate`
   (50: percent of price paid back), `maxAvail` (12), `allowRestricted`, `allowForbidden`, `approval:
   'never'|'restricted'|'always'` (when a purchase needs GM approval), `saleApproval: 'never'|'loot'|'always'` (when a
   resale needs the GM besides `approval: 'always'`: never, looted items only, always), `availTest:
@@ -31,28 +32,35 @@ types.ts. Facts the types don't say:
 - `availTests` (max 300; players see their actors' only); `restored` (historic Chummer upgrades already restored, GM
   view only); `contactSearch` (player view only, below).
 
-## Several shops
+## The street and shops
 
-`state.shop.stores` (max 30, at least one). Older saves had one shop at the top of `state.shop`: `init` moves those fields
-into the first shop, `{ id: 'cabana', name: 'Cabana', tagline }` (the seed deals of `data/seed/shop.json` go to the
-shop with id `cabana`, while it exists).
-- `'shop/createStore' { name, copyFrom? }` (GM) → `{ id }`: a new shop with the settings of `copyFrom` (not its deals,
-  tagline or visibility), else the defaults.
-- `'shop/updateSettings' { storeId?, … }` (GM): the shop's settings plus `name`, `tagline` (shown under the name; seed
-  text is an English key, translated) and `forActorIds` (runners who see it; empty = everyone). `fenceRating` stays
-  table-wide.
-- `'shop/removeStore' { storeId }` (GM): the shop and its deals go, with the open GM deals on them; not the last one.
+Runners shop on **the street** unless they open a shop: `state.shop.street` (`id: 'street'`, name `'Street'`) —
+unknown sources and their contacts, with its own settings (open, markup, rules, sections) and never deals, bundles,
+tagline or visibility. **Shops** (`state.shop.stores`, max 30, possibly none) are places the GM sets up: a deals page
+first (their main page), then only the catalog sections they sell.
+- Older saves: one shop at the top of `state.shop` → the first shop, `{ id: 'cabana', name: 'Cabana', tagline }` (the
+  seed deals of `data/seed/shop.json` go to the shop with id `cabana` while it exists); a save without a street gets
+  one with Cabana's settings (the rules players had).
+- `'shop/createStore' { name }` (GM) → `{ id }`: every section off (the shop sells its deals only until the GM opens
+  sections) and `availTest: 'off'` (it has the stock); the other settings are the defaults.
+- `'shop/updateSettings' { storeId?, … }` (GM; no id or `'street'` = the street): the settings, plus for a shop
+  `name`, `tagline` (seed text is an English key, translated) and `forActorIds` (runners who see it; empty =
+  everyone). `fenceRating` stays table-wide. UI: « All on » / « All off » for the sections.
+- `'shop/removeStore' { storeId }` (GM): a shop and its deals go, with the open GM deals on them; never the street.
   Pending orders keep their `storeId` and are resolved as usual.
-- Players' actions name the shop (`storeId`: `buy`, `availTest`, `sell`, `fence`; GM `give`, `addSpecial`,
-  `proposeTrade`); without one, the first shop the runner sees. `storeOf()` refuses a shop not meant for the runner
-  (« Shop not found »); a closed shop refuses players. Deals belong to one shop: a cart line `special:<id>` resolves in
-  the shop of the order; `updateSpecial` / `removeSpecial` find a deal in any shop. Orders record `storeId`.
-- Player view: only the shops meant for their runners, without `forActorIds` / `removedSeedIds`, deals filtered as
-  before.
-- UI: a shop selector in the title (GM: always, with « + Shop »; players: when they see several), the tagline, the
-  shop's deals tab and Settings (name, tagline, who sees it, remove). The selection is per browser tab
-  (`common.tsx` `useStore` / `currentStore`); carts are per runner **and** shop (the first shop keeps the older key, the
-  actor id). Orders show their shop when the table has several.
+- Actions name where they shop (`storeId`: `buy`, `availTest`, `sell`, `fence`; GM `give`, `proposeTrade`): without one,
+  the street. `storeOf()` refuses a shop not meant for the runner (« Shop not found »); a closed shop refuses players (the
+  street: « No one is selling right now »). Deals belong to one shop (`addSpecial` without `storeId`: the first shop;
+  refused on the street): a cart line `special:<id>` resolves in the shop of the order; `updateSpecial` /
+  `removeSpecial` find a deal in any shop. Orders record `storeId`.
+- Player view: the street, and only the shops meant for their runners, without `forActorIds` / `removedSeedIds`, deals
+  filtered as before.
+- UI: a selector « The street / shops » in the title (GM: always, with « + Shop », which selects the new shop and opens
+  Settings; players: when they see a shop). The street shows the catalog (players: its open sections, martial arts);
+  a shop shows its deals first, then its open sections (players; « Whole catalog » only when one is open), its deals
+  tab and Settings (name, tagline, who sees it, remove). The selection is per browser tab (`common.tsx` `useStore` /
+  `currentStore`); carts are per runner **and** place (the street keeps the older key, the actor id). Orders show
+  where they were placed when the table has shops.
 
 ## Availability test
 

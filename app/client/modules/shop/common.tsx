@@ -168,16 +168,21 @@ export function buyStatus(shop: Partial<ShopSettings> | null | undefined, entry:
 }
 
 // ---------------------------------------------------------------------------
-// Selected shop (state.shop.stores; per browser tab): the storefront, cart, resale and settings follow it.
+// Where the user shops (per browser tab): the street (state.shop.street: unknown sources, contacts) unless a shop
+// (state.shop.stores) is opened. The storefront, cart, resale and settings follow it.
 // ---------------------------------------------------------------------------
-/** The shop of older carts (kept under the actor id alone). */
-const FIRST_STORE = 'cabana';
+export const STREET_ID = 'street';
+export const isStreet = (st: { id?: string } | null | undefined): boolean => !st || st.id === STREET_ID;
 let storeSel = '';
-/** The selected shop among the ones this user sees (else the first one). */
+/** The selected shop among the ones this user sees, else the street. */
 export function currentStore(game: Pick<GameView, 'shop'>): ShopStore | null {
-  const stores = game.shop?.stores || [];
-  return stores.find((st) => st.id === storeSel) || stores[0] || null;
+  return (game.shop?.stores || []).find((st) => st.id === storeSel) || game.shop?.street || null;
 }
+/** A shop's name in a sentence (« Sell to {shop} »); the street: « a buyer ». */
+export const storeName = (st: { id?: string; name?: string } | null | undefined): string => (isStreet(st) ? t('a buyer') : st!.name || '');
+/** « {shop} can’t be reached right now. » — the street: no one is selling. */
+export const closedText = (st: { id?: string; name?: string } | null | undefined): string =>
+  isStreet(st) ? t('No one is selling right now.') : t('{shop} can’t be reached right now.', { shop: st!.name || '' });
 /** Id of the selected shop for actions ('shop/buy', 'shop/sell'…; '' = the server's default, the first shop). */
 export const selectedStoreId = (): string => storeSel;
 export function setStoreId(id: string) {
@@ -197,8 +202,8 @@ export function useStore(game: Pick<GameView, 'shop'>): ShopStore | null {
   }, []);
   return currentStore(game);
 }
-/** Cart key of an actor in the selected shop. */
-const cartKey = (actorId: string): string => (!storeSel || storeSel === FIRST_STORE ? actorId : `${actorId}@${storeSel}`);
+/** Cart key of an actor where they shop (the street keeps the older key, the actor id). */
+const cartKey = (actorId: string): string => (!storeSel || storeSel === STREET_ID ? actorId : `${actorId}@${storeSel}`);
 
 // ---------------------------------------------------------------------------
 // Cart store (per actor and shop, kept in localStorage so it survives tab switches and reloads)

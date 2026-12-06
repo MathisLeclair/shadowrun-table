@@ -2587,7 +2587,7 @@ export interface ShopSettings {
   removedSeedIds?: string[];
 }
 
-/** A shop of the table: the GM creates, renames and removes them (at least one stays). The first one is Cabana. */
+/** A shop of the table: the GM creates, renames and removes them. Cabana is the first one of older tables. */
 export interface ShopStore extends ShopSettings {
   id: string;
   name: string;
@@ -2599,7 +2599,12 @@ export interface ShopStore extends ShopSettings {
 
 /** `state.shop`. */
 export interface ShopState {
-  /** The shops (players see the ones meant for their runners). */
+  /**
+   * The street: shopping with no shop — unknown sources and the runner's contacts (id 'street', name 'Street'). Its own
+   * settings; never deals, bundles, tagline or visibility. What players use unless they open a shop.
+   */
+  street: ShopStore;
+  /** The shops (players see the ones meant for their runners); there may be none. */
   stores: ShopStore[];
   orders: ShopOrder[];
   availTests: AvailTest[];

@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Button, IconButton, Badge, Empty, SearchBox, Select, Toggle, Modal } from '../../lib/ui.tsx';
 import { toast } from '../../lib/ui-store.ts';
 import { t, tn, tk, compare, skillLabel, getLang } from '../../lib/i18n.ts';
-import { STORE_SECTIONS, UPGRADE_FILES, fold } from './rules.ts';
-import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useMedia, useMartialCatalog, currentStore } from './common.tsx';
+import { STORE_SECTIONS, UPGRADE_FILES, SHOP_FILES, fold } from './rules.ts';
+import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useMedia, useMartialCatalog, currentStore, closedText, STREET_ID, isStreet } from './common.tsx';
 import { skillIndex, entrySkills, actorSkillRatings, skillOptions, matchSkill, NO_SKILL } from './skills.ts';
 import ItemDetail from './ItemDetail.tsx';
 import MartialArts from './MartialArts.tsx';
@@ -23,8 +23,8 @@ interface Filters {
   maxPrice: string;
 }
 // Remember the view between tab switches (module-level, per browser tab).
-const memo: { section: string | null; category: string; sort: string; search: string } & Filters = {
-  section: null,
+const memo: { sectionBy: Record<string, string>; category: string; sort: string; search: string } & Filters = {
+  sectionBy: {},
   category: '',
   sort: 'name',
   search: '',
@@ -99,18 +99,23 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   const specials = shop.specials || [];
   const martial = useMartialCatalog<CatalogEntry<'martialarts'>>();
 
+  // The street: the catalog. A shop: its deals page first (its main page), then the sections it sells (players).
+  const street = isStreet(shop);
   const sections = useMemo(() => {
     const list: Section[] = [];
-    if (specials.length || isGM) list.push({ id: 'specials', label: t('{shop}’s deals', { shop: shop.name || '' }), icon: '★', files: [] });
+    if (!street) list.push({ id: 'specials', label: t('{shop}’s deals', { shop: shop.name || '' }), icon: '★', files: [] });
+    const open = (f: string) => shop.categories?.[f as keyof ShopStore['categories']] !== false;
     for (const s of STORE_SECTIONS as Section[]) {
-      if (!isGM && s.files.length && s.files.every((f) => shop.categories?.[f as keyof ShopStore['categories']] === false)) continue;
+      if (!isGM && s.files.length && !s.files.some(open)) continue;
+      if (!isGM && !street && !s.files.length) continue; // martial arts: learned on the street (training)
       list.push(s);
     }
-    list.push({ id: 'all', label: tk('Whole catalog'), icon: '⌕', files: [] });
+    if (isGM || (SHOP_FILES as string[]).some(open)) list.push({ id: 'all', label: tk('Whole catalog'), icon: '⌕', files: [] });
     return list;
-  }, [specials.length, isGM, shop.categories, shop.name]);
+  }, [street, isGM, shop.categories, shop.name]);
 
-  const [section, setSectionRaw] = useState<string>(memo.section && sections.some((s) => s.id === memo.section) ? memo.section : sections[0]?.id || 'weapons');
+  const remembered = memo.sectionBy[shop.id || STREET_ID];
+  const [section, setSectionRaw] = useState<string>(remembered && sections.some((s) => s.id === remembered) ? remembered : sections[0]?.id || 'weapons');
   const [categoryRaw, setCategoryRaw] = useState(memo.category);
   const [sort, setSortRaw] = useState(memo.sort);
   const [search, setSearchRaw] = useState(memo.search);
@@ -121,7 +126,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   const [skillPrefRaw, setSkillPrefRaw] = useState(() => skillPref(section));
 
   const setSection = (s: string) => {
-    memo.section = s;
+    memo.sectionBy[shop.id || STREET_ID] = s;
     memo.category = '';
     setSectionRaw(s);
     setCategoryRaw('');
@@ -462,7 +467,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
       {sidebar}
       <div className="shop-main">
         {toolbar}
-        {!shop.open && !isGM && <div className="shop-closed">{t('{shop} can’t be reached right now. You can browse the catalog, but not order.', { shop: shop.name || '' })}</div>}
+        {!shop.open && !isGM && <div className="shop-closed">{closedText(shop)} {t('You can browse the catalog, but not order.')}</div>}
         {list}
         {pager}
       </div>
