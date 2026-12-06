@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { syncAudio, playSfx, stopAllSfx, unlock, useAudioState, tryEarlyUnlock } from './audio-core.ts';
+import { syncAudio, playSfx, stopAllSfx, unlock, useAudioState, tryEarlyUnlock, onTrackEnded, currentMusic } from './audio-core.ts';
 import { LocalVolume, trackLabel, lsGet, lsSet } from './widgets.tsx';
 import { t } from '../../lib/i18n.ts';
 import type { GameView } from '../../../shared/types.ts';
@@ -37,6 +37,43 @@ function useAutoScene(game: GameView | null | undefined) {
       () => {}
     );
   }, [mapId]);
+}
+
+/**
+ * Playlist tracks play once: when one ends here, tell the server so it moves on. The GM's device reports at
+ * once; players' devices wait a little and report only if nobody did (the server keeps the first report).
+ */
+function useTrackEndReports(isGM: boolean) {
+  useEffect(() => {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const report = (trackId: string, startedAt: number) => send('audio/trackEnded', { trackId, startedAt }, { silent: true }).catch(() => {});
+    onTrackEnded((trackId, startedAt) => {
+      if (isGM) return void report(trackId, startedAt);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        const cur = currentMusic();
+        if (cur && cur.trackId === trackId && cur.startedAt === startedAt) report(trackId, startedAt);
+      }, 2500 + Math.random() * 1500);
+      timers.add(timer);
+    });
+    return () => {
+      onTrackEnded(null);
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [isGM]);
+}
+
+/** GM only: when a combat starts / ends, start the combat music / restore the previous one (if set). */
+function useCombatMusic(game: GameView | null | undefined) {
+  const isGM = game?.me?.role === 'gm';
+  const active = !!game?.combat?.active;
+  const prev = useRef(active);
+  useEffect(() => {
+    if (prev.current === active) return;
+    prev.current = active;
+    if (!isGM || !game?.audio?.combatMusic) return;
+    send('audio/combatMusic', { active }, { silent: true }).catch(() => {});
+  }, [active]);
 }
 
 function PlayerControl({ game, st }: { game: GameView; st: AudioUiState }) {
@@ -106,6 +143,8 @@ export default function AudioEngine({ game }: GameProps) {
   );
   useServerEvent('audio-stop', () => stopAllSfx(), []);
   useAutoScene(game);
+  useCombatMusic(game);
+  useTrackEndReports(game?.me?.role === 'gm');
 
   if (!st.supported || !game) return null;
   if (!st.unlocked) {

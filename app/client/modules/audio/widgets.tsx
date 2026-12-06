@@ -5,8 +5,9 @@ import { send } from '../../lib/net.ts';
 import { throttle } from './theory.ts';
 import { AMBIENT_PRESETS, MUSIC_PRESETS, SFX_PRESETS, trackIcon, presetMeta } from './catalog.ts';
 import { useAudioState, setLocalVolume, setMuted, unlock } from './audio-core.ts';
+import { autoPlaylists, findPlaylist, isAutoPlaylist, playlistTracks } from './playlists.ts';
 import { t, tIfKnown, compare } from '../../lib/i18n.ts';
-import type { AudioChannel, AudioScene, AudioState, AudioTrack, GameView, TrackKind } from '../../../shared/types.ts';
+import type { AudioChannel, AudioPlaylist, AudioScene, AudioState, AudioTrack, GameView, TrackKind } from '../../../shared/types.ts';
 
 /** A channel of game.audio that plays loops. */
 export type Channel = 'ambient' | 'music';
@@ -70,11 +71,53 @@ export function trackLabel(game: GameView | null | undefined, id: string | null 
   return tr ? `${trackIcon(tr)} ${trackName(tr)}` : null;
 }
 
-/** Human label of a scene channel value ('keep' | null | trackId). */
+// ---------------------------------------------------------------------------
+// Playlists
+// ---------------------------------------------------------------------------
+/** GM playlists first (by name), then the automatic ones (one per music tag). */
+export function allPlaylists(game: GameView | null | undefined): AudioPlaylist[] {
+  const audio = game?.audio;
+  if (!audio) return [];
+  const own = [...(audio.playlists || [])].sort((a, b) => compare(a.name, b.name));
+  return [...own, ...autoPlaylists(audio)];
+}
+
+/** Display name of a playlist: automatic ones are named after their (translated) tag. */
+export function playlistName(pl: AudioPlaylist | null | undefined): string {
+  if (!pl) return '';
+  return isAutoPlaylist(pl.id) ? tagLabel(pl.tags[0] || pl.name) : pl.name;
+}
+
+export const playlistIcon = (pl: AudioPlaylist | null | undefined): string => (pl && isAutoPlaylist(pl.id) ? '🏷️' : '🎶');
+
+export function findGamePlaylist(game: GameView | null | undefined, id: string | null | undefined): AudioPlaylist | null {
+  return game?.audio ? findPlaylist(game.audio, id) : null;
+}
+
+export function playlistTracksOf(game: GameView | null | undefined, pl: AudioPlaylist | null | undefined): AudioTrack[] {
+  return game?.audio ? playlistTracks(game.audio, pl) : [];
+}
+
+/** Label of a music source (playlist or track id), or null if it exists no more. */
+export function musicSourceLabel(game: GameView | null | undefined, id: string | null | undefined): string | null {
+  const pl = findGamePlaylist(game, id);
+  if (pl) return isAutoPlaylist(pl.id) && !playlistTracksOf(game, pl).length ? null : `${playlistIcon(pl)} ${playlistName(pl)}`;
+  return trackLabel(game, id);
+}
+
+/** What the music channel plays, as a scene value: the playlist id, else the track id. */
+export const musicSourceOf = (audio: AudioState | null | undefined): string | null => audio?.music?.playlistId || audio?.music?.trackId || null;
+
+/** <Select> options of the playlists, for a music source picker. */
+export function playlistOptions(game: GameView) {
+  return allPlaylists(game).map((pl) => ({ value: pl.id, label: `${playlistIcon(pl)} ${t('Playlist: {name}', { name: playlistName(pl) })}` }));
+}
+
+/** Human label of a scene channel value ('keep' | null | trackId | music playlist id). */
 export function sceneValueLabel(game: GameView, v: string | null | undefined): string {
   if (v === 'keep' || v === undefined) return t('unchanged');
   if (!v) return t('silence');
-  return trackLabel(game, v) || t('track deleted');
+  return musicSourceLabel(game, v) || t('track deleted');
 }
 
 /** True if the scene's channels match what is playing now. */
@@ -85,7 +128,8 @@ export function sceneIsActive(scene: AudioScene, audio: AudioState | null | unde
     const v = scene[ch];
     if (v === 'keep' || v === undefined) continue;
     touched++;
-    if ((v || null) !== (audio[ch]?.trackId || null)) return false;
+    const now = ch === 'music' ? musicSourceOf(audio) : audio[ch]?.trackId || null;
+    if ((v || null) !== now) return false;
   }
   return touched > 0;
 }
@@ -96,7 +140,11 @@ export function channelOptions(game: GameView, channel: Channel) {
   const list = tracksOf(game, kind);
   const cur = findTrack(game, game?.audio?.[channel]?.trackId);
   if (cur && !list.includes(cur)) list.unshift(cur);
-  return [{ value: '', label: t('— Silence —') }, ...list.map((tr) => ({ value: tr.id, label: `${trackIcon(tr)} ${trackName(tr)}` }))];
+  return [
+    { value: '', label: t('— Silence —') },
+    ...(channel === 'music' ? playlistOptions(game) : []),
+    ...list.map((tr) => ({ value: tr.id, label: `${trackIcon(tr)} ${trackName(tr)}` })),
+  ];
 }
 
 export function setChannelTrack(channel: Channel, trackId: string | null | undefined) {
@@ -234,10 +282,11 @@ interface ChannelControlProps {
   label: ReactNode;
   compact?: boolean;
 }
-/** Channel row: select + stop + volume. */
+/** Channel row: select + stop + volume (music in a playlist: + the track playing, previous / next). */
 export function ChannelControl({ game, channel, label, compact }: ChannelControlProps) {
   const ch: Partial<AudioChannel> = game.audio?.[channel] || {};
-  const current = ch.trackId || '';
+  const playlist = channel === 'music' && ch.playlistId ? ch.playlistId : null;
+  const current = playlist || ch.trackId || '';
   return (
     <div className={'audio-channel' + (compact ? ' compact' : '') + (current ? ' on' : '')}>
       <div className="audio-channel-head">
@@ -254,6 +303,15 @@ export function ChannelControl({ game, channel, label, compact }: ChannelControl
         <Select className="audio-channel-select" value={current} options={channelOptions(game, channel)} onChange={(v) => setChannelTrack(channel, v)} />
         <IconButton icon="■" title={t('Stop')} disabled={!current} onClick={() => setChannelTrack(channel, null)} />
       </div>
+      {playlist && (
+        <div className="audio-channel-row audio-playing">
+          <IconButton icon="⏮" title={t('Previous track')} onClick={() => send('audio/prev').catch(() => {})} />
+          <span className="audio-playing-name" title={trackLabel(game, ch.trackId) || ''}>
+            {trackLabel(game, ch.trackId) || '—'}
+          </span>
+          <IconButton icon="⏭" title={t('Next track')} onClick={() => send('audio/next').catch(() => {})} />
+        </div>
+      )}
       <VolumeSlider value={ch.volume ?? 0.5} onChange={(v) => sendVolume(channel, v)} title={channel === 'music' ? t('Music volume (for everyone)') : t('Ambience volume (for everyone)')} />
     </div>
   );

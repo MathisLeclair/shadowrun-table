@@ -2,16 +2,22 @@
 // Built-in tracks are procedurally synthesized in the browser (client/modules/audio/*); the GM can add
 // uploaded files (source 'url'). See ARCHITECTURE.md > Audio.
 import { builtinTracks, SFX_IDS, TRACK_KINDS } from '../../client/modules/audio/catalog.ts';
-import type { ActionContext, AudioChannel, AudioScene, AudioState, AudioTrack, ServerEvents, ServerModule, TableState, TrackKind } from '../../shared/types.ts';
+import { findPlaylist, isAutoPlaylist, nextRound, playlistTracks } from '../../client/modules/audio/playlists.ts';
+import type { ActionContext, AudioChannel, AudioPlaylist, AudioScene, AudioState, AudioTrack, ServerEvents, ServerModule, TableState, TrackKind } from '../../shared/types.ts';
 
 type ChannelName = 'ambient' | 'music';
-/** `state.audio` after ensureSlice(): scenes and autoScenes always exist on the server. */
-type AudioSlice = AudioState & { scenes: AudioScene[]; autoScenes: boolean };
+/** `state.audio` after ensureSlice(): scenes, playlists and autoScenes always exist on the server. */
+type AudioSlice = AudioState & { scenes: AudioScene[]; autoScenes: boolean; playlists: AudioPlaylist[] };
 
 const CHANNELS: ChannelName[] = ['ambient', 'music'];
 const DEFAULTS = { master: 0.8, ambient: 0.5, music: 0.4 };
 const MAX_TRACKS = 400;
 const MAX_SCENES = 200;
+const MAX_PLAYLISTS = 100;
+const MAX_PLAYLIST_TRACKS = 300;
+const MAX_HISTORY = 30;
+/** A « track ended » report this soon after the track started is ignored (stale or spammed reports). */
+const MIN_PLAY_MS = 4000;
 
 const str = (v: unknown, max = 80): string => String(v ?? '').trim().slice(0, max);
 const vol = (v: unknown, fallback: number): number => {
@@ -30,7 +36,14 @@ function ensureSlice(state: TableState): AudioSlice {
   }
   a.tracks = Array.isArray(a.tracks) ? a.tracks.filter((t) => t && typeof t.id === 'string') : [];
   a.scenes = Array.isArray(a.scenes) ? a.scenes.filter((s) => s && typeof s.id === 'string') : [];
+  a.playlists = Array.isArray(a.playlists) ? a.playlists.filter((p) => p && typeof p.id === 'string') : [];
   if (typeof a.autoScenes !== 'boolean') a.autoScenes = true;
+  const m = a.music;
+  if (typeof m.playlistId !== 'string' || !m.playlistId) {
+    delete m.playlistId;
+    delete m.queue;
+    delete m.history;
+  }
   return a;
 }
 
@@ -59,12 +72,88 @@ function resolveLoopTrack(ctx: ActionContext, audio: AudioState, id: unknown, ch
 function setChannel(ctx: ActionContext, audio: AudioState, channel: ChannelName, id: unknown): string | null {
   const t = resolveLoopTrack(ctx, audio, id, channel);
   const c = audio[channel];
+  if (channel === 'music') clearPlaylist(c);
   const next = t ? t.id : null;
   if (c.trackId !== next) {
     c.trackId = next;
     c.startedAt = next ? ctx.now : 0;
   }
   return next;
+}
+
+// ---------------------------------------------------------------------------
+// Playlists (music channel): the server keeps the queue; a client reports when the current track ends.
+// ---------------------------------------------------------------------------
+function clearPlaylist(c: AudioChannel): void {
+  delete c.playlistId;
+  delete c.queue;
+  delete c.history;
+}
+
+/** What the music channel plays, as a scene / option value: the playlist id, else the track id. */
+const musicSource = (audio: AudioState): string | null => audio.music.playlistId || audio.music.trackId || null;
+
+/** Put `id` on the music channel now (always restarts, even the same track: playlists don't loop). */
+function playInPlaylist(ctx: ActionContext, audio: AudioState, id: string, queue: string[], remember = true): string {
+  const m = audio.music;
+  if (remember && m.trackId) m.history = [...(m.history || []), m.trackId].slice(-MAX_HISTORY);
+  m.trackId = id;
+  m.startedAt = ctx.now;
+  m.queue = queue;
+  return id;
+}
+
+/** Start a playlist (from `firstTrackId` when given and in it). */
+function startPlaylist(ctx: ActionContext, audio: AudioState, pl: AudioPlaylist, firstTrackId?: unknown): string {
+  const ids = playlistTracks(audio, pl).map((t) => t.id);
+  if (!ids.length) ctx.fail('This playlist has no music track');
+  const m = audio.music;
+  let order: string[];
+  if (typeof firstTrackId === 'string' && ids.includes(firstTrackId)) {
+    const rest = ids.filter((x) => x !== firstTrackId);
+    order = [firstTrackId, ...(pl.shuffle ? nextRound(rest, true) : ids.slice(ids.indexOf(firstTrackId) + 1))];
+  } else {
+    order = nextRound(ids, pl.shuffle, m.trackId);
+  }
+  m.playlistId = pl.id;
+  m.history = [];
+  return playInPlaylist(ctx, audio, order[0], order.slice(1), false);
+}
+
+/** Next track of the playing playlist (a new round when the queue is empty). Silence if it has no track left. */
+function advancePlaylist(ctx: ActionContext, audio: AudioState): string | null {
+  const m = audio.music;
+  const pl = findPlaylist(audio, m.playlistId);
+  const ids = playlistTracks(audio, pl).map((t) => t.id);
+  if (!pl || !ids.length) {
+    clearPlaylist(m);
+    m.trackId = null;
+    m.startedAt = 0;
+    return null;
+  }
+  let queue = (m.queue || []).filter((id) => ids.includes(id));
+  if (!queue.length) queue = nextRound(ids, pl.shuffle, m.trackId);
+  return playInPlaylist(ctx, audio, queue[0], queue.slice(1));
+}
+
+/** Music channel value: a playlist id (custom or 'tag:…') starts that playlist, anything else is a track. */
+function setMusicSource(ctx: ActionContext, audio: AudioState, id: unknown): string | null {
+  const pl = findPlaylist(audio, id);
+  if (pl) {
+    if (audio.music.playlistId === pl.id && audio.music.trackId) return pl.id; // already playing it
+    startPlaylist(ctx, audio, pl);
+    return pl.id;
+  }
+  return setChannel(ctx, audio, 'music', id);
+}
+
+function musicSourceExists(audio: AudioState, v: unknown): boolean {
+  return !!(findTrack(audio, v) || (findPlaylist(audio, v) && (!isAutoPlaylist(v) || playlistTracks(audio, findPlaylist(audio, v)).length)));
+}
+
+function cleanIds(ids: unknown, max: number): string[] {
+  if (!Array.isArray(ids)) return [];
+  return [...new Set(ids.filter((x) => typeof x === 'string' && x).map((x) => String(x).slice(0, 120)))].slice(0, max);
 }
 
 function cleanUrl(ctx: ActionContext, url: unknown): string {
@@ -82,6 +171,7 @@ function cleanTags(tags: unknown): string[] {
 function sceneValue(ctx: ActionContext, audio: AudioState, v: unknown, channel: ChannelName): string | null {
   if (v === 'keep') return 'keep';
   if (v === null || v === undefined || v === '') return null;
+  if (channel === 'music' && findPlaylist(audio, v)) return String(v);
   return resolveLoopTrack(ctx, audio, v, channel)!.id;
 }
 
@@ -139,6 +229,26 @@ interface ScenePayload {
 }
 interface OptionsPayload {
   autoScenes?: boolean;
+  /** Track or playlist id, or null (off). */
+  combatMusic?: string | null;
+}
+interface SavePlaylistPayload {
+  id?: string;
+  name?: string;
+  trackIds?: string[];
+  tags?: string[];
+  shuffle?: boolean;
+}
+interface PlayPlaylistPayload {
+  playlistId?: string;
+  trackId?: string;
+}
+interface TrackEndedPayload {
+  trackId?: string;
+  startedAt?: number;
+}
+interface CombatMusicPayload {
+  active?: boolean;
 }
 
 const mod: ServerModule = {
@@ -195,9 +305,10 @@ const mod: ServerModule = {
         return setChannel(ctx, ensureSlice(ctx.state), 'ambient', trackId);
       },
     },
+    // { trackId | null } — a track, a built-in preset id, or a playlist id (custom or 'tag:<tag>').
     'audio/setMusic': {
       handler(ctx: ActionContext, { trackId = null }: TrackIdPayload = {}) {
-        return setChannel(ctx, ensureSlice(ctx.state), 'music', trackId);
+        return setMusicSource(ctx, ensureSlice(ctx.state), trackId);
       },
     },
     // { channel: 'master'|'ambient'|'music', volume: 0..1 }
@@ -269,8 +380,13 @@ const mod: ServerModule = {
         if (!t) return ctx.fail('Track not found');
         if (t.source !== 'url') ctx.fail('Built-in tracks cannot be deleted');
         a.tracks = a.tracks.filter((x) => x.id !== id);
+        for (const p of a.playlists) p.trackIds = p.trackIds.filter((x) => x !== id);
+        if (a.music.queue) a.music.queue = a.music.queue.filter((x) => x !== id);
+        if (a.music.history) a.music.history = a.music.history.filter((x) => x !== id);
+        if (a.music.playlistId && a.music.trackId === id) advancePlaylist(ctx, a);
         for (const ch of CHANNELS) if (a[ch].trackId === id) a[ch].trackId = null;
         for (const s of a.scenes) for (const ch of CHANNELS) if (s[ch] === id) s[ch] = null;
+        if (a.combatMusic === id) a.combatMusic = null;
       },
     },
     // { id? (update), name, ambient?, music?, mapId?, ambientVolume?, musicVolume? }
@@ -282,7 +398,7 @@ const mod: ServerModule = {
         if (p.id && !scene) ctx.fail('Scene not found');
         if (!scene) {
           if (a.scenes.length >= MAX_SCENES) ctx.fail('Too many scenes');
-          scene = { id: ctx.uid('scn'), name: '', ambient: a.ambient.trackId, music: a.music.trackId };
+          scene = { id: ctx.uid('scn'), name: '', ambient: a.ambient.trackId, music: musicSource(a) };
           a.scenes.push(scene);
           if (!str(p.name)) p = { ...p, name: ctx.t('New scene') }; // stored in the table language
         }
@@ -307,8 +423,8 @@ const mod: ServerModule = {
         const s = findScene(ctx, a, sceneId);
         for (const ch of CHANNELS) {
           if (s[ch] === 'keep' || s[ch] === undefined) continue;
-          const exists = s[ch] === null || findTrack(a, s[ch]);
-          setChannel(ctx, a, ch, exists ? s[ch] : null);
+          if (ch === 'music') setMusicSource(ctx, a, musicSourceExists(a, s.music) ? s.music : null);
+          else setChannel(ctx, a, ch, s[ch] === null || findTrack(a, s[ch]) ? s[ch] : null);
         }
         if (Number.isFinite(s.ambientVolume)) a.ambient.volume = vol(s.ambientVolume, a.ambient.volume);
         if (Number.isFinite(s.musicVolume)) a.music.volume = vol(s.musicVolume, a.music.volume);
@@ -330,14 +446,127 @@ const mod: ServerModule = {
           a[ch].trackId = null;
           a[ch].startedAt = 0;
         }
+        clearPlaylist(a.music);
+        delete a.resumeMusic;
         ctx.emitTo('all', 'audio-stop', {});
       },
     },
-    // { autoScenes: bool } — apply the scene linked to a map when it becomes the active map (GM client).
+    // { autoScenes?: bool, combatMusic?: id | null }
+    //   autoScenes: apply the scene linked to a map when it becomes the active map (GM client).
+    //   combatMusic: track or playlist started when a combat starts (see audio/combatMusic).
     'audio/setOptions': {
-      handler(ctx: ActionContext, { autoScenes }: OptionsPayload = {}) {
+      handler(ctx: ActionContext, { autoScenes, combatMusic }: OptionsPayload = {}) {
         const a = ensureSlice(ctx.state);
         if (autoScenes !== undefined) a.autoScenes = !!autoScenes;
+        if (combatMusic !== undefined) {
+          if (combatMusic === null || combatMusic === '') a.combatMusic = null;
+          else if (!findTrack(a, combatMusic) && !findPlaylist(a, combatMusic)) ctx.fail('Track not found');
+          else if (findTrack(a, combatMusic)?.kind === 'sfx') ctx.fail('A sound effect cannot loop');
+          else a.combatMusic = String(combatMusic);
+        }
+      },
+    },
+
+    // { id? (update), name, trackIds?, tags?, shuffle? } — music tracks only.
+    'audio/savePlaylist': {
+      handler(ctx: ActionContext, p: SavePlaylistPayload = {}) {
+        const a = ensureSlice(ctx.state);
+        let pl = p.id ? a.playlists.find((x) => x.id === p.id) : null;
+        if (p.id && !pl) ctx.fail('Playlist not found');
+        if (!pl) {
+          if (a.playlists.length >= MAX_PLAYLISTS) ctx.fail('Too many playlists');
+          pl = { id: ctx.uid('pl'), name: str(p.name) || ctx.t('New playlist'), trackIds: [], tags: [], shuffle: true };
+          a.playlists.push(pl);
+        }
+        if (p.name !== undefined) pl.name = str(p.name) || pl.name;
+        if (p.trackIds !== undefined) {
+          const ids = cleanIds(p.trackIds, MAX_PLAYLIST_TRACKS);
+          for (const id of ids) if (findTrack(a, id)?.kind !== 'music') ctx.fail('Only music tracks go in a playlist');
+          pl.trackIds = ids;
+        }
+        if (p.tags !== undefined) pl.tags = cleanTags(p.tags);
+        if (p.shuffle !== undefined) pl.shuffle = !!p.shuffle;
+        return pl.id;
+      },
+    },
+    // { id } — the music keeps playing its current track (as a loop); scenes using it fall silent.
+    'audio/deletePlaylist': {
+      handler(ctx: ActionContext, { id }: IdPayload = {}) {
+        const a = ensureSlice(ctx.state);
+        if (!a.playlists.some((x) => x.id === id)) ctx.fail('Playlist not found');
+        a.playlists = a.playlists.filter((x) => x.id !== id);
+        if (a.music.playlistId === id) clearPlaylist(a.music);
+        for (const s of a.scenes) if (s.music === id) s.music = null;
+        if (a.combatMusic === id) a.combatMusic = null;
+        if (a.resumeMusic === id) a.resumeMusic = null;
+      },
+    },
+    // { playlistId, trackId? } — (re)start a playlist, from one of its tracks if given.
+    'audio/playPlaylist': {
+      handler(ctx: ActionContext, { playlistId, trackId }: PlayPlaylistPayload = {}) {
+        const a = ensureSlice(ctx.state);
+        const pl = findPlaylist(a, playlistId);
+        if (!pl) return ctx.fail('Playlist not found');
+        return startPlaylist(ctx, a, pl, trackId);
+      },
+    },
+    // Skip to the next track of the playing playlist.
+    'audio/next': {
+      handler(ctx: ActionContext) {
+        const a = ensureSlice(ctx.state);
+        if (!a.music.playlistId) ctx.fail('No playlist is playing');
+        return advancePlaylist(ctx, a);
+      },
+    },
+    // Back to the previous track of the playing playlist (the current one goes back to the front of the queue).
+    'audio/prev': {
+      handler(ctx: ActionContext) {
+        const a = ensureSlice(ctx.state);
+        const m = a.music;
+        if (!m.playlistId) ctx.fail('No playlist is playing');
+        const history = (m.history || []).filter((id) => findTrack(a, id)?.kind === 'music');
+        const prev = history.pop();
+        if (!prev) {
+          if (m.trackId) m.startedAt = ctx.now; // nothing before: restart the current track
+          return m.trackId;
+        }
+        const queue = m.trackId ? [m.trackId, ...(m.queue || [])] : m.queue || [];
+        playInPlaylist(ctx, a, prev, queue, false);
+        m.history = history;
+        return prev;
+      },
+    },
+    // { trackId, startedAt } — any device: the playlist track it was playing has ended. Only the first report
+    // for the current track counts (the others no longer match).
+    'audio/trackEnded': {
+      role: 'any',
+      handler(ctx: ActionContext, { trackId, startedAt }: TrackEndedPayload = {}) {
+        const a = ensureSlice(ctx.state);
+        const m = a.music;
+        if (!m.playlistId || !m.trackId || m.trackId !== trackId || m.startedAt !== Number(startedAt)) return null;
+        if (ctx.now - m.startedAt < MIN_PLAY_MS) return null;
+        return advancePlaylist(ctx, a);
+      },
+    },
+    // { active } — sent by the GM's client when a combat starts / ends. Start: play `combatMusic` and remember
+    // what was playing. End: restore it, unless the GM changed the music during the fight.
+    'audio/combatMusic': {
+      handler(ctx: ActionContext, { active }: CombatMusicPayload = {}) {
+        const a = ensureSlice(ctx.state);
+        const target = a.combatMusic;
+        if (!target || !musicSourceExists(a, target)) return null;
+        if (active) {
+          if (musicSource(a) === target) return target; // already on (a second GM tab, or chosen by hand)
+          a.resumeMusic = musicSource(a);
+          return setMusicSource(ctx, a, target);
+        }
+        if (a.resumeMusic === undefined || musicSource(a) !== target) {
+          delete a.resumeMusic;
+          return null;
+        }
+        const back = a.resumeMusic;
+        delete a.resumeMusic;
+        return setMusicSource(ctx, a, back && musicSourceExists(a, back) ? back : null);
       },
     },
   },
@@ -347,10 +576,11 @@ const mod: ServerModule = {
     const a = view.audio;
     if (!a) return;
     const playing = new Set([a.ambient?.trackId, a.music?.trackId].filter(Boolean));
+    const { queue: _q, history: _h, ...music } = a.music || ({} as AudioChannel);
     view.audio = {
       master: a.master,
       ambient: a.ambient,
-      music: a.music,
+      music,
       tracks: (a.tracks || [])
         .filter((t) => playing.has(t.id) || (t.kind === 'sfx' && t.source === 'url'))
         .map(({ id, name, kind, source, preset, url, volume }) => ({ id, name, kind, source, preset, url, volume })),

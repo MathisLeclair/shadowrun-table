@@ -138,3 +138,12 @@
 
 /* Phone: above the bottom tab bar (core/phone.css). */
 @media (max-width: 900px) { .audio-unlock, .audio-float { bottom: calc(var(--pnav-b) + 10px); } }
+
+/* Playlists */
+.audio-playing { font-size: 12px; }
+.audio-playing-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cyan); text-align: center; }
+.audio-upnext { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.audio-pl-picker { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.audio-pl-pick { display: flex; align-items: center; gap: 8px; padding: 3px 6px; cursor: pointer; border-radius: 4px; }
+.audio-pl-pick:hover { background: #ffffff0d; }
+.audio-pl-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
