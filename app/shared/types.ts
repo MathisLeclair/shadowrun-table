@@ -2202,6 +2202,33 @@ export interface ShopSpecial {
   stats?: CatalogStats;
 }
 
+/** One item of a bundle: a catalog ref (or 'special:<id>') like a cart line, without upgrade targets. */
+export interface ShopBundleItem {
+  ref: string;
+  qty: number;
+  rating?: number | null;
+  grade?: WareGrade;
+  /** Name when saved (display; the server prices from the ref). */
+  name?: string;
+}
+
+/**
+ * A GM bundle in a shop (`shop.stores[].bundles`): several items sold together, at a fixed price or a % off their sum.
+ * Bought at once (no availability test, no approval: the GM made it available), stock optional.
+ */
+export interface ShopBundle {
+  id: string;
+  name: string;
+  notes?: string;
+  items: ShopBundleItem[];
+  price: { kind: 'fixed' | 'percent'; value: number };
+  /** null = unlimited. */
+  stock: number | null;
+  hidden?: boolean;
+  /** Reserved for these runners. */
+  forActorIds?: ActorId[];
+}
+
 /** Availability test claimed by an order line. */
 export interface OrderLineAvailTest {
   id: string;
@@ -2297,6 +2324,10 @@ export interface ShopOrder {
   barter?: string;
   /** Buy orders: GM deals applied (`shop.discounts`), nuyen off each; `total` is already net of them. */
   discounts?: { id: string; label?: string; amount: number }[];
+  /** Bundle purchases (`shop/buyBundle`): the bundle's name. */
+  bundle?: string;
+  /** Bundle purchases: the bundle's id (a denied / cancelled order gives its stock back). */
+  bundleId?: string;
   /** Expense orders (`shop/requestExpense`): what the nuyen pay for (a bribe, a cab…). */
   reason?: string;
   /** Trade orders (`shop.trades`, accepted): the runner's items that went to the shop; `items` = what they received,
@@ -2583,6 +2614,8 @@ export interface ShopSettings {
   /** Catalog files on sale. */
   categories: Partial<Record<CatalogFile, boolean>>;
   specials: ShopSpecial[];
+  /** GM bundles (players see the visible ones meant for them). */
+  bundles: ShopBundle[];
   /** Seed specials the GM deleted (GM only; the 'cabana' shop holds the seed deals). */
   removedSeedIds?: string[];
 }

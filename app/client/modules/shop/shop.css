@@ -56,6 +56,8 @@
 .shop-special { display: flex; flex-direction: column; gap: 8px; border-color: #4a2338; background: linear-gradient(160deg, #1d1219 0%, var(--panel) 60%); }
 .shop-special.selected { border-color: var(--magenta); box-shadow: 0 0 0 1px var(--magenta) inset; }
 .shop-special.draft { opacity: .75; border-style: dashed; }
+.shop-bundle { border-color: #23384a; background: linear-gradient(160deg, #121a1d 0%, var(--panel) 60%); }
+.shop-bundle-items { margin: 0; padding-left: 18px; }
 .shop-special h4 { color: var(--magenta); }
 .shop-special-notes { margin: 0; color: var(--dim); font-size: 12.5px; font-style: italic; line-height: 1.5; flex: 1; }
 .shop-old-price { text-decoration: line-through; color: var(--faint); font: 12px var(--mono); margin-right: 6px; }

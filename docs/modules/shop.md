@@ -4,9 +4,9 @@
 |---|---|
 | server | `server/modules/40-shop.ts` (owner of `state.shop`) |
 | rules | `client/modules/shop/rules.ts` (pure, shared with the server and the character creator) |
-| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart) |
+| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart, `Bundles.tsx`: bundles) |
 | catalog | `data/catalog/*.json` built by `tools/build-catalog.ts` (`npm run build:catalog`) |
-| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing, GM deals) |
+| tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing, GM deals, bundles) |
 
 Upgrades (accessories, armor / vehicle mods, lifestyle options, martial arts): [shop-upgrades.md](shop-upgrades.md).
 Lifestyles: [lifestyles.md](lifestyles.md). SR5 rules (availability test, delivery, legality, sell rate):
@@ -23,7 +23,8 @@ types.ts. Facts the types don't say:
   resale needs the GM besides `approval: 'always'`: never, looted items only, always), `availTest:
   'required'|'helper'|'off'`, `availFree` (items with Availability ≤ availFree need no test), `categories` (which catalogs
   are on sale) — and its `specials` = GM-curated items / fixer deals (`{ id, name, category, cost, avail, stock, notes,
-  stats?, catalogRef? }`).
+  stats?, catalogRef? }`) and `bundles` (several items sold together, [below](#bundles); players see the ones not
+  hidden and meant for them).
 - Table-wide: `fenceRating` (3: Professional Rating of the default fence buyer), orders, availability tests, fence deals,
   GM deals on carts, trades.
 - `orders[].kind`: 'buy'|'sell'|'give'|'karma'|'fence'; `status`: 'pending'|'approved'|'denied'|'done'|'cancelled'; lines may
@@ -110,6 +111,25 @@ not per cart: it applies to whatever that runner buys next.
   struck-through line prices and a « Deals −x » row in the total. The GM opens the cart of the selected runner and adds
   a deal: % or ¥, value, « Whole cart » or one item of that cart (the GM's own cart for that runner: put the item in it
   first), optional label; ✕ withdraws one.
+
+## Bundles
+
+`ShopBundle` in types.ts: `{ id, name, notes?, items: [{ ref, qty, rating?, grade?, name }], price: { kind:
+'fixed'|'percent', value }, stock: number|null, hidden?, forActorIds? }` (#174). A fixed price is the bundle's price in
+nuyen; a percent one (1-99) comes off the sum of the items' current prices in its shop (markup included). Each bundle
+belongs to one shop (`stores[].bundles`; a shop removed takes its bundles; a new shop starts without any).
+- `'shop/saveBundle' { storeId?, bundle }` (GM): creates (no `id`; in `storeId`, default the first shop; never the
+  street) or replaces one (in its shop) → `{ id }`. 2 to 30 items, catalog ids or
+  `special:<id>`; no upgrades (they need a target item) or lifestyles. `stock: null` = unlimited.
+- `'shop/removeBundle' { id }` (GM).
+- `'shop/buyBundle' { actorId, bundleId, account? }` (owner or GM) → `{ status, orderId, total }`: in the bundle's shop
+  (meant for the runner, open), one click, no availability test (the GM chose what goes in it); GM approval as for a cart
+  (that shop's `approval`: 'always', or 'restricted' with a restricted / forbidden item), else done at once. Stock and Essence are checked. Each line's `unitCost` is scaled by
+  bundle price / sum (resale value). The order is a `buy` with `bundle: <name>`, `bundleId`; the stock goes down by one
+  at once (a pending order holds it; a denied / cancelled one gives it back).
+- UI: bundle cards at the top of the selected shop's deals section (contents, struck sum, price, stock, account, Buy; GM: ✎ / ✕). The
+  GM makes one from a shop's cart (« Save as a bundle… », not on the street: name, quantities, % off or fixed price, stock, hidden), which
+  empties the cart; it goes to the selected shop.
 
 ## Orders, selling, events
 

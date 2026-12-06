@@ -946,6 +946,66 @@ try {
     await rejects(gm.send('shop/removeDiscount', { id: dKatana.id }), /not found/, 'withdrawn deal is gone');
   }
 
+  console.log('• bundles (#174)');
+  {
+    await gm.send('shop/updateSettings', { storeId: 'cabana', availTest: 'off', approval: 'restricted', markup: 0, open: true });
+    const jacket = find('armor', 'Armor Jacket');
+    const katana = find('weapons', 'Katana');
+    const items = [{ ref: jacket.id, qty: 1 }, { ref: katana.id, qty: 2 }];
+    await rejects(jane.send('shop/saveBundle', { bundle: { name: 'x', items, price: { kind: 'fixed', value: 1 } } }), /GM/, 'players cannot make bundles');
+    await rejects(gm.send('shop/saveBundle', { storeId: 'street', bundle: { name: 'x', items, price: { kind: 'fixed', value: 1 } } }), /belong to a shop/, 'no bundles on the street');
+    await rejects(gm.send('shop/saveBundle', { bundle: { name: 'x', items: items.slice(0, 1), price: { kind: 'fixed', value: 1 } } }), /at least two/, 'a bundle has two items or more');
+    await rejects(gm.send('shop/saveBundle', { bundle: { name: 'x', items: [...items, { ref: 'nope' }], price: { kind: 'fixed', value: 1 } } }), /not in the catalog/, 'unknown item refused');
+    const lifestyle = cat('lifestyles')[0];
+    await rejects(gm.send('shop/saveBundle', { bundle: { name: 'x', items: [...items, { ref: lifestyle.id }], price: { kind: 'fixed', value: 1 } } }), /cannot go in a bundle/, 'no lifestyle in a bundle');
+    const fixed = await gm.send('shop/saveBundle', { bundle: { name: 'Samurai kit', items, price: { kind: 'fixed', value: 2500 }, stock: 1 } });
+    const pct = await gm.send('shop/saveBundle', { bundle: { name: 'Half off', items, price: { kind: 'percent', value: 50 }, stock: null, forActorIds: ['pc_jane'] } });
+    const hid = await gm.send('shop/saveBundle', { bundle: { name: 'Secret', items, price: { kind: 'percent', value: 10 }, hidden: true } });
+    await settle();
+    const B = (c: TestClient, id: string) => (S0(c).bundles || []).find((b) => b.id === id);
+    ok(B(gm, fixed.id)?.items[1].name === itemFr(katana) && B(gm, fixed.id)?.items[1].qty === 2, 'bundle stored with item names');
+    ok(!!B(jane, fixed.id) && !!B(jane, pct.id) && !B(jane, hid.id), 'player sees visible bundles, not hidden ones');
+    ok(!!B(bricks, fixed.id) && !B(bricks, pct.id), 'a bundle meant for one runner is hidden from the others');
+    await rejects(bricks.send('shop/buyBundle', { actorId: 'pc_bricks', bundleId: pct.id }), /not found/, 'cannot buy a bundle meant for someone else');
+    await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: hid.id }), /not found/, 'cannot buy a hidden bundle');
+    await rejects(bricks.send('shop/buyBundle', { actorId: 'pc_bricks', bundleId: fixed.id }), /nuyen|funds/i, 'insufficient funds');
+
+    // Katana 1000¥ ×2 + Armor Jacket 1000¥ = 3000¥. approval 'restricted' + a restricted Katana: the GM approves, as for a cart.
+    let n = A(jane, 'pc_jane').nuyen;
+    const katanas = A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === katana.id).length;
+    let r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id });
+    await settle();
+    ok(r.status === 'pending' && A(jane, 'pc_jane').nuyen === n && B(gm, fixed.id)?.stock === 0, 'restricted item in the bundle: pending order, nothing charged, stock held');
+    ok(gm.state.shop.orders.find((o) => o.id === r.orderId)?.flags?.includes('restricted'), 'pending bundle order flagged for the GM');
+    await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id }), /sold out/, 'held stock: sold out meanwhile');
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: false });
+    await settle();
+    ok(B(gm, fixed.id)?.stock === 1 && A(jane, 'pc_jane').nuyen === n, 'denied: stock given back');
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id });
+    await jane.send('shop/cancel', { orderId: r.orderId });
+    await settle();
+    ok(B(gm, fixed.id)?.stock === 1, 'cancelled: stock given back');
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id });
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: true });
+    await settle();
+    ok(gm.state.shop.orders.find((o) => o.id === r.orderId)?.status === 'approved' && A(jane, 'pc_jane').nuyen === n - 2500, 'approved: fixed-price bundle charged 2500¥');
+    ok(A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === katana.id).length === katanas + 2, 'every item delivered');
+    const ord = gm.state.shop.orders.find((o) => o.id === r.orderId)!;
+    ok(ord.bundle === 'Samurai kit' && ord.items.every((l) => Math.abs((l.unitCost || 0) - 1000 * 2500 / 3000) < 0.01), 'order names the bundle; unit prices take their share');
+    ok(B(gm, fixed.id)?.stock === 0, 'stock decremented');
+    await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id }), /sold out/, 'sold out');
+    await gm.send('shop/updateSettings', { storeId: 'cabana', approval: 'never' });
+    n = A(jane, 'pc_jane').nuyen;
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: pct.id });
+    await settle();
+    ok(r.status === 'done' && r.total === 1500 && A(jane, 'pc_jane').nuyen === n - 1500 && B(gm, pct.id)?.stock === null, 'approval « never »: 50 % bundle bought at once, 1500¥, unlimited stock');
+    await gm.send('shop/updateSettings', { storeId: 'cabana', approval: 'restricted' });
+    await gm.send('shop/removeBundle', { id: hid.id });
+    await settle();
+    ok(!B(gm, hid.id), 'GM removes a bundle');
+    await rejects(gm.send('shop/removeBundle', { id: hid.id }), /not found/, 'removed bundle is gone');
+  }
+
   console.log('• GM trades (shop.trades)');
   {
     const knife = cat('weapons').find((w) => w.name === 'Combat Knife')!;
@@ -1025,6 +1085,12 @@ try {
     await settle();
     ok(ST(gm, id)!.specials.some((x) => x.id === sp.id) && !S0(gm).specials.some((x) => x.id === sp.id), 'a deal goes to its shop');
     await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: `special:${sp.id}` }] }), /no longer exists/, 'another shop’s deal is not sold here');
+    const bnd = await gm.send('shop/saveBundle', { storeId: id, bundle: { name: 'Night kit', items: [{ ref: jacket.id }, { ref: `special:${sp.id}` }], price: { kind: 'percent', value: 50 } } });
+    await settle();
+    ok(ST(jane, id)!.bundles.some((x) => x.id === bnd.id) && !S0(gm).bundles.some((x) => x.id === bnd.id), 'a bundle goes to its shop (with that shop’s deal)');
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: bnd.id });
+    await settle();
+    ok(r.status === 'done' && r.total === 1050 && gm.state.shop.orders.find((o) => o.id === r.orderId)?.storeId === id, 'bundle priced with its shop’s markup and deal (½ × (2000 + 100))');
     await gm.send('shop/updateSpecial', { id: sp.id, patch: { cost: 150 } });
     await settle();
     ok(ST(gm, id)!.specials.find((x) => x.id === sp.id)?.cost === 150, 'deals are edited wherever they are');

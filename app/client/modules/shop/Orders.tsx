@@ -288,6 +288,7 @@ export default function Orders({ game, actor }: OrdersProps) {
                   </td>
                   <td className="small">{game.actors?.[o.actorId]?.name || '—'}</td>
                   <td className="small">
+                    {o.bundle ? <b>📦 {o.bundle}: </b> : null}
                     {o.kind === 'expense'
                       ? `« ${o.reason || ''} »`
                       : o.kind === 'trade'

@@ -8,9 +8,10 @@ import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useM
 import { skillIndex, entrySkills, actorSkillRatings, skillOptions, matchSkill, NO_SKILL } from './skills.ts';
 import ItemDetail from './ItemDetail.tsx';
 import MartialArts from './MartialArts.tsx';
-import type { Actor, CatalogEntry, GameView, ShopState, ShopStore } from '../../../shared/types.ts';
+import type { Actor, CatalogEntry, GameView, ShopBundle, ShopState, ShopStore } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, PriceQuote, ShopCatalog, ShopEntry } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
+import { BundleCard, BundleEditor } from './Bundles.tsx';
 
 const PAGE = 40;
 
@@ -97,6 +98,8 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   const narrow = useMedia('(max-width: 760px)');
   const wide = useMedia('(min-width: 1180px)');
   const specials = shop.specials || [];
+  const bundles = shop.bundles || [];
+  const [editBundle, setEditBundle] = useState<ShopBundle | null>(null);
   const martial = useMartialCatalog<CatalogEntry<'martialarts'>>();
 
   // The street: the catalog. A shop: its deals page first (its main page), then the sections it sells (players).
@@ -260,7 +263,7 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
     for (const e of catalog?.entries || []) if (isGM || shop.categories?.[e.file] !== false) c[e.section] = (c[e.section] || 0) + 1;
     return c;
   }, [catalog, isGM, shop.categories]);
-  const sectionCount = (s: Section) => (s.id === 'specials' ? specials.length : s.id === 'martialarts' ? (martial ? martial.length : null) : s.id === 'all' ? null : counts[s.id] || 0);
+  const sectionCount = (s: Section) => (s.id === 'specials' ? specials.length + bundles.length : s.id === 'martialarts' ? (martial ? martial.length : null) : s.id === 'all' ? null : counts[s.id] || 0);
 
   if (!catalog) return <div className="shop-loading">{t('Connecting to the catalog…')}</div>;
 
@@ -355,7 +358,11 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
   const list =
     section === 'specials' ? (
       <div className="shop-specials">
-        {!shown.length && (
+        {bundles.map((b) => (
+          <BundleCard key={b.id} game={game} actor={actor} catalog={catalog} bundle={b} onEdit={setEditBundle} />
+        ))}
+        {editBundle && <BundleEditor game={game} actor={actor} catalog={catalog} bundle={editBundle} onClose={() => setEditBundle(null)} />}
+        {!shown.length && !bundles.length && (
           <Empty>{isGM ? t('No deals. Create one from an item (« + Deal ») or in the deals tab.') : t('{shop} has nothing special for you right now.', { shop: shop.name || '' })}</Empty>
         )}
         {shown.map((r) => {
