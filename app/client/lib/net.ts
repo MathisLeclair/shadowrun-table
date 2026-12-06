@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from './ui-store.ts';
 import { t, tk, errorText, setLang, langFromGame } from './i18n.ts';
 import { sharePrev } from './share.ts';
+import { applyPatch, type StatePatch } from '../../shared/state-patch.ts';
 import type { GameView } from '../../shared/types.ts';
 
 export type { GameView };
@@ -96,7 +97,7 @@ export function logout() {
 export function connect(onUnauthorized: (info?: UnauthorizedInfo) => void): Socket {
   unauthorizedCb = onUnauthorized;
   socket = io({ auth: { token: getToken(), table: TABLE }, transports: ['websocket', 'polling'] });
-  socket.on('state', (s: GameView) => {
+  const take = (s: GameView) => {
     // Language first (own choice, else the table's), so the re-render triggered below is already in it.
     setLang(langFromGame(s));
     // Unchanged slices keep their objects (lib/share.ts): memos keyed on them (map fog, vision…) are not recomputed.
@@ -104,6 +105,13 @@ export function connect(onUnauthorized: (info?: UnauthorizedInfo) => void): Sock
     if (next === state) return; // nothing changed for this user
     state = next;
     for (const l of stateListeners) l(next);
+  };
+  socket.on('state', take);
+  // After an action the server sends only what changed in this user's view (shared/state-patch.ts).
+  socket.on('state:patch', (p: StatePatch) => {
+    const next = state ? applyPatch(state, p) : null;
+    if (next) take(next);
+    else socket?.emit('state:full'); // out of step: ask for the whole view
   });
   socket.on('connect', () => {
     setConn(true);

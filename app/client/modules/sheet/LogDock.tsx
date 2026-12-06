@@ -1,6 +1,6 @@
 // Right dock « Journal & dés »: shared log (chat, whispers, rolls, system), chat composer with whispers and
 // /r /w commands, and a dice roller (quick pools, limit, Chance, secret GM rolls, character skill rolls).
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button, NumberInput, Toggle, IconButton, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
@@ -30,6 +30,8 @@ interface DockPrefs {
 }
 
 const LS_KEY = 'sr.logdock';
+/** Entries put in the page at once (the server keeps up to 600). */
+const LOG_PAGE = 150;
 function loadPrefs(): DockPrefs {
   try {
     return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {};
@@ -75,7 +77,41 @@ function userLabel(game: GameView, id: string): string {
   return a ? `${u.name} (${a.name})` : u.name;
 }
 
-function LogEntry({ e, game, gm }: { e: LogEntryData; game: GameView; gm: boolean }) {
+/** Actors an entry reads: the roller, the author's and whisper recipients' first characters. */
+function entryActorIds(game: GameView, e: LogEntryData): string[] {
+  const ids: string[] = [];
+  if (e.roll?.actorId) ids.push(e.roll.actorId);
+  for (const uid of [e.userId, ...(e.kind === 'whisper' ? e.to || [] : [])]) {
+    const first = uid ? game.users?.[uid]?.characterIds?.[0] : undefined;
+    if (first) ids.push(first);
+  }
+  return ids;
+}
+
+/**
+ * An entry renders again only when what it reads changed (#170). The state keeps unchanged objects between syncs
+ * (lib/share.ts), so identity is enough: the entry, users, me, and the actors (or social/stealth slices) it shows.
+ */
+function sameEntryProps(a: LogEntryProps, b: LogEntryProps): boolean {
+  if (a.e !== b.e || a.gm !== b.gm) return false;
+  const ga = a.game, gb = b.game;
+  if (ga === gb) return true;
+  if (ga.users !== gb.users || ga.me !== gb.me) return false;
+  const r = a.e.roll;
+  if (r?.social && (ga.social !== gb.social || ga.actors !== gb.actors)) return false;
+  if (r?.stealth && (ga.stealth !== gb.stealth || ga.maps !== gb.maps || ga.actors !== gb.actors)) return false;
+  return entryActorIds(ga, a.e).every((id) => ga.actors?.[id] === gb.actors?.[id]);
+}
+
+interface LogEntryProps {
+  e: LogEntryData;
+  game: GameView;
+  gm: boolean;
+}
+
+const LogEntry = memo(LogEntryView, sameEntryProps);
+
+function LogEntryView({ e, game, gm }: LogEntryProps) {
   const color = authorColor(game, e);
   const r = e.roll as ShownRoll | undefined; // log rolls also carry module fields (total of a 2D6 reach roll…)
   const viewActor = r?.actorId ? game.actors?.[r.actorId] : null;
@@ -224,10 +260,27 @@ export default function LogDock({ game }: GameProps) {
   const [rollActorId, setRollActorId] = useState(gm ? '' : myActors[0]?.id || '');
   const effectiveRollActor = actorOptions.some((a) => a.id === rollActorId) ? rollActorId : gm ? '' : myActors[0]?.id || '';
 
-  const entries = log.filter((e) => (filter === 'rolls' ? e.kind === 'roll' : filter === 'chat' ? e.kind === 'chat' || e.kind === 'whisper' : true));
+  const filtered = log.filter((e) => (filter === 'rolls' ? e.kind === 'roll' : filter === 'chat' ? e.kind === 'chat' || e.kind === 'whisper' : true));
+  // Only the last entries are in the page (#170); « Show older » adds a page at a time. The filter applies first.
+  const [shown, setShown] = useState(LOG_PAGE);
+  const entries = filtered.length > shown ? filtered.slice(-shown) : filtered;
+  const older = filtered.length - entries.length;
   const lastId = entries.length ? entries[entries.length - 1].id : '';
+  // Keep the entries in view still when older ones are added above them.
+  const keepFromBottom = useRef<number | null>(null);
+  const showOlder = () => {
+    const el = listRef.current;
+    keepFromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+    setShown((x) => x + LOG_PAGE);
+  };
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el && keepFromBottom.current !== null) el.scrollTop = el.scrollHeight - keepFromBottom.current;
+    keepFromBottom.current = null;
+  }, [shown]);
 
   useEffect(() => {
+    setShown(LOG_PAGE);
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [filter]);
@@ -331,6 +384,7 @@ export default function LogDock({ game }: GameProps) {
     </div>
     <div className="ld-listwrap">
       <div className="ld-list" ref={listRef} onScroll={onScroll}>
+        {older > 0 && <button type="button" className="ld-older" onClick={showOlder}>{tn(older, 'Show older (1 more)', 'Show older ({n} more)')}</button>}
         {entries.length ? entries.map((e) => <LogEntry key={e.id} e={e} game={game} gm={gm} />) : <div className="empty">{t('The log is empty. Roll some dice or write a message.')}</div>}
       </div>
       {unread > 0 && <button type="button" className="ld-unread" onClick={toBottom}>{tn(unread, '{n} new ↓', 'pl::{n} new ↓')}</button>}

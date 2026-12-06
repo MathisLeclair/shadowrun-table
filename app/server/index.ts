@@ -16,6 +16,7 @@ import { Table, bootRegistry, listMetas, getMeta, updateMeta, setupAdminPassword
 import type { StoredMeta, TableApi, SocketEntry } from './lib/tables.ts';
 import { registerAdminRoutes, createRateLimiter } from './lib/admin.ts';
 import { uid, deepClone } from '../shared/util.ts';
+import { viewLeaves, diffLeaves, leavesSize, emptyPatch, type Leaves } from '../shared/state-patch.ts';
 import { syncSpiritControl } from '../shared/magic.ts';
 import { displayByToken, displayUserId } from '../shared/display.ts';
 import { ActionError } from './errors.ts';
@@ -327,12 +328,30 @@ function broadcastTable(table: Table): void {
   if (!usableTable(table) || tables.get(table.id) !== table) return;
   tableScope.run(table, () => {
     refreshSockets(table);
-    const cache = new Map<UserId, GameView>();
-    for (const { socket, user } of table.sockets.values()) {
+    const cache = new Map<UserId, { view: GameView; leaves: Leaves; size: number }>();
+    for (const entry of table.sockets.values()) {
+      const { socket, user } = entry;
       try {
         // Users with the same id (same player on two devices) share a view.
-        if (!cache.has(user.id)) cache.set(user.id, buildView(table, user));
-        socket.emit('state', cache.get(user.id));
+        let built = cache.get(user.id);
+        if (!built) {
+          const view = buildView(table, user);
+          const leaves = viewLeaves(view);
+          built = { view, leaves, size: leavesSize(leaves) };
+          cache.set(user.id, built);
+        }
+        // Only what changed since the last view this socket got (#171); the whole view when that is not smaller.
+        if (entry.sent) {
+          const { patch, size } = diffLeaves(entry.sent, built.leaves);
+          entry.sent = built.leaves;
+          // An empty patch is still sent (a few bytes): every broadcast reaches every socket, as before.
+          if (emptyPatch(patch) || size < built.size / 2) {
+            socket.emit('state:patch', patch);
+            continue;
+          }
+        }
+        entry.sent = built.leaves;
+        socket.emit('state', built.view);
       } catch (err) {
         console.error(`[broadcast] view failed for ${table.id}/${user.id}`, err);
       }
@@ -983,7 +1002,31 @@ io.on('connection', (socket) => {
   const entry: SocketEntry = { socket, user: socket.data.user };
   t.sockets.set(socket.id, entry);
   socket.join(`table:${t.id}`);
-  tableScope.run(t, () => socket.emit('state', buildView(t, entry.user)));
+  // Full view on connect (a reconnection is a new socket), and whenever the client finds itself out of step.
+  const sendFull = () =>
+    tableScope.run(t, () => {
+      const view = buildView(t, entry.user);
+      entry.sent = viewLeaves(view);
+      socket.emit('state', view);
+    });
+  sendFull();
+  // One per second at most (a client cannot make us rebuild in a loop): a request too soon is served when it may be.
+  let lastFull = 0;
+  let fullTimer: ReturnType<typeof setTimeout> | null = null;
+  const requestFull = () => {
+    fullTimer = null;
+    const wait = lastFull + 1000 - Date.now();
+    if (wait > 0) {
+      fullTimer = setTimeout(requestFull, wait);
+      return;
+    }
+    lastFull = Date.now();
+    if (t.sockets.get(socket.id) === entry && usableTable(tables.get(t.id)) === t) sendFull();
+  };
+  socket.on('state:full', () => {
+    if (!fullTimer) requestFull();
+  });
+  socket.on('disconnect', () => fullTimer && clearTimeout(fullTimer));
   scheduleTableBroadcast(t);
   demoPresence(t);
 

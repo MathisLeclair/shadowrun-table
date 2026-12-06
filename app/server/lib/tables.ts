@@ -15,6 +15,7 @@ import {
 } from '../store.ts';
 import type { StateStore } from '../store.ts';
 import type { Lang, PackId, SessionUser, TableInfo, TableMeta, TableState } from '../../shared/types.ts';
+import type { Leaves } from '../../shared/state-patch.ts';
 import type { Socket } from 'socket.io';
 
 /** A registry entry as stored. */
@@ -23,6 +24,8 @@ export type StoredMeta = TableMeta;
 export interface SocketEntry {
   socket: Socket;
   user: SessionUser;
+  /** Leaves of the last view sent to this socket: the next broadcast sends a patch from it (shared/state-patch.ts). */
+  sent?: Leaves;
 }
 /** server.json */
 export interface Registry {
