@@ -1,4 +1,5 @@
-// GM campaign page: dashboard, quests, sessions, threads, relationship board, docs, handouts, news, notes, player recap.
+// GM campaign page: dashboard, quests, sessions, threads, relationship board, docs, handouts, news, notes, player recap,
+// quest packs (library, import, export).
 import { useEffect, useState, type ReactNode } from 'react';
 import { Tabs, Empty, Badge, type TabDef } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
@@ -12,6 +13,7 @@ import ThreadsView from './ThreadsView.tsx';
 import DocsView from './DocsView.tsx';
 import HandoutsView from './HandoutsView.tsx';
 import NewsView, { pendingNews } from './NewsView.tsx';
+import QuestPacksView from './QuestPacksView.tsx';
 import RelationsBoard from '../relations/RelationsBoard.tsx';
 import type { CampaignOpen } from '../relations/common.tsx';
 import type { CampaignNav, DocTarget, Focus, FocusKind } from './types.ts';
@@ -70,6 +72,7 @@ export default function CampaignPage({ game }: GameProps) {
     { id: 'news', label: t('News'), badge: pendingNews(c) || null },
     { id: 'notes', label: t('GM notes') },
     { id: 'recap', label: t('Player recap') },
+    { id: 'packs', label: t('Quest packs') },
   ];
   const current = tabs.some((x) => x.id === tab) ? tab : 'dash';
   const act = currentAct(c);
@@ -97,6 +100,9 @@ export default function CampaignPage({ game }: GameProps) {
       break;
     case 'news':
       body = <NewsView game={game} focus={focusFor('news')} />;
+      break;
+    case 'packs':
+      body = <QuestPacksView game={game} nav={nav} />;
       break;
     case 'notes':
       body = (
