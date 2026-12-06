@@ -21,16 +21,24 @@ A pack comes from **Export** on a table, from a friend, or from the converter be
 PC. Nothing goes to an AI or an API.
 
 For each adventure you get:
-- a quest with one phase per scene (Scan this, Behind the scenes, Pushing the envelope, Debugging);
+- a quest with one phase per scene, or per section (Event 1, Behind the scenes — Boston Madhouse…);
 - the « Tell it to them straight » boxes as hidden handouts;
-- « Picking up the pieces » as the rewards and the Legwork in the GM notes;
-- one bestiary template per SR5 stat block, with attributes, initiative, monitor and skills. The whole block stays in
-  the description.
+- « Picking up the pieces » as the rewards; Legwork, Characters, Locations and Sequels in the GM notes;
+- one bestiary template per SR5 stat block: attributes, initiative, monitor, skills, weapons (with their stats),
+  armor, gear, cyberware, spells, powers and qualities, linked to the gear catalogue when the name matches. The whole
+  block stays in the description.
 
 Every text ends with its book and page (📖 SW p. 12).
 
-Books with adventures in this layout: **Sprawl Wilds** (SW, 5 missions), **Splintered State** (SPS) and
-**Lockdown** (LCD, 2 adventures). Others have only adventure hooks, not adventures.
+Books with adventures in this layout:
+- **Sprawl Wilds** (SW): 4 Shadowrun Missions adventures, one pack each. They stand alone (convention scenarios linked
+  by their theme). « Arrival », the short intro for runners new to Seattle, opens each of them as an optional first
+  phase.
+- **Splintered State** (SPS): one adventure in 8 scenes.
+- **Lockdown** (LCD): 4 adventures that follow each other, so **one campaign pack**: an act per adventure, and the
+  book's whole Character Trove in the bestiary.
+
+Others have only adventure hooks, not adventures. Maps are images in the PDFs, so they are not in the packs.
 
 ### 1. Get the book text
 
@@ -60,7 +68,8 @@ node tools/adventure-packs.ts build
 - `--from 150 --to 171` limits it to printed pages, which helps for an adventure inside a sourcebook.
 
 Each book gets its own folder (`quests/sprawl-wilds/`), rewritten on each build. The report lists every adventure:
-scenes, read-aloud boxes and NPCs. Check the NPC names: a few blocks have no name in the text and show as `NPC 3`.
+phases, read-aloud boxes and NPCs. Check the NPC names: a few blocks have no name in the text and show as `NPC 3`
+(rename them in the bestiary after the import).
 
 ### 3. Use them
 
@@ -68,5 +77,5 @@ scenes, read-aloud boxes and NPCs. Check the NPC names: a few blocks have no nam
 - **VPS:** `.\deploy\deploy.ps1 -Action quests` copies this folder there. It adds or replaces packs, never deletes
   any, and needs no restart.
 
-On import, the scenes become a new act, the NPC templates go to a bestiary folder named after the pack, and the handouts
+On import, each adventure becomes a new act, the NPC templates go to a bestiary folder named after the pack, and the handouts
 stay hidden until you reveal them.

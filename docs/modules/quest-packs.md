@@ -99,26 +99,60 @@ rulebook library into packs, locally: no API, no AI. The user guide is `app/ques
   `bookFromIndex` + `pdfToPrinted`), or a `BookText` `{ code, name, pages: [{ pdfPage, page, text }] }` sent by
   `receive` (a localhost listener) from the table page (`snippet` prints the console code; GM session of that page).
 - **Output** `quests/<book-slug>/<NN>-<adventure-slug>.quest.json`, the folder emptied first; a report per adventure
-  (scenes, read-aloud boxes, NPC names).
+  (phases, read-aloud boxes, NPC names).
 
 `parseBook` (pure, `tools/lib/adventure-parse.ts`) reads Catalyst's adventure layout from the flat page text:
 - pages are cleaned of the folio, the book name, dot leaders and « >> BOOK << » bands; tables of contents are skipped;
-- **adventures** = chapters with scenes: « . . . TITLE . . . » bands (Shadowrun Missions: Sprawl Wilds), else, for a
-  book without « Scene N: », an upper-case title printed on 4+ consecutive pages (Lockdown's running footer); no
-  chapter = the whole book (Splintered State);
-- **scenes** = « SCENE N: TITLE » (the heading followed by a section wins over cross-references), else one part per
-  « Tell it to them straight »; each becomes a phase with its sections (Scan this, Tell it to them straight as a
-  quote, Behind the scenes, Pushing the envelope, Debugging); each read-aloud box is also a hidden handout;
-- Mission synopsis / Adventure background / Plot synopsis → the quest summary (else the chapter's opening);
-  Picking up the pieces → rewards; Legwork → GM notes;
+- **missions** (books with « Scene N: »): chapters with scenes, from « . . . TITLE . . . » bands (Shadowrun Missions:
+  Sprawl Wilds); no chapter = the whole book (Splintered State). One `run` pack per adventure:
+  - **scenes** = « SCENE N: TITLE » (the heading followed by a section wins over cross-references), in number order
+    (the layout can print Scene 6 before Scene 5; 4A after 4), each running to the next scene in the book's own order;
+    else one part per « Tell it to them straight ». Each becomes a phase with its sections (Scan this, Tell it to them
+    straight as a quote, Behind the scenes, Pushing the envelope, Debugging); each read-aloud box is also a hidden
+    handout;
+  - Mission synopsis / Adventure background / Plot synopsis → the quest summary (else the chapter's opening);
+    Picking up the pieces → rewards; Legwork → GM notes;
+  - a chapter with one scene, no rewards and no NPCs (Sprawl Wilds' « Arrival », for runners new to Seattle) is no
+    pack: it becomes the first phase of each mission, marked « optional prelude »;
+- **campaigns by the table of contents** (no « Scene N: », a TOC that prints pages without dot leaders: Lockdown).
+  `tocOf` reads the entries in page order. An adventure is an upper-case entry followed by an opening section
+  (Introduction, Intro, What's up chummer?, Setup, Tell it to them straight); it ends at the next one or at Game
+  Information / Character Trove. Each entry is found by its title from its page. The adventures of the book make
+  **one `campaign` pack** (Lockdown: « this and the next three chapters »), an act and a quest each:
+  - Introduction / Intro / What's up chummer? → the summary; Tell it to them straight → a phase and a hidden handout;
+    Behind the scenes → a phase per sub-entry (« Investigating Seattle », « Boston Madhouse »…); Event N, Setup,
+    Climax and the other sections → a phase each; Picking up the pieces / It's a wrap → rewards; Characters,
+    Locations, Sequels → GM notes;
+  - the pack keeps every stat block of the book (Character Trove included) in one folder « CODE — Book »; each quest
+    lists the NPCs its text names, and those its « (Character Trove, p. N) » references point to. A block whose name
+    the text lost takes the TOC's name for its page (one still free there, or on the page before);
 - **stat blocks** = the SR5 column row « B A R S W L I C [E|Edg] [M|R] Ess » (SR4A rows, « B A R S C I L W », are
-  skipped). The name is « SR5 Name (Professional Rating N) », else the capitals before the row (gender and metatype
-  peeled off, « METATYPE: X » read), else the name before the NPC's SR4A row. Each becomes a template: attributes and
-  augmented values, initiative, monitors, and skill ratings (dice pool minus the linked attribute, `SKILLS` of
-  `shared/sr5.ts`). The whole block stays in the description. Templates go to the folder « CODE — Adventure »;
-- every text ends with `📖 CODE p. N`; `meta`: kind `run`, lang `en`, author Catalyst Game Labs, license « Private use:
-  made from a book you own. Never share it. », source = book and pages, tags `official`, CODE.
+  skipped). The name, never looked for before the previous block's row, is the first found of:
+  « SR5 Name (Professional Rating N) »; the capitals right before the row once « METATYPE: X », « MALE ORKS,
+  PROFESSIONAL RATING 5 », « FEMALE HUMAN, CONNECTION RATING 4 » and « , Force N » are peeled off; « Tonks Ork male
+  sprawl ganger »; capitalized words (« Demon Rat (Gamma) »); a heading « IRFAN AZIZ Male ork, Connection 3 » before a
+  long description; the last name in capitals followed by its description. A bare « SR5 » row is named before the
+  NPC's SR4A row. Glued headings keep the last one (« BLACK KNIGHT MAGE BLACK KNIGHT HEAVIES »), a role in brackets
+  goes to the concept, acronyms keep their capitals (MCT, UCAS). Labels, vehicle stats and all-caps words of 3 letters
+  (LMG, CSI) are never names;
+- each block becomes a template: attributes and augmented values, initiative (the augmented one in brackets),
+  monitors; **skills** (`SKILLS` of `shared/sr5.ts`) with specializations and skill groups (« Close Combat skill
+  group 7 », or a bare group name), as dice pools minus the linked attribute in Shadowrun Missions (« Skills (Dice
+  Pools) », or every value ≥ its attribute), as ratings elsewhere (« Active Skills », « (+2) » specializations);
+  unknown skills and « Knowledge / Language Skills » → knowledge; **weapons** from « Name [Category, Acc N(M),
+  Reach N, DV 9P, AP –2, SA/BF, RC 2, 15(c), w/ …] » (also in the Gear list): skill and kind from the category, the
+  accessories in the notes; **armor** = the « Armor N » value, named after the armor of the Gear list; gear (with
+  « 2 x » quantities), augmentations, spells, adept and critter powers, qualities and weaknesses. The CLI passes the
+  catalogue (`data/catalog/*.json`): matched by name, weapons, armor, spells, qualities and 'ware get their
+  `catalogId` (and the spell's category, range, duration, drain, the quality's karma). Fields are read with or without
+  their colon (« Gear », « Weapons »); the block stops where 16 words of prose follow it. The whole block stays in the
+  description;
+- every text ends with `📖 CODE p. N`; `meta`: lang `en`, author Catalyst Game Labs, license « Private use: made from a
+  book you own. Never share it. », source = book and pages, tags `official`, CODE.
 
-On the books of the Lazarus table (2026-12): Sprawl Wilds gives 5 missions (Arrival, Manhunt, Carbon Copy, Ashes,
-Humanitarian Aid), Splintered State 1 adventure (scenes 0-7, 39 NPCs), Lockdown 2 (Beantown Bound, Trainyard
-Troubles). The other books only have adventure hooks. A few NPCs have no name in the text and come out as « NPC n ».
+On the books of the Lazarus table (2026-12): Sprawl Wilds gives 4 missions (Manhunt, Carbon Copy, Ashes, Humanitarian
+Aid: standalone convention adventures linked by their theme, each opening with the optional « Arrival » prelude),
+Splintered State 1 adventure (scenes 0-7, 39 NPCs), Lockdown 1 campaign (Beantown Bound, Trainyard Troubles, Digging
+Deeper, Bringing Down the House; 46 NPCs). 137 of the 162 NPCs carry weapons. 4 Sprawl Wilds blocks have no name in
+the text (two-column pages mixed in the index) and come out as « NPC n ». The other books only have adventure hooks.
+Maps are images in the PDFs: not in the text, so not in the packs.

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bookFromIndex, parseBook, type BookText } from './lib/adventure-parse.ts';
+import { bookFromIndex, parseBook, type BookText, type Catalog } from './lib/adventure-parse.ts';
 import { pdfToPrinted } from '../server/lib/books/offsets.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,7 +108,18 @@ function readSource(code: string): BookText | null {
   return bookFromIndex({ ...raw, code: raw.code || code }, lib, pdfToPrinted);
 }
 
+/** The gear catalogue: weapons, armor, spells… of the stat blocks get their catalog entry (by name). */
+function readCatalog(): Catalog {
+  const out: Record<string, unknown> = {};
+  for (const f of ['weapons', 'armor', 'spells', 'powers', 'qualities', 'cyberware', 'bioware']) {
+    const file = path.join(ROOT, 'data', 'catalog', `${f}.json`);
+    if (fs.existsSync(file)) out[f] = JSON.parse(fs.readFileSync(file, 'utf8'));
+  }
+  return out as Catalog;
+}
+
 function build(): void {
+  const catalog = readCatalog();
   const from = Number(opt('from', '0')) || 0;
   const to = Number(opt('to', '0')) || Infinity;
   let codes = args.map(cleanCode).filter(Boolean);
@@ -124,7 +135,7 @@ function build(): void {
       continue;
     }
     book.pages = book.pages.filter((p) => (p.page ?? 0) >= from && (p.page ?? 0) <= to);
-    const result = parseBook(book);
+    const result = parseBook(book, { catalog });
     if (!result.packs.length) {
       console.log(`${code} — ${book.name}: no adventure`);
       for (const line of result.report) console.log(`  ${line}`);
