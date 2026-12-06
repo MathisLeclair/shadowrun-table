@@ -9,7 +9,7 @@ import type { TestClient } from './test-client.ts';
 import { accessoryFit, accessoryMoves, weaponSlots, weaponMounts, vehicleModFit, vehicleVars, vehicleSlots, upgradeAvail, upgradeFields, martialKarma, quote, lowersRent, availBaseHours, availOutcome, durationText, matchAvailTests, needsAvailTest, applyDiscounts } from '../client/modules/shop/rules.ts';
 import type { AvailOutcome } from '../client/modules/shop/rules.ts';
 import { armorTotal } from '../shared/sr5.ts';
-import type { Armor, ArmorMod, Attributes, I18nEntry } from '../shared/types.ts';
+import type { Armor, ArmorMod, Attributes, GameView, I18nEntry } from '../shared/types.ts';
 
 /** Result of the 'shop/availTest' action (server/modules/40-shop.ts). */
 type AvailTestResult = AvailOutcome & { testId: string; hits: number; availHits: number; baseHours: number; tries: number; overpay: number; logId: string };
@@ -298,6 +298,8 @@ try {
   const c0 = S0(gm);
   ok(shop.stores.length === 1 && c0.id === 'cabana' && c0.name === 'Cabana', 'one shop: Cabana');
   ok(!('markup' in shop) && !('sellRate' in shop) && !('specials' in shop), 'older save: per-shop fields moved into Cabana');
+  ok(shop.street?.id === 'street' && shop.street.open && shop.street.approval === c0.approval && !shop.street.specials.length, 'the street: Cabana’s rules, no deals');
+  ok(jane.state.shop.street?.id === 'street' && !('removedSeedIds' in jane.state.shop.street), 'players see the street');
   ok(c0.open === true && c0.markup === 0 && c0.sellRate === 50 && c0.maxAvail === 12, 'default settings');
   ok(c0.approval === 'restricted' && c0.allowRestricted === true && c0.allowForbidden === false, 'default legality/approval');
   ok(c0.availTest === 'required' && c0.availFree === 0 && Array.isArray(shop.availTests), 'default availability test: required');
@@ -369,7 +371,7 @@ try {
   await gm.send('shop/updateSettings', { categories: { armor: false } });
   await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] }), /section closed/, 'disabled category');
   await gm.send('shop/updateSettings', { categories: { armor: true }, open: false });
-  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] }), /can’t be reached/, 'shop closed');
+  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] }), /No one is selling/, 'street closed');
   await gm.send('shop/updateSettings', { open: true, approval: 'never' });
 
   console.log('• rating & stacking & packs');
@@ -429,21 +431,21 @@ try {
   console.log('• specials');
   const fb = () => S0(gm).specials.find((s) => s.id === 'cabana-flashbang')!;
   const stock0 = fb().stock;
-  r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: 'special:cabana-flashbang', qty: 2 }] });
+  r = await jane.send('shop/buy', { actorId: 'pc_jane', storeId: 'cabana', items: [{ ref: 'special:cabana-flashbang', qty: 2 }] });
   await settle();
   ok(r.total === 180 && fb().stock === stock0! - 2, 'special bought, stock decremented');
-  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: 'special:cabana-flashbang', qty: 50 }] }), /stock/, 'stock limit');
-  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: 'special:cabana-badge-hollow-pine' }] }), /no longer exists/, 'hidden special not purchasable by players');
-  r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: 'special:cabana-apds' }] });
+  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', storeId: 'cabana', items: [{ ref: 'special:cabana-flashbang', qty: 50 }] }), /stock/, 'stock limit');
+  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', storeId: 'cabana', items: [{ ref: 'special:cabana-badge-hollow-pine' }] }), /no longer exists/, 'hidden special not purchasable by players');
+  r = await jane.send('shop/buy', { actorId: 'pc_jane', storeId: 'cabana', items: [{ ref: 'special:cabana-apds' }] });
   await settle();
   ok(A(jane, 'pc_jane').gear.find((g) => g.name.startsWith('Munitions APDS'))?.qty === 10, 'pack special adds 10 rounds');
   const { id: newId } = await gm.send('shop/addSpecial', { fromRef: jacket.id, cost: 800, stock: 1, forActorIds: ['pc_bricks'] });
   await settle();
   ok(S0(gm).specials.find((s) => s.id === newId)?.cost === 800, 'GM creates special from catalog');
   ok(!S0(jane).specials.some((s) => s.id === newId) && S0(bricks).specials.some((s) => s.id === newId), 'reserved special only visible to its runner');
-  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: `special:${newId}` }] }), /reserved/, 'reserved special blocked for others');
+  await rejects(jane.send('shop/buy', { actorId: 'pc_jane', storeId: 'cabana', items: [{ ref: `special:${newId}` }] }), /reserved/, 'reserved special blocked for others');
   await gm.send('shop/updateSpecial', { id: newId, patch: { cost: 400, notes: 'Promo' } });
-  r = await bricks.send('shop/buy', { actorId: 'pc_bricks', items: [{ ref: `special:${newId}` }] });
+  r = await bricks.send('shop/buy', { actorId: 'pc_bricks', storeId: 'cabana', items: [{ ref: `special:${newId}` }] });
   await settle();
   ok(r.total === 400 && A(bricks, 'pc_bricks').armor.some((a) => a.rating === 12 && a.paid === 400), 'special mapped to armor with catalog stats');
   ok(S0(gm).specials.find((s) => s.id === newId)!.stock === 0, 'stock now 0');
@@ -473,6 +475,31 @@ try {
   await settle();
   ok(r.monthsPaid === 3 && A(jane, 'pc_jane').nuyen === n3 - 4000, 'pay lifestyle');
   await rejects(bricks.send('shop/payLifestyle', { actorId: 'pc_bricks', months: 1 }), /No lifestyle/, 'no lifestyle → error');
+  // Expenses (shop/requestExpense): asked of the GM, held until answered, debited on approval (amount adjustable).
+  {
+    const b0 = A(bricks, 'pc_bricks').nuyen;
+    ok(b0 === 100, `Bricks has 100 ¥ (${b0})`);
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 10, reason: '' }), /what the nuyen/i, 'expense needs a reason');
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 0, reason: 'x' }), /Invalid amount/, 'expense needs an amount');
+    await rejects(jane.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 10, reason: 'x' }), /not your character/, 'only for an own character');
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 500, reason: 'Bribe' }), /Insufficient funds/, 'not more than the balance');
+    r = await bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 80, reason: 'Bribe the bouncer' });
+    await settle();
+    const exp = (gm.state as GameView).shop!.orders.find((o) => o.id === r.orderId)!;
+    ok(r.status === 'pending' && exp.kind === 'expense' && exp.reason === 'Bribe the bouncer' && A(bricks, 'pc_bricks').nuyen === 100, 'expense pending, nothing debited yet');
+    await rejects(bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 50, reason: 'Cab' }), /held for pending expenses/, 'the pending amount is held');
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: true, total: 60 });
+    await settle();
+    const bk = A(bricks, 'pc_bricks');
+    ok(bk.nuyen === 40 && bk.history.some((h) => h.nuyen === -60 && h.i18n?.key === 'Expense: {reason}'), 'approved at the adjusted amount, history with the reason');
+    r = await bricks.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 30, reason: 'Cab' });
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: false, note: 'Walk' });
+    await settle();
+    ok(A(bricks, 'pc_bricks').nuyen === 40, 'denied: nothing debited');
+    r = await gm.send('shop/requestExpense', { actorId: 'pc_bricks', amount: 10, reason: 'Soy snack' });
+    await settle();
+    ok(r.status === 'done' && A(bricks, 'pc_bricks').nuyen === 30, 'asked by the GM: paid at once');
+  }
   await rejects(jane.send('shop/payLifestyle', { actorId: 'pc_jane', months: 500 }), /months/, 'months bounded');
 
   console.log('• weapon accessories: mounts, included parts, prices, resale');
@@ -658,7 +685,7 @@ try {
   await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] }), /availability test/, 'required: no purchase without a successful test');
   await rejects(jane.send('shop/availTest', { actorId: 'pc_bricks', item: { ref: jacket.id } }), /your character/, 'cannot search for another runner');
   const sp0 = S0(jane).specials.find((x) => x.stock === null || x.stock === undefined || x.stock > 0);
-  await rejects(jane.send('shop/availTest', { actorId: 'pc_jane', item: { ref: `special:${sp0!.id}` } }), /no availability test/, 'fixer specials need no test');
+  await rejects(jane.send('shop/availTest', { actorId: 'pc_jane', storeId: 'cabana', item: { ref: `special:${sp0!.id}` } }), /no availability test/, 'fixer specials need no test');
   // Jane: Negotiation defaults to CHA 8 − 1 = 7 dice vs Availability 2 — retry until found (bounded).
   let at: AvailTestResult;
   let tries = 0;
@@ -921,11 +948,12 @@ try {
 
   console.log('• bundles (#174)');
   {
-    await gm.send('shop/updateSettings', { availTest: 'off', approval: 'restricted', markup: 0, open: true });
+    await gm.send('shop/updateSettings', { storeId: 'cabana', availTest: 'off', approval: 'restricted', markup: 0, open: true });
     const jacket = find('armor', 'Armor Jacket');
     const katana = find('weapons', 'Katana');
     const items = [{ ref: jacket.id, qty: 1 }, { ref: katana.id, qty: 2 }];
     await rejects(jane.send('shop/saveBundle', { bundle: { name: 'x', items, price: { kind: 'fixed', value: 1 } } }), /GM/, 'players cannot make bundles');
+    await rejects(gm.send('shop/saveBundle', { storeId: 'street', bundle: { name: 'x', items, price: { kind: 'fixed', value: 1 } } }), /belong to a shop/, 'no bundles on the street');
     await rejects(gm.send('shop/saveBundle', { bundle: { name: 'x', items: items.slice(0, 1), price: { kind: 'fixed', value: 1 } } }), /at least two/, 'a bundle has two items or more');
     await rejects(gm.send('shop/saveBundle', { bundle: { name: 'x', items: [...items, { ref: 'nope' }], price: { kind: 'fixed', value: 1 } } }), /not in the catalog/, 'unknown item refused');
     const lifestyle = cat('lifestyles')[0];
@@ -966,12 +994,12 @@ try {
     ok(ord.bundle === 'Samurai kit' && ord.items.every((l) => Math.abs((l.unitCost || 0) - 1000 * 2500 / 3000) < 0.01), 'order names the bundle; unit prices take their share');
     ok(B(gm, fixed.id)?.stock === 0, 'stock decremented');
     await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id }), /sold out/, 'sold out');
-    await gm.send('shop/updateSettings', { approval: 'never' });
+    await gm.send('shop/updateSettings', { storeId: 'cabana', approval: 'never' });
     n = A(jane, 'pc_jane').nuyen;
     r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: pct.id });
     await settle();
     ok(r.status === 'done' && r.total === 1500 && A(jane, 'pc_jane').nuyen === n - 1500 && B(gm, pct.id)?.stock === null, 'approval « never »: 50 % bundle bought at once, 1500¥, unlimited stock');
-    await gm.send('shop/updateSettings', { approval: 'restricted' });
+    await gm.send('shop/updateSettings', { storeId: 'cabana', approval: 'restricted' });
     await gm.send('shop/removeBundle', { id: hid.id });
     await settle();
     ok(!B(gm, hid.id), 'GM removes a bundle');
@@ -1037,8 +1065,10 @@ try {
     const { id } = await gm.send('shop/createStore', { name: 'Night market', copyFrom: 'cabana' });
     await settle();
     const ST = (c: TestClient, sid: string) => c.state.shop.stores.find((x) => x.id === sid);
-    ok(ST(gm, id)?.name === 'Night market' && ST(gm, id)?.specials.length === 0 && ST(gm, id)?.approval === S0(gm).approval, 'new shop: settings copied, no deals');
-    await gm.send('shop/updateSettings', { storeId: id, markup: 100, approval: 'never', tagline: 'Ask for Wei.', forActorIds: ['pc_jane', 'nope'] });
+    ok(ST(gm, id)?.name === 'Night market' && ST(gm, id)?.specials.length === 0 && ST(gm, id)?.categories.armor === false && ST(gm, id)?.availTest === 'off', 'new shop: no deals, every section off, no availability test');
+    await rejects(gm.send('shop/addSpecial', { storeId: 'street', fromRef: jacket.id }), /belong to a shop/, 'no deals on the street');
+    await rejects(jane.send('shop/buy', { actorId: 'pc_jane', storeId: id, items: [{ ref: jacket.id }] }), /section closed/, 'a new shop sells no catalog section');
+    await gm.send('shop/updateSettings', { storeId: id, categories: { armor: true }, markup: 100, approval: 'never', tagline: 'Ask for Wei.', forActorIds: ['pc_jane', 'nope'] });
     await settle();
     ok(S0(gm).markup === 0 && ST(gm, id)?.markup === 100, 'settings are per shop');
     ok(ST(gm, id)?.forActorIds?.join() === 'pc_jane', 'visibility: known runners only');
@@ -1070,13 +1100,13 @@ try {
     await settle();
     await rejects(jane.send('shop/buy', { actorId: 'pc_jane', storeId: id, items: [{ ref: jacket.id }] }), /Night market can’t be reached/, 'closed shop');
     r = await jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: jacket.id }] });
-    ok(r.status === 'done' && r.total === 1000, 'default shop (Cabana) still open, its own markup');
+    ok(r.status === 'done' && r.total === 1000, 'no shop given: the street, its own markup');
     // Removal: its deals go, open deals on them too; the last shop stays.
     await rejects(jane.send('shop/removeStore', { storeId: id }), /GM/, 'players cannot remove shops');
     await gm.send('shop/removeStore', { storeId: id });
     await settle();
     ok(!ST(gm, id) && !gm.state.shop.discounts.some((d) => d.id === disc.id), 'shop removed with its deals and the deals on them');
-    await rejects(gm.send('shop/removeStore', { storeId: 'cabana' }), /last shop/, 'the last shop stays');
+    await rejects(gm.send('shop/removeStore', { storeId: 'street' }), /street cannot be removed/, 'the street stays');
     await rejects(gm.send('shop/updateSettings', { storeId: id, markup: 5 }), /Shop not found/, 'removed shop is gone');
   }
 

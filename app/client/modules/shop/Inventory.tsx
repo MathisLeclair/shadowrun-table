@@ -7,7 +7,7 @@ import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
 import { t, tk, tn, tIfKnown } from '../../lib/i18n.ts';
 import { costBreakdown } from '/shared/lifestyle.ts';
 import { MOUNT_LABELS } from './rules.ts';
-import { ownedValue, subValue, nuyen, gradeLabel, timeAgo, currentStore, selectedStoreId } from './common.tsx';
+import { ownedValue, subValue, nuyen, gradeLabel, timeAgo, currentStore, selectedStoreId, isStreet, closedText, storeName } from './common.tsx';
 import type { Actor, GameView, HistoryEntry, Lifestyle, ShopStore } from '../../../shared/types.ts';
 import type { OwnedItem, ShopCatalog } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
@@ -100,10 +100,12 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
       const p = { item, cost: nuyen(offer), rate };
       const msg =
         offer === null
-          ? t('Sell {item}? {shop} will set the price (GM approval).', { item: name, shop: shop.name || '' })
+          ? isStreet(shop)
+            ? t('Sell {item}? The buyer will set the price (GM approval).', { item: name })
+            : t('Sell {item}? {shop} will set the price (GM approval).', { item: name, shop: shop.name || '' })
           : list === 'augmentations'
-            ? t('Sell {item} to {shop} for {cost} ({rate}% of its value)?\nLost Essence does not come back.', { ...p, shop: shop.name || '' })
-            : t('Sell {item} to {shop} for {cost} ({rate}% of its value)?', { ...p, shop: shop.name || '' });
+            ? t('Sell {item} to {shop} for {cost} ({rate}% of its value)?\nLost Essence does not come back.', { ...p, shop: storeName(shop) })
+            : t('Sell {item} to {shop} for {cost} ({rate}% of its value)?', { ...p, shop: storeName(shop) });
       if (!(await confirmAction(msg))) return;
     }
     try {
@@ -233,7 +235,7 @@ export default function Inventory({ game, actor, catalog }: InventoryProps) {
                                   small
                                   variant="ghost"
                                   disabled={!canSell || (hot && !isGM)}
-                                  title={hot && !isGM ? t('Hot goods: only a fence will take them') : canSell ? t('Sell to {shop}', { shop: shop.name || '' }) : t('{shop} can’t be reached', { shop: shop.name || '' })}
+                                  title={hot && !isGM ? t('Hot goods: only a fence will take them') : canSell ? t('Sell to {shop}', { shop: storeName(shop) }) : closedText(shop)}
                                   onClick={() => sell(L.id, it)}
                                 >
                                   {t('Sell')}

@@ -7,7 +7,7 @@ import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { magicLoss, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { upgradePreview, msgText } from './upgrades.ts';
-import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey, currentStore, selectedStoreId } from './common.tsx';
+import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey, currentStore, selectedStoreId, isStreet } from './common.tsx';
 import { needsAvailTest, matchAvailTests, overpaySurcharge, applyDiscounts } from './rules.ts';
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
@@ -126,7 +126,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
     try {
       const res = await send<CheckoutResult>(mode === 'give' ? 'shop/give' : 'shop/buy', { actorId: actor.id, storeId: selectedStoreId() || undefined, items: payload(), ...(mode === 'buy' ? { account } : {}) });
       setCart(actor.id, []);
-      if (res?.status === 'pending') toast(t('Order sent to {shop} — awaiting GM approval', { shop: shop.name || '' }), 'info', 4500);
+      if (res?.status === 'pending') toast(isStreet(shop) ? t('Order sent — awaiting GM approval') : t('Order sent to {shop} — awaiting GM approval', { shop: shop.name || '' }), 'info', 4500);
       else toast(mode === 'give' ? t('Delivered to {name}', { name: actor.name }) : t('Purchase done: {cost}', { cost: nuyen(res?.total ?? total) }), 'success');
       const notes = res?.notesI18n?.length ? res.notesI18n.map((n) => t(n.key, n.params)) : res?.notes || [];
       if (notes.length) toast(notes.join(' · '), 'warn', 5000);
@@ -256,9 +256,11 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                   <Button className="grow" disabled={busy || priced.some((p) => p.missing || p.stockOut)} onClick={() => setTrading(true)} title={t('Offer these items for a fixed amount, and / or for some of the runner’s items')}>
                     {t('Propose a trade…')}
                   </Button>
+                  {!isStreet(shop) && (
                   <Button small disabled={bundleItemsFromCart(lines).length < 2} title={t('Sell these items together at a fixed price or a discount (in the shop’s deals).')} onClick={() => setBundling(true)}>
                     {t('Save as a bundle…')}
                   </Button>
+                  )}
                 </>
               )}
               <Button variant="ghost" small onClick={() => setCart(actor.id, [])}>

@@ -227,6 +227,8 @@
 .shop-deal { align-items: center; }
 .shop-deal-form { align-items: center; padding-top: 4px; }
 .shop-cart-was { text-decoration: line-through; }
+.shop-expense { margin-bottom: 12px; }
+.shop-order-reason { font-style: italic; margin: 6px 0; }
 /* GM trades (Trades.tsx) */
 .shop-trade-take { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .shop-trade-item { padding: 2px 0; }

@@ -25,7 +25,7 @@ import { removeBonus, weaponFromStats, bakeItemBonus } from '../lib/augment.ts';
 import { formatSource } from '../lib/i18n.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
 import { checkPayment, settleCash } from '../lib/wallet.ts';
-import { isCredstick, stickCredit } from '../../shared/credsticks.ts';
+import { isCredstick, stickCredit, fundsOf } from '../../shared/credsticks.ts';
 import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
 import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
@@ -151,7 +151,7 @@ function storeDefaults(): ShopSettings {
     bundles: [],
   };
 }
-function defaults(): Omit<ShopState, 'stores'> {
+function defaults(): Omit<ShopState, 'stores' | 'street'> {
   return { orders: [], availTests: [], fenceRating: 3, fences: [], discounts: [], trades: [] };
 }
 /** Per-shop fields of older saves (one shop at the top of state.shop), moved into the first shop. */
@@ -160,18 +160,24 @@ const STORE_FIELDS = [...Object.keys(storeDefaults()), 'removedSeedIds'] as Arra
 const SEED_STORE = 'cabana';
 const MAX_STORES = 30;
 
-/** A shop the request may use: by id, else the first one the actor sees. Players only reach shops meant for their runner. */
+/** The street (`state.shop.street`): no shop at all — unknown sources and the runner's contacts. Its own settings, no deals. */
+const STREET_ID = 'street';
+const isStreet = (st: ShopStore): boolean => st.id === STREET_ID;
+/** Where the request shops: the street (no id / 'street'), else a shop by id. Players only reach shops meant for their runner. */
 function storeOf(ctx: ActionContext, storeId: unknown, actor?: { id: ActorId } | null): ShopStore {
-  const stores = ctx.state.shop.stores;
-  const sees = (st: ShopStore) => ctx.isGM || !actor || !st.forActorIds?.length || st.forActorIds.includes(actor.id);
   const id = str(storeId, 80);
-  const st = id ? stores.find((x) => x.id === id) : stores.find(sees);
-  if (!st || !sees(st)) return ctx.fail('Shop not found');
+  if (!id || id === STREET_ID) return ctx.state.shop.street;
+  const st = ctx.state.shop.stores.find((x) => x.id === id);
+  if (!st || (!ctx.isGM && actor && st.forActorIds?.length && !st.forActorIds.includes(actor.id))) return ctx.fail('Shop not found');
   return st;
 }
-/** Fails when a player's shop is closed. */
+/** Fails when a player's shop (or the street) is closed. */
 function checkOpen(ctx: ActionContext, store: ShopStore): void {
-  if (!ctx.isGM && !store.open) ctx.fail('{shop} can’t be reached right now', { shop: store.name });
+  if (!ctx.isGM && !store.open) failClosed(ctx, store);
+}
+function failClosed(ctx: ActionContext, store: ShopStore): never {
+  if (isStreet(store)) return ctx.fail('No one is selling right now');
+  return ctx.fail('{shop} can’t be reached right now', { shop: store.name });
 }
 /** A bundle in any shop. */
 function findBundle(shop: ShopState, id: unknown): { b: ShopBundle; store: ShopStore } | null {
@@ -373,7 +379,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
 // Purchase lines
 // ---------------------------------------------------------------------------
 /** Normalize one cart line into a priced, validated line. sim = simulated upgrade targets of the order. */
-function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: Sim = new Map(), store: ShopStore = ctx.state.shop.stores[0]): OrderLine {
+function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: Sim = new Map(), store: ShopStore = ctx.state.shop.street): OrderLine {
   const actorId = actor.id;
   const ref = str(raw?.ref, 120);
   if (!ref) ctx.fail('Missing item');
@@ -454,12 +460,15 @@ function lineFlags(shop: ShopSettings, l: OrderLine): string[] {
 
 /** Player-side shop rules (the GM bypasses them). */
 function checkRules(ctx: ActionContext, lines: OrderLine[], shop: ShopStore): void {
-  if (!shop.open) ctx.fail('{shop} can’t be reached right now', { shop: shop.name });
+  if (!shop.open) failClosed(ctx, shop);
   for (const l of lines) {
     if (l.specialId) continue; // fixer deals are GM-curated
     if (shop.categories[l.file!] === false) ctx.fail('{section}: section closed for now', { section: FILE_LABELS[l.file!] ? { t: FILE_LABELS[l.file!] } : l.file! });
     if (l.availValue! > shop.maxAvail) ctx.fail('{item}: availability {avail} above the limit ({max}) — see the GM', { item: l.name, avail: l.availValue!, max: shop.maxAvail });
-    if (l.legality === 'F' && !shop.allowForbidden) ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: l.name, shop: shop.name });
+    if (l.legality === 'F' && !shop.allowForbidden) {
+      if (isStreet(shop)) ctx.fail('{item} is forbidden: no one will take the risk', { item: l.name });
+      ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: l.name, shop: shop.name });
+    }
     if (l.legality === 'R' && !shop.allowRestricted) ctx.fail('{item} is restricted: no sale without a license for now', { item: l.name });
   }
 }
@@ -587,8 +596,24 @@ function checkEssence(ctx: ActionContext, actor: ShopActor, lines: OrderLine[]):
 }
 
 /** The paying account covers `total` (credsticks: what they hold; a SIN: the bank funds, shared/credsticks.ts). */
-function checkFunds(ctx: ActionContext, actor: ShopActor, total: number, account: string): void {
+/**
+ * The actor can pay `total` from `account`. Expenses waiting for the GM on the same account (`shop/requestExpense`) are
+ * held: they cannot be spent twice. `except`: the order being approved (its own amount is not held against itself).
+ */
+function checkFunds(ctx: ActionContext, actor: ShopActor, total: number, account: string, except?: string): void {
+  const held = heldFor(ctx.state.shop, actor, account, except);
+  if (held > 0 && total > 0 && fundsOf(actor, account) - held < total) {
+    ctx.fail('Insufficient funds: {cost} needed, {have} available ({held} held for pending expenses)', {
+      cost: nuyen(total), have: nuyen(Math.max(0, fundsOf(actor, account) - held)), held: nuyen(held),
+    });
+  }
   checkPayment(actor, total, account, (m, p) => ctx.fail(m, p as I18nParams));
+}
+/** Nuyen held by the actor's pending expense orders on `account`. */
+function heldFor(shop: ShopState, actor: ShopActor, account: string, except?: string): number {
+  return (shop.orders || [])
+    .filter((o) => o.kind === 'expense' && o.status === 'pending' && o.actorId === actor.id && o.id !== except && orderAccount(actor, o) === account)
+    .reduce((s, o) => s + (Number(o.total) || 0), 0);
 }
 /** The account an order pays with: its own, else (burned since) the default one. */
 const orderAccount = (actor: ShopActor, order: ShopOrder): string => (order.account && canPayWith(actor, order.account) ? order.account : defaultAccount(actor));
@@ -785,6 +810,18 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
     }
   }
   return notes;
+}
+
+/** An approved expense: nuyen off the account (credsticks for cash), history line with the reason, log. */
+function applyExpense(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void {
+  const acc = orderAccount(actor, order);
+  checkFunds(ctx, actor, order.total!, acc, order.id);
+  order.account = acc;
+  actor.nuyen = (Number(actor.nuyen) || 0) - order.total!;
+  settleCash(actor, -order.total!, acc, ctx.uid);
+  history(actor, tk('Expense: {reason}'), { reason: order.reason || '' }, -order.total!, 0, acc);
+  shopLog(ctx, actor.id, tk('{actor} spends {cost}: « {reason} »'), { actor: actor.name, cost: nuyen(order.total!), reason: order.reason || '' });
+  notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
 }
 
 /** Put an order's lines in the actor's inventory (stock of specials, item refs, throwables). No nuyen, no history. */
@@ -1365,6 +1402,12 @@ interface BuyBundlePayload {
   bundleId?: string;
   account?: unknown;
 }
+interface ExpensePayload {
+  actorId?: ActorId;
+  amount?: unknown;
+  reason?: unknown;
+  account?: unknown;
+}
 interface TradePayload {
   actorId?: ActorId;
   /** Shop whose prices / deals the given lines take (default: the first). */
@@ -1572,12 +1615,21 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.discounts)) shop.discounts = [];
     if (!Array.isArray(shop.trades)) shop.trades = [];
     // One shop at the top of state.shop (older saves) → the first shop, Cabana.
-    if (!Array.isArray(shop.stores) || !shop.stores.length) {
+    if (!Array.isArray(shop.stores)) {
       const first: Loose = { id: SEED_STORE, name: 'Cabana', tagline: tk('Perrine Cabana, fixer — « Tell me what you need, sweetie. »') };
       for (const k of STORE_FIELDS) if (loose[k] !== undefined) first[k] = loose[k];
       shop.stores = [first as ShopStore];
     }
     for (const k of STORE_FIELDS) delete loose[k];
+    // The street (shopping with no shop): saves from before it take the first shop's rules.
+    if (!shop.street || typeof shop.street !== 'object') {
+      const src = shop.stores.find((st) => st.id === SEED_STORE) || shop.stores[0];
+      shop.street = { ...(src ? JSON.parse(JSON.stringify(src)) : storeDefaults()), id: STREET_ID, name: 'Street' };
+    }
+    Object.assign(shop.street, { id: STREET_ID, name: 'Street', specials: [], removedSeedIds: [] });
+    delete shop.street.tagline;
+    delete shop.street.forActorIds;
+    normalizeStore(shop.street);
     for (const st of shop.stores) normalizeStore(st);
     const seedStore = shop.stores.find((st) => st.id === SEED_STORE);
     const seed = readSeed<{ specials?: ShopSpecial[] }>('shop.json', { specials: [] }) || {};
@@ -1878,8 +1930,11 @@ const mod: ServerModule = {
           const deal = order.fenceId ? (shop.fences || []).find((d) => d.id === order.fenceId) : null;
           if (deal) deal.status = 'denied';
           if (actor) {
-            const p = { actor: actor.name, items: summary(order.items), note: order.gmNote || '' };
-            if (order.kind === 'fence') {
+            const p = { actor: actor.name, items: summary(order.items), note: order.gmNote || '', reason: order.reason || '' };
+            if (order.kind === 'expense') {
+              if (order.gmNote) shopLog(ctx, actor.id, tk('Expense refused for {actor}: « {reason} » — « {note} »'), p);
+              else shopLog(ctx, actor.id, tk('Expense refused for {actor}: « {reason} »'), p);
+            } else if (order.kind === 'fence') {
               if (order.gmNote) shopLog(ctx, actor.id, tk('Deal refused for {actor}: {items} — « {note} »'), p);
               else shopLog(ctx, actor.id, tk('Deal refused for {actor}: {items}'), p);
             } else if (order.kind === 'sell') {
@@ -1901,6 +1956,9 @@ const mod: ServerModule = {
           applyFence(ctx, actor, order);
           const deal = order.fenceId ? (shop.fences || []).find((d) => d.id === order.fenceId) : null;
           if (deal) Object.assign(deal, { status: 'done', offer: order.total });
+        } else if (order.kind === 'expense') {
+          if (!order.total) ctx.fail('Invalid amount');
+          applyExpense(ctx, actor, order);
         } else if (order.kind === 'karma') {
           const l = order.items[0];
           applyMartial(ctx, actor, martialPlan(ctx, actor, l.ref, l.techniqueIds), { free: false });
@@ -1914,6 +1972,35 @@ const mod: ServerModule = {
         order.resolvedTs = ctx.now;
         notifyOwners(ctx, order.actorId, 'shop:resolved', { orderId: order.id, status: 'approved', note: order.gmNote || '' });
         return { status: 'approved' };
+      },
+    },
+
+    // A runner asks the GM to take nuyen off their balance for something not sold in a shop (a bribe, a cab, a fee):
+    // { actorId, amount, reason, account? }. Pending until the GM approves (shop/resolve, amount adjustable) or denies;
+    // meanwhile the amount is held (checkFunds). Asked by the GM: paid at once.
+    'shop/requestExpense': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, amount, reason, account }: ExpensePayload) {
+        const actor = getActor(ctx, actorId);
+        const total = int(amount, 0);
+        if (total < 1 || total > 100_000_000) ctx.fail('Invalid amount');
+        const why = str(reason, 200);
+        if (!why) ctx.fail('Say what the nuyen are for');
+        const acc = askedAccount(ctx, actor, account);
+        checkFunds(ctx, actor, total, acc);
+        const order: ShopOrder = {
+          id: ctx.uid('ord'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'expense',
+          items: [], total, reason: why, account: acc, status: ctx.isGM ? 'done' : 'pending',
+        };
+        if (ctx.isGM) {
+          applyExpense(ctx, actor, order);
+          pushOrder(ctx.state.shop, order);
+          return { status: 'done', orderId: order.id, total };
+        }
+        pushOrder(ctx.state.shop, order);
+        shopLog(ctx, actor.id, tk('{actor} asks to spend {cost}: « {reason} » (awaiting the GM)'), { actor: actor.name, cost: nuyen(total), reason: why });
+        ctx.emitTo('gm', 'sfx', { id: 'notify' });
+        return { status: 'pending', orderId: order.id, total };
       },
     },
 
@@ -2238,13 +2325,14 @@ const mod: ServerModule = {
         if (p.approval !== undefined && !APPROVAL_MODES.includes(p.approval)) ctx.fail('Unknown approval mode');
         if (p.availTest !== undefined && !AVAIL_TEST_MODES.includes(p.availTest)) ctx.fail('Unknown availability test mode');
         if (p.saleApproval !== undefined && !SALE_APPROVALS.includes(p.saleApproval as SaleApproval)) ctx.fail('Unknown approval mode');
-        if (p.name !== undefined) st.name = str(p.name, 80) || st.name;
-        if (p.tagline !== undefined) {
+        // The street has no name, tagline or visibility of its own.
+        if (p.name !== undefined && !isStreet(st)) st.name = str(p.name, 80) || st.name;
+        if (p.tagline !== undefined && !isStreet(st)) {
           const tl = str(p.tagline, 300);
           if (tl) st.tagline = tl;
           else delete st.tagline;
         }
-        if (p.forActorIds !== undefined) {
+        if (p.forActorIds !== undefined && !isStreet(st)) {
           const ids = Array.isArray(p.forActorIds) ? [...new Set(p.forActorIds.map((id) => str(id, 80) as ActorId).filter((id) => ctx.state.actors?.[id]))] : [];
           if (ids.length) st.forActorIds = ids;
           else delete st.forActorIds;
@@ -2267,33 +2355,30 @@ const mod: ServerModule = {
       },
     },
 
-    // GM: a new shop { name, copyFrom? (shop id: its settings, not its deals) } → { id }.
+    // GM: a new shop { name } → { id }. It starts with its deals page only (every section off) and no availability test
+    // (it has the stock); the GM opens the sections it sells.
     'shop/createStore': {
       role: 'gm',
-      handler(ctx: ActionContext, { name, copyFrom }: { name?: string; copyFrom?: string }) {
+      handler(ctx: ActionContext, { name }: { name?: string }) {
         const shop = ctx.state.shop;
         if (shop.stores.length >= MAX_STORES) ctx.fail('Too many shops ({n} max)', { n: MAX_STORES });
         const nm = str(name, 80);
         if (!nm) ctx.fail('Give the shop a name');
-        const src = copyFrom ? storeOf(ctx, copyFrom) : null;
-        const st: ShopStore = { ...storeDefaults(), ...(src ? JSON.parse(JSON.stringify({ ...src, specials: [], bundles: [], removedSeedIds: [] })) : {}), id: ctx.uid('store'), name: nm };
-        delete st.tagline;
-        delete st.forActorIds;
+        const st: ShopStore = { ...storeDefaults(), categories: Object.fromEntries(SHOP_FILES.map((f) => [f, false])), availTest: 'off', id: ctx.uid('store'), name: nm };
         normalizeStore(st);
         shop.stores.push(st);
         return { id: st.id };
       },
     },
 
-    // GM: { storeId } removes a shop and its deals; one shop always stays. Pending orders keep their storeId (the GM still
+    // GM: { storeId } removes a shop and its deals (the street stays). Pending orders keep their storeId (the GM still
     // resolves them).
     'shop/removeStore': {
       role: 'gm',
       handler(ctx: ActionContext, { storeId }: { storeId?: string }) {
         const shop = ctx.state.shop;
-        if (!storeId) ctx.fail('Shop not found');
         const st = storeOf(ctx, storeId);
-        if (shop.stores.length < 2) ctx.fail('The last shop cannot be removed');
+        if (isStreet(st)) ctx.fail('The street cannot be removed');
         const deals = new Set(st.specials.map((sp) => `special:${sp.id}`));
         shop.discounts = shop.discounts.filter((d) => !(d.status === 'open' && d.ref && deals.has(d.ref)));
         shop.stores = shop.stores.filter((x) => x.id !== st.id);
@@ -2305,7 +2390,8 @@ const mod: ServerModule = {
     'shop/addSpecial': {
       role: 'gm',
       handler(ctx: ActionContext, { special, fromRef, storeId, ...rest }: AddSpecialPayload) {
-        const store = storeOf(ctx, storeId);
+        const store = storeId ? storeOf(ctx, storeId) : ctx.state.shop.stores[0];
+        if (!store || isStreet(store)) return ctx.fail('Deals belong to a shop: create or pick one');
         let src: Loose = special && typeof special === 'object' ? { ...special } : {};
         if (fromRef) {
           const entry = INDEX.get(fromRef);
@@ -2337,7 +2423,7 @@ const mod: ServerModule = {
       },
     },
 
-    // Bundles (#174), one shop's each. GM: { storeId? (new bundle; default the first shop), bundle: { id?, name, notes?,
+    // Bundles (#174), one shop's each (never the street). GM: { storeId? (new bundle; default the first shop), bundle: { id?, name, notes?,
     // items: [{ ref, qty, rating?, grade? }], price: { kind, value }, stock, hidden?, forActorIds? } } creates (no id) or
     // replaces one (in its shop) → { id }.
     'shop/saveBundle': {
@@ -2346,7 +2432,8 @@ const mod: ServerModule = {
         const b = bundle && typeof bundle === 'object' ? bundle : {};
         const found = b.id ? findBundle(ctx.state.shop, b.id) : null;
         if (b.id && !found) return ctx.fail('Bundle not found');
-        const shop = found ? found.store : storeOf(ctx, storeId);
+        const shop = found ? found.store : storeId ? storeOf(ctx, storeId) : ctx.state.shop.stores[0];
+        if (!shop || isStreet(shop)) return ctx.fail('Bundles belong to a shop: create or pick one');
         const old = found?.b || null;
         const raw = Array.isArray(b.items) ? b.items : [];
         if (raw.length < 2) ctx.fail('A bundle needs at least two items');
@@ -2582,6 +2669,10 @@ const mod: ServerModule = {
       if (a) view.shop.contactSearch[id] = (Array.isArray(a.contacts) ? a.contacts : []).filter((c) => c?.id && c.name).map((c) => contactInfo(fullState, c));
     }
     const forMe = (ids?: ActorId[]) => !ids?.length || ids.some((id) => mine.has(id));
+    if (view.shop.street) {
+      const { removedSeedIds, ...street } = view.shop.street;
+      view.shop.street = street as ShopStore;
+    }
     view.shop.stores = (view.shop.stores || [])
       .filter((st) => forMe(st.forActorIds))
       .map(({ removedSeedIds, forActorIds, ...st }) => ({
