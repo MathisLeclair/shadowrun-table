@@ -515,6 +515,10 @@ function releaseTests(shop: ShopState, orderId: string): void {
     x.status = 'open';
     delete x.orderId;
   }
+  // A bundle order held one of the bundle's stock.
+  const order = shop.orders.find((o) => o.id === orderId);
+  const bundle = order?.bundleId ? (shop.bundles || []).find((b) => b.id === order.bundleId) : null;
+  if (bundle && bundle.stock !== null) bundle.stock += 1;
 }
 
 // GM deals on a runner's cart (shop.discounts, rule applyDiscounts): one-time, used by the next purchase they apply to.
@@ -2131,7 +2135,7 @@ const mod: ServerModule = {
       },
     },
 
-    // Buy a bundle at once: { actorId, bundleId, account? } → { orderId, total }. No availability test, no approval.
+    // Buy a bundle at once: { actorId, bundleId, account? } → { status, orderId, total }. No availability test; GM approval as for a cart.
     'shop/buyBundle': {
       role: 'any',
       handler(ctx: ActionContext, { actorId, bundleId, account }: BuyBundlePayload) {
@@ -2151,13 +2155,21 @@ const mod: ServerModule = {
         const ratio = sum > 0 ? total / sum : 0;
         for (const l of lines) if (l.unitCost !== null && l.unitCost !== undefined) l.unitCost = Math.round(l.unitCost * ratio * 100) / 100;
         checkFunds(ctx, actor, total, acc);
+        // GM approval as for a cart (shop.approval); no availability test: the GM chose what goes in the bundle.
+        const needsApproval = !ctx.isGM && (shop.approval === 'always' || (shop.approval === 'restricted' && lines.some((l) => !l.specialId && (l.legality || l.variablePrice))));
+        const flags = [...new Set(lines.flatMap((l) => lineFlags(shop, l)))];
         const order: ShopOrder = {
           id: ctx.uid('ord'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'buy',
-          items: lines, total, status: 'done', bundle: b.name, ...(total ? { account: acc } : {}),
+          items: lines, total, status: needsApproval ? 'pending' : 'done', flags, bundle: b.name, bundleId: b.id, ...(total ? { account: acc } : {}),
         };
-        const notes = applyOrder(ctx, actor, order);
+        if (b.stock !== null) b.stock = Math.max(0, b.stock - 1); // a pending order holds it (given back if denied / cancelled)
         pushOrder(shop, order);
-        if (b.stock !== null) b.stock = Math.max(0, b.stock - 1);
+        if (needsApproval) {
+          shopLog(ctx, actor.id, tk('{actor} places an order: {items} — {cost} (awaiting the GM)'), { actor: actor.name, items: summary(lines), cost: nuyen(total) });
+          ctx.emitTo('gm', 'sfx', { id: 'notify' });
+          return { status: 'pending', orderId: order.id, total };
+        }
+        const notes = applyOrder(ctx, actor, order);
         return { status: 'done', orderId: order.id, total, notesI18n: notes };
       },
     },

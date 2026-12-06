@@ -87,9 +87,11 @@ nuyen; a percent one (1-99) comes off the sum of the items' current shop prices 
 - `'shop/saveBundle' { bundle }` (GM): creates (no `id`) or replaces one → `{ id }`. 2 to 30 items, catalog ids or
   `special:<id>`; no upgrades (they need a target item) or lifestyles. `stock: null` = unlimited.
 - `'shop/removeBundle' { id }` (GM).
-- `'shop/buyBundle' { actorId, bundleId, account? }` (owner or GM): bought **at once**, no availability test and no
-  approval (the GM chose what goes in it); stock and Essence are still checked. Each line's `unitCost` is scaled by
-  bundle price / sum (resale value). The order is a `buy` with `bundle: <name>`; the stock goes down by one.
+- `'shop/buyBundle' { actorId, bundleId, account? }` (owner or GM) → `{ status, orderId, total }`: one click, no
+  availability test (the GM chose what goes in it); GM approval as for a cart (`approval`: 'always', or 'restricted' with
+  a restricted / forbidden item), else done at once. Stock and Essence are checked. Each line's `unitCost` is scaled by
+  bundle price / sum (resale value). The order is a `buy` with `bundle: <name>`, `bundleId`; the stock goes down by one
+  at once (a pending order holds it; a denied / cancelled one gives it back).
 - UI: bundle cards at the top of « Cabana’s deals » (contents, struck sum, price, stock, account, Buy; GM: ✎ / ✕). The
   GM makes one from the cart (« Save as a bundle… »: name, quantities, % off or fixed price, stock, hidden), which
   empties the cart.

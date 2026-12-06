@@ -2324,6 +2324,8 @@ export interface ShopOrder {
   discounts?: { id: string; label?: string; amount: number }[];
   /** Bundle purchases (`shop/buyBundle`): the bundle's name. */
   bundle?: string;
+  /** Bundle purchases: the bundle's id (a denied / cancelled order gives its stock back). */
+  bundleId?: string;
 }
 
 /**

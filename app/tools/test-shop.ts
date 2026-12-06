@@ -935,21 +935,36 @@ try {
     await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: hid.id }), /not found/, 'cannot buy a hidden bundle');
     await rejects(bricks.send('shop/buyBundle', { actorId: 'pc_bricks', bundleId: fixed.id }), /nuyen|funds/i, 'insufficient funds');
 
-    // Katana 1000¥ ×2 + Armor Jacket 1000¥ = 3000¥.
+    // Katana 1000¥ ×2 + Armor Jacket 1000¥ = 3000¥. approval 'restricted' + a restricted Katana: the GM approves, as for a cart.
     let n = A(jane, 'pc_jane').nuyen;
     const katanas = A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === katana.id).length;
     let r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id });
     await settle();
-    ok(r.status === 'done' && r.total === 2500 && A(jane, 'pc_jane').nuyen === n - 2500, 'fixed-price bundle bought at once (restricted Katana: no approval)');
+    ok(r.status === 'pending' && A(jane, 'pc_jane').nuyen === n && B(gm, fixed.id)?.stock === 0, 'restricted item in the bundle: pending order, nothing charged, stock held');
+    ok(gm.state.shop.orders.find((o) => o.id === r.orderId)?.flags?.includes('restricted'), 'pending bundle order flagged for the GM');
+    await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id }), /sold out/, 'held stock: sold out meanwhile');
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: false });
+    await settle();
+    ok(B(gm, fixed.id)?.stock === 1 && A(jane, 'pc_jane').nuyen === n, 'denied: stock given back');
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id });
+    await jane.send('shop/cancel', { orderId: r.orderId });
+    await settle();
+    ok(B(gm, fixed.id)?.stock === 1, 'cancelled: stock given back');
+    r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id });
+    await gm.send('shop/resolve', { orderId: r.orderId, approve: true });
+    await settle();
+    ok(gm.state.shop.orders.find((o) => o.id === r.orderId)?.status === 'approved' && A(jane, 'pc_jane').nuyen === n - 2500, 'approved: fixed-price bundle charged 2500¥');
     ok(A(jane, 'pc_jane').weapons.filter((w) => w.catalogId === katana.id).length === katanas + 2, 'every item delivered');
     const ord = gm.state.shop.orders.find((o) => o.id === r.orderId)!;
     ok(ord.bundle === 'Samurai kit' && ord.items.every((l) => Math.abs((l.unitCost || 0) - 1000 * 2500 / 3000) < 0.01), 'order names the bundle; unit prices take their share');
     ok(B(gm, fixed.id)?.stock === 0, 'stock decremented');
     await rejects(jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: fixed.id }), /sold out/, 'sold out');
+    await gm.send('shop/updateSettings', { approval: 'never' });
     n = A(jane, 'pc_jane').nuyen;
     r = await jane.send('shop/buyBundle', { actorId: 'pc_jane', bundleId: pct.id });
     await settle();
-    ok(r.total === 1500 && A(jane, 'pc_jane').nuyen === n - 1500 && B(gm, pct.id)?.stock === null, '50 % bundle: 1500¥, unlimited stock');
+    ok(r.status === 'done' && r.total === 1500 && A(jane, 'pc_jane').nuyen === n - 1500 && B(gm, pct.id)?.stock === null, 'approval « never »: 50 % bundle bought at once, 1500¥, unlimited stock');
+    await gm.send('shop/updateSettings', { approval: 'restricted' });
     await gm.send('shop/removeBundle', { id: hid.id });
     await settle();
     ok(!B(gm, hid.id), 'GM removes a bundle');

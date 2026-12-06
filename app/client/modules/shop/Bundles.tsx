@@ -1,5 +1,5 @@
 // Bundles (#174, server shop/saveBundle · removeBundle · buyBundle): several items sold together at a fixed price or a
-// percentage off their sum. Cards in « Cabana's deals » (bought at once), the GM's editor (from the cart or a card).
+// percentage off their sum. Cards in « Cabana's deals » (one click; GM approval as for a cart), the GM's editor (from the cart or a card).
 import { useState } from 'react';
 import { Badge, Button, IconButton, Modal, NumberInput, Select, TextInput, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
@@ -44,8 +44,9 @@ export function BundleCard({ game, actor, catalog, bundle, onEdit }: CardProps) 
     if (!(await confirmAction(t('Buy « {name} » for {cost}?', { name: bundle.name, cost: nuyen(q.price) })))) return;
     setBusy(true);
     try {
-      const r = await send<{ total: number }>('shop/buyBundle', { actorId: actor.id, bundleId: bundle.id, account });
-      toast(t('Purchase done: {cost}', { cost: nuyen(r?.total ?? q.price) }), 'success');
+      const r = await send<{ status: string; total: number }>('shop/buyBundle', { actorId: actor.id, bundleId: bundle.id, account });
+      if (r?.status === 'pending') toast(t('Order sent to Cabana — awaiting GM approval'), 'info', 4500);
+      else toast(t('Purchase done: {cost}', { cost: nuyen(r?.total ?? q.price) }), 'success');
     } catch {}
     setBusy(false);
   };
