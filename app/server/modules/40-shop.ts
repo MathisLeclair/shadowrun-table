@@ -25,7 +25,7 @@ import { removeBonus, weaponFromStats, bakeItemBonus } from '../lib/augment.ts';
 import { formatSource } from '../lib/i18n.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
 import { checkPayment, settleCash } from '../lib/wallet.ts';
-import { isCredstick, stickCredit } from '../../shared/credsticks.ts';
+import { isCredstick, stickCredit, fundsOf } from '../../shared/credsticks.ts';
 import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
 import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
@@ -538,8 +538,24 @@ function checkEssence(ctx: ActionContext, actor: ShopActor, lines: OrderLine[]):
 }
 
 /** The paying account covers `total` (credsticks: what they hold; a SIN: the bank funds, shared/credsticks.ts). */
-function checkFunds(ctx: ActionContext, actor: ShopActor, total: number, account: string): void {
+/**
+ * The actor can pay `total` from `account`. Expenses waiting for the GM on the same account (`shop/requestExpense`) are
+ * held: they cannot be spent twice. `except`: the order being approved (its own amount is not held against itself).
+ */
+function checkFunds(ctx: ActionContext, actor: ShopActor, total: number, account: string, except?: string): void {
+  const held = heldFor(ctx.state.shop, actor, account, except);
+  if (held > 0 && total > 0 && fundsOf(actor, account) - held < total) {
+    ctx.fail('Insufficient funds: {cost} needed, {have} available ({held} held for pending expenses)', {
+      cost: nuyen(total), have: nuyen(Math.max(0, fundsOf(actor, account) - held)), held: nuyen(held),
+    });
+  }
   checkPayment(actor, total, account, (m, p) => ctx.fail(m, p as I18nParams));
+}
+/** Nuyen held by the actor's pending expense orders on `account`. */
+function heldFor(shop: ShopState, actor: ShopActor, account: string, except?: string): number {
+  return (shop.orders || [])
+    .filter((o) => o.kind === 'expense' && o.status === 'pending' && o.actorId === actor.id && o.id !== except && orderAccount(actor, o) === account)
+    .reduce((s, o) => s + (Number(o.total) || 0), 0);
 }
 /** The account an order pays with: its own, else (burned since) the default one. */
 const orderAccount = (actor: ShopActor, order: ShopOrder): string => (order.account && canPayWith(actor, order.account) ? order.account : defaultAccount(actor));
@@ -739,6 +755,18 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
 }
 
 /** Apply a buy/give order to its actor (nuyen, items, stock). Returns notes [{ key, params }]. */
+/** An approved expense: nuyen off the account (credsticks for cash), history line with the reason, log. */
+function applyExpense(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void {
+  const acc = orderAccount(actor, order);
+  checkFunds(ctx, actor, order.total!, acc, order.id);
+  order.account = acc;
+  actor.nuyen = (Number(actor.nuyen) || 0) - order.total!;
+  settleCash(actor, -order.total!, acc, ctx.uid);
+  history(actor, tk('Expense: {reason}'), { reason: order.reason || '' }, -order.total!, 0, acc);
+  shopLog(ctx, actor.id, tk('{actor} spends {cost}: « {reason} »'), { actor: actor.name, cost: nuyen(order.total!), reason: order.reason || '' });
+  notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
+}
+
 function applyOrder(ctx: ActionContext, actor: ShopActor, order: ShopOrder, { free = false }: { free?: boolean } = {}): Note[] {
   const notes: Note[] = [];
   for (const line of order.items) {
@@ -1232,6 +1260,12 @@ interface SetAccessoryPayload {
   equipped?: boolean;
   mount?: string;
 }
+interface ExpensePayload {
+  actorId?: ActorId;
+  amount?: unknown;
+  reason?: unknown;
+  account?: unknown;
+}
 interface ResolvePayload {
   orderId?: string;
   approve?: boolean;
@@ -1714,8 +1748,11 @@ const mod: ServerModule = {
           const deal = order.fenceId ? (shop.fences || []).find((d) => d.id === order.fenceId) : null;
           if (deal) deal.status = 'denied';
           if (actor) {
-            const p = { actor: actor.name, items: summary(order.items), note: order.gmNote || '' };
-            if (order.kind === 'fence') {
+            const p = { actor: actor.name, items: summary(order.items), note: order.gmNote || '', reason: order.reason || '' };
+            if (order.kind === 'expense') {
+              if (order.gmNote) shopLog(ctx, actor.id, tk('Expense refused for {actor}: « {reason} » — « {note} »'), p);
+              else shopLog(ctx, actor.id, tk('Expense refused for {actor}: « {reason} »'), p);
+            } else if (order.kind === 'fence') {
               if (order.gmNote) shopLog(ctx, actor.id, tk('Deal refused for {actor}: {items} — « {note} »'), p);
               else shopLog(ctx, actor.id, tk('Deal refused for {actor}: {items}'), p);
             } else if (order.kind === 'sell') {
@@ -1737,6 +1774,9 @@ const mod: ServerModule = {
           applyFence(ctx, actor, order);
           const deal = order.fenceId ? (shop.fences || []).find((d) => d.id === order.fenceId) : null;
           if (deal) Object.assign(deal, { status: 'done', offer: order.total });
+        } else if (order.kind === 'expense') {
+          if (!order.total) ctx.fail('Invalid amount');
+          applyExpense(ctx, actor, order);
         } else if (order.kind === 'karma') {
           const l = order.items[0];
           applyMartial(ctx, actor, martialPlan(ctx, actor, l.ref, l.techniqueIds), { free: false });
@@ -1750,6 +1790,35 @@ const mod: ServerModule = {
         order.resolvedTs = ctx.now;
         notifyOwners(ctx, order.actorId, 'shop:resolved', { orderId: order.id, status: 'approved', note: order.gmNote || '' });
         return { status: 'approved' };
+      },
+    },
+
+    // A runner asks the GM to take nuyen off their balance for something not sold in a shop (a bribe, a cab, a fee):
+    // { actorId, amount, reason, account? }. Pending until the GM approves (shop/resolve, amount adjustable) or denies;
+    // meanwhile the amount is held (checkFunds). Asked by the GM: paid at once.
+    'shop/requestExpense': {
+      role: 'any',
+      handler(ctx: ActionContext, { actorId, amount, reason, account }: ExpensePayload) {
+        const actor = getActor(ctx, actorId);
+        const total = int(amount, 0);
+        if (total < 1 || total > 100_000_000) ctx.fail('Invalid amount');
+        const why = str(reason, 200);
+        if (!why) ctx.fail('Say what the nuyen are for');
+        const acc = askedAccount(ctx, actor, account);
+        checkFunds(ctx, actor, total, acc);
+        const order: ShopOrder = {
+          id: ctx.uid('ord'), ts: ctx.now, actorId: actor.id, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'expense',
+          items: [], total, reason: why, account: acc, status: ctx.isGM ? 'done' : 'pending',
+        };
+        if (ctx.isGM) {
+          applyExpense(ctx, actor, order);
+          pushOrder(ctx.state.shop, order);
+          return { status: 'done', orderId: order.id, total };
+        }
+        pushOrder(ctx.state.shop, order);
+        shopLog(ctx, actor.id, tk('{actor} asks to spend {cost}: « {reason} » (awaiting the GM)'), { actor: actor.name, cost: nuyen(total), reason: why });
+        ctx.emitTo('gm', 'sfx', { id: 'notify' });
+        return { status: 'pending', orderId: order.id, total };
       },
     },
 
