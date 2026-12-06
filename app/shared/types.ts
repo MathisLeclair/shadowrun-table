@@ -4294,6 +4294,8 @@ export interface TableState {
   loot?: LootState;
   /** Items offered between characters, waiting for the receiver (42-trade). */
   trade?: TradeState;
+  /** Table house rules the GM turned on (08-houserules; registry in shared/house-rules.ts). Missing id = rules as written. */
+  houseRules?: HouseRules;
 }
 
 /**
@@ -4366,6 +4368,29 @@ export interface GameView {
   trade?: TradeState;
   /** Runner files waiting for the GM (players: their own; never the file itself). */
   runnerRequests?: RunnerRequest[];
+  /** Table house rules (everyone: the client computes plans with them, e.g. reloadPlan). */
+  houseRules?: HouseRules;
+}
+
+// =====================================================================================================================
+// House rules — owner: 08-houserules.ts, registry and readers in shared/house-rules.ts (docs/modules/house-rules.md)
+// =====================================================================================================================
+
+/** Value of one house rule: a switch for now (the registry entry's `default` gives its type). */
+export type HouseRuleValue = boolean;
+/** state.houseRules: rule id → value. Only ids of the registry with a valid value are kept; a missing id = its default. */
+export type HouseRules = Record<string, HouseRuleValue>;
+/** One known house rule (HOUSE_RULES in shared/house-rules.ts). */
+export interface HouseRuleDef {
+  id: string;
+  /** English label and description (translated by the client, client/i18n/fr/core.json). */
+  label: string;
+  description: string;
+  /** Default value: off = the rule as written. */
+  default: HouseRuleValue;
+  /** The book rule it overrides (book code as in the catalogue: 'SR5', 'SL', 'RG'…, and page). */
+  source: string;
+  page: number;
 }
 
 // =====================================================================================================================

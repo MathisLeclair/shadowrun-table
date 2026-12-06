@@ -12,7 +12,7 @@ import {
   usesAmmo, isGrenade, ammoFits, clipFits, reloadPlan, isCarried, containerOf, fireOptions, AMMO_TYPE_LABELS, MODE_SHORT_FR, readyCount, ON_BODY,
   ammoKindOf, sameAmmoKind, magazines, hasRemovableClip, pickSpareClip, type AmmoInfo,
 } from './inventory.ts';
-import type { Actor, AmmoKind, Gear, Weapon } from '../../../shared/types.ts';
+import type { Actor, AmmoKind, Gear, HouseRules, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx } from './types.ts';
 import { strikeOf, strikeWeapon } from '/shared/strikes.ts';
 
@@ -26,6 +26,8 @@ interface ReloadReply {
   loaded: number;
   action: string;
   dropped?: number;
+  /** Still not full: another action is needed (loose rounds, AGI per action). */
+  more?: boolean;
 }
 
 const ACTION_LABELS: Record<string, string> = { simple: tk('Simple Action'), complex: tk('Complex Action') };
@@ -67,6 +69,7 @@ async function doReload(actor: Actor, w: Weapon, sourceItemId?: string | null, f
       : r.swap
       ? t('Clip changed: {loaded}/{max} — {action}', { loaded: r.ammoLoaded, max: r.max, action: actionLabel(r.action) })
       : t('+{n} → {loaded}/{max} — {action}', { n: r.loaded, loaded: r.ammoLoaded, max: r.max, action: actionLabel(r.action) }), 'success');
+    if (r.more) toast(t('Not full yet: another {action} to fill it', { action: actionLabel(r.action) }), 'warn');
     if (r.dropped) toast(tn(r.dropped, '{n} round of the old type lost (no box to put it in)', '{n} rounds of the old type lost (no box to put them in)'), 'warn');
     return r;
   } catch {
@@ -116,11 +119,11 @@ function magazineLines(w: Weapon): string[] {
 }
 
 /** Reload chooser: compatible ammunition in the inventory (with where it is), spare clip / speed loader, action type; GM « free » reload. */
-export function ReloadDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapon; gm: boolean; onClose: () => void }) {
+export function ReloadDialog({ actor, w, gm, houseRules, onClose }: { actor: Actor; w: Weapon; gm: boolean; houseRules?: HouseRules | null; onClose: () => void }) {
   const sources = reloadSources(actor, w);
   const clip = spareClip(actor, w, 'clip');
   const loader = w.ammoType === 'cy' ? spareClip(actor, w, 'loader') : null;
-  const plan = reloadPlan(w, { agi: attr(actor, 'AGI'), clip: !!clip, loader: !!loader });
+  const plan = reloadPlan(w, { agi: attr(actor, 'AGI'), clip: !!clip, loader: !!loader, houseRules });
   const where = (g: Gear) => (g.location && g.location !== ON_BODY ? containerLabel(actor, containerOf(actor, g.location)) : t('carried'));
   const go = async (id: string | null, free?: boolean) => {
     if (await doReload(actor, w, id, free)) onClose();
@@ -128,6 +131,9 @@ export function ReloadDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapo
   const mags = magazines(w);
   const loading = !!w.noClip;
   const per = Number.isFinite(plan.perAction) ? tn(plan.perAction, '{n} round per action', '{n} rounds per action') : t('full reload');
+  // Loose rounds, one action's worth: how many actions fill the weapon from what is loaded now.
+  const missing = Math.max(0, (Number(w.ammoMax) || 0) - (Number(w.ammoLoaded) || 0));
+  const actions = !plan.swap && Number.isFinite(plan.perAction) ? Math.ceil(missing / plan.perAction) : 0;
   return <Overlay title={loading ? t('Load — {weapon}', { weapon: itemLabel(w) }) : t('Reload — {weapon}', { weapon: itemLabel(w) })} onClose={onClose} width={460}>
     <div className="col gap-s">
       <div className="row wrap gap-s">
@@ -145,6 +151,7 @@ export function ReloadDialog({ actor, w, gm, onClose }: { actor: Actor; w: Weapo
           {plan.swap
           ? t('Clip change ({clip}): {action}.', { clip: itemLabel(clip || loader), action: actionLabel(plan.action) })
           : t('Loose rounds: {action}, {per}.', { action: actionLabel(plan.action), per })}
+          {actions > 1 ? <div className="amber small">{t('Not full after one action: {n} × {action} to fill it ({missing} rounds missing).', { n: actions, action: actionLabel(plan.action), missing })}</div> : null}
         </div>}
       {sources.length
         ? <div className="sh-list">
@@ -207,7 +214,7 @@ export function AmmoCell({ s, w }: { s: SheetCtx; w: Weapon }) {
     {mags ? <span className="badge mono" title={title}>{t('M{slot}/{n}', { slot: (Number(w.activeSlot) || 0) + 1, n: mags.length })}</span> : null}
     {s.own && mags ? <IconButton icon="⇄" title={t('Switch magazine (Free Action)')} onClick={swap} /> : null}
     {s.own && canUnload ? <IconButton icon="⏏" title={hasRemovableClip(w) ? t('Unload: clip out, rounds back in their box (Simple Action)') : t('Unload: rounds back in their box (Simple Action)')} onClick={unload} /> : null}
-    {s.own && <IconButton icon="↻" title={w.noClip ? t('Load a clip (Simple Action)') : t('Reload')} disabled={left >= cap && !s.gm && !w.noClip} onClick={reload} />}{open && <ReloadDialog actor={s.actor} w={w} gm={s.gm} onClose={() => setOpen(false)} />}
+    {s.own && <IconButton icon="↻" title={w.noClip ? t('Load a clip (Simple Action)') : t('Reload')} disabled={left >= cap && !s.gm && !w.noClip} onClick={reload} />}{open && <ReloadDialog actor={s.actor} w={w} gm={s.gm} houseRules={s.game.houseRules} onClose={() => setOpen(false)} />}
   </span>;
 }
 

@@ -65,6 +65,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/multi-table.md](modules/multi-table.md) | table registry, migration, auth, admin API, zips |
 | [modules/demo-table.md](modules/demo-table.md) | public demo table: logins, refusals, caps, resets |
 | [modules/display.md](modules/display.md) | table displays: read-only links for a shared screen / projector, party vision, GM-driven panes |
+| [modules/house-rules.md](modules/house-rules.md) | table house rules: registry, `houserules/set`, how rules code reads them, adding one, the list |
 
 ## Designs
 

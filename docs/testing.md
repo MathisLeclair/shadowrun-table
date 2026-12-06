@@ -55,6 +55,7 @@ run at the same time.
 | `test-foundry.ts` | 3272 | [foundry](modules/foundry.md) |
 | `test-gear.ts` | 3460-3464 (uses 3460; drugs, patches and timed effects #60 on 3461 and door locks on 3463, both with `SR_GEAR_TEST=1`; devices #61 on 3462; 3464 free) | [gear-actions](modules/gear-actions.md) |
 | `test-healing.ts` | 3466 | [healing](modules/healing.md) |
+| `test-houserules.ts` | 3976 | [house-rules](modules/house-rules.md) |
 | `test-home.ts` | no server | [lifestyles](modules/lifestyles.md#homes) |
 | `test-i18n.ts` | 3800-3849 | [i18n](i18n.md) |
 | `test-i18n-sheet-map.ts` | 3850 | [i18n](i18n.md) |
