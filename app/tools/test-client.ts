@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import type { Actor, ActorId, ActionPayload, ActionResponse, GameView, Lang, PackId, ServerEvents } from '../shared/types.ts';
+import { applyPatch, type StatePatch } from '../shared/state-patch.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -176,8 +177,15 @@ export function client(url: string, token: string, { table }: { table?: string }
       nextState() { return new Promise<TestView>((res) => waiters.push(res)); },
       close() { socket.close(); },
     };
-    socket.onAny((ev: string, data: unknown) => { if (ev !== 'state') c.events.push({ ev, data } as TestEvent); });
-    socket.on('state', (s: TestView) => { c.state = s; while (waiters.length) waiters.shift()!(s); });
+    socket.onAny((ev: string, data: unknown) => { if (ev !== 'state' && ev !== 'state:patch') c.events.push({ ev, data } as TestEvent); });
+    const take = (s: TestView) => { c.state = s; while (waiters.length) waiters.shift()!(s); };
+    socket.on('state', take);
+    // Broadcasts after the first view are patches (shared/state-patch.ts), applied like the browser does.
+    socket.on('state:patch', (p: StatePatch) => {
+      const next = c.state ? applyPatch(c.state, p) : null;
+      if (next) take(next);
+      else socket.emit('state:full');
+    });
     socket.once('state', () => resolve(c));
     socket.on('connect_error', reject);
   });

@@ -82,3 +82,11 @@ pop-outs too.
 Per-browser choice `localStorage['sr.rolldrama']` = `'all'` (default) | `'mine'` (same rule as the 3D dice) | `'off'`, and
 `localStorage['sr.rolldrama.sound']` = `'on'` | `'off'`, mirrored in the UI store (`rollDrama`, `rollDramaSound`). ⚡
 button (`RollDramaPicker`) next to the 🎲 one: click cycles the mode, right-click toggles the sound.
+
+## Log dock
+
+`client/modules/sheet/LogDock.tsx`. The server keeps up to 600 entries; the dock renders the last 150 of the current
+filter (All / Rolls / Messages) and a « Show older » button adds 150 at a time, keeping the entries in view still
+(#170). Each entry is a `memo` that renders again only when its entry, `users`, `me` or the actors it shows (roller,
+author's and recipients' first characters; `social`/`stealth` slices for those result lines) change, which the
+shared state (`lib/share.ts`) makes an identity check: a new chat line renders one entry, not 600.

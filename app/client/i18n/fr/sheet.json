@@ -1940,5 +1940,7 @@
   "Grenades": "Grenades",
   "Not enough doses carried or in a bag ({have}/{n}): buy the toxin in the shop.": "Pas assez de doses sur soi ou dans un sac ({have}/{n}) : achetez la toxine en boutique.",
   "Load (GM, no dose used)": "Charger (MJ, sans dose)",
-  "Load": "Charger"
+  "Load": "Charger",
+  "Show older (1 more)": "Plus anciens (1 de plus)",
+  "Show older ({n} more)": "Plus anciens ({n} de plus)"
 }

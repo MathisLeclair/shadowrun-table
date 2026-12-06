@@ -37,6 +37,7 @@ app/
   client/styles.css      global theme + shared classes                                   (core-owned)
   client/lib/net.ts      useGame(), send(), on()/useServerEvent(), api(), upload(), useCatalog() (core-owned)
   client/lib/share.ts    sharePrev(): each synced state keeps the previous objects where the data did not change (core-owned)
+  shared/state-patch.ts  state patches after each action: leaves of a view, diff, apply (core-owned)
   client/lib/ui.tsx      UI kit, typed React components (Button, Panel, Modal, Tabs, Field, TextInput, NumberInput, Select, Toggle, Badge, Empty, SearchBox, Markdown, Stat, confirmAction, promptText, cx) (core-owned)
   client/lib/ui-store.ts useUI(), setUI(), openSheet(actorId), goTab(id), toast(text, kind), useLang() (core-owned)
   client/lib/ImageCrop.tsx  portrait crop dialog + usePortraitCrop() (crop.ts: pure geometry)                 (core-owned)
@@ -178,8 +179,15 @@ every change (`buildView`, cached per user per broadcast):
 ## Client contract
 
 - Components receive `{ game }` (the user's current view). `game.me = { id, role, name, characterIds }`.
-- The server sends the whole view after every action; `net.ts` passes it through `sharePrev()` (`lib/share.ts`), so
-  a slice whose data did not change keeps its object: `game.maps[id]`, `game.actors`, a log entry… are the same
+- The server sends the whole view on connect, then after every action only a **patch** of what changed in that
+  user's view since the last one it sent (`state:patch`, `shared/state-patch.ts`, #171): the view is cut into leaves
+  down to three keys (`maps.m1.tokens`, `actors.x.skills`), each compared by its JSON with the leaves last sent to
+  that socket; lists that only lose items at the start and gain some at the end (the log) send the new items only.
+  The whole view goes instead when the patch would be at least half its size; a client whose state does not fit a
+  patch asks for it (`state:full`, once a second at most). Since patches are built from the filtered per-user view,
+  a player's fog or a whisper differs per socket for free. `net.ts` (and `tools/test-client.ts`) apply the patch
+  onto the current state (`applyPatch()`: changed paths get new parents, the rest keeps its objects), then pass it
+  through `sharePrev()` (`lib/share.ts`), so a slice whose data did not change keeps its object: `game.maps[id]`, `game.actors`, a log entry… are the same
   references from one sync to the next until they change. Key memos and effects on the narrowest slice you use
   (`[map]`, `[actor]`, not `[game]`), and never mutate `game` (shared objects outlive the sync). A sync that changes
   nothing for this user does not re-render.
