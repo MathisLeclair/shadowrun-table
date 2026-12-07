@@ -16,6 +16,7 @@ import { Table, bootRegistry, listMetas, getMeta, updateMeta, setupAdminPassword
 import type { StoredMeta, TableApi, SocketEntry } from './lib/tables.ts';
 import { registerAdminRoutes, createRateLimiter } from './lib/admin.ts';
 import { APP_VERSION } from './lib/version.ts';
+import { initSetup, registerSetupRoutes, setupNeeded } from './lib/setup.ts';
 import { uid, deepClone } from '../shared/util.ts';
 import { viewLeaves, diffLeaves, leavesSize, emptyPatch, type Leaves } from '../shared/state-patch.ts';
 import { syncSpiritControl } from '../shared/magic.ts';
@@ -947,14 +948,15 @@ function sendPage(req: Request, res: Response, next: NextFunction) {
     .catch(next);
 }
 if (!VITE_DEV && !BUILT) console.log('[client] dist/client/ not found: run "npm run build" (or "npm run dev") to serve the app page.');
-// The same page serves the table picker (/), the admin page (/admin) and every table (/t/<slug>/).
+// The same page serves the table picker (/), the admin page (/admin), the setup wizard (/setup) and every table (/t/<slug>/).
 app.get('/', (req, res, next) => {
+  if (setupNeeded()) return res.redirect(302, '/setup'); // fresh install: the setup wizard (server/lib/setup.ts)
   const listed = listMetas().filter((m) => !m.archived && !m.hidden && usableTable(tables.get(m.id)));
   // Old bookmarks: with a single table, / goes straight to it (/?choisir shows the picker anyway).
   if (listed.length === 1 && req.query.choisir === undefined) return res.redirect(302, `/t/${listed[0].slug}/`);
   sendPage(req, res, next);
 });
-app.get(['/admin', '/admin/'], sendPage);
+app.get(['/admin', '/admin/', '/setup', '/setup/'], sendPage);
 // (non-strict routing: '/t/:slug' also matches '/t/x/')
 app.get('/t/:slug', (req, res, next) => (req.path.endsWith('/') ? sendPage(req, res, next) : res.redirect(301, `/t/${encodeURIComponent(req.params.slug)}/`)));
 app.use((req, res, next) => (vite ? vite.middlewares(req, res, next) : next()));
@@ -1083,6 +1085,7 @@ const tableApi: TableApi = {
   tables, openTable, closeTable, initModules, importInto, scheduleTableBroadcast, onlineUsers, issueToken, getMeta, usableTable, tableBySlug,
 };
 registerAdminRoutes(app, tableApi);
+registerSetupRoutes(app, tableApi);
 
 const scoped = scopedApp(app);
 const routeHelpers: CoreRouteHelpers = { requireGM, requireUser, getState, scheduleBroadcast, emitTo, addLog, saveSoon, tableApi, runAction, simulateAction, actions };
@@ -1156,6 +1159,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Home     : http://localhost:${PORT}/        Admin: http://localhost:${PORT}/admin`);
   for (const ip of ips) console.log(`  Players  : http://${ip}:${PORT}/`);
   console.log('');
+  initSetup(PORT);
 });
 
 export { io, emitTo, addLog, scheduleBroadcast };

@@ -123,6 +123,8 @@ export async function startServer({
   for (const t of tables || []) writeTable(runtime, t);
   const childEnv: NodeJS.ProcessEnv = { ...process.env, PORT: String(port), SR_RUNTIME_DIR: runtime, SR_ADMIN_PASSWORD: adminPassword, ...env };
   if (tables && !bootstrap) childEnv.SR_BOOTSTRAP_TABLE = 'none';
+  // A fresh install opens the setup wizard (no table): tests get the « lazarus » table unless they say otherwise.
+  else if (childEnv.SR_BOOTSTRAP_TABLE === undefined) childEnv.SR_BOOTSTRAP_TABLE = 'lazarus';
   // Node runs the TypeScript server directly; before 22.18 type stripping needs a flag (no-op when NODE_OPTIONS already has it).
   const stripTypes = process.execArgv.filter((a) => a === '--experimental-strip-types' || a === '--no-warnings');
   const proc = spawn(process.execPath, [...stripTypes, 'server/index.ts'], { cwd: ROOT, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });

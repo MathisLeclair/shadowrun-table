@@ -134,9 +134,9 @@ Then open:
 
 | Who | Where |
 |---|---|
-| GM | `http://localhost:3000` → **Maître de jeu**, default password `lazarus` (change it in **Réglages**) |
-| Players | `http://<your-LAN-IP>:3000` → type a name, pick a character |
-| Admin | `http://localhost:3000/admin` → password printed once in the console at first start |
+| GM | `http://localhost:3000` → the first visit opens the **setup wizard**: the setup code printed in the console, an admin password, then your first table and its GM password |
+| Players | `http://<your-LAN-IP>:3000/t/<table>/` → type a name, pick a character |
+| Admin | `http://localhost:3000/admin` → the admin password chosen in the wizard |
 
 On Windows you can just double-click **`app/start.bat`**. Playing remotely? Put the server behind a tunnel
 (Tailscale, ZeroTier, `cloudflared tunnel --url http://localhost:3000`) or deploy it.

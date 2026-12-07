@@ -6,7 +6,8 @@ Real-time web app to run Shadowrun 5E campaigns: the GM runs it on their PC (or 
 
 1. Double-click **`start.bat`** (or run `npm install`, `npm run build`, then `npm start` in this folder). Node.js 22.18+ is required (24 LTS recommended). `start.bat` updates dependencies, builds the interface and opens the browser.
 2. The console prints the addresses:
-   - GM: `http://localhost:3000` → **Gamemaster / Maître de jeu**, password **`lazarus`** (change it in **Settings / Réglages**).
+   - First start: `http://localhost:3000` opens the **setup wizard**. Type the setup code shown in the console, choose an administrator password, then create your table (name, starting content, language, GM password). It ends on « Open my table as GM ».
+   - GM, afterwards: `http://localhost:3000` → **Gamemaster / Maître de jeu** with the table's GM password (change it in **Settings / Réglages**).
    - Players: `http://<your-LAN-IP>:3000` (e.g. `http://192.168.1.110:3000`) → they type their name, optionally a PIN, and pick their character.
 3. Windows may ask to allow Node.js through the firewall the first time: allow it on **private networks**, otherwise players can't connect.
 4. Stop with **Ctrl+C**. Everything is saved continuously in `data/tables/<table>/state.json`, with a backup every 15 minutes in `data/tables/<table>/backups/` (and **Settings → Create a backup** any time). An old `data/state.json` is migrated automatically to the table « lazarus ».
@@ -57,7 +58,7 @@ English and French. Everyone picks their own: the **EN / FR** switch in the top 
 
 ## Several tables
 
-`/` lists the tables, `/t/<table>/` opens one, **`/admin`** is the table manager (admin password printed once at first start, or `SR_ADMIN_PASSWORD`): create a table (blank content or the Project Lazarus pack, default language, GM password), rename, hide, archive, download/restore a zip, open it as GM, delete (a zip is kept). Each table has its own GM password, players, sheets, maps, uploads and backups. A public demo table (no passwords, reset regularly) can be turned on with `SR_DEMO_TABLE=demo`, see [docs/deploy.md](../docs/deploy.md#4b-public-demo-table).
+`/` lists the tables, `/t/<table>/` opens one, **`/admin`** is the table manager (admin password chosen in the setup wizard, or `SR_ADMIN_PASSWORD`): create a table (blank content or the Project Lazarus pack, default language, GM password), rename, hide, archive, download/restore a zip, open it as GM, delete (a zip is kept). Each table has its own GM password, players, sheets, maps, uploads and backups. A public demo table (no passwords, reset regularly) can be turned on with `SR_DEMO_TABLE=demo`, see [docs/deploy.md](../docs/deploy.md#4b-public-demo-table).
 
 ## Character creator
 
