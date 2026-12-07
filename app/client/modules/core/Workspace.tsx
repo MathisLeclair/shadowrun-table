@@ -198,6 +198,7 @@ export function TopTabs({ game, tabs, shown, current }: { game: GameView; tabs: 
         return (
           <button
             key={tb.id}
+            data-tab={tb.id}
             className={cx('main-tab', where === 'main' && 'active', where === 'split' && 'ws-in-split', where === 'float' && 'ws-in-float', isOut && 'ws-out')}
             title={
               isOut

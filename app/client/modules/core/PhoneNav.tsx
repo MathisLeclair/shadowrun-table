@@ -7,6 +7,7 @@ import { cx, LangSwitch, Toggle } from '../../lib/ui.tsx';
 import { useKeepAwake, setKeepAwake } from './PhoneAlerts.tsx';
 import { setUI } from '../../lib/ui-store.ts';
 import { logout } from '../../lib/net.ts';
+import { openHelp } from './Onboarding.tsx';
 import { t } from '../../lib/i18n.ts';
 import type { GameView } from '../../../shared/types.ts';
 import type { WsTab } from './Workspace.tsx';
@@ -87,7 +88,7 @@ export function PhoneNav(props: PhoneNavProps) {
   }, [moreOpen]);
 
   const item = (key: string, icon: string, label: string, onClick: () => void, badge?: string | number | null) => (
-    <button key={key} type="button" className={cx('pnav-item', active === key && 'active')} aria-current={active === key ? 'page' : undefined} onClick={onClick}>
+    <button key={key} data-nav={key} type="button" className={cx('pnav-item', active === key && 'active')} aria-current={active === key ? 'page' : undefined} onClick={onClick}>
       <span className="pnav-icon" aria-hidden="true">
         {icon}
         {badge ? <span className="pnav-badge">{badge}</span> : null}
@@ -142,6 +143,16 @@ export function PhoneNav(props: PhoneNavProps) {
             <div className="pnav-more-foot">
               <LangSwitch value={props.lang} onChange={props.onLang} />
               <span className="grow" />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setMoreOpen(false);
+                  openHelp(dockOpen ? dockTab : current.id);
+                }}
+              >
+                ? {t('Help')}
+              </button>
               <button type="button" className="btn btn-ghost pnav-logout" onClick={logout}>
                 ⏻ {t('Log out')}
               </button>
