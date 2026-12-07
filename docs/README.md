@@ -29,6 +29,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 |---|---|
 | [modules/core.md](modules/core.md) | config, users, chat, log entries, core actions |
 | [modules/onboarding.md](modules/onboarding.md) | GM « Getting started » checklist, players' welcome tour (coach marks), first-visit tab hints, « ? » help of each tab, per-user flags |
+| [modules/command-palette.md](modules/command-palette.md) | Ctrl/⌘+K search over everything the user can see, commands, how a module makes its results openable |
 | [modules/workspace.md](modules/workspace.md) | multi-view: split pane, floating panels, pop-out windows, dock width, phone layout (bottom tab bar), what modules must handle |
 | [modules/characters.md](modules/characters.md) | actor sheet fields, permissions, sheet actions, damage, nested upgrades (accessories, mods, techniques) |
 | [modules/dice.md](modules/dice.md) | `dice/roll` payload, `performRoll`, Second Chance, 3D dice |

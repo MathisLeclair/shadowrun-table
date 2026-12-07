@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 import { Button, Tabs, Toggle, Badge, TextInput, NumberInput, Select, Empty, confirmAction } from '../../lib/ui.tsx';
 import { send, api } from '../../lib/net.ts';
 import { usePortraitCrop } from '../../lib/ImageCrop.tsx';
-import { setUI, toast, useNarrow } from '../../lib/ui-store.ts';
+import { setUI, toast, useNarrow, useUI } from '../../lib/ui-store.ts';
 import { openLoot } from '../shop/loot-open.ts';
 import { derive, attr, METATYPES } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
@@ -215,6 +215,13 @@ function PhoneMonitor({ s }: { s: SheetCtx }) {
 export default function SheetView({ game, actorId }: { game: GameView; actorId: string }) {
   const narrow = useNarrow();
   const [tab, setTab] = useState('summary');
+  // A tab asked for with openSheet(id, tab) (command palette…): shown once.
+  const want = useUI().sheetTab as { actorId: string; tab: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!want || want.actorId !== actorId) return;
+    setTab(want.tab);
+    setUI({ sheetTab: null });
+  }, [want?.nonce, actorId]);
   const [edit, setEdit] = useState(false);
   const [rollPreset, setRollPreset] = useState<RollPreset | null>(null);
   const viewActor = game?.actors?.[actorId];

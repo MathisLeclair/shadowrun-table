@@ -74,6 +74,7 @@ run at the same time.
 | `test-markdown.ts` | no server | [architecture](architecture.md#security-rules) |
 | `test-share.ts` | no server | [architecture](architecture.md) (client/lib/share.ts) |
 | `test-state-patch.ts` | 3978 | [architecture](architecture.md#client-contract) (shared/state-patch.ts) |
+| `test-search.ts` | 3216 | [command palette](modules/command-palette.md) |
 | `test-setup.ts` | 3980-3982 | [multi-table](modules/multi-table.md#setup-wizard-first-run) |
 | `test-magic.ts` | 3650 | [magic](modules/magic.md) |
 | `test-matrix.ts` | 3600 | [matrix](modules/matrix.md) |

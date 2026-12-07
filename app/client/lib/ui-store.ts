@@ -115,9 +115,9 @@ export function useLang(): string {
   return l;
 }
 
-/** Open any actor's sheet in the global modal. */
-export function openSheet(actorId: string | null) {
-  setUI({ sheetActorId: actorId });
+/** Open any actor's sheet in the global modal; `tab`: the sheet tab to show ('combat', 'gear'…; absent = as it was). */
+export function openSheet(actorId: string | null, tab?: string) {
+  setUI(actorId && tab ? { sheetActorId: actorId, sheetTab: { actorId, tab, nonce: Date.now() } } : { sheetActorId: actorId });
 }
 
 export function goTab(id: string) {

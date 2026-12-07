@@ -1,8 +1,8 @@
 // Bestiary (GM): NPC templates by folder, SR5 stat blocks, spawn onto maps, editor, import/export.
-import { useState, useMemo, useRef, type ChangeEvent, type CSSProperties } from 'react';
+import { useEffect, useState, useMemo, useRef, type ChangeEvent, type CSSProperties } from 'react';
 import { Button, Badge, Empty, Panel, NumberInput, Toggle, SearchBox, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
-import { useUI, openSheet, toast, goTab, type UIState } from '../../lib/ui-store.ts';
+import { useUI, setUI, openSheet, toast, goTab, type UIState } from '../../lib/ui-store.ts';
 import { t, tn, tIfKnown, metatypeLabel, compare } from '../../lib/i18n.ts';
 import { initials, avatarStyle, safeDerive, downloadJson, npcKindLabel } from './combat-common.tsx';
 import StatBlock from './StatBlock.tsx';
@@ -240,6 +240,16 @@ export default function BestiaryPage({ game }: GameProps) {
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // A template asked for from elsewhere (command palette: setUI({ bestiaryOpen: { id, nonce } })): shown, filters cleared.
+  const bestiaryOpen = ui.bestiaryOpen as { id: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!bestiaryOpen) return;
+    setUI({ bestiaryOpen: null });
+    setFolder(null);
+    setQ('');
+    setEditingId(null);
+    setSelId(bestiaryOpen.id);
+  }, [bestiaryOpen?.nonce]);
   const [genOpen, setGenOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const isGM = game.me.role === 'gm';

@@ -12,6 +12,7 @@ import { t, tn, errorText, getLang, setLang, isLang, storedLang, storeLang, brow
 import { mainTabs, dockTabs, paneTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
 import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, DockOutButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
 import { PhoneNav } from './modules/core/PhoneNav.tsx';
+import { CommandPalette, PaletteButton } from './modules/core/CommandPalette.tsx';
 import { OnboardingHost, GettingStartedButton, openHelp } from './modules/core/Onboarding.tsx';
 import { POPOUT_TAB, DOCK_PANE, useLayout, usePoppedOut, putBack, sendUI } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
@@ -333,6 +334,7 @@ function Shell() {
         </div>
         {narrow ? (
           <div className="topbar-right">
+            <PaletteButton />
             <GettingStartedButton game={game} />
             {connDot}
             {pill}
@@ -341,6 +343,7 @@ function Shell() {
           <>
             <TopTabs game={game} tabs={tabs} shown={shown} current={current} />
             <div className="topbar-right">
+              <PaletteButton />
               <GettingStartedButton game={game} />
               <SplitButton tabs={shown} current={current} />
               <LangSwitch value={lang} onChange={pickLangLoggedIn} />
@@ -406,6 +409,7 @@ function Shell() {
         />
       )}
       <SheetModal game={game} lang={lang} />
+      <CommandPalette key={`pal-${lang}`} game={game} tabs={shown} docks={docks} />
       <OnboardingHost key={lang} game={game} tabs={[...tabs, ...docks]} current={current.id} />
       {globalComponents.map((C, i) => (
         <C key={i} game={game} />

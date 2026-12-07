@@ -1,0 +1,36 @@
+/* Command palette (CommandPalette.tsx, #210). */
+.pal-backdrop { position: fixed; inset: 0; background: #0009; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 12px 12px; z-index: 160; }
+.pal { width: min(680px, 100%); max-height: 76vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 30px 80px #000c; overflow: hidden; }
+.pal-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.pal-glass { color: var(--cyan); font-size: 18px; }
+.pal-input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--text); font-size: 16px; padding: 4px 0; }
+.pal kbd, .pal-kbd { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--panel2); }
+.pal-list { overflow-y: auto; min-height: 0; padding: 4px 0 8px; }
+.pal-group-head { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 8px 14px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.pal-item { display: flex; align-items: center; gap: 10px; padding: 6px 14px; cursor: pointer; border-left: 2px solid transparent; }
+.pal-item.sel { background: var(--panel2); border-left-color: var(--cyan); }
+.pal-icon { width: 20px; text-align: center; color: var(--dim); flex: none; }
+.pal-item.sel .pal-icon { color: var(--cyan); }
+.pal-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pal-title, .pal-sub, .pal-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-sub { font-size: 12px; color: var(--dim); }
+.pal-snippet { font-size: 12px; color: var(--faint); }
+.pal mark { background: none; color: var(--amber); font-weight: 600; }
+.pal-actions { display: flex; gap: 4px; flex: none; }
+.pal-more { display: block; margin: 2px 0 0 44px; background: none; border: none; color: var(--cyan); cursor: pointer; font-size: 12px; padding: 2px 0; }
+.pal-more:hover { text-decoration: underline; }
+.pal-loading, .pal-empty { padding: 8px 14px; color: var(--faint); font-size: 13px; }
+.pal-empty { padding: 18px 14px; text-align: center; }
+.pal-foot { display: flex; gap: 16px; padding: 7px 14px; border-top: 1px solid var(--line); }
+@media (max-width: 900px) {
+  .pal-backdrop { padding: 8px; }
+  .pal { max-height: calc(100dvh - 16px); }
+  .pal-foot { display: none; }
+}
+
+/* « Here it is »: an element the palette opened (lib/flash.ts). */
+.search-flash { animation: searchFlash 1.6s ease-out; }
+@keyframes searchFlash {
+  0%, 30% { box-shadow: 0 0 0 2px var(--cyan), 0 0 18px #00e5ff66; }
+  100% { box-shadow: 0 0 0 2px transparent; }
+}

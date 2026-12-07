@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button, Markdown, Empty, Badge } from '../../lib/ui.tsx';
 import { useServerEvent, type GameProps } from '../../lib/net.ts';
-import { toast, openSheet, setUI } from '../../lib/ui-store.ts';
+import { toast, openSheet, setUI, useUI } from '../../lib/ui-store.ts';
+import { flashWhenReady, attrSel } from '../../lib/flash.ts';
 import { t, tn, metatypeLabel } from '../../lib/i18n.ts';
 import { HandoutCard, NewsCard, cx, usePersistent, handoutReadKey, newsReadKey } from './common.tsx';
 import type { Actor, GameView, PlayerHandout, PlayerNewsItem, PlayerPastStoryline, PlayerStorylinesView } from '../../../shared/types.ts';
@@ -24,6 +25,17 @@ function useReadSet(key: string) {
     },
     markAll: (all: string[]) => setIds([...new Set([...list, ...all])].slice(-500)),
   };
+}
+
+/** A file asked for from elsewhere (command palette: setUI({ dossierOpen: { kind, id, nonce } })): `onOpen(id)` once. */
+function useDossierOpen(kind: 'handout' | 'news', onOpen: (id: string) => void) {
+  const want = useUI().dossierOpen as { kind: string; id: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!want || want.kind !== kind) return;
+    setUI({ dossierOpen: null });
+    onOpen(want.id);
+    flashWhenReady(attrSel(`data-${kind}-id`, want.id));
+  }, [want?.nonce]);
 }
 
 function initials(name: string | null | undefined): string {
@@ -87,6 +99,10 @@ function Newsfeed({ game }: { game: GameView }) {
   const read = useReadSet(newsReadKey(game.me.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string[]>(() => news.filter((n) => !read.has(n.id)).map((n) => n.id));
+  useDossierOpen('news', (id) => {
+    read.mark(id);
+    setOpenId(id);
+  });
   const isNew = (n: PlayerNewsItem) => !read.has(n.id) || fresh.includes(n.id);
   const dName = (id: string) => (id ? game.city?.districts?.find((d) => d.id === id)?.name || '' : '');
   const names = (ids: string[]) => (ids || []).map((id) => game.actors?.[id]?.name).filter((n): n is string => !!n);
@@ -198,6 +214,11 @@ export default function DossiersPage({ game }: GameProps) {
       read.mark(unread[0].id);
     }
   }, []);
+
+  useDossierOpen('handout', (id) => {
+    read.mark(id);
+    setOpenId(id);
+  });
 
   const toggle = (h: PlayerHandout) => {
     read.mark(h.id);
