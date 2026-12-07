@@ -139,6 +139,9 @@ try {
   servers.push(srv);
   const health = await json(await fetch(srv.url + '/api/health'));
   ok(health.ok === true && health.tables === 2, 'health route: 2 tables open');
+  const pkgVersion = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).version;
+  ok(health.version === pkgVersion && /^\d+\.\d+\.\d+$/.test(health.version), 'health route: version from package.json');
+  ok(health.commit === '' || /^[0-9a-f]{7}$/.test(health.commit), 'health route: short commit or empty');
   const pub = await json<PublicTables>(await fetch(srv.url + '/api/tables'));
   ok(pub.tables.map((t) => t.slug).sort().join() === 'alpha,beta', 'public table list');
   const rootRes = await fetch(srv.url + '/', { redirect: 'manual' });

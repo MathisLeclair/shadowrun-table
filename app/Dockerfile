@@ -43,6 +43,10 @@ COPY data/quests ./data/quests
 # The app writes only to the mounted folders; everything else stays root-owned (read-only for the app user).
 RUN mkdir -p /app/runtime /app/data/assets/foundry && chown -R node:node /app/runtime /app/data/assets
 USER node
+# Commit of this build, shown next to the version (server/lib/version.ts): the image has no .git. Last, so a new value
+# only rebuilds this layer.
+ARG SR_COMMIT=""
+ENV SR_COMMIT=$SR_COMMIT
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1

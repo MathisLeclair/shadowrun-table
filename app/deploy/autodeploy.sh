@@ -25,7 +25,7 @@ main() {
   docker image tag shadowrun-app:latest shadowrun-app:previous 2>/dev/null || true
   git reset -q --hard "$NEW"
   cd "$REPO/app"
-  if docker compose up -d --build --remove-orphans >/tmp/shadowrun-build.log 2>&1 && wait_healthy "$URL"; then
+  if SR_COMMIT="${NEW:0:7}" docker compose up -d --build --remove-orphans >/tmp/shadowrun-build.log 2>&1 && wait_healthy "$URL"; then
     echo "[autodeploy] OK ${NEW:0:7}: $(git -C "$REPO" log -1 --format=%s)"
     docker image prune -f --filter label=app=shadowrun-table >/dev/null 2>&1 || true
   else

@@ -21,7 +21,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [data-model.md](data-model.md) | slices and their owners, ids, units, what players receive, boot normalisation, content packs |
 | [testing.md](testing.md) | how to write and run tests, port range of every test file, integration checks |
 | [i18n.md](i18n.md) | French keys + English dictionaries, client/server API, translator rules, checker |
-| [deploy.md](deploy.md) | VPS (Docker, port 8095), auto-deploy, backups, rollback, environment variables |
+| [deploy.md](deploy.md) | VPS (Docker, port 8095), auto-deploy, backups, rollback, environment variables, releases (version, tags, Docker image) |
 
 ## Features
 

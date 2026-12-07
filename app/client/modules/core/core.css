@@ -11,3 +11,8 @@
 .i18n-missing .i18n-count { font: 600 13px var(--mono); color: var(--amber); }
 .i18n-missing .i18n-count.zero { color: var(--green); }
 .i18n-missing-list { max-height: 180px; overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 12px var(--mono); color: var(--dim); white-space: pre-wrap; word-break: break-word; }
+
+/* App version line (AppVersion.tsx): bottom of Settings, /admin header. */
+.core-version { padding: 12px 0 4px; text-align: center; }
+.core-version a { color: inherit; text-decoration: underline; }
+.admin-top .core-version { padding: 0; }

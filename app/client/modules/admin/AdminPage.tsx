@@ -10,6 +10,7 @@ import { fmtBytes, Progress, type UploadProgress } from './common.tsx';
 import BooksAdmin from './BooksAdmin.tsx';
 import AssistantAdmin from './AssistantAdmin.tsx';
 import MaplibAdmin from './MaplibAdmin.tsx';
+import AppVersion from '../core/AppVersion.tsx';
 import type { AdminApi, AdminPack, AdminTable, AdminTablesReply, RunFn } from './types.ts';
 
 const TOKEN_KEY = 'sr.adminToken';
@@ -462,6 +463,7 @@ export default function AdminPage({ onLang }: { onLang?: (l: string) => void }) 
           <span>{t('Server administration')}</span>
         </div>
         {busy && <span className="muted small">…</span>}
+        <AppVersion />
         {onLang && <LangSwitch value={lang} onChange={onLang} />}
         <a className="btn btn-ghost btn-sm" href="/?choisir">
           {t('Home')}

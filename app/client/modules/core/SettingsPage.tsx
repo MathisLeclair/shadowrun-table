@@ -9,6 +9,7 @@ import FoundryPanel from '../foundry/FoundryPanel.tsx';
 import FoundryUpload from '../admin/FoundryUpload.tsx';
 import DisplaysPanel from '../display/DisplaysPanel.tsx';
 import HouseRulesPanel from './HouseRulesPanel.tsx';
+import AppVersion from './AppVersion.tsx';
 
 const LANG_OPTIONS = [
   { value: 'fr', label: 'Français' }, // i18n-ignore
@@ -255,6 +256,7 @@ export default function SettingsPage({ game }: GameProps) {
       <Panel>
         <MissingTranslations />
       </Panel>
+      <AppVersion />
     </div>
   );
 }

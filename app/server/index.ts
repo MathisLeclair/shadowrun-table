@@ -15,6 +15,7 @@ import { ROOT, DATA_DIR, GLOBAL_ASSETS_DIR, readJson, emptyState, tableScope, cu
 import { Table, bootRegistry, listMetas, getMeta, updateMeta, setupAdminPassword, ensureDemoTable } from './lib/tables.ts';
 import type { StoredMeta, TableApi, SocketEntry } from './lib/tables.ts';
 import { registerAdminRoutes, createRateLimiter } from './lib/admin.ts';
+import { APP_VERSION } from './lib/version.ts';
 import { uid, deepClone } from '../shared/util.ts';
 import { viewLeaves, diffLeaves, leavesSize, emptyPatch, type Leaves } from '../shared/state-patch.ts';
 import { syncSpiritControl } from '../shared/magic.ts';
@@ -585,7 +586,13 @@ function scopedApp(target: Express): Express {
 
 app.get('/api/health', (req, res) => {
   const open = [...tables.values()];
-  res.json({ ok: open.every((t) => !t.error || t.meta.archived), tables: open.length, broken: open.filter((t) => t.error).map((t) => t.id), uptime: Math.round(process.uptime()) });
+  res.json({
+    ok: open.every((t) => !t.error || t.meta.archived),
+    tables: open.length,
+    broken: open.filter((t) => t.error).map((t) => t.id),
+    uptime: Math.round(process.uptime()),
+    ...APP_VERSION,
+  });
 });
 
 // Public list for the table picker (/).

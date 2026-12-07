@@ -147,6 +147,10 @@ The app ships with a `Dockerfile` and `docker-compose.yml`. All game data lives 
 folder, so rebuilding the image never touches it. See **[docs/deploy.md](docs/deploy.md)** for the full VPS setup,
 push-to-deploy GitHub Action and backup routine.
 
+Released versions are on the [Releases](https://github.com/MathisLeclair/shadowrun-table/releases) page, each with a
+ready-made image (`docker pull ghcr.io/mathisleclair/shadowrun-table:<version>`): see
+[docs/deploy.md « Releases »](docs/deploy.md#releases).
+
 ## Under the hood
 
 ```
