@@ -2753,6 +2753,20 @@ export interface TrainingRequest {
   account?: string;
 }
 
+/**
+ * `state.clock` (51-clock, #203): the campaign clock. The day is `state.training.daysElapsed` (kept so saved tables work); this
+ * holds the time of day and the sun. Everyone receives it.
+ */
+export interface ClockState {
+  /** Time of day, seconds since midnight (0 … 86 399). */
+  time: number;
+  /** In-world date of day 0 (ISO `YYYY-MM-DD`); missing = no calendar date, the clock shows « Day N ». */
+  epoch?: string;
+  /** Sunrise and sunset, seconds since midnight (06:00 and 18:00 by default; unbound spirits leave, SR5 p. 300). */
+  sunrise: number;
+  sunset: number;
+}
+
 /** `state.training`. */
 export interface TrainingState {
   settings: TrainingSettings;
@@ -3779,6 +3793,35 @@ export interface MagicState {
   astral: Record<ActorId, AstralPresence>;
   /** Drain left to resist (settings.autoDrain off), by id. */
   pendingDrain: Record<string, PendingDrain>;
+  /** Background counts on the table (Street Grimoire p. 31-32), by id; GM only. Temporary ones fade with the campaign clock. */
+  backgroundCounts?: Record<string, BackgroundCount>;
+}
+
+/**
+ * A background count the GM tracks (Street Grimoire p. 31-32): an explosion (Run & Gun p. 177-178) or one the GM placed. A
+ * temporary one loses 1 point per hour of campaign clock (`carry`: seconds already counted toward the next point) and goes
+ * away at 0; a permanent one stays.
+ */
+export interface BackgroundCount {
+  id: string;
+  /** 1 … 12. */
+  rating: number;
+  /** What made it (charge name, « Massacre at the docks »…). */
+  label: string;
+  permanent?: boolean;
+  /** Where (a map), with the center cell and the radius in meters (R&G p. 177: the blast's base DV in meters). */
+  mapId?: MapId | null;
+  x?: number;
+  y?: number;
+  radius?: number;
+  /** Seconds of clock already counted toward the next point lost (temporary only). */
+  carry?: number;
+  /** Rating when it appeared. */
+  start: number;
+  /** Clock day and time when it appeared. */
+  day: number;
+  time: number;
+  ts: Timestamp;
 }
 
 /** Drain a caster still has to resist (SR5 p. 282). */
@@ -4487,6 +4530,8 @@ export interface TableState {
   attacks: AttacksState;
   shop: ShopState;
   training: TrainingState;
+  /** Campaign clock (51-clock). */
+  clock: ClockState;
   audio: AudioState;
   campaign: Campaign;
   relations: RelationsState;
@@ -4555,6 +4600,8 @@ export interface GameView {
   attacks: AttacksView;
   shop: ShopState;
   training: TrainingState;
+  /** Campaign clock (51-clock): everyone. */
+  clock: ClockState;
   audio: AudioState;
   campaign: Campaign | PlayerCampaignView;
   storylines?: GmStorylinesView | PlayerStorylinesView;

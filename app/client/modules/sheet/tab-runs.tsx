@@ -32,7 +32,8 @@ export interface RunDraft {
   moments: string;
 }
 
-export const emptyRunDraft = (questId = '', title = ''): RunDraft => ({ on: !!(questId || title), questId, title, dateLabel: '', outcome: 'clean', moments: '' });
+/** `dateLabel`: the in-world date of the campaign clock by default (#203), '' for none. */
+export const emptyRunDraft = (questId = '', title = '', dateLabel = ''): RunDraft => ({ on: !!(questId || title), questId, title, dateLabel, outcome: 'clean', moments: '' });
 
 /** The `run` payload of actor/adjust / actor/addRun, or undefined when the section is off. */
 export function runPayload(d: RunDraft): Record<string, unknown> | undefined {

@@ -8,6 +8,7 @@ import { t, tIfKnown, metatypeLabel, fmtNuyen, compare, getLang } from '../../li
 import { Avatar, MiniBar, Overlay, ownerOf, actorStatus, statusColor, statusLabel, EdgePips, cssVars } from './common.tsx';
 import { ChummerGmPanel } from '../chummer/ChummerActions.tsx';
 import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
+import { worldDateLabel } from '../clock/Clock.tsx';
 
 import type { GameProps } from '../../lib/net.ts';
 import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
@@ -99,7 +100,7 @@ export function RewardsDialog({ game, onClose, preset }: { game: GameView; onClo
   const [karma, setKarma] = useState(5);
   const [ny, setNy] = useState(0);
   const [reason, setReason] = useState(() => (presetQuest ? '' : t('End of session')));
-  const [run, setRun] = useState<RunDraft>(() => emptyRunDraft(presetQuest?.id || '', presetQuest?.title || ''));
+  const [run, setRun] = useState<RunDraft>(() => emptyRunDraft(presetQuest?.id || '', presetQuest?.title || '', worldDateLabel(game)));
   const [cash, setCash] = useState(false); // paid in certified credsticks; else each runner's default account
   const [busy, setBusy] = useState(false);
   const toggle = (id: string) => {

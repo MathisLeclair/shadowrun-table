@@ -26,7 +26,7 @@ too). Client only, core-owned.
 | Log & chat | the log lines of the view | the dock's log, every kind shown, the line loaded, scrolled to and flashed (`logFocus`) |
 | Catalog | `data/catalog` shop files, spells, powers, qualities, martial arts | shop items: the storefront, « Whole catalog », item selected (`shopItem`); the others: their book page |
 | Rulebooks | `GET /api/books/search` (the Rules tab's search), from 3 characters, after a pause; listed last | the book viewer at the page, the words highlighted |
-| Commands | go to a tab, open a dock tab, help; GM: start combat / next turn / end combat; roll a skill (players: their runners; GM: the selected token's actor) | runs it (`send()`, `goTab()`, the roll dialog) |
+| Commands | go to a tab, open a dock tab, help; GM: start combat / next turn / end combat, campaign clock (+10 min, +1 h, to the next sunrise / sunset, open the clock: [clock](clock.md)); roll a skill (players: their runners; GM: the selected token's actor) | runs it (`send()`, `goTab()`, the roll dialog) |
 
 Typing `>` first searches commands only. With no query, the commands are listed.
 

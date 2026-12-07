@@ -32,10 +32,11 @@ Only the owning module writes a slice (other modules go through its exported hel
 | `loot` | `41-loot.ts` | `LootState`, `LootPool`, `LootLine` (items keep `LootOrigin` as `item.loot`) | [loot](modules/loot.md) |
 | `trade` | `42-trade.ts` | `TradeState`, `TradeOffer`, `TradeItem` (credstick balance: `Gear.credit`) | [trade](modules/trade.md) |
 | `matrix` | `45-matrix.ts` | `MatrixState`, `Persona`, `Host` | [matrix](modules/matrix.md) |
-| `magic` | `47-magic.ts` | `MagicState`, `SustainedSpell`, `AstralPresence` (+ `Actor.magic.tradition`) | [magic](modules/magic.md) |
+| `magic` | `47-magic.ts` | `MagicState`, `SustainedSpell`, `AstralPresence`, `BackgroundCount` (+ `Actor.magic.tradition`) | [magic](modules/magic.md) |
 | `demolitions` | `36-demolitions.ts` | `DemolitionsState`, `Charge`, `ChargeTarget` | [demolitions](modules/demolitions.md) |
 | `social` | `37-social.ts` | `SocialState`, `SocialTest`, `SocialAttitudeEntry` | [social](modules/social.md) |
 | `training` | `50-training.ts` | `TrainingState`, `TrainingRequest` (+ `Actor.training`, `Actor.magic`) | [training](modules/training.md) |
+| `clock` | `51-clock.ts` | `ClockState` (time of day, in-world date of day 0, sunrise / sunset; the day is `training.daysElapsed`) | [clock](modules/clock.md) |
 | `audio` | `60-audio.ts` | `AudioState` | [audio](modules/audio.md) |
 | `campaign` | `70-campaign.ts` | `Campaign` | [campaign](modules/campaign.md) |
 | `notes` | `75-notes.ts` | `NotesState` | [notes](modules/notes.md) |
@@ -92,7 +93,7 @@ filters its own slice:
 | `loot` | the pools shared with the party, without the GM note | [loot](modules/loot.md) |
 | `trade` | the offers made by or to their characters | [trade](modules/trade.md) |
 | `matrix` | their own personas, hosts they can see | [matrix](modules/matrix.md) |
-| `magic` | spells their characters sustain or are under, their own astral state (all when the GM shows them) | [magic](modules/magic.md) |
+| `magic` | spells their characters sustain or are under, their own astral state (all when the GM shows them); no background counts | [magic](modules/magic.md) |
 | `demolitions` | the charges of their own characters, without the GM's secret `shift` | [demolitions](modules/demolitions.md) |
 | `social` | tests their characters speak in or are the target of (no attitude, no target side), their own blunders, no attitudes | [social](modules/social.md) |
 | `campaign` | revealed handouts + `playerRecap` | [campaign](modules/campaign.md) |

@@ -217,6 +217,11 @@ try {
   await gm.send('demolitions/place', { chargeId: c5.id, kind: 'building', structure: 'apartment', roll: true, blueprints: true });
   const d5 = await gm.send<{ charge: Charge }>('demolitions/detonate', { chargeId: c5.id });
   ok(d5.charge.result?.dv === 88 && d5.charge.result.summary.params?.result && JSON.stringify(d5.charge.result.summary.params.result).includes('collapses on itself'), `88P: the apartment collapses (got ${JSON.stringify(d5.charge.result)})`);
+  // 88P leaves a background count 3 (R&G p. 177), tracked for the GM (#203): temporary, 88 m around, hidden from players.
+  await settle();
+  const bgc = Object.values(st(gm).magic.backgroundCounts || {}).find((b) => (b as { label: string }).label === 'Floor 5') as { rating: number; permanent?: boolean; radius?: number } | undefined;
+  ok(bgc && bgc.rating === 3 && !bgc.permanent && bgc.radius === 88, `background count 3 tracked (got ${JSON.stringify(bgc)})`);
+  ok(st(pj).magic.backgroundCounts === undefined, 'players do not see the background counts');
 
   // Critical glitch while building: it explodes on the builder.
   const { charge: c6 } = await gm.send<{ charge: Charge }>('demolitions/create', { actorId: boom, rating: 6, kilos: 1, name: 'Oops' });

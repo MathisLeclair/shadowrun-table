@@ -392,5 +392,22 @@
   "{name} is stabilized ({source}): stable once the spell is permanent.": "{name} est stabilisé ({source}) : stable une fois le sort permanent.",
   "{name} was already healed by magic for these wounds": "{name} a déjà été soigné par magie pour ces blessures",
   "{name} is bleeding out: Heal cannot stabilize, stabilize first": "{name} se vide de son sang : Soins ne stabilise pas, stabilisez d’abord",
-  "Stabilize needs a Force of at least {n} (the overflow damage)": "Stabilisation demande une Puissance d’au moins {n} (les dommages excédentaires)"
+  "Stabilize needs a Force of at least {n} (the overflow damage)": "Stabilisation demande une Puissance d’au moins {n} (les dommages excédentaires)",
+  "A background count is a −rating dice pool modifier on every magic test (spellcasting, summoning, active adept powers, assensing), and on every action of dual-natured and astral beings. Sustained spells and active foci are reduced by it.": "Un bruit de fond impose un modificateur de réserve de −indice à tous les tests liés à la magie (lancement de sorts, invocation, pouvoirs d’adepte actifs, analyse astrale) et à toutes les actions des êtres duaux et astraux. Les sorts maintenus et les focus actifs en sont réduits.",
+  "Explosions of 35P or more leave one: temporary, −1 point per hour of campaign clock; permanent if someone died.": "Les explosions de 35P ou plus en laissent un : temporaire, −1 point par heure d’horloge de campagne ; permanent s’il y a eu des morts.",
+  "Cause": "Cause",
+  "Where": "Où",
+  "Since": "Depuis",
+  "Permanent": "Permanent",
+  "{m} m around": "{m} m autour",
+  "−1 in {span}": "−1 dans {span}",
+  "Remove this background count?": "Retirer ce bruit de fond ?",
+  "No background count on the table.": "Aucun bruit de fond sur la table.",
+  "Cause (a massacre, a toxic site…)": "Cause (un massacre, un site toxique…)",
+  "Add a background count": "Ajouter un bruit de fond",
+  "Background count": "Bruit de fond",
+  "The background count of {label} has faded away.": "Le bruit de fond de {label} s’est dissipé.",
+  "Background count: a rating from 1 to {max}": "Bruit de fond : un indice de 1 à {max}",
+  "Too many background counts ({max})": "Trop de bruits de fond ({max})",
+  "Background count not found": "Bruit de fond introuvable"
 }

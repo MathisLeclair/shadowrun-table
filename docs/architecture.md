@@ -92,6 +92,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `45-matrix.ts` | `matrix/` | [modules/matrix.md](modules/matrix.md) |
 | `47-magic.ts` | `magic/` | [modules/magic.md](modules/magic.md) |
 | `50-training.ts` | `training/` | [modules/training.md](modules/training.md) |
+| `51-clock.ts` | `clock/` (header chip, GM dialog) | [modules/clock.md](modules/clock.md) |
 | `60-audio.ts` | `audio/` | [modules/audio.md](modules/audio.md) |
 | `70-campaign.ts` | `campaign/` | [modules/campaign.md](modules/campaign.md), [modules/storylines.md](modules/storylines.md) |
 | `71-questpacks.ts` | `campaign/QuestPacksView.tsx` | [modules/quest-packs.md](modules/quest-packs.md) |

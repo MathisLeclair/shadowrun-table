@@ -28,6 +28,7 @@ import { ContactCards } from './contacts.tsx';
 import { HomeButton, CityPlaceButton } from './home.tsx';
 import { useSubsView, SubsToggle, SubsCaret, SubsBlock, SubRow, AccessoryRows, subsLabel, type SubsView } from './subrows.tsx';
 import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
+import { worldDateLabel } from '../clock/Clock.tsx';
 import type { Actor, ActorMatrix, Augmentation, ComplexForm, GameView, Quality } from '../../../shared/types.ts';
 import type { AnyItem, SheetCtx, SheetModifier } from './types.ts';
 import { ItemRef, RuleRef } from '../books/BookRef.tsx';
@@ -570,7 +571,7 @@ function AdjustForm({ actor, game }: { actor: Actor; game: GameView }) {
   const [karma, setKarma] = useState(0);
   const [ny, setNy] = useState(0);
   const [reason, setReason] = useState('');
-  const [run, setRun] = useState<RunDraft>(() => emptyRunDraft());
+  const [run, setRun] = useState<RunDraft>(() => emptyRunDraft('', '', worldDateLabel(game)));
   const [account, setAccount] = useAccount(actor);
   const go = () =>
     send('actor/adjust', { actorId: actor.id, karma, nuyen: ny, reason, run: runPayload(run), account })
@@ -578,7 +579,7 @@ function AdjustForm({ actor, game }: { actor: Actor; game: GameView }) {
         setKarma(0);
         setNy(0);
         setReason('');
-        setRun(emptyRunDraft());
+        setRun(emptyRunDraft('', '', worldDateLabel(game)));
       })
       .catch(() => {});
   return <><div className="sh-adjust row wrap">

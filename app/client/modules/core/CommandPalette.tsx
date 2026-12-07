@@ -16,6 +16,7 @@ import { reloadDocs } from '../campaign/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
 import { skillName } from '../sheet/common.tsx';
 import { openHelp } from './Onboarding.tsx';
+import { advanceClock, openClock } from '../clock/Clock.tsx';
 import { SKILL_BY_ID, skillKey } from '/shared/sr5.ts';
 import type { TabEntry } from '../registry.ts';
 import type { RollPreset } from '../sheet/types.ts';
@@ -155,6 +156,13 @@ function buildCommands(game: GameView, tabs: TabEntry[], docks: TabEntry[], onRo
       cmd('combat-next', t('Next turn'), () => send('combat/next', { entryId: combat.currentId || undefined }).catch(() => {}), { terms: ['Next turn', 'initiative'] });
       cmd('combat-end', t('End combat'), () => send('combat/end', {}).catch(() => {}), { terms: ['End combat'] });
     }
+    // Campaign clock (#203): make time pass, or open the clock dialog.
+    const clock = ['Clock', 'time', 'heure', 'horloge'];
+    cmd('clock-10m', t('Clock: +10 min'), () => void advanceClock({ seconds: 600 }), { terms: [...clock, '+10 min'] });
+    cmd('clock-1h', t('Clock: +1 h'), () => void advanceClock({ seconds: 3600 }), { terms: [...clock, '+1 h', 'hour'] });
+    cmd('clock-sunrise', t('Clock: to the next sunrise'), () => void advanceClock({ to: 'sunrise' }), { terms: [...clock, 'sunrise', 'aube', 'lever du soleil'] });
+    cmd('clock-sunset', t('Clock: to the next sunset'), () => void advanceClock({ to: 'sunset' }), { terms: [...clock, 'sunset', 'crépuscule', 'coucher du soleil'] });
+    cmd('clock-open', t('Campaign clock…'), openClock, { terms: [...clock, 'date', 'downtime'] });
   }
   const mine = rollers(game);
   if (!gm && mine.length) for (const a of mine) cmd(`sheet-${a.id}`, mine.length > 1 ? t('Open the sheet of {name}', { name: a.name }) : t('Open my sheet'), () => openSheet(a.id), { terms: ['Open my sheet', a.name] });

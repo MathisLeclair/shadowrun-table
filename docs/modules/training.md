@@ -30,10 +30,11 @@ actor.magic = { initiation: grade, submersion: grade, metamagics: [string], echo
 ## Actions and behaviour
 
 - Actions: `training/request`, `training/resolve`, `training/cancel`, `training/advanceDays`, `training/addDays`, `training/complete`,
-  `training/updateSettings`, `training/clearHistory`. `'training/advanceDays'` (GM, `{ days, actorIds?, recover? }`) moves downtime forward, then runs the downtime hooks
+  `training/updateSettings`, `training/clearHistory`. `'training/advanceDays'` (GM, `{ days, actorIds?, recover? }`; also from the campaign clock dialog, [clock](clock.md)) moves downtime forward, then runs the downtime hooks
   (`server/lib/downtime.ts` `downtimeHooks: (ctx, days, actorIds | null, { recover }) => void`, errors logged like
   `combatHooks`): timed effects wearing off first (drugs, patches, crashes: [gear-actions](gear-actions.md#timed-effects-actoreffects)),
-  then natural recovery ([healing](healing.md); `recover: false` = « Rest and recover » unticked). `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
+  then natural recovery ([healing](healing.md); `recover: false` = « Rest and recover » unticked), then the campaign clock's time hooks for those days
+  (spirits at sunrise / sunset, background counts fading; not when `actorIds` is given: [clock](clock.md#who-moves-the-clock)). `'training/addDays'` (GM, `{ actorId, jobId, days }`) gives days to one training
   without moving the calendar (the « + days » button on a job).
 - `training/request { …, account? }`: the instructor fee's account ([contacts-sins.md](contacts-sins.md#bank-accounts)),
   charged on approval (`charge()`, the default account if that SIN burned meanwhile) and refunded to the same account

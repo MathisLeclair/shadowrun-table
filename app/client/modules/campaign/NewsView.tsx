@@ -11,6 +11,7 @@ import { BookRef } from '../books/BookRef.tsx';
 import { campaignOf, MdEditor, NewsCard, cx, fmtDate, usePersistent, revealNews, type CampaignData } from './common.tsx';
 import type { Actor, GameView, NewsItem, NewsStyle, ViewUser } from '../../../shared/types.ts';
 import type { Focus } from './types.ts';
+import { worldDateLabel } from '../clock/Clock.tsx';
 
 interface PlayerRow extends ViewUser {
   chars: string[];
@@ -276,7 +277,9 @@ export default function NewsView({ game, focus }: { game: GameView; focus: Focus
   const needle = q.trim().toLowerCase();
   const shown = [...c.news].reverse().filter((n) => !needle || `${n.headline} ${n.body} ${n.outlet}`.toLowerCase().includes(needle));
   const add = async () => {
-    const id = await send<string>('campaign/addNews', { headline: t('New headline') }).catch(() => null);
+    // The in-world date of the campaign clock, when the GM set one (#203).
+    const dateLabel = worldDateLabel(game);
+    const id = await send<string>('campaign/addNews', { headline: t('New headline'), ...(dateLabel ? { dateLabel } : {}) }).catch(() => null);
     if (id) setSel(id);
   };
   const draft = () => setUI({ assistantPrompt: assistantQuestion(c, selected), dockTab: 'assistant', dockOpen: true });

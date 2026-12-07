@@ -16,6 +16,7 @@ import {
   isElectricVehicle, isMaterial, kilosPerDevice, materialAt, minComplexity, passengerDv, placedMultiplier, structuralThreshold, vehicleThreshold, weakenedArmor,
   COMPLEXITIES, COMPLEXITY_LABEL,
 } from '../../shared/demolitions.ts';
+import { addBackgroundCount } from '../lib/background-count.ts';
 import type {
   ActionContext, ActionDef, ActorId, Blast, BlastHit, Charge, ChargeComplexity, ChargeTarget, DemolitionsState, DetonatorKind, GameMap, GameView,
   I18nEntry, ServerModule, SessionUser, TableState, Vehicle,
@@ -243,7 +244,12 @@ function detonate(ctx: ActionContext, c: Charge): NonNullable<Charge['result']> 
   if (map && blastDv > 0) blastAt(ctx, c, map, center, blastDv, target.kind === 'vehicle' && target.mode === 'bomb' ? 2 : falloff, { skipTokenId, gmOnly });
   const bg = backgroundCount(biggest);
   ctx.log({ kind: 'combat', userId: ctx.user.id, author: ctx.state.actors[c.ownerId]?.name || c.name, i18n: summary, ...(gmOnly ? { gmOnly: true } : {}) });
-  if (bg.count) logDemo(ctx, c, tk('{charge}: background count {n} within {m} m (temporary: −1 per hour; permanent if someone died).'), { n: bg.count, m: bg.radius }, true);
+  if (bg.count) {
+    // Tracked on the table (Magic tab, GM): temporary, it fades by 1 point per hour of campaign clock; the GM makes it permanent
+    // if someone died (R&G p. 177).
+    addBackgroundCount(ctx, { rating: bg.count, label: c.name, mapId: map ? pl.mapId : null, x: center.x, y: center.y, radius: bg.radius });
+    logDemo(ctx, c, tk('{charge}: background count {n} within {m} m (temporary: −1 per hour; permanent if someone died).'), { n: bg.count, m: bg.radius }, true);
+  }
   return { ts: ctx.now, dv: biggest, summary, ...(bg.count ? { background: bg.count } : {}) };
 }
 
