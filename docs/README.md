@@ -67,6 +67,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/assistant.md](modules/assistant.md) | GM assistant (Claude): auth, budget, tools, proposals |
 | [modules/multi-table.md](modules/multi-table.md) | table registry, migration, setup wizard (first run), auth, admin API, zips |
 | [modules/demo-table.md](modules/demo-table.md) | public demo table: logins, refusals, caps, resets |
+| [modules/invites.md](modules/invites.md) | player invitations: invite links and QR codes that fill in the login (name, character), the address in the links |
 | [modules/display.md](modules/display.md) | table displays: read-only links for a shared screen / projector, party vision, GM-driven panes |
 | [modules/house-rules.md](modules/house-rules.md) | table house rules: registry, `houserules/set`, how rules code reads them, adding one, the list |
 

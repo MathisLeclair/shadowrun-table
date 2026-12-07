@@ -1,0 +1,19 @@
+/* Player invitations (Invites.tsx): QR code view, invite dialog, Settings list. */
+.inv-lead { margin: 0 0 4px; }
+.inv-show { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.inv-qr-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; background: #fff; border-radius: 12px; color: #111; }
+.inv-qr-box:fullscreen { justify-content: center; border-radius: 0; cursor: zoom-out; }
+.inv-qr-box:fullscreen .inv-qr { width: min(80vh, 80vw); height: min(80vh, 80vw); }
+.inv-qr-box:fullscreen .inv-qr-caption { font-size: 22px; }
+.inv-qr { display: block; }
+.inv-qr-caption { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 14px; }
+.inv-qr-caption strong { font-size: 1.15em; }
+.inv-qr-scan { color: #555; font-size: .9em; }
+.inv-link code { word-break: break-all; font-size: 12px; }
+.inv-show .field { align-self: stretch; }
+.inv-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.inv-table td { vertical-align: middle; }
+.inv-actions { white-space: nowrap; }
+.inv-actions .btn + .btn { margin-left: 4px; }
+.inv-panel-foot { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--line); }
+.inv-panel-foot .field { flex: 1; min-width: 240px; margin: 0; }

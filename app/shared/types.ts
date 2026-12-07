@@ -4515,6 +4515,8 @@ export interface TableState {
   heal?: HealState;
   /** Table display links (96-display). */
   displays?: Record<string, DisplayLink>;
+  /** Player invitations (97-invites); secrets, GM only. */
+  invites?: Record<string, PlayerInvite>;
   /** Switched-on devices that act on the map: jammers, white noise generators (35-gear). */
   gear?: GearState;
   /** Loot pools (41-loot). */
@@ -4586,6 +4588,8 @@ export interface GameView {
   displays?: Record<string, DisplayLink>;
   /** GM only: ids of the display links connected right now. */
   displaysOnline?: string[];
+  /** GM only: the player invitations (with their tokens). */
+  invites?: Record<string, PlayerInvite>;
   /** A table display only: its settings, as the GM set them (no token). */
   display?: DisplayView;
   /** Device zones (35-gear); players: zones whose carrier token they see, plus their own. */
@@ -4856,6 +4860,44 @@ export interface DisplayLink extends DisplaySettings {
 /** `view.display` of a display connection. */
 export interface DisplayView extends DisplaySettings {
   id: string;
+}
+
+// Player invitations — owner: 97-invites.ts (redeemed by POST /api/login in server/index.ts), rules in shared/invites.ts
+
+/** `state.invites[id]`: a link (/t/<slug>/?invite=<token>) that pre-fills the player login; not a session. */
+export interface PlayerInvite {
+  id: string;
+  /** Secret of the link. */
+  token: string;
+  createdAt: Timestamp;
+  expiresAt: Timestamp;
+  /** Name filled in for the player ('' = they type it). */
+  name: string;
+  /** Character the invite gives (null = the player picks a free one). */
+  characterId: ActorId | null;
+  /** Logins it allows. */
+  uses: number;
+  /** Logins made with it. */
+  used: number;
+  /** Players who came in with it. */
+  usedBy: UserId[];
+}
+
+/** GET /api/invite: what the login screen shows for a valid invite. */
+export interface InviteInfo {
+  name: string;
+  characterId: ActorId | null;
+  characterName: string | null;
+  campaignName: string;
+  expiresAt: Timestamp;
+}
+
+/** GET /api/invite-hosts (GM): addresses a phone could reach this server at. */
+export interface InviteHosts {
+  /** SR_PUBLIC_URL, when set (no trailing slash). */
+  publicUrl: string | null;
+  /** http://<LAN IPv4>:<port> of this machine. */
+  lan: string[];
 }
 
 /** Transient 'display/focus' event: the GM's « look here » on the displays' map. */

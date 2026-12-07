@@ -299,5 +299,14 @@
   "Turn off hints": "Désactiver les astuces",
   "Got it": "Compris",
   "Show a hint the first time I open a tab": "Afficher une astuce la première fois que j'ouvre un onglet",
-  "Unknown tab": "Onglet inconnu"
+  "Unknown tab": "Onglet inconnu",
+  "You are invited to play {character}": "Tu es invité à jouer {character}",
+  "You are invited to this table": "Tu es invité à cette table",
+  "Check your name and choose a PIN: it protects your access next time.": "Vérifie ton nom et choisis un code PIN : il protège ton accès la prochaine fois.",
+  "Invite with a QR code": "Inviter avec un QR code",
+  "The character of this invitation is gone: ask the GM for a new link": "Le personnage de cette invitation n'existe plus : demande un nouveau lien au MJ",
+  "Invitation not found: ask the GM for a new link": "Invitation introuvable : demande un nouveau lien au MJ",
+  "This invitation was already used: ask the GM for a new link": "Cette invitation a déjà servi : demande un nouveau lien au MJ",
+  "This invitation has expired: ask the GM for a new link": "Cette invitation a expiré : demande un nouveau lien au MJ",
+  "No invitations on the demo table": "Pas d'invitations sur la table de démo"
 }

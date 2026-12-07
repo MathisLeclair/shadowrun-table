@@ -28,8 +28,9 @@ import {
 } from './lib/demo.ts';
 import type {
   ActionContext, ActionDef, ActionPayload, ActionResponse, EmitTarget, GameView, I18nParams, Lang, LogEntry, NewLogEntry, RouteHelpers,
-  OnboardingFlags, ServerEvents, ServerModule, SessionUser, TableState, User, UserId,
+  InviteInfo, OnboardingFlags, PlayerInvite, ServerEvents, ServerModule, SessionUser, TableState, User, UserId,
 } from '../shared/types.ts';
+import { inviteStatus } from '../shared/invites.ts';
 import { ONBOARDING_KEYS } from '../shared/types.ts';
 
 export { ActionError };
@@ -255,10 +256,10 @@ function onlineDisplays(table: Table): string[] {
  * The state slices a user's view is cloned from, without the heavy parts that user never receives, so the per-user
  * deep clone (run for every connected user after every action) copies only what is sent. Shallow: nothing is mutated.
  */
-function viewSource(state: TableState, user: SessionUser): Omit<TableState, 'sessions' | 'config' | 'notes' | 'displays'> {
+function viewSource(state: TableState, user: SessionUser): Omit<TableState, 'sessions' | 'config' | 'notes' | 'displays' | 'invites'> {
   // notes: built per user by the notes module (filter/gmFilter) from the live state, never deep-cloned whole.
-  // displays: the links' tokens are secrets, only the GM gets them.
-  const { sessions, config, notes, displays, ...rest } = state;
+  // displays, invites: the links' tokens are secrets, only the GM gets them.
+  const { sessions, config, notes, displays, invites, ...rest } = state;
   const src = { ...rest };
   // Stored .chum5 XML (hundreds of KB per character): every view gets only its summary (85-chummer stripChummer).
   if (rest.actors) {
@@ -283,7 +284,7 @@ function viewSource(state: TableState, user: SessionUser): Omit<TableState, 'ses
 
 function buildView(table: Table, user: SessionUser): GameView {
   const state = table.state;
-  const { config, displays } = state;
+  const { config, displays, invites } = state;
   // The clone has the state's slices; config/me/users/online are set below, notes by the notes module.
   const view = deepClone(viewSource(state, user)) as unknown as GameView;
   view.config = { campaignName: config?.campaignName || 'Shadowrun', lang: config?.lang || 'fr', table: table.info() };
@@ -293,6 +294,7 @@ function buildView(table: Table, user: SessionUser): GameView {
   if (user.role === 'gm') {
     view.displays = deepClone(displays || {});
     view.displaysOnline = onlineDisplays(table);
+    view.invites = deepClone(invites || {});
     // Modules may trim heavy or useless data from the GM view too (e.g. raw Chummer XML).
     for (const m of modules) {
       if (typeof m.gmFilter !== 'function') continue;
@@ -661,6 +663,42 @@ app.get('/api/lobby', (req, res) => {
 // GM password guessing is throttled per IP and table (the app may face the Internet).
 const loginLimiter = createRateLimiter({ max: 10, windowMs: 10 * 60 * 1000 });
 
+/** An invite of the table by its token, if it can still be used; otherwise the refusal to send. */
+function findInvite(t: Table, token: unknown): { invite: PlayerInvite } | { status: number; key: string } {
+  if (isDemo(t)) return { status: 403, key: 'No invitations on the demo table' };
+  const all = t.state.invites || {};
+  const invite = typeof token === 'string' && token ? Object.values(all).find((i) => i.token === token) : undefined;
+  if (!invite) return { status: 404, key: 'Invitation not found: ask the GM for a new link' };
+  const status = inviteStatus(invite, Date.now());
+  if (status === 'used') return { status: 410, key: 'This invitation was already used: ask the GM for a new link' };
+  if (status === 'expired') return { status: 410, key: 'This invitation has expired: ask the GM for a new link' };
+  return { invite };
+}
+
+// What an invite link fills in on the login screen. Unknown tokens count as failed attempts (throttled like PINs).
+app.get('/api/invite', (req, res) => {
+  const t = req.srTable;
+  if (!t) return noTable(req, res);
+  const key = `invite|${t.id}|${req.ip}`;
+  if (loginLimiter.blocked(key)) return res.status(429).json(errorBody('Too many attempts: try again in a few minutes'));
+  const found = findInvite(t, req.query.token);
+  if (!('invite' in found)) {
+    if (found.status === 404) loginLimiter.fail(key);
+    return res.status(found.status).json(errorBody(found.key));
+  }
+  const inv = found.invite;
+  const actor = inv.characterId ? t.state.actors[inv.characterId] : null;
+  const info: InviteInfo = {
+    name: inv.name,
+    characterId: actor && actor.type === 'pc' && !actor.retired ? actor.id : null,
+    characterName: actor && actor.type === 'pc' && !actor.retired ? actor.name : null,
+    campaignName: t.state.config.campaignName,
+    expiresAt: inv.expiresAt,
+  };
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(info);
+});
+
 app.post('/api/login', (req, res) => {
   const body = req.body || {};
   const t = body.table ? tableBySlug(body.table) : req.srTable;
@@ -691,6 +729,24 @@ app.post('/api/login', (req, res) => {
     if (isLang(body.lang)) setUserLang(state, 'gm', body.lang); // language picked on the login screen
     return res.json({ token: issueToken(t, 'gm'), user: { ...GM_USER, lang: userLang(state, 'gm') }, table: t.info() });
   }
+  // An invite link: valid, and its character (if any) is the one claimed. It doesn't skip the PIN of an existing name.
+  let invite: PlayerInvite | null = null;
+  let wanted = characterId;
+  if (body.invite !== undefined && body.invite !== null && body.invite !== '') {
+    const key = `invite|${t.id}|${req.ip}`;
+    if (loginLimiter.blocked(key)) return res.status(429).json(errorBody('Too many attempts: try again in a few minutes'));
+    const found = findInvite(t, body.invite);
+    if (!('invite' in found)) {
+      if (found.status === 404) loginLimiter.fail(key);
+      return res.status(found.status).json(errorBody(found.key));
+    }
+    invite = found.invite;
+    if (invite.characterId) {
+      const a = state.actors[invite.characterId];
+      if (!a || a.type !== 'pc' || a.retired) return res.status(410).json(errorBody('The character of this invitation is gone: ask the GM for a new link'));
+      wanted = invite.characterId;
+    }
+  }
   const cleanName = String(name || '').trim().slice(0, 40);
   if (!cleanName) return res.status(400).json(errorBody('Enter your name'));
   let user: User | undefined = Object.values(state.users).find((u) => u.name.toLowerCase() === cleanName.toLowerCase());
@@ -709,13 +765,17 @@ app.post('/api/login', (req, res) => {
     state.users[user.id] = user;
   }
   const player: User = user;
-  if (characterId) {
-    const actor = state.actors[characterId];
+  if (wanted) {
+    const actor = state.actors[wanted];
     if (!actor || actor.type !== 'pc') return res.status(400).json(errorBody('Character not found'));
-    const owner = Object.values(state.users).find((u) => u.id !== player.id && (u.characterIds || []).includes(characterId));
+    const owner = Object.values(state.users).find((u) => u.id !== player.id && (u.characterIds || []).includes(wanted));
     if (owner && !demo) return res.status(403).json(errorBody('This character is already taken by {name}', { name: owner.name }));
-    if (!player.characterIds.includes(characterId)) player.characterIds.push(characterId);
+    if (!player.characterIds.includes(wanted)) player.characterIds.push(wanted);
     syncSpiritControl(state); // the summoner's spirits come with it (47-magic)
+  }
+  if (invite) {
+    invite.used += 1;
+    if (!invite.usedBy.includes(player.id)) invite.usedBy.push(player.id);
   }
   if (isLang(body.lang)) player.lang = body.lang; // language picked on the login screen
   t.store.saveSoon();
@@ -819,6 +879,7 @@ function importInto(t: Table, next: Record<string, any>, { keepSessions = true }
     next.users = { ...cur.users, ...next.users };
     next.sessions = { ...(isObj(next.sessions) ? next.sessions : {}), ...(cur.sessions || {}) };
     next.displays = { ...(isObj(next.displays) ? next.displays : {}), ...(cur.displays || {}) };
+    next.invites = { ...(isObj(next.invites) ? next.invites : {}), ...(cur.invites || {}) };
   }
   for (const u of Object.values(next.users)) {
     if (!isObj(u)) continue;
@@ -850,6 +911,7 @@ app.post('/api/admin/reset', requireGM, (req, res) => {
   fresh.sessions = t.state.sessions;
   fresh.users = t.state.users;
   if (t.state.displays) fresh.displays = t.state.displays; // the screens around the table stay connected
+  if (t.state.invites) fresh.invites = t.state.invites; // and the links handed out keep working
   t.store.replace(fresh as TableState); // completed by the modules' init() just below
   initModules(t);
   t.store.saveNow();

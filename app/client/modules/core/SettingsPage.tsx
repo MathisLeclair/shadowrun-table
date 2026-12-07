@@ -1,4 +1,4 @@
-// GM settings: campaign name, GM password, table language, house rules, table displays, players & character assignment, backups, Foundry,
+// GM settings: campaign name, GM password, table language, house rules, table displays, player invitations, players & character assignment, backups, Foundry,
 // translation status (missing English entries).
 import { Fragment, useEffect, useState, type ChangeEvent } from 'react';
 import { Button, Panel, Field, TextInput, Badge, Select, Empty, confirmAction, copyText } from '../../lib/ui.tsx';
@@ -8,6 +8,7 @@ import { t, missingKeys, missingCount, clearMissing } from '../../lib/i18n.ts';
 import FoundryPanel from '../foundry/FoundryPanel.tsx';
 import FoundryUpload from '../admin/FoundryUpload.tsx';
 import DisplaysPanel from '../display/DisplaysPanel.tsx';
+import { InvitesPanel } from '../invites/Invites.tsx';
 import HouseRulesPanel from './HouseRulesPanel.tsx';
 import AppVersion from './AppVersion.tsx';
 
@@ -187,6 +188,8 @@ export default function SettingsPage({ game }: GameProps) {
       <HouseRulesPanel game={game} />
 
       <DisplaysPanel game={game} />
+
+      <InvitesPanel game={game} />
 
       <FoundryUpload onChanged={() => setFoundryRev((n) => n + 1)} />
       <FoundryPanel key={foundryRev} game={game} />

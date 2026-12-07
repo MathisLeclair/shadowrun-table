@@ -300,6 +300,7 @@ add the PC's own JWKS (/admin on localhost) to the same issuer in the Console; t
 |---|---|---|
 | `SR_ADMIN_PASSWORD` | — (set in the setup wizard) | admin password for `/admin` |
 | `SR_RUNTIME_DIR` | `app/data` (image: `/app/runtime`) | registry + tables |
+| `SR_PUBLIC_URL` | — | address players reach the server at (`https://table.example.org`), used in [player invitations](modules/invites.md) and their QR codes; without it the GM picks a LAN address |
 | `SR_BOOTSTRAP_TABLE` | — (setup wizard) | Project Lazarus table created on an empty install, GM password « lazarus » (tests, scripted installs) |
 | `SR_FOUNDRY_LOCAL_PATHS` | allowed (image: `0`) | `0` = GMs may only read Foundry worlds uploaded to their table |
 | `SR_MAX_UPLOAD_BYTES` | `1500000000` | max size of an uploaded zip (Foundry world, table restore) |
