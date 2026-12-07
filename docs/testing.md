@@ -77,6 +77,7 @@ run at the same time.
 | `test-search.ts` | 3216 | [command palette](modules/command-palette.md) |
 | `test-setup.ts` | 3980-3982 | [multi-table](modules/multi-table.md#setup-wizard-first-run) |
 | `test-magic.ts` | 3650 | [magic](modules/magic.md) |
+| `test-clock.ts` | 3656 | [clock](modules/clock.md) |
 | `test-matrix.ts` | 3600 | [matrix](modules/matrix.md) |
 | `test-modifiers.ts` | 3500 (inside the `test-tables.ts` range) | [modifiers](modules/modifiers.md) |
 | `test-news.ts` | 3920 | [campaign](modules/campaign.md#news-feed) |

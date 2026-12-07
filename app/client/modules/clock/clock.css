@@ -1,0 +1,16 @@
+/* Campaign clock (#203): header chip and the GM's clock dialog. */
+.clock-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--text); font: 600 12px var(--sans); white-space: nowrap; }
+.clock-chip-gm { cursor: pointer; }
+.clock-chip-gm:hover { border-color: var(--cyan); color: var(--cyan); }
+.clock-sun { color: var(--amber); font-size: 13px; }
+.clock-day { color: var(--dim); font-weight: 500; }
+.clock-time { font-family: var(--mono); letter-spacing: .5px; }
+
+.clock-now { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.clock-now-sun { font-size: 28px; color: var(--amber); }
+.clock-now-time { font: 700 28px var(--mono); letter-spacing: 1px; }
+.clock-now-next { margin-left: auto; text-align: right; }
+.clock-h { margin: 16px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--cyan); }
+.clock-custom { margin-top: 8px; align-items: center; }
+.clock-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.clock-set label { display: flex; flex-direction: column; gap: 4px; }

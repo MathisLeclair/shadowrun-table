@@ -151,12 +151,15 @@ onEnd?: { stun }, noRest?, astral?, notes?, byActorId?, ts }`.
   the dice change really made, within 1-5, is recorded in `effect.bonus`, which `settleBaked` reads) and taken back off when
   it ends. `stat sustainedPenalty` (Psyche) turns the −2 per sustained spell into −1. `setTo` in a definition (Novacoke's
   crash: CHA and WIL at 1) becomes the change it makes at that moment.
-- **Time** (no new clock): `until` is `{ ts }` out of combat (real time, like afflictions), `{ paused: msLeft }` while a
+- **Time**: `until` is `{ ts }` out of combat (real time, like afflictions), `{ paused: msLeft }` while a
   fight runs, `{ day }` (against `training.daysElapsed`) for a day or more. Combat hooks: `start` sweeps then turns every
   `{ ts }` into `{ paused }`; each `newTurn` takes 3 000 ms off (a Combat Turn is 3 s, SR5 p. 49) then sweeps; `end`
   (fired by `combat/end`) turns them back into `{ ts: now + msLeft }`. A downtime hook (`training/advanceDays`, run before
   natural recovery) ends every `ts` / `paused` effect, crash included, and counts the `day` ones (with `actorIds` the
   calendar does not move: their `day` effects are brought closer).
+  The GM advancing the campaign clock (`clock/advance`, a time hook with `source: 'clock'`, [clock](clock.md#time-hooks))
+  brings every `ts` / `paused` effect that many seconds closer (`shiftEffects`), then sweeps; the clock moving at the end of
+  a fight or for downtime does not (already counted).
 - **`sweepEffects(ctx)`** runs at each `gear/*` action, each combat hook and each day advance; the sheet also sends
   `gear/sweep` when a card's time ran out. It moves `onset` → `active` (bonus baked, `until` from the duration) and ends
   what ran out: bonus off, `onEnd.stun` unresisted (`applyDamage`), `then` started for the same duration (from the real

@@ -81,3 +81,9 @@
 .mg-sustained td { vertical-align: middle; }
 .mg-sustained-panel { border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 .mg-overview td.num-cell { white-space: nowrap; }
+
+/* Background counts (GM tab, #203) */
+.mg-bgc-table td { vertical-align: middle; }
+.mg-bgc-table .input { min-width: 160px; }
+.mg-bgc-add { margin-top: 12px; align-items: center; }
+.mg-bgc-add .input { width: auto; flex: 1 1 180px; }

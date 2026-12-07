@@ -17,8 +17,9 @@ import type { ToxinDef } from '../../shared/combat.ts';
 import { isBleedingOut } from '../../shared/healing.ts';
 import { attr } from '../../shared/sr5.ts';
 import { wirelessActive } from '../../shared/matrix.ts';
-import { advanceEffects, daysNow, endEffect, pauseEffects, resumeEffects, runningDrug, startEffect, sweepEffects, tickCombatTurn } from '../lib/gear-effects.ts';
+import { advanceEffects, daysNow, endEffect, pauseEffects, resumeEffects, runningDrug, shiftEffects, startEffect, sweepEffects, tickCombatTurn } from '../lib/gear-effects.ts';
 import { downtimeHooks } from '../lib/downtime.ts';
+import { timeHooks } from '../lib/clock.ts';
 import { combatHooks } from './30-combat.ts';
 import { addToxinAttack, attackHitHooks, pushAttack, logAttack } from './33-attacks.ts';
 import { forgedKeycardItem, isHardwareKit, lockToolOf, stepBlocker, stepThreshold, toolRating, LOCK_STEPS } from '../../shared/locks.ts';
@@ -658,6 +659,13 @@ combatHooks.push((ctx: ActionContext, _c, event) => {
 });
 // Days pass: short effects end (crash and Stun included) before natural recovery (34-heal) rolls.
 downtimeHooks.unshift((ctx, days, actorIds) => advanceEffects(ctx, days, actorIds));
+// The GM advances the campaign clock (+ 10 min, + 1 h…): effects in minutes and hours end when their time is up. A fight's turns
+// and downtime days were already counted (tickCombatTurn, advanceEffects).
+timeHooks.push((ctx, p) => {
+  if (p.source !== 'clock') return;
+  shiftEffects(ctx, p.seconds * 1000);
+  sweepEffects(ctx);
+});
 
 const CUSTOM_TYPES = new Set(['limit', 'allTests', 'skill', 'monitor', 'attribute', 'initiativeDice']);
 const LIMITS = new Set(['physical', 'mental', 'social', 'astral']);

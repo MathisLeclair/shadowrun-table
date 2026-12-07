@@ -2,7 +2,8 @@
 // one writer of `actor.effects` (gear/use, gear/addEffect, gear/endEffect, its combat and downtime hooks). No new clock:
 // - out of combat: real time `{ ts }`, like afflictions;
 // - while a fight runs: `{ paused: msLeft }`, 3 000 ms off per Combat Turn (SR5 p. 49);
-// - a day or more: `{ day }` against training.daysElapsed.
+// - a day or more: `{ day }` against training.daysElapsed;
+// - the GM advancing the campaign clock (51-clock) brings the first two closer by that much (shiftEffects).
 // Attribute / initiative dice bonuses are baked into actor.augmented / actor.initiative when the effect becomes active (recorded
 // in effect.bonus, which collectModifiers' settleBaked reads) and taken back off when it ends. See docs/modules/gear-actions.md.
 import { attr } from '../../shared/sr5.ts';
@@ -174,6 +175,21 @@ export function resumeEffects(ctx: ActionContext): void {
     for (const e of a?.effects || []) {
       const u = e.until as { paused?: number };
       if (u.paused !== undefined) e.until = { ts: ctx.now + Math.max(0, u.paused) };
+    }
+  }
+}
+/**
+ * The campaign clock moved by `ms` (clock/advance, 51-clock): every effect counted in real time or Combat Turns is brought that
+ * much closer to its end. sweepEffects then ends what ran out (with the crash, started at the real end time).
+ */
+export function shiftEffects(ctx: ActionContext, ms: number): void {
+  const d = Math.max(0, Math.round(ms));
+  if (!d) return;
+  for (const a of Object.values(ctx.state.actors || {})) {
+    for (const e of a?.effects || []) {
+      const u = e.until as { ts?: number; paused?: number };
+      if (u.ts !== undefined) e.until = { ts: u.ts - d };
+      else if (u.paused !== undefined) e.until = { paused: Math.max(0, u.paused - d) };
     }
   }
 }

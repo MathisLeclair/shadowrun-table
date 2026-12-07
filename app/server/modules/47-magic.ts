@@ -23,6 +23,9 @@ import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
 import { effectHooks } from '../lib/gear-effects.ts';
+import { timeHooks } from '../lib/clock.ts';
+import { MAX_BACKGROUND_COUNTS, addBackgroundCount, backgroundCountsOf, fadeBackgroundCounts } from '../lib/background-count.ts';
+import { MAX_BACKGROUND_COUNT } from '../../shared/clock.ts';
 import { performRoll, applyDamage, removeActor } from './10-characters.ts';
 import type { PerformedRoll } from './10-characters.ts';
 import type {
@@ -44,6 +47,7 @@ export function slice(state: TableState): MagicState {
   if (!isObj(m.sustained)) m.sustained = {};
   if (!isObj(m.astral)) m.astral = {};
   if (!isObj(m.pendingDrain)) m.pendingDrain = {};
+  backgroundCountsOf(state);
   return m;
 }
 
@@ -371,6 +375,27 @@ function sweepDisrupted(ctx: ActionContext): void {
 }
 combatHooks.push((ctx: ActionContext, _c: TableState['combat'], event: string) => {
   if (event === 'newTurn') sweepDisrupted(ctx);
+});
+
+/** Sunrise or sunset: every unbound spirit leaves with its services (SR5 p. 300; bound ones stay, p. 301). Returns how many. */
+function unboundSpiritsLeave(ctx: ActionContext): number {
+  let n = 0;
+  for (const a of Object.values(ctx.state.actors || {})) {
+    if (a.spirit && !a.spirit.bound) {
+      dismissSpirit(ctx, a, tk('Sunrise / sunset: {name} leaves.'));
+      n++;
+    }
+  }
+  return n;
+}
+
+// The campaign clock (51-clock) passes a sunrise or a sunset: the unbound spirits leave. Temporary background counts fade by 1
+// point per hour (R&G p. 177), whatever moved the clock (the GM, a fight's turns, downtime days).
+timeHooks.push((ctx, p) => {
+  if (p.sunrises + p.sunsets > 0) unboundSpiritsLeave(ctx);
+  for (const b of fadeBackgroundCounts(ctx.state, p.seconds)) {
+    ctx.log({ kind: 'magic', userId: ctx.user.id, author: 'Clock', authorI18n: { key: 'Clock' }, i18n: { key: tk('The background count of {label} has faded away.'), params: { label: b.label || '—' } }, gmOnly: true });
+  }
 });
 
 type SummonPayload = { actorId?: ActorId; type?: unknown; force?: unknown; optionalPowers?: unknown; explode?: unknown; modifier?: unknown; replace?: unknown };
@@ -1019,14 +1044,60 @@ const actions: Record<string, ActionDef> = {
   'magic/sunrise': {
     role: 'gm',
     handler(ctx: ActionContext) {
-      let n = 0;
-      for (const a of Object.values(ctx.state.actors || {})) {
-        if (a.spirit && !a.spirit.bound) {
-          dismissSpirit(ctx, a, tk('Sunrise / sunset: {name} leaves.'));
-          n++;
-        }
+      return { left: unboundSpiritsLeave(ctx) };
+    },
+  },
+
+  /**
+   * GM: { rating, label, permanent?, mapId? } — track a background count (Street Grimoire p. 31-32). Temporary ones fade by 1 point
+   * per hour of campaign clock (R&G p. 177); 4 or more is always permanent.
+   */
+  'magic/addBackgroundCount': {
+    role: 'gm',
+    handler(ctx: ActionContext, p: { rating?: unknown; label?: unknown; permanent?: unknown; mapId?: unknown } = {}) {
+      const rating = Math.round(Number(p.rating));
+      if (!(rating >= 1 && rating <= MAX_BACKGROUND_COUNT)) ctx.fail('Background count: a rating from 1 to {max}', { max: MAX_BACKGROUND_COUNT });
+      const mapId = str(p.mapId, 80);
+      if (mapId && !ctx.state.maps?.[mapId]) ctx.fail('Map not found');
+      const b = addBackgroundCount(ctx, { rating, label: str(p.label, 80).trim(), permanent: !!p.permanent, mapId: mapId || null });
+      if (!b) ctx.fail('Too many background counts ({max})', { max: MAX_BACKGROUND_COUNTS });
+      return { id: b.id };
+    },
+  },
+
+  /** GM: { id, rating?, label?, permanent? } — change a background count (rating 0 removes it). */
+  'magic/updateBackgroundCount': {
+    role: 'gm',
+    handler(ctx: ActionContext, p: { id?: unknown; rating?: unknown; label?: unknown; permanent?: unknown } = {}) {
+      const all = backgroundCountsOf(ctx.state);
+      const b = all[str(p.id, 80)];
+      if (!b) ctx.fail('Background count not found');
+      const r = p.rating === undefined ? b.rating : Math.round(Number(p.rating));
+      if (!(r >= 0 && r <= MAX_BACKGROUND_COUNT)) ctx.fail('Background count: a rating from 1 to {max}', { max: MAX_BACKGROUND_COUNT });
+      if (!r) {
+        delete all[b.id];
+        return { ok: true };
       }
-      return { left: n };
+      b.rating = r;
+      if (p.label !== undefined) b.label = str(p.label, 80).trim();
+      if (p.permanent !== undefined) {
+        if (p.permanent) b.permanent = true;
+        else delete b.permanent;
+        delete b.carry;
+      }
+      return { ok: true };
+    },
+  },
+
+  /** GM: { id } — the background count is gone. */
+  'magic/removeBackgroundCount': {
+    role: 'gm',
+    handler(ctx: ActionContext, p: { id?: unknown } = {}) {
+      const all = backgroundCountsOf(ctx.state);
+      const id = str(p.id, 80);
+      if (!all[id]) ctx.fail('Background count not found');
+      delete all[id];
+      return { ok: true };
     },
   },
 
@@ -1141,6 +1212,7 @@ const mod: ServerModule = {
     const m = view.magic;
     if (!m) return;
     const own = new Set(user.characterIds || []);
+    delete m.backgroundCounts; // the GM's
     m.sustained = Object.fromEntries(Object.entries(m.sustained || {}).filter(([, s]) => own.has(s.casterId) || (s.targetIds || []).some((id) => own.has(id))));
     m.pendingDrain = Object.fromEntries(Object.entries(m.pendingDrain || {}).filter(([, d]) => own.has(d.actorId)));
     // Astral forms on the map: the token's controller, or a user with an astrally active character (SR5 p. 312).

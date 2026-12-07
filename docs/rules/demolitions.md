@@ -22,8 +22,10 @@ is unclear, the choice made is written below.
 ## Background count (R&G p. 177-178)
 
 1 from 35P, +1 per 20 DV above (55P → 2, 75P → 3), capped at 3 for normal explosives (exotic material keeps rising, from 4 at
-95P). It radiates to the DV in meters. Temporary (−1 per hour) unless the explosion killed someone. Logged for the GM only;
-the GM applies it ([magic](magic.md) background count is not changed automatically).
+95P). It radiates to the DV in meters. Temporary (−1 per hour) unless the explosion killed someone. Logged for the GM only
+and tracked on the table (Magic tab → Background count): temporary, it fades by 1 point per hour of campaign clock; the GM
+makes it permanent if someone died ([clock](../modules/clock.md#background-counts)). The dice pool penalty is applied by the
+GM.
 
 ## Building charges (R&G p. 178)
 

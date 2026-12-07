@@ -83,7 +83,8 @@ controls none); an NPC summoner's spirits keep the GM's assignments.
   initiative mode physical; dematerialized: tokens removed, astral mode (also on its combat entry).
 - `magic/spiritCombat { spiritId }`: joins the running fight (`addEntries` of 30-combat); one service for an unbound
   spirit (the whole fight, SR5 302).
-- `magic/release { spiritId }`; `magic/sunrise` (GM): every unbound spirit leaves (no in-game clock).
+- `magic/release { spiritId }`; `magic/sunrise` (GM): every unbound spirit leaves now. The campaign clock does the same
+  when it passes a sunrise or sunset (a time hook, [clock](clock.md#time-hooks)).
 - Disrupted (a full condition monitor, SR5 302): removed on the next magic action or Combat Turn (`sweepDisrupted`).
 - Spirits' astral initiative is F × 2 + 3D6 (`derive`, SR5 314). They never get the Magic cockpit (`magicActors`,
   `usesTradition` skip `actor.spirit`).
@@ -100,6 +101,9 @@ its natural attacks, Elemental Attack first — or ⚔ Astral attack when not ma
 Combat tab shows each natural attack's rule (`naturalAttackRule`), `SummonModal` (type —
 the tradition's first —, Force, stats preview, optional powers, Edge, Drain rule, result), GM overview column and
 « Sunrise / sunset » button.
+
+**Background counts** (GM « Background count » tab, `state.magic.backgroundCounts`): tracked, fading by 1 point per hour
+of campaign clock, added by big explosions — see [clock](clock.md#background-counts).
 
 ## Binding, bound spirits, banishing
 

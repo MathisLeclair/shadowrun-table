@@ -13,6 +13,7 @@ import { mainTabs, dockTabs, paneTabs, SheetView, globalComponents, popoutGlobal
 import { TopTabs, SplitButton, Workspace, DockGrip, DockPopButton, DockOutButton, useDockWidth, useNarrow } from './modules/core/Workspace.tsx';
 import { PhoneNav } from './modules/core/PhoneNav.tsx';
 import { CommandPalette, PaletteButton } from './modules/core/CommandPalette.tsx';
+import { ClockChip } from './modules/clock/Clock.tsx';
 import { OnboardingHost, GettingStartedButton, openHelp } from './modules/core/Onboarding.tsx';
 import { POPOUT_TAB, DOCK_PANE, useLayout, usePoppedOut, putBack, sendUI } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
@@ -334,6 +335,7 @@ function Shell() {
         </div>
         {narrow ? (
           <div className="topbar-right">
+            <ClockChip game={game} compact />
             <PaletteButton />
             <GettingStartedButton game={game} />
             {connDot}
@@ -343,6 +345,7 @@ function Shell() {
           <>
             <TopTabs game={game} tabs={tabs} shown={shown} current={current} />
             <div className="topbar-right">
+              <ClockChip game={game} />
               <PaletteButton />
               <GettingStartedButton game={game} />
               <SplitButton tabs={shown} current={current} />

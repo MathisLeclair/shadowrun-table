@@ -20,6 +20,7 @@ import CastModal from './CastModal.tsx';
 import SummonModal from './SummonModal.tsx';
 import BanishModal from './BanishModal.tsx';
 import RitualPanel from './RitualPanel.tsx';
+import BackgroundCounts from './BackgroundCounts.tsx';
 import { toast } from '../../lib/ui-store.ts';
 import { confirmAction, promptText } from '../../lib/ui.tsx';
 import type { RollPreset } from '../sheet/types.ts';
@@ -667,6 +668,7 @@ function GmMagicPage({ game }: GameProps) {
     { id: 'overview', label: t('Overview') },
     { id: 'spells', label: t('Active spells'), badge: active.length || null },
     { id: 'ritual', label: t('Ritual') },
+    { id: 'background', label: t('Background count'), badge: Object.keys(game.magic?.backgroundCounts || {}).length || null },
     { id: 'cockpit', label: t('Cockpit') },
   ];
   const current = tabs.some((x) => x.id === tab) ? tab : 'overview';
@@ -689,6 +691,7 @@ function GmMagicPage({ game }: GameProps) {
       <Tabs tabs={tabs} value={current} onChange={setTab} className="mg-tabs" />
       {current === 'overview' && <Overview game={game} onCockpit={openCockpit} />}
       {current === 'ritual' && <RitualPanel game={game} />}
+      {current === 'background' && <BackgroundCounts game={game} />}
       {current === 'spells' &&
         (active.length ? (
           <div className="mg-panel">

@@ -30,7 +30,7 @@ traditions, the drain pool, the cast flow, sustained spells, combat spells, the 
   illusions and environmental manipulations are not resisted. Counterspelling dice are added by hand (modifier).
 - **Summoning** (SR5 300-302): a type of the tradition, Force ≤ 2 × MAG, Summoning + MAG [Force] vs Force; net hits =
   services; Drain 2 × the spirit's hits (min 2), Physical if Force > MAG; one unbound spirit at a time; optional powers:
-  one per 3 full points of Force; the whole fight is one service; leaving at sunrise / sunset is a GM button; a spirit
+  one per 3 full points of Force; the whole fight is one service; leaving at sunrise / sunset happens when the campaign clock passes one ([clock](../modules/clock.md)), or with a GM button; a spirit
   with a full condition monitor is disrupted and its services are lost. Spirit stats: SR5 303-304 (Chummer data).
   Astral initiative of a spirit: F × 2 + 3D6 (314).
 - **Spirit attacks** (SR5 396-399, Magic = Force): unarmed (STR)S (187); Energy Aura: +Magic DV, AP −Magic, elemental,

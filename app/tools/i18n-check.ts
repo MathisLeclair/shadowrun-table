@@ -59,6 +59,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   display: ['server/modules/96-display.ts', 'shared/display.ts'],
   invites: ['server/modules/97-invites.ts', 'shared/invites.ts'],
   social: ['server/modules/37-social.ts', 'shared/social.ts'],
+  clock: ['server/modules/51-clock.ts', 'server/lib/clock.ts', 'shared/clock.ts', 'server/lib/background-count.ts'],
   demolitions: ['server/modules/36-demolitions.ts', 'shared/demolitions.ts', 'client/modules/sheet/charges.tsx'],
 };
 const DEFAULT_ROOTS = ['client', 'shared', 'server'];
