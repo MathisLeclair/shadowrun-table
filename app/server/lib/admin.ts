@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { TABLES_DIR, DELETED_DIR, TMP_DIR, RUNTIME_DIR, GLOBAL_ASSETS_DIR, readJson, writeJsonAtomic } from '../store.ts';
 import type { Express, Request, Response, NextFunction } from 'express';
-import type { I18nParams, PackId, TableState } from '../../shared/types.ts';
+import type { I18nParams, Lang, PackId, TableState } from '../../shared/types.ts';
 import type { StoredMeta, Table, TableApi } from './tables.ts';
 import {
   PACKS, LANGS, slugify, slugError, getRegistry, listMetas, getMeta, addMeta, updateMeta, removeMeta,
@@ -88,6 +88,43 @@ function tableZipItems(t: ZipSource, meta: StoredMeta, { withBackups = false }: 
 function externalDocs(t: ZipSource): string | null {
   const d = t.docsDir();
   return path.resolve(d) === path.resolve(t.dir, 'docs') ? null : d;
+}
+
+/** A refused request: HTTP status + English message key (and its params). */
+export interface Refusal {
+  ok: false;
+  status: number;
+  key: string;
+  params?: I18nParams;
+}
+
+/**
+ * Create and open a new table from foreign input `{ name, slug?, pack, lang, gmPassword, hidden? }` (admin page and
+ * setup wizard). Everything is checked before anything is written.
+ */
+export function createTable(body: unknown, api: Pick<TableApi, 'openTable'>): { ok: true; meta: StoredMeta; table: Table } | Refusal {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const no = (status: number, key: string, params?: I18nParams): Refusal => ({ ok: false, status, key, ...(params ? { params } : {}) });
+  const name = String(b.name || '').trim().slice(0, 80);
+  if (!name) return no(400, 'Give the table a name');
+  const id = String(b.slug || '').trim().toLowerCase() || slugify(name);
+  const bad = slugError(id);
+  if (bad) return no(400, bad);
+  if (getMeta(id) || fs.existsSync(path.join(TABLES_DIR, id))) return no(409, 'The identifier “{id}” is already in use', { id });
+  const pack: PackId | null = packId(b.pack);
+  if (!pack) return no(400, 'Unknown starting content');
+  const lang = LANGS.includes(b.lang as Lang) ? (b.lang as Lang) : 'fr';
+  const pw = String(b.gmPassword || '');
+  if (pw.length < 6) return no(400, 'The GM password must be at least 6 characters long');
+  let meta: StoredMeta;
+  try {
+    meta = createTableFiles({ id, name, pack, lang, gmPassword: pw.slice(0, 80), hidden: !!b.hidden });
+  } catch (err) {
+    return no(500, 'Could not create the table: {error}', { error: (err as Error).message });
+  }
+  const table = api.openTable(meta);
+  if (table.error) return no(500, 'Table created but unreadable: {error}', { error: table.error });
+  return { ok: true, meta, table };
 }
 
 /** One-time download ticket. */
@@ -202,28 +239,10 @@ export function registerAdminRoutes(app: Express, api: TableApi): void {
 
   // ----- create -----
   app.post('/api/admin/tables', requireAdmin, (req, res) => {
-    const b = req.body || {};
-    const name = String(b.name || '').trim().slice(0, 80);
-    if (!name) return fail(res, 400, 'Give the table a name');
-    const id = String(b.slug || '').trim().toLowerCase() || slugify(name);
-    const bad = slugError(id);
-    if (bad) return fail(res, 400, bad);
-    if (getMeta(id) || fs.existsSync(path.join(TABLES_DIR, id))) return fail(res, 409, 'The identifier “{id}” is already in use', {}, { id });
-    const pack: PackId | null = packId(b.pack);
-    if (!pack) return fail(res, 400, 'Unknown starting content');
-    const lang = LANGS.includes(b.lang) ? b.lang : 'fr';
-    const pw = String(b.gmPassword || '');
-    if (pw.length < 6) return fail(res, 400, 'The GM password must be at least 6 characters long');
-    let meta;
-    try {
-      meta = createTableFiles({ id, name, pack, lang, gmPassword: pw.slice(0, 80), hidden: !!b.hidden });
-    } catch (err) {
-      return fail(res, 500, 'Could not create the table: {error}', {}, { error: (err as Error).message });
-    }
-    const t = openTable(meta);
-    if (t.error) return fail(res, 500, 'Table created but unreadable: {error}', {}, { error: t.error });
-    console.log(`[admin] table created: ${id} (${pack}, ${lang})`);
-    res.json({ table: { ...meta, url: `/t/${id}/` } });
+    const made = createTable(req.body, api);
+    if (!made.ok) return fail(res, made.status, made.key, {}, made.params);
+    console.log(`[admin] table created: ${made.meta.id} (${made.meta.pack}, ${made.meta.lang})`);
+    res.json({ table: { ...made.meta, url: `/t/${made.meta.id}/` } });
   });
 
   // ----- update: name, hidden, lang, archived -----

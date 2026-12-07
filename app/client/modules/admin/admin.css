@@ -56,3 +56,16 @@
 .demo-banner { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--magenta); border-radius: 8px; background: color-mix(in srgb, var(--magenta) 10%, transparent); font-size: 13px; line-height: 1.4; }
 .demo-banner strong { color: var(--magenta); }
 .demo-pill { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--magenta); color: var(--magenta); font-size: 11px; font-weight: 600; text-transform: uppercase; vertical-align: middle; }
+
+/* Setup wizard (/setup, SetupWizard.tsx) */
+.setup-card { width: min(520px, 100%); }
+.setup-title { font-size: 17px; color: var(--text); }
+.setup-steps { text-transform: uppercase; letter-spacing: 1px; }
+.setup-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.setup-actions { display: flex; justify-content: space-between; gap: 10px; }
+.setup-summary { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.setup-summary dt { color: var(--dim); }
+.setup-summary dd { margin: 0; overflow-wrap: anywhere; }
+.setup-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.setup-link .mono { flex: 1; overflow-wrap: anywhere; }
+.setup-body { gap: 12px; }

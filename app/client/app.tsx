@@ -1,4 +1,4 @@
-// App shell: table picker (/), admin page (/admin), and for a table (/t/<slug>/): login screen, header + main tabs,
+// App shell: table picker (/), admin page (/admin), setup wizard (/setup), and for a table (/t/<slug>/): login screen, header + main tabs,
 // main area (multi-view workspace: modules/core/Workspace.tsx), right dock, sheet modal, toasts, global components;
 // /t/<slug>/?pane=<tab> is a pop-out window showing one tab; /t/<slug>/?display=<token> is a read-only table display
 // (modules/display/, docs/modules/display.md). Dictionaries are loaded before the first render (no French
@@ -564,30 +564,35 @@ function TablePicker() {
 }
 
 // ---------------------------------------------------------------------------
-// Admin page (/admin) — loaded on demand
+// Admin page (/admin) and setup wizard (/setup) — loaded on demand
 // ---------------------------------------------------------------------------
-function AdminRoot() {
-  useLang(); // re-render the whole tree on a language switch
-  const [Page, setPage] = useState<ComponentType<{ onLang: (l: string) => void }> | null>(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    import('./modules/admin/AdminPage.tsx')
-      .then((m) => setPage(() => m.default))
-      .catch((e: Error) => setErr(t('Could not load: {reason}', { reason: e.message })));
-  }, []);
-  if (err)
+type LazyPage = ComponentType<{ onLang: (l: string) => void }>;
+function lazyRoot(load: () => Promise<{ default: LazyPage }>) {
+  return function LazyRoot() {
+    useLang(); // re-render the whole tree on a language switch
+    const [Page, setPage] = useState<LazyPage | null>(null);
+    const [err, setErr] = useState('');
+    useEffect(() => {
+      load()
+        .then((m) => setPage(() => m.default))
+        .catch((e: Error) => setErr(t('Could not load: {reason}', { reason: e.message })));
+    }, []);
+    if (err)
+      return (
+        <div className="login">
+          <div className="error">{err}</div>
+        </div>
+      );
     return (
-      <div className="login">
-        <div className="error">{err}</div>
-      </div>
+      <>
+        {Page ? <Page onLang={pickLangLoggedOut} /> : <div className="loading">{t('Loading…')}</div>}
+        <Toasts />
+      </>
     );
-  return (
-    <>
-      {Page ? <Page onLang={pickLangLoggedOut} /> : <div className="loading">{t('Loading…')}</div>}
-      <Toasts />
-    </>
-  );
+  };
 }
+const AdminRoot = lazyRoot(() => import('./modules/admin/AdminPage.tsx'));
+const SetupRoot = lazyRoot(() => import('./modules/admin/SetupWizard.tsx'));
 
 // ---------------------------------------------------------------------------
 // Boot: initial language (browser choice, else the table's, else the browser's), dictionaries, first render.
@@ -617,7 +622,15 @@ function linkAppManifest() {
 }
 linkAppManifest();
 
-const Route = /^\/admin\/?$/.test(location.pathname) ? AdminRoot : TABLE ? (DISPLAY_TOKEN ? DisplayApp : App) : TablePicker;
+const Route = /^\/admin\/?$/.test(location.pathname)
+  ? AdminRoot
+  : /^\/setup\/?$/.test(location.pathname)
+    ? SetupRoot
+    : TABLE
+      ? DISPLAY_TOKEN
+        ? DisplayApp
+        : App
+      : TablePicker;
 const [first] = await Promise.all([initialLang(), loadDictionaries()]);
 setLang(first); // the socket is not open yet: a logged-in user's own language arrives with the first state
 try {

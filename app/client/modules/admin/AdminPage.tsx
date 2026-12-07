@@ -6,7 +6,7 @@ import { Button, Panel, Field, Select, Toggle, Badge, Empty, LangSwitch, confirm
 import { api, setTableToken, uploadWithProgress, type ServerError } from '../../lib/net.ts';
 import { toast, useLang } from '../../lib/ui-store.ts';
 import { t, tn, tIfKnown, fmtDate } from '../../lib/i18n.ts';
-import { fmtBytes, Progress, type UploadProgress } from './common.tsx';
+import { fmtBytes, Progress, slugify, LANG_LABEL, packLabel, type UploadProgress } from './common.tsx';
 import BooksAdmin from './BooksAdmin.tsx';
 import AssistantAdmin from './AssistantAdmin.tsx';
 import MaplibAdmin from './MaplibAdmin.tsx';
@@ -40,18 +40,6 @@ const adminApi: AdminApi = async (path, opts = {}) => {
   }
 };
 
-const slugify = (s: string) =>
-  String(s || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/g, '');
-const LANG_LABEL: Record<string, string> = { fr: 'Français', en: 'English' }; // endonyms: never translated
-// Content packs: the server sends labels (server/lib/tables.ts PACKS), translated when they are dictionary keys.
-const packLabel = (p: AdminPack): string => tIfKnown(p.label || p.id);
 const packShort = (id: string) => (id === 'project-lazarus' ? 'Project Lazarus' : id === 'blank' ? t('Blank') : id);
 
 /** Start a browser download from a one-time server URL. */
@@ -104,7 +92,7 @@ function AdminLogin({ onDone, onLang }: { onDone: () => void; onLang?: (l: strin
         <Button variant="primary" type="submit" disabled={busy || !password}>
           {t('Log in')}
         </Button>
-        <span className="field-hint">{t('Set by the server\'s SR_ADMIN_PASSWORD variable (or printed once in its console on first start).')}</span>
+        <span className="field-hint">{t('Set by the server\'s SR_ADMIN_PASSWORD variable, or chosen in the setup wizard.')}</span>
         <a className="login-switch muted small" href="/?choisir">
           {t('← Back to the tables')}
         </a>

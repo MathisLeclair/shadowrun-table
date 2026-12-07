@@ -334,9 +334,13 @@ function adoptOrphans(): void {
   }
 }
 
-/** Fresh install: one table so `npm start` behaves as before (disable with SR_BOOTSTRAP_TABLE=none). */
+/**
+ * Fresh install with SR_BOOTSTRAP_TABLE=<id> (scripted installs, tests): one Project Lazarus table with the GM password
+ * « lazarus ». Without the variable a fresh install has no table and the first visit opens the setup wizard
+ * (server/lib/setup.ts).
+ */
 function bootstrap(): StoredMeta | null {
-  const id = process.env.SR_BOOTSTRAP_TABLE === undefined ? 'lazarus' : String(process.env.SR_BOOTSTRAP_TABLE).trim();
+  const id = String(process.env.SR_BOOTSTRAP_TABLE || '').trim();
   if (!id || id === 'none' || slugError(id)) return null;
   const meta = addMeta({ id, name: 'Project Lazarus', pack: 'project-lazarus', lang: 'fr', legacy: true, docsDir: '../Shadowrun' });
   console.log(`[tables] first install: table "${id}" created (default GM password "lazarus" — change it in Settings)`);
@@ -416,7 +420,8 @@ export function ensureDemoTable(): StoredMeta | null {
 
 // ---------------------------------------------------------------------------
 // Admin password (scrypt). SR_ADMIN_PASSWORD wins whenever it changes; otherwise the stored hash is kept
-// (so a password changed in the admin page survives restarts). Without either, one is generated and printed once.
+// (so a password changed in the admin page survives restarts). Without either: on a server with no table the setup
+// wizard sets it (server/lib/setup.ts); otherwise one is generated and printed once.
 // ---------------------------------------------------------------------------
 export function hashPassword(pw: unknown, salt: string = crypto.randomBytes(16).toString('hex')): string {
   return `scrypt$${salt}$${crypto.scryptSync(String(pw), salt, 32).toString('hex')}`;
@@ -446,6 +451,7 @@ export function setupAdminPassword(): void {
     return;
   }
   if (registry.adminPasswordHash) return;
+  if (!registry.tables.length) return; // fresh install: the setup wizard asks for it
   const pw = crypto.randomBytes(9).toString('base64url');
   registry.adminPasswordHash = hashPassword(pw);
   saveRegistry();
