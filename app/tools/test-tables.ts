@@ -431,7 +431,8 @@ try {
   const srvC = await startServer({ port: 3505, env: { SR_BOOTSTRAP_TABLE: 'none' } });
   servers.push(srvC);
   ok((await json(await fetch(srvC.url + '/api/tables'))).tables.length === 0, 'SR_BOOTSTRAP_TABLE=none: empty server');
-  ok((await fetch(srvC.url + '/', { redirect: 'manual' })).status === 200, 'empty server serves the picker');
+  const emptyRoot = await fetch(srvC.url + '/', { redirect: 'manual' });
+  ok(emptyRoot.status === 302 && emptyRoot.headers.get('location') === '/setup', 'empty server: / opens the setup wizard (tools/test-setup.ts)');
   await srvC.stopAndWait();
   servers.length = 0;
 } catch (err) {

@@ -255,7 +255,8 @@ docker compose ps | logs -f --tail 100 | restart | stop | up -d
 Set in `~/shadowrun/app/.env` (`SR_ADMIN_PASSWORD=…`). It is applied at start-up **whenever its value changes**; a
 password changed in the admin page is kept across restarts until you change `.env` again. Forgotten password: edit
 `.env` on the VPS, then `docker compose up -d` (recreates the container with the new value).
-Without the variable (local PC use), a password is generated at the first start and printed once in the console.
+Without the variable (local PC use), the setup wizard asks for it on the first visit (setup code printed in the console,
+[multi-table.md](modules/multi-table.md#setup-wizard-first-run)).
 
 GM password of a table forgotten: `/admin` → *Mot de passe MJ*.
 
@@ -297,9 +298,9 @@ add the PC's own JWKS (/admin on localhost) to the same issuer in the Console; t
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SR_ADMIN_PASSWORD` | — (generated & printed once) | admin password for `/admin` |
+| `SR_ADMIN_PASSWORD` | — (set in the setup wizard) | admin password for `/admin` |
 | `SR_RUNTIME_DIR` | `app/data` (image: `/app/runtime`) | registry + tables |
-| `SR_BOOTSTRAP_TABLE` | `lazarus` (image: `none`) | table created on an empty install (`none` = no table) |
+| `SR_BOOTSTRAP_TABLE` | — (setup wizard) | Project Lazarus table created on an empty install, GM password « lazarus » (tests, scripted installs) |
 | `SR_FOUNDRY_LOCAL_PATHS` | allowed (image: `0`) | `0` = GMs may only read Foundry worlds uploaded to their table |
 | `SR_MAX_UPLOAD_BYTES` | `1500000000` | max size of an uploaded zip (Foundry world, table restore) |
 | `SR_MAX_UNZIPPED_BYTES` | `6000000000` | max uncompressed size of an uploaded Foundry zip |
@@ -428,5 +429,7 @@ docker run -d --name shadowrun --restart unless-stopped -p 3000:3000 \
   ghcr.io/mathisleclair/shadowrun-table:0.9
 ```
 
-The image starts with no table (`SR_BOOTSTRAP_TABLE=none`): open `/admin` and create one. To update, pull the new tag
+The image starts with no table: open the server's address, the setup wizard asks for the admin password set above and
+creates the first table (without `SR_ADMIN_PASSWORD`, it asks for the setup code printed in `docker logs shadowrun`
+and sets the password). To update, pull the new tag
 and recreate the container; game data stays in `runtime/`. Other variables: [Environment variables](#environment-variables).

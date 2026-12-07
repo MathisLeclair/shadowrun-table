@@ -1,5 +1,20 @@
-// Small helpers shared by the admin page and the Foundry upload panel.
-import { t, getLang } from '../../lib/i18n.ts';
+// Small helpers shared by the admin page, the setup wizard and the Foundry upload panel.
+import { t, getLang, tIfKnown } from '../../lib/i18n.ts';
+import type { AdminPack } from './types.ts';
+
+/** Table name → address part (server/lib/tables.ts slugify does the same). */
+export const slugify = (s: string): string =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+export const LANG_LABEL: Record<string, string> = { fr: 'Français', en: 'English' }; // endonyms: never translated
+/** Content packs: the server sends labels (server/lib/tables.ts PACKS), translated when they are dictionary keys. */
+export const packLabel = (p: AdminPack): string => tIfKnown(p.label || p.id);
 
 /** 1234567 → '1,2 Mo' (fr) / '1.2 MB' (en). */
 export function fmtBytes(n: unknown): string {
