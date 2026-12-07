@@ -28,7 +28,7 @@ function readCommit(): string {
 }
 
 export interface AppVersion {
-  /** package.json version, e.g. « 0.9.0 ». */
+  /** package.json version, e.g. « 1.0.0 ». */
   version: string;
   /** Short commit of the build, '' when unknown. */
   commit: string;

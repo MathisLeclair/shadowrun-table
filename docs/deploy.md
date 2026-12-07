@@ -387,12 +387,12 @@ The VPS follows `main` (above). Releases are for everyone else: a tagged version
 to run it, and notes listing what changed.
 
 **Version numbers** (`app/package.json`, [semver](https://semver.org)): patch (0.9.1) for fixes, minor (0.10.0) for
-new features, major only when saved tables stop loading without a migration or the install changes. The app is in
-0.x until the onboarding work (milestone « v1.0.0 »: issues #206, #207) is done; 0.x releases are marked
-« pre-release » on GitHub. Cut a release when a meaningful batch has landed, not for every pull request.
+new features, major only when saved tables stop loading without a migration or the install changes. 1.0.0 shipped
+with the onboarding work (milestone « v1.0.0 »: setup wizard #207, in-app onboarding #206); the earlier 0.x releases
+are marked « pre-release » on GitHub. Cut a release when a meaningful batch has landed, not for every pull request.
 
 **Where the version shows**: `/api/health` (`version`, `commit`), the bottom of *Settings* and the `/admin` header
-(« Version 0.9.0 (abc1234) »). `server/lib/version.ts` reads `package.json`; the commit comes from `SR_COMMIT` (Docker
+(« Version 1.0.0 (abc1234) »). `server/lib/version.ts` reads `package.json`; the commit comes from `SR_COMMIT` (Docker
 build argument, set by `autodeploy.sh` and by the release workflow) or from git in a checkout.
 
 **Cutting a release:**
@@ -426,7 +426,7 @@ mkdir -p runtime && sudo chown 1000:1000 runtime   # the app runs as uid 1000 (n
 docker run -d --name shadowrun --restart unless-stopped -p 3000:3000 \
   -e SR_ADMIN_PASSWORD='a long admin password' \
   -v "$PWD/runtime:/app/runtime" \
-  ghcr.io/mathisleclair/shadowrun-table:0.9
+  ghcr.io/mathisleclair/shadowrun-table:1
 ```
 
 The image starts with no table: open the server's address, the setup wizard asks for the admin password set above and
