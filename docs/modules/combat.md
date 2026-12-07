@@ -15,6 +15,10 @@ Types `Template`, `CombatState`, `CombatEntry` in types.ts.
 - `bestiary: { [templateId]: Template }` — Template = Actor schema minus id-specific runtime fields, plus `{ folder:
   'Project Lazarus'|'Gangs'|'Sécurité corpo'|'Spécialistes'|'Créatures'|..., description?: md }`. Every template goes
   through `sanitizeTemplate()` (also at init for stored templates). GM only.
+  A template keeps what its NPCs must start with: `npc.pan` (`'silent'` / `'offline'`; online = absent, as on the actors)
+  and `magic` — the tradition (a catalog id / name, or the copy an actor carries), `initiation`, `submersion`, `extraPP`,
+  `metamagics`, `echoes`. Sustained spells (`magic.sustaining`, `magic.spellEffects`) are runtime and never stored on a
+  template. The editor sets them in « Identity » (PAN) and « Powers & spells » (tradition).
 - `combat: { active, mapId, round, pass, turn (index into entries = current actor), entries }`; an entry is `{ id,
   actorId, tokenId?, name, base, dice, score (current initiative), rolls: [], acted, delayed?, hidden? (GM only until
   revealed), out? }`.
