@@ -7,6 +7,8 @@ import { rollInitiative, attr, ATTRS } from '../../shared/sr5.ts';
 import { deriveFull as derive, actorModifiers } from '../lib/modifiers.ts';
 import { icInitiative, agentInitiative, matrixInitiative } from '../../shared/matrix.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { actorTradition } from '../lib/traditions.ts';
+import { DRAIN_ATTRS, SPELL_CATEGORIES } from '../../shared/magic.ts';
 import { uid, clamp, deepClone } from '../../shared/util.ts';
 import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS, PRONE_STATUS, holdOn, stillActive } from '../../shared/combat.ts';
 import { recordAction } from '../lib/combat-actions.ts';
@@ -14,7 +16,7 @@ import { vehicleOf } from '../lib/vehicles.ts';
 import { controlOf, droneInitiative, vehicleDestroyed } from '../../shared/vehicles.ts';
 import { thrownGearToWeapons, performRoll } from './10-characters.ts';
 import type {
-  ActionContext, Actor, ActorId, CombatEntry, CombatState, Disposition, GameMap, GameView, I18nMessage, I18nParams, I18nParamValue,
+  ActionContext, Actor, ActorId, ActorMagic, ActorTradition, CombatEntry, CombatState, Disposition, GameMap, GameView, I18nMessage, I18nParams, I18nParamValue,
   InitMode, InitOptions, MapId, PhaseActionType, Point, ServerModule, SessionUser, SpentAction, TableState, Template, Token, UserId,
 } from '../../shared/types.ts';
 
@@ -94,6 +96,47 @@ function cleanList(v: unknown, prefix: string, fix?: (it: Loose) => Loose): Loos
   return list;
 }
 
+/**
+ * A template's tradition: a catalog reference (id, English or French name: packs and hand-written JSON) or the copy an
+ * actor carries (bestiary/fromActor, the editor), kept as it is so a tradition customised in Chummer stays itself.
+ */
+function templateTradition(raw: unknown): ActorTradition | null {
+  if (typeof raw === 'string') return actorTradition(raw);
+  if (!isObj(raw)) return null;
+  const name = str(raw.name, 120).trim();
+  if (!name) return null;
+  const out: ActorTradition = { name, drain: DRAIN_ATTRS.includes(raw.drain) ? raw.drain : null };
+  if (raw.id) out.id = str(raw.id, 80);
+  if (raw.nameFr) out.nameFr = str(raw.nameFr, 120);
+  if (isObj(raw.spirits)) {
+    const spirits = Object.fromEntries(SPELL_CATEGORIES.filter((k) => raw.spirits[k]).map((k) => [k, str(raw.spirits[k], 80)]));
+    if (Object.keys(spirits).length) out.spirits = spirits;
+  }
+  if (raw.source) out.source = str(raw.source, 20);
+  if (int(raw.page, 0, 0, 9999)) out.page = int(raw.page, 0, 0, 9999);
+  return out;
+}
+
+/**
+ * What a template keeps of `magic`: the tradition (it sets the Drain attribute and the spirits, SR5 p. 279), the grades
+ * and the metamagics / echoes. Sustained spells are runtime (written by 47-magic on the actors): never on a template.
+ */
+function templateMagic(raw: unknown): ActorMagic | null {
+  if (!isObj(raw)) return null;
+  const out: ActorMagic = {};
+  const tradition = templateTradition(raw.tradition);
+  if (tradition) out.tradition = tradition;
+  for (const k of ['initiation', 'submersion', 'extraPP'] as const) {
+    const n = int(raw[k], 0, 0, 30);
+    if (n) out[k] = n;
+  }
+  for (const k of ['metamagics', 'echoes'] as const) {
+    const list = Array.isArray(raw[k]) ? raw[k].map((x: unknown) => str(x, 80).trim()).filter(Boolean).slice(0, 40) : [];
+    if (list.length) out[k] = list;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** Normalize a template (tolerant: unknown primitive fields are kept). */
 export function sanitizeTemplate(raw: unknown, { id }: { id?: string } = {}): Template {
   const t: Loose = isObj(raw) ? raw : {};
@@ -170,7 +213,11 @@ export function sanitizeTemplate(raw: unknown, { id }: { id?: string } = {}): Te
     initMode: INIT_MODES.includes(npc.initMode) ? npc.initMode : 'physical',
     tactics: str(npc.tactics, 20000),
     loot: str(npc.loot, 20000),
+    // PAN on the Matrix of the NPCs spawned from it: online = absent, as on the actors (45-matrix).
+    ...(npc.pan === 'silent' || npc.pan === 'offline' ? { pan: npc.pan } : {}),
   };
+  const magic = templateMagic(t.magic);
+  if (magic) out.magic = magic;
   if (Array.isArray(t.tags)) out.tags = t.tags.map((x: unknown) => str(x, 40)).filter(Boolean).slice(0, 20);
   fillActorRefs(out); // 📖 rulebook references of the items (catalog id / name), shown in the stat blocks
   return out as Template;

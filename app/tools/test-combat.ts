@@ -106,6 +106,35 @@ try {
   await settle();
   t = gm.state.bestiary![newId];
   ok(t.name === 'Renommé' && t.npc.grunt === true && t.npc.kind === 'metahuman', 'update merges npc');
+  // Tradition and PAN mode stay on the template, and the NPCs spawned from it carry them.
+  await gm.send('bestiary/update', {
+    templateId: newId,
+    patch: { npc: { pan: 'offline' }, magic: { tradition: 'Hermetic', initiation: 2, metamagics: ['Masking', ''], sustaining: [{ id: 's1', name: 'Armor', force: 3 }], spellEffects: [{ id: 's1' }] } },
+  });
+  await settle();
+  t = gm.state.bestiary![newId];
+  ok(t.npc.pan === 'offline' && t.npc.grunt === true, 'template keeps the PAN mode');
+  ok(t.magic?.tradition?.name === 'Hermetic' && t.magic.tradition.drain === 'LOG' && t.magic.tradition.spirits?.combat === 'Spirit of Fire', 'template tradition from a catalog name');
+  ok(t.magic?.initiation === 2 && t.magic.metamagics?.join() === 'Masking', 'template keeps the initiate grade and the metamagics');
+  ok(!t.magic?.sustaining && !t.magic?.spellEffects, 'sustained spells never stay on a template');
+  const spMage = await gm.send<SpawnResult>('bestiary/spawn', { templateId: newId, mapId: null });
+  await settle();
+  const mage = gm.state.actors[spMage.actorIds[0]] as Actor;
+  ok(mage.magic?.tradition?.drain === 'LOG' && mage.npc?.pan === 'offline', 'spawned NPC carries the tradition and the PAN mode');
+  const { templateId: mageTpl } = await gm.send('bestiary/fromActor', { actorId: mage.id, folder: 'Tests' });
+  await settle();
+  ok(gm.state.bestiary![mageTpl].magic?.tradition?.name === 'Hermetic' && gm.state.bestiary![mageTpl].npc.pan === 'offline', 'template made from an NPC keeps them');
+  await gm.send('actor/delete', { actorId: mage.id });
+  await gm.send('bestiary/delete', { templateId: mageTpl });
+  // The copy an actor carries (a tradition customised in Chummer) is kept as it is; « online » is no value.
+  await gm.send('bestiary/update', { templateId: newId, patch: { npc: { pan: 'online' }, magic: { tradition: { name: 'Voie maison', drain: 'INT', spirits: { combat: 'Spirit of Man', bogus: 'x' } } } } });
+  await settle();
+  t = gm.state.bestiary![newId];
+  ok(t.npc.pan === undefined, 'PAN back online: no value stored');
+  ok(t.magic?.tradition?.name === 'Voie maison' && t.magic.tradition.drain === 'INT' && Object.keys(t.magic.tradition.spirits || {}).join() === 'combat', 'hand-made tradition kept, sanitized');
+  await gm.send('bestiary/update', { templateId: newId, patch: { magic: { tradition: 'No such tradition' } } });
+  await settle();
+  ok(gm.state.bestiary![newId].magic === undefined, 'unknown tradition name: nothing stored');
   await expectFail(gm.send('bestiary/update', { templateId: 'nope', patch: {} }), 'update unknown template fails');
   const { templateId: dupId } = await gm.send('bestiary/duplicate', { templateId: newId });
   await settle();

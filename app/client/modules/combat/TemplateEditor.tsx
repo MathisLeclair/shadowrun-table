@@ -3,19 +3,58 @@ import { useState, useMemo, type ChangeEvent, type ReactNode } from 'react';
 import { Button, IconButton, Modal, Tabs, Panel, TextInput, NumberInput, Select, Toggle, SearchBox, Empty, Badge, type SelectOption } from '../../lib/ui.tsx';
 import { useCatalog } from '../../lib/net.ts';
 import { usePortraitCrop } from '../../lib/ImageCrop.tsx';
-import { toast } from '../../lib/ui-store.ts';
+import { toast, useLang } from '../../lib/ui-store.ts';
 import { t, tk, tIfKnown, attrLabel, attrShort, skillLabel, skillCategoryLabel, itemName, metatypeLabel, getLang } from '../../lib/i18n.ts';
 import { SKILLS, SKILL_BY_ID, SKILL_CATEGORIES, METATYPES, type SkillDef } from '/shared/sr5.ts';
 import { uid, deepClone } from '/shared/util.ts';
+import { findTradition, sortTraditions, traditionFromDef, DRAIN_ATTRS, type TraditionDef } from '/shared/magic.ts';
+import { useTraditionName } from '../magic/common.tsx';
 import { npcKindOptions, initModeOptions, dispoLabel, poolFor, safeDerive } from './combat-common.tsx';
 import StatBlock from './StatBlock.tsx';
-import type { ActorMatrix, Armor, AttrKey, CatalogItem, Template, Weapon } from '../../../shared/types.ts';
+import type { ActorMagic, ActorMatrix, Armor, AttrKey, CatalogItem, Template, Weapon } from '../../../shared/types.ts';
 
 const EDIT_ATTRS: AttrKey[] = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'EDG', 'MAG', 'RES'];
 const attrOptions = () => EDIT_ATTRS.map((k) => ({ value: k, label: attrShort(k) as string }));
 const COMBAT_SKILLS: SkillDef[] = SKILLS.filter((s: SkillDef) => ['combat', 'vehicle'].includes(s.cat) || ['unarmed_combat', 'cybercombat', 'spellcasting'].includes(s.id));
 /** Suggested metatype values: stored as typed (French, kept for save compatibility), labelled in the UI language. */
 const METATYPE_OPTIONS = [...Object.keys(METATYPES), 'Créature', 'Esprit', 'Drone', 'IC', 'Host', 'Autre'];
+
+/**
+ * Tradition of the NPCs spawned from the template: it sets the attribute they resist Drain with and the spirits they
+ * summon (SR5 p. 279). The drain attribute is asked for a tradition without one (Custom).
+ */
+function TraditionField({ magic, onChange }: { magic: ActorMagic | undefined; onChange: (m: ActorMagic) => void }) {
+  const list = useCatalog<TraditionDef>('traditions');
+  const name = useTraditionName();
+  const lang = useLang();
+  const cur = magic?.tradition || null;
+  const curDef = cur ? findTradition(list, cur.id || cur.name) : null;
+  const options = [
+    { value: '', label: t('— None —') },
+    ...sortTraditions(list, lang).map((d) => ({ value: d.id, label: d.drain ? `${name(d)} (${attrShort('WIL')} + ${attrShort(d.drain)})` : name(d) })),
+  ];
+  // A hand-made / imported tradition missing from the catalog stays selectable.
+  if (cur && !curDef) options.push({ value: cur.id || cur.name, label: name(cur) });
+  const pick = (ref: string) => {
+    const { tradition: _old, ...rest } = magic || {};
+    const def = findTradition(list, ref);
+    if (def) onChange({ ...rest, tradition: traditionFromDef(def) });
+    else if (!ref) onChange(rest);
+  };
+  return (
+    <div className="row wrap">
+      <Select value={cur ? curDef?.id || cur.id || cur.name : ''} onChange={pick} options={options} title={t('Tradition: sets the Drain attribute and the spirits you summon (SR5 p. 279)')} />
+      {cur && !curDef?.drain && (
+        <Select
+          value={cur.drain || ''}
+          onChange={(k) => onChange({ ...magic, tradition: { ...cur, drain: (k || null) as AttrKey | null } })}
+          options={[{ value: '', label: t('Drain: choose…') }, ...DRAIN_ATTRS.map((k) => ({ value: k, label: `${attrShort('WIL')} + ${attrShort(k)}` }))]}
+          title={t('Attribute added to Willpower to resist Drain')}
+        />
+      )}
+    </div>
+  );
+}
 
 /** Label + control without a <label> wrapper (avoids nested-label clicks on steppers/toggles). */
 function F({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; className?: string }) {
@@ -272,7 +311,7 @@ export default function TemplateEditor({ template, folders, onSave, onClose }: T
     setSaving(true);
     try {
       // Explicit nulls so that removed optional blocks are removed server-side too.
-      await onSave({ ...draft, monitors: draft.monitors || null, matrix: draft.matrix || null } as unknown as Template);
+      await onSave({ ...draft, monitors: draft.monitors || null, matrix: draft.matrix || null, magic: draft.magic || null } as unknown as Template);
     } catch {
       /* toast shown by send() */
     }
@@ -337,6 +376,15 @@ export default function TemplateEditor({ template, folders, onSave, onClose }: T
           </F>
           <F label={t('Grunt')} hint={t('play them as a group')}>
             <Toggle value={!!draft.npc.grunt} onChange={(v) => set(['npc', 'grunt'], v)} label={draft.npc.grunt ? t('Yes') : t('No')} />
+          </F>
+          <F label={t('PAN (Matrix)')}>
+            {/* « online » is sent as such: the server stores it as no value, and `npc` is merged on save. */}
+            <Select
+              value={draft.npc.pan || 'online'}
+              options={[{ value: 'online', label: t('Online') }, { value: 'silent', label: t('Running silent') }, { value: 'offline', label: t('pan::Offline') }]}
+              onChange={(v) => set(['npc', 'pan'], v)}
+              title={t('Online: deckers see their PAN. Running silent: a Matrix Perception must find it first (opposed by Logic + Sleaze). Offline: wireless off, nothing on the Matrix (SR5 p. 235).')}
+            />
           </F>
         </div>
         <div className="bed-grid">
@@ -670,6 +718,8 @@ export default function TemplateEditor({ template, folders, onSave, onClose }: T
   } else if (tab === 'magic') {
     body = (
       <div className="bed">
+        <div className="section-title">{t('Tradition')}</div>
+        <TraditionField magic={draft.magic} onChange={(m) => set(['magic'], m)} />
         <div className="section-title">{t('Powers (adept, critter)')}</div>
         <ListEditor
           items={draft.powers}
