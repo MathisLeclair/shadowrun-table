@@ -379,3 +379,54 @@ host key. To rotate the key: `ssh-keygen -t ed25519 -N "" -f gha_deploy`, replac
 ⋯ → Disable workflow*. `deploy.ps1 -Action update` still deploys by hand.
 
 (Until 2026-11-26 a systemd timer polled GitHub every minute instead; it has been removed from the VPS.)
+
+## Releases
+
+The VPS follows `main` (above). Releases are for everyone else: a tagged version that is known to work, a Docker image
+to run it, and notes listing what changed.
+
+**Version numbers** (`app/package.json`, [semver](https://semver.org)): patch (0.9.1) for fixes, minor (0.10.0) for
+new features, major only when saved tables stop loading without a migration or the install changes. The app is in
+0.x until the onboarding work (milestone « v1.0.0 »: issues #206, #207) is done; 0.x releases are marked
+« pre-release » on GitHub. Cut a release when a meaningful batch has landed, not for every pull request.
+
+**Where the version shows**: `/api/health` (`version`, `commit`), the bottom of *Settings* and the `/admin` header
+(« Version 0.9.0 (abc1234) »). `server/lib/version.ts` reads `package.json`; the commit comes from `SR_COMMIT` (Docker
+build argument, set by `autodeploy.sh` and by the release workflow) or from git in a checkout.
+
+**Cutting a release:**
+
+1. In a pull request, bump the version: `cd app && npm version 0.10.0 --no-git-tag-version` (changes `package.json`
+   and `package-lock.json`). Merge it.
+2. Tag that commit of `main` and push the tag:
+   ```powershell
+   git fetch origin
+   git tag -a v0.10.0 origin/main -m "v0.10.0"
+   git push origin v0.10.0
+   ```
+3. `.github/workflows/release.yml` then:
+   - refuses a tag that does not match `package.json` or is not on `main`;
+   - type-checks and builds;
+   - builds the image and pushes it to `ghcr.io/mathisleclair/shadowrun-table` with tags `0.10.0`, `0.10` (and `1`,
+     `1.2`… from 1.0.0 on);
+   - creates the GitHub Release, its notes generated from the merged pull requests (edit them on GitHub afterwards
+     if needed).
+
+A failed run publishes nothing that was not already published: fix, delete the tag (`git push origin :v0.10.0`,
+`git tag -d v0.10.0`) and push it again. Never move a tag that has a published release: make a patch release instead.
+
+The first time the image is published, check its visibility under *GitHub → Packages → shadowrun-table → Package
+settings*: it must be **public** for others to pull it.
+
+**Running a released image** (no clone, no build):
+
+```bash
+mkdir -p runtime && sudo chown 1000:1000 runtime   # the app runs as uid 1000 (node)
+docker run -d --name shadowrun --restart unless-stopped -p 3000:3000 \
+  -e SR_ADMIN_PASSWORD='a long admin password' \
+  -v "$PWD/runtime:/app/runtime" \
+  ghcr.io/mathisleclair/shadowrun-table:0.9
+```
+
+The image starts with no table (`SR_BOOTSTRAP_TABLE=none`): open `/admin` and create one. To update, pull the new tag
+and recreate the container; game data stays in `runtime/`. Other variables: [Environment variables](#environment-variables).

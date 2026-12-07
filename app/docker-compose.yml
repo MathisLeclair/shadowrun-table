@@ -5,7 +5,11 @@ name: shadowrun
 
 services:
   shadowrun:
-    build: .
+    build:
+      context: .
+      args:
+        # Commit shown next to the version in Settings and /admin (set by deploy/autodeploy.sh; empty = not shown).
+        SR_COMMIT: ${SR_COMMIT:-}
     image: shadowrun-app:latest
     container_name: shadowrun
     restart: unless-stopped
