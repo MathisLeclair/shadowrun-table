@@ -51,6 +51,10 @@ export default function MapsPage({ game }: GameProps) {
   const editing = ui.mapsEditId && maps[ui.mapsEditId] ? maps[ui.mapsEditId] : null;
   const [tab, setTab] = useState<MapsTab>(lastTab);
   const pick = (v: MapsTab) => setTab((lastTab = v));
+  // Command palette: a library entry (LibraryBrowser shows it).
+  useEffect(() => {
+    if (ui.mapsLib) pick('library');
+  }, [(ui.mapsLib as { nonce?: number } | null)?.nonce]);
   if (editing) return <MapEditor key={editing.id} game={game} map={editing} onBack={() => setUI({ mapsEditId: null })} />;
   const tabs = (
     <Tabs<MapsTab>

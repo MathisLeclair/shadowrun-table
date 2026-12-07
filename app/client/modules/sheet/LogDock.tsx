@@ -3,7 +3,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button, NumberInput, Toggle, IconButton, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
-import { toast } from '../../lib/ui-store.ts';
+import { toast, setUI, useUI } from '../../lib/ui-store.ts';
+import { flashWhenReady, attrSel } from '../../lib/flash.ts';
 import { attr } from '/shared/sr5.ts';
 import { t, tn, tk, logText, attrShort, attrLabel, getLang } from '../../lib/i18n.ts';
 import { isGM, ownsActor, DiceFaces, RollBadges, fmtTime, rollLabel, rollBreakdown, skillName } from './common.tsx';
@@ -119,7 +120,7 @@ function LogEntryView({ e, game, gm }: LogEntryProps) {
   const canSecond = r && actor && actor.attributes && ownsActor(game, actor.id) && !r.explode && !r.secondChance && !r.sinCheck && typeof r.hits === 'number' && (actor.edge?.current || 0) > 0 && Array.isArray(r.dice) && r.dice.some((d) => d < 5) && Date.now() - e.ts < 15 * 60 * 1000;
   const del = () => send('log/delete', { id: e.id }).catch(() => {});
   const recipients = e.kind === 'whisper' ? (e.to || []).filter((id) => id !== e.userId).map((id) => userLabel(game, id)) : [];
-  return <div className={`ld-entry ld-${e.kind}${e.gmOnly ? ' ld-gmonly' : ''}`}>
+  return <div className={`ld-entry ld-${e.kind}${e.gmOnly ? ' ld-gmonly' : ''}`} data-log-id={e.id}>
     <div className="ld-meta">
       <span className="ld-author" style={{ color }}>{authorText(e)}</span>
       {e.kind === 'whisper' && <span className="ld-to">→ {recipients.join(', ') || t('GM')}</span>}{e.gmOnly && <span className="ld-tag" title={t('Visible to the GM only')}>{t('GM')}</span>}{KIND_LABEL[e.kind] && e.author && <span className="ld-tag">{t(KIND_LABEL[e.kind])}</span>}
@@ -279,10 +280,31 @@ export default function LogDock({ game }: GameProps) {
     keepFromBottom.current = null;
   }, [shown]);
 
+  // A line asked for from elsewhere (command palette: setUI({ logFocus: { id, nonce } })): every kind shown, enough
+  // pages loaded to hold it, scrolled to and flashed.
+  const logFocus = useUI().logFocus as { id: string; nonce: number } | null | undefined;
+  const focusId = useRef<string | null>(null);
+  const applyFocus = () => {
+    const id = focusId.current;
+    focusId.current = null;
+    const idx = id ? log.findIndex((e) => e.id === id) : -1;
+    if (!id || idx < 0) return;
+    const fromEnd = log.length - idx;
+    setShown((x) => Math.max(x, Math.ceil(fromEnd / LOG_PAGE) * LOG_PAGE));
+    flashWhenReady('.ld-entry' + attrSel('data-log-id', id));
+  };
+  useEffect(() => {
+    if (!logFocus) return;
+    setUI({ logFocus: null });
+    focusId.current = logFocus.id;
+    if (filter !== 'all') setFilter('all'); // the filter effect below applies it
+    else applyFocus();
+  }, [logFocus?.nonce]);
   useEffect(() => {
     setShown(LOG_PAGE);
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
+    if (focusId.current) applyFocus();
   }, [filter]);
   useEffect(() => {
     const el = listRef.current;

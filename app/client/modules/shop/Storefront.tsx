@@ -1,7 +1,7 @@
 // Storefront: section sidebar, search/filters/sort, paginated results, item detail (side panel or modal).
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Button, IconButton, Badge, Empty, SearchBox, Select, Toggle, Modal } from '../../lib/ui.tsx';
-import { toast } from '../../lib/ui-store.ts';
+import { toast, setUI, useUI } from '../../lib/ui-store.ts';
 import { t, tn, tk, compare, skillLabel, getLang } from '../../lib/i18n.ts';
 import { STORE_SECTIONS, UPGRADE_FILES, SHOP_FILES, fold } from './rules.ts';
 import { specialEntry, priceEntry, buyStatus, addToCart, nuyen, AvailBadge, useMedia, useMartialCatalog, currentStore, closedText, STREET_ID, isStreet } from './common.tsx';
@@ -162,6 +162,17 @@ export default function Storefront({ game, actor, catalog }: StorefrontProps) {
     setFiltersRaw((f) => ({ ...f, [k]: v }));
     setPage(0);
   };
+
+  // An item asked for from elsewhere (command palette: setUI({ shopItem: { id, name, nonce } })): searched and selected.
+  const shopItem = useUI().shopItem as { id: string; name: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!shopItem) return;
+    setUI({ shopItem: null });
+    if (sections.some((s) => s.id === 'all')) setSection('all');
+    setCategory('');
+    setSearch(shopItem.name || '');
+    setSelected(shopItem.id);
+  }, [shopItem?.nonce]);
 
   // Section removed (e.g. GM disabled a category): fall back to the first one.
   useEffect(() => {

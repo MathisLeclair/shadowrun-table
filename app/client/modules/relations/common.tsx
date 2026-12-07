@@ -126,13 +126,24 @@ export const refKey = (ref: RelRef): string => `${ref.type}:${ref.id}`;
 
 /** Pending « Show on board » request (UI store `relFocus`), read by the Campaign page and the board. */
 export interface RelFocus {
-  ref: RelRef;
+  /** The card standing for this ref (offers to add it when there is none)… */
+  ref?: RelRef;
+  /** …or this card (command palette). */
+  nodeId?: string;
   nonce: number;
 }
 
 /** Opens Campaign → Connections and centres the card standing for `ref` (or offers to add it). */
 export function showOnBoard(ref: RelRef): void {
-  const relFocus: RelFocus = { ref, nonce: Date.now() };
+  focusBoard({ ref, nonce: Date.now() });
+}
+
+/** Opens Campaign → Connections and centres the card `nodeId` (GM). */
+export function showCardOnBoard(nodeId: string): void {
+  focusBoard({ nodeId, nonce: Date.now() });
+}
+
+function focusBoard(relFocus: RelFocus): void {
   // The board in its own window: the request goes there (or stays here, when this IS that window).
   if (POPOUT_TAB === BOARD_PANES.gm) return setUI({ sheetActorId: null, relFocus });
   if (getPoppedOut().has(BOARD_PANES.gm)) {
@@ -185,9 +196,9 @@ export function BoardOutPlaceholder({ pane }: { pane: string }) {
   );
 }
 
-/** Quest / thread request of the GM board (`campaignOpen` in the UI store, read by the Campaign page). */
+/** Quest / thread request of the GM board or the command palette (`campaignOpen` in the UI store, read by the Campaign page). */
 export interface CampaignOpen {
-  kind: CampaignRefKind;
+  kind: CampaignRefKind | 'session';
   id: string;
   nonce: number;
 }

@@ -488,7 +488,7 @@ export function HandoutCard({ handout, unread, open = true, onToggle, stamp, act
   const [zoom, setZoom] = useState(false);
   const h = handout;
   return (
-    <article className={cx('dos-card', unread && 'unread', open && 'open')}>
+    <article className={cx('dos-card', unread && 'unread', open && 'open')} data-handout-id={handout.id}>
       <header className="dos-card-head" onClick={onToggle} role={onToggle ? 'button' : undefined}>
         <span className="dos-tab"></span>
         <div className="grow">
@@ -550,7 +550,7 @@ export function NewsCard({ item, unread, open = true, onToggle, district, actors
   // In-world date only (the real reveal date would break the fiction).
   const when = item.dateLabel || '';
   return (
-    <article className={cx('dos-news', `dos-news-${style}`, unread && 'unread', open && 'open')}>
+    <article className={cx('dos-news', `dos-news-${style}`, unread && 'unread', open && 'open')} data-news-id={item.id}>
       <header className="dos-news-head" onClick={onToggle} role={onToggle ? 'button' : undefined}>
         {style === 'trid' && <span className="dos-news-live">{t('news::LIVE')}</span>}
         {style === 'corp' && <span className="dos-news-logo">{outletInitials(outlet) || '◆'}</span>}

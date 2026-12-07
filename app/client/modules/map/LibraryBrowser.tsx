@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Badge, Empty, Modal, Field, Select, SearchBox, confirmAction } from '../../lib/ui.tsx';
 import { send, api, type ServerError } from '../../lib/net.ts';
-import { toast } from '../../lib/ui-store.ts';
+import { toast, setUI, useUI } from '../../lib/ui-store.ts';
 import { t, tn, tk, getLang, fmtDate } from '../../lib/i18n.ts';
 import { uid } from '/shared/util.ts';
 import { libGeometry, instanceContent, libImageUrl } from '/shared/maplib.ts';
@@ -219,6 +219,19 @@ export function LibraryBrowser({ game, onAdded }: LibraryBrowserProps) {
   const [source, setSource] = useState('');
   const [quality, setQuality] = useState('');
   const [preview, setPreview] = useState<LibEntry | null>(null);
+  // An entry asked for from elsewhere (command palette: setUI({ mapsLib: { slug, nonce } })): its preview, once loaded.
+  const mapsLib = useUI().mapsLib as { slug: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!mapsLib || !data) return;
+    setUI({ mapsLib: null });
+    const e = (data.maps || []).find((m) => m.slug === mapsLib.slug);
+    if (!e) return;
+    setQ('');
+    setTheme('');
+    setSource('');
+    setQuality('');
+    setPreview(e);
+  }, [mapsLib?.nonce, !!data]);
   const uses = useMemo(() => {
     const out: Record<string, number> = {};
     for (const m of Object.values(game.maps || {})) if (m.library?.slug) out[m.library.slug] = (out[m.library.slug] || 0) + 1;

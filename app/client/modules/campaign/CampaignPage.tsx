@@ -34,8 +34,18 @@ export default function CampaignPage({ game }: GameProps) {
     if (!campaignOpen) return;
     setUI({ campaignOpen: null });
     setFocus({ kind: campaignOpen.kind, id: campaignOpen.id, nonce: campaignOpen.nonce });
-    setTab({ quest: 'quests', thread: 'threads', handout: 'handouts', news: 'news' }[campaignOpen.kind]);
+    setTab({ quest: 'quests', session: 'sessions', thread: 'threads', handout: 'handouts', news: 'news' }[campaignOpen.kind]);
   }, [campaignOpen?.nonce]);
+  // A document asked for from elsewhere (command palette: setUI({ campaignDoc: { name, nonce } })).
+  const campaignDoc = useUI().campaignDoc as { name: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!campaignDoc) return;
+    setUI({ campaignDoc: null });
+    const r = parseDocRef(campaignDoc.name);
+    if (!r) return;
+    setDoc({ ...r, nonce: campaignDoc.nonce });
+    setTab('docs');
+  }, [campaignDoc?.nonce]);
 
   if (!game.campaign) {
     return (

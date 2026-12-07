@@ -204,16 +204,18 @@ function Board({ game, openCampaign }: BoardProps) {
   useEffect(() => {
     if (!relFocus) return;
     setUI({ relFocus: null });
-    const card = Object.values(rel.nodes).find((n) => n.ref && refKey(n.ref) === refKey(relFocus.ref));
+    const want = relFocus.ref;
+    const card = relFocus.nodeId ? rel.nodes[relFocus.nodeId] : want ? Object.values(rel.nodes).find((n) => n.ref && refKey(n.ref) === refKey(want)) : null;
     if (card) {
       setSel({ type: 'node', id: card.id });
       setCenterOn({ id: card.id, nonce: relFocus.nonce });
       return;
     }
-    const name = refInfo(refSource(game), relFocus.ref).name || t('(unnamed)');
+    if (!want) return;
+    const name = refInfo(refSource(game), want).name || t('(unnamed)');
     (async () => {
       if (!(await confirmAction(t('“{name}” is not on the board yet. Add it?', { name })))) return;
-      const id = await send<string>('relations/addNode', { node: { ref: relFocus.ref, ...viewCenter() } }).catch(() => null);
+      const id = await send<string>('relations/addNode', { node: { ref: want, ...viewCenter() } }).catch(() => null);
       if (id) {
         setSel({ type: 'node', id });
         setCenterOn({ id, nonce: Date.now() });

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton, Badge, Empty, SearchBox, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send, useServerEvent, type GameProps } from '../../lib/net.ts';
-import { toast } from '../../lib/ui-store.ts';
+import { toast, setUI, useUI } from '../../lib/ui-store.ts';
 import { t, tn, tIfKnown, fmtDate, compare } from '../../lib/i18n.ts';
 import { NoteEditor } from './NoteEditor.tsx';
 import { cx, isGM, userLabel, storedName, foreignLock, sortPages, excerpt, missingSelection, TRASH_MS } from './common.ts';
@@ -46,6 +46,15 @@ export default function NotesPage({ game }: GameProps) {
     storeSel(game, id);
   };
   const selected = selId ? notes.pages?.[selId] || null : null;
+  // A page asked for from elsewhere (command palette: setUI({ notesOpen: { id, nonce } })).
+  const notesOpen = useUI().notesOpen as { id: string; nonce: number } | null | undefined;
+  useEffect(() => {
+    if (!notesOpen) return;
+    setUI({ notesOpen: null });
+    setView('pages');
+    setQ('');
+    setSel(notesOpen.id);
+  }, [notesOpen?.nonce]);
 
   // A page we just created: the action reply arrives before the state broadcast (30 ms later), so it is not in
   // `notes.pages` yet. Keep it selected while we wait for it (at most PENDING_MS).
