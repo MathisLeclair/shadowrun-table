@@ -79,6 +79,7 @@ run at the same time.
 | `test-news.ts` | 3920 | [campaign](modules/campaign.md#news-feed) |
 | `test-notes.ts` | 3150-3199 | [notes](modules/notes.md) |
 | `test-npcgen.ts` | 3712 | [chargen](modules/chargen.md#enemy-generator) |
+| `test-onboarding.ts` | 3984 | [onboarding](modules/onboarding.md) |
 | `test-phone.ts` | 3977 | [workspace](modules/workspace.md#phone-narrow-screens--900px) |
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |

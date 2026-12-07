@@ -1,7 +1,8 @@
 // Core actions: chat, whispers, settings, player management, language, pings.
 import { isLang } from '../lib/i18n.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
-import type { ActionContext, InitOptions, Lang, ServerModule, TableConfig, TableState, UserId, ActorId, MapId } from '../../shared/types.ts';
+import type { ActionContext, InitOptions, Lang, OnboardingKey, ServerModule, TableConfig, TableState, UserId, ActorId, MapId } from '../../shared/types.ts';
+import { ONBOARDING_KEYS } from '../../shared/types.ts';
 
 type ChatSendPayload = {
   text?: unknown;
@@ -16,6 +17,7 @@ type ConfigUpdatePayload = {
   gmPassword?: unknown;
   lang?: unknown;
 };
+type OnboardingPayload = { key?: unknown; done?: unknown };
 type SetLangPayload = {
   lang?: unknown;
 };
@@ -108,6 +110,24 @@ const mod: ServerModule = {
           u.lang = value;
         }
         return { lang: value };
+      },
+    },
+    // Anyone: mark an onboarding step done (closed, finished) or not (shown again). payload: { key, done }
+    'users/onboarding': {
+      role: 'any',
+      handler(ctx: ActionContext, { key, done }: OnboardingPayload) {
+        if (!ONBOARDING_KEYS.includes(key as OnboardingKey)) ctx.fail('Unknown onboarding step');
+        const k = key as OnboardingKey;
+        let flags;
+        if (ctx.isGM) flags = ctx.state.config.gmOnboarding ??= {};
+        else {
+          const u = ctx.state.users[ctx.user.id];
+          if (!u) ctx.fail('Player not found');
+          flags = u.onboarding ??= {};
+        }
+        if (done === false) delete flags[k];
+        else flags[k] = Date.now();
+        return { key: k, done: done !== false };
       },
     },
     // GM: give or remove a character from a player. payload: { userId, characterId, assign: bool }

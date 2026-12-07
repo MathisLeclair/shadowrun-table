@@ -1,0 +1,23 @@
+/* Onboarding (Onboarding.tsx): GM getting-started checklist, players' welcome tour, tab help. */
+.onb-start-btn { border-color: var(--line2); color: var(--amber); font: 600 12px var(--mono); padding: 4px 10px; white-space: nowrap; }
+.onb-start-btn:hover:not(:disabled) { color: var(--amber); }
+.onb-lead { margin: 0 0 12px; }
+.onb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.onb-step { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.onb-step.done { opacity: .6; background: none; }
+.onb-step.done strong { text-decoration: line-through; text-decoration-color: var(--dim); }
+.onb-check { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; font-size: 12px; color: var(--green); margin-top: 1px; }
+.onb-step.done .onb-check { border-color: var(--green); }
+.onb-step-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.onb-link { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.onb-link code { font: 12px var(--mono); color: var(--cyan); background: var(--bg2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; word-break: break-all; }
+.onb-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.onb-tour-text, .onb-help-text { margin: 0; line-height: 1.55; }
+.onb-dots { display: flex; justify-content: center; gap: 6px; margin-top: 16px; }
+.onb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line2); }
+.onb-dot.on { background: var(--cyan); }
+.onb-help-sub { margin: 16px 0 6px; text-transform: uppercase; letter-spacing: .5px; }
+.onb-help-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 900px) {
+  .onb-start-label { display: none; }
+}

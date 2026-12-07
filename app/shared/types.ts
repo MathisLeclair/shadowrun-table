@@ -77,7 +77,15 @@ export interface User {
   characterIds: ActorId[];
   /** The player's own UI language; null/absent = follow the table's. */
   lang?: Lang | null;
+  /** Onboarding steps this player finished or closed (welcome tour). */
+  onboarding?: OnboardingFlags;
 }
+
+/** Onboarding (#206): the GM's getting-started checklist, the players' welcome tour. */
+export type OnboardingKey = 'checklist' | 'tour';
+export const ONBOARDING_KEYS: readonly OnboardingKey[] = ['checklist', 'tour'];
+/** Key → when the user finished or closed it (absent = not yet: it may show itself). */
+export type OnboardingFlags = Partial<Record<OnboardingKey, Timestamp>>;
 
 /** The user an action runs for (`ctx.user`), resolved from the session token. */
 export interface SessionUser {
@@ -104,6 +112,8 @@ export interface ViewMe {
   characterIds: ActorId[];
   /** Own language choice, null = follow the table (GM: config.gmLang). */
   lang: Lang | null;
+  /** Own onboarding flags (GM: config.gmOnboarding). */
+  onboarding: OnboardingFlags;
 }
 
 /** `state.config` (never sent as is). */
@@ -115,6 +125,8 @@ export interface TableConfig {
   lang: Lang;
   /** The GM's own UI language (null = the table's). */
   gmLang?: Lang | null;
+  /** The GM's onboarding flags (getting-started checklist). */
+  gmOnboarding?: OnboardingFlags;
 }
 
 /** What the client may know about the table (`Table.info()`). */

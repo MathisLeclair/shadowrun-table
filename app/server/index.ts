@@ -27,8 +27,9 @@ import {
 } from './lib/demo.ts';
 import type {
   ActionContext, ActionDef, ActionPayload, ActionResponse, EmitTarget, GameView, I18nParams, Lang, LogEntry, NewLogEntry, RouteHelpers,
-  ServerEvents, ServerModule, SessionUser, TableState, User, UserId,
+  OnboardingFlags, ServerEvents, ServerModule, SessionUser, TableState, User, UserId,
 } from '../shared/types.ts';
+import { ONBOARDING_KEYS } from '../shared/types.ts';
 
 export { ActionError };
 const PORT = Number(process.env.PORT) || 3000;
@@ -183,6 +184,13 @@ function userLang(state: TableState, userId: UserId): Lang | null {
   const l = userId === 'gm' ? state.config?.gmLang : state.users?.[userId]?.lang;
   return isLang(l) ? l : null;
 }
+/** Onboarding flags of a user (GM: config.gmOnboarding), cleaned for the view. */
+function userOnboarding(state: TableState, userId: UserId): OnboardingFlags {
+  const src = userId === 'gm' ? state.config?.gmOnboarding : state.users?.[userId]?.onboarding;
+  const out: OnboardingFlags = {};
+  for (const k of ONBOARDING_KEYS) if (typeof src?.[k] === 'number') out[k] = src[k];
+  return out;
+}
 function setUserLang(state: TableState, userId: UserId, lang: unknown): void {
   const l = isLang(lang) ? lang : null;
   if (userId === 'gm') state.config.gmLang = l;
@@ -277,7 +285,7 @@ function buildView(table: Table, user: SessionUser): GameView {
   // The clone has the state's slices; config/me/users/online are set below, notes by the notes module.
   const view = deepClone(viewSource(state, user)) as unknown as GameView;
   view.config = { campaignName: config?.campaignName || 'Shadowrun', lang: config?.lang || 'fr', table: table.info() };
-  view.me = { id: user.id, role: user.role, name: user.name, characterIds: user.characterIds, lang: userLang(state, user.id) };
+  view.me = { id: user.id, role: user.role, name: user.name, characterIds: user.characterIds, lang: userLang(state, user.id), onboarding: userOnboarding(state, user.id) };
   view.users = Object.fromEntries(Object.values(state.users).map((u) => [u.id, { id: u.id, name: u.name, characterIds: u.characterIds }]));
   view.online = onlineUsers(table);
   if (user.role === 'gm') {
