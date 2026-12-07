@@ -309,7 +309,7 @@ function Shell() {
                   </button>
                 )
               )}
-              <button className="icon-btn" title={t('Help')} aria-label={t('Help')} onClick={() => openHelp(current.id)}>
+              <button className="icon-btn" data-onb="help" title={t('Help')} aria-label={t('Help')} onClick={() => openHelp(current.id)}>
                 ?
               </button>
               <button className="icon-btn" title={t('Log out')} onClick={logout}>
@@ -360,7 +360,7 @@ function Shell() {
         />
       )}
       <SheetModal game={game} lang={lang} />
-      <OnboardingHost key={lang} game={game} tabs={[...tabs, ...docks]} />
+      <OnboardingHost key={lang} game={game} tabs={[...tabs, ...docks]} current={current.id} />
       {globalComponents.map((C, i) => (
         <C key={i} game={game} />
       ))}

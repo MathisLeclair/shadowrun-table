@@ -81,11 +81,13 @@ export interface User {
   onboarding?: OnboardingFlags;
 }
 
-/** Onboarding (#206): the GM's getting-started checklist, the players' welcome tour. */
-export type OnboardingKey = 'checklist' | 'tour';
-export const ONBOARDING_KEYS: readonly OnboardingKey[] = ['checklist', 'tour'];
-/** Key → when the user finished or closed it (absent = not yet: it may show itself). */
-export type OnboardingFlags = Partial<Record<OnboardingKey, Timestamp>>;
+/** Onboarding (#206): the GM's getting-started checklist, the players' welcome tour, the tab hints ('hints' set = turned off). */
+export type OnboardingKey = 'checklist' | 'tour' | 'hints';
+export const ONBOARDING_KEYS: readonly OnboardingKey[] = ['checklist', 'tour', 'hints'];
+/** Max tab ids kept in `OnboardingFlags.seen`. */
+export const ONBOARDING_SEEN_MAX = 60;
+/** Key → when the user finished or closed it (absent = not yet: it may show itself); `seen`: tabs whose hint was shown. */
+export type OnboardingFlags = Partial<Record<OnboardingKey, Timestamp>> & { seen?: string[] };
 
 /** The user an action runs for (`ctx.user`), resolved from the session token. */
 export interface SessionUser {

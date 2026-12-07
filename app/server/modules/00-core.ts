@@ -2,7 +2,7 @@
 import { isLang } from '../lib/i18n.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
 import type { ActionContext, InitOptions, Lang, OnboardingKey, ServerModule, TableConfig, TableState, UserId, ActorId, MapId } from '../../shared/types.ts';
-import { ONBOARDING_KEYS } from '../../shared/types.ts';
+import { ONBOARDING_KEYS, ONBOARDING_SEEN_MAX } from '../../shared/types.ts';
 
 type ChatSendPayload = {
   text?: unknown;
@@ -17,7 +17,8 @@ type ConfigUpdatePayload = {
   gmPassword?: unknown;
   lang?: unknown;
 };
-type OnboardingPayload = { key?: unknown; done?: unknown };
+type OnboardingPayload = { key?: unknown; done?: unknown; seen?: unknown };
+const TAB_ID = /^[a-z][a-z0-9-]{0,39}$/;
 type SetLangPayload = {
   lang?: unknown;
 };
@@ -112,12 +113,11 @@ const mod: ServerModule = {
         return { lang: value };
       },
     },
-    // Anyone: mark an onboarding step done (closed, finished) or not (shown again). payload: { key, done }
+    // Anyone: mark an onboarding step done (closed, finished, hints turned off) or not (shown again), or note that the
+    // hint of a tab was shown. payload: { key, done } | { seen: tabId }
     'users/onboarding': {
       role: 'any',
-      handler(ctx: ActionContext, { key, done }: OnboardingPayload) {
-        if (!ONBOARDING_KEYS.includes(key as OnboardingKey)) ctx.fail('Unknown onboarding step');
-        const k = key as OnboardingKey;
+      handler(ctx: ActionContext, { key, done, seen }: OnboardingPayload) {
         let flags;
         if (ctx.isGM) flags = ctx.state.config.gmOnboarding ??= {};
         else {
@@ -125,8 +125,18 @@ const mod: ServerModule = {
           if (!u) ctx.fail('Player not found');
           flags = u.onboarding ??= {};
         }
-        if (done === false) delete flags[k];
-        else flags[k] = Date.now();
+        if (seen !== undefined) {
+          if (typeof seen !== 'string' || !TAB_ID.test(seen)) ctx.fail('Unknown tab');
+          const list = (flags.seen || []).filter((s) => s !== seen);
+          flags.seen = [...list, seen].slice(-ONBOARDING_SEEN_MAX);
+          return { seen };
+        }
+        if (!ONBOARDING_KEYS.includes(key as OnboardingKey)) ctx.fail('Unknown onboarding step');
+        const k = key as OnboardingKey;
+        if (done === false) {
+          delete flags[k];
+          if (k === 'hints') delete flags.seen; // hints back on: every tab shows its hint again
+        } else flags[k] = Date.now();
         return { key: k, done: done !== false };
       },
     },

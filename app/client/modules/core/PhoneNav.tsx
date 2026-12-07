@@ -88,7 +88,7 @@ export function PhoneNav(props: PhoneNavProps) {
   }, [moreOpen]);
 
   const item = (key: string, icon: string, label: string, onClick: () => void, badge?: string | number | null) => (
-    <button key={key} type="button" className={cx('pnav-item', active === key && 'active')} aria-current={active === key ? 'page' : undefined} onClick={onClick}>
+    <button key={key} data-nav={key} type="button" className={cx('pnav-item', active === key && 'active')} aria-current={active === key ? 'page' : undefined} onClick={onClick}>
       <span className="pnav-icon" aria-hidden="true">
         {icon}
         {badge ? <span className="pnav-badge">{badge}</span> : null}

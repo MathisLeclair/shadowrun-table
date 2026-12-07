@@ -189,6 +189,7 @@ function userOnboarding(state: TableState, userId: UserId): OnboardingFlags {
   const src = userId === 'gm' ? state.config?.gmOnboarding : state.users?.[userId]?.onboarding;
   const out: OnboardingFlags = {};
   for (const k of ONBOARDING_KEYS) if (typeof src?.[k] === 'number') out[k] = src[k];
+  if (Array.isArray(src?.seen) && src.seen.length) out.seen = src.seen.filter((s) => typeof s === 'string');
   return out;
 }
 function setUserLang(state: TableState, userId: UserId, lang: unknown): void {

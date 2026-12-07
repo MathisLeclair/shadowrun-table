@@ -293,5 +293,11 @@
   "The initiative order: start a combat, add the tokens, roll initiative and move through the passes.": "L'ordre d'initiative : lance un combat, ajoute les pions, lance l'initiative et avance dans les passes.",
   "The initiative order during a fight: when your turn comes, act, then end your turn.": "L'ordre d'initiative pendant un combat : quand ton tour arrive, agis, puis termine ton tour.",
   "A soundboard for the session: channels, scenes and effect buttons.": "Une table de mixage pour la séance : canaux, scènes et boutons d'effets.",
-  "Ask Claude about the rules, the campaign or the game in play; changes it proposes come as cards you apply or not.": "Pose tes questions à Claude sur les règles, la campagne ou la partie en cours ; les changements qu'il propose arrivent en cartes que tu appliques ou non."
+  "Ask Claude about the rules, the campaign or the game in play; changes it proposes come as cards you apply or not.": "Pose tes questions à Claude sur les règles, la campagne ou la partie en cours ; les changements qu'il propose arrivent en cartes que tu appliques ou non.",
+  "Tip": "Astuce",
+  "Tab hints turned off. Help (?) turns them back on.": "Astuces d'onglet désactivées. L'aide (?) les réactive.",
+  "Turn off hints": "Désactiver les astuces",
+  "Got it": "Compris",
+  "Show a hint the first time I open a tab": "Afficher une astuce la première fois que j'ouvre un onglet",
+  "Unknown tab": "Onglet inconnu"
 }

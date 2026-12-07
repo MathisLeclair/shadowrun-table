@@ -1,5 +1,5 @@
 // Onboarding tests (#206): node tools/test-onboarding.ts  (port 3984, exit code ≠ 0 on failure)
-// `users/onboarding` on an isolated server: per-user flags in view.me (GM: config.gmOnboarding, players: their user),
+// `users/onboarding` on an isolated server: per-user flags and seen tab hints in view.me (GM: config.gmOnboarding, players: their user),
 // never in other users' views, cleared with done:false, unknown keys refused, kept across a restart.
 import { startServer, login, client, settle } from './test-client.ts';
 
@@ -52,6 +52,27 @@ try {
   await gm.send('users/onboarding', { key: 'checklist', done: false });
   await settle();
   ok(!gm.state.me.onboarding.checklist, 'GM: done:false clears the flag');
+
+  // Tab hints: tabs seen, no duplicates, capped; hints off / back on (back on clears what was seen).
+  await p1.send('users/onboarding', { seen: 'shop' });
+  await p1.send('users/onboarding', { seen: 'map' });
+  await p1.send('users/onboarding', { seen: 'shop' });
+  await settle();
+  ok(JSON.stringify(p1.state.me.onboarding.seen) === '["map","shop"]', `seen tabs, no duplicate (${JSON.stringify(p1.state.me.onboarding.seen)})`);
+  ok(!p2.state.me.onboarding.seen, 'other player: no seen tabs');
+  await rejects(p1.send('users/onboarding', { seen: 'Bad Tab!' }), /tab|onglet/i, 'malformed tab id refused');
+  await rejects(p1.send('users/onboarding', { seen: 42 }), /tab|onglet/i, 'non-string tab id refused');
+  for (let i = 0; i < 70; i++) await p1.send('users/onboarding', { seen: 'tab-' + i });
+  await settle();
+  ok(p1.state.me.onboarding.seen?.length === 60 && p1.state.me.onboarding.seen.at(-1) === 'tab-69', 'seen list capped at 60, newest kept');
+  await p1.send('users/onboarding', { key: 'hints', done: true });
+  await settle();
+  ok(typeof p1.state.me.onboarding.hints === 'number', 'hints turned off');
+  ok((p1.state.me.onboarding.seen || []).length === 60, 'turning hints off keeps the seen tabs');
+  await p1.send('users/onboarding', { key: 'hints', done: false });
+  await settle();
+  ok(!p1.state.me.onboarding.hints && !p1.state.me.onboarding.seen, 'hints back on: flag and seen tabs cleared');
+  ok(typeof p1.state.me.onboarding.tour === 'number', 'hints back on: tour flag kept');
 
   await rejects(p1.send('users/onboarding', { key: 'admin', done: true }), /onboarding|accueil/i, 'unknown key refused');
   await rejects(p1.send('users/onboarding', { done: true }), /onboarding|accueil/i, 'missing key refused');
