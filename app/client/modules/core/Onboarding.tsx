@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Modal, Toggle, cx, copyText } from '../../lib/ui.tsx';
 import { Coachmark } from './Coachmark.tsx';
+import { openInvite } from '../invites/Invites.tsx';
 import { send, TABLE } from '../../lib/net.ts';
 import { getUI, goTab, setUI, toast, useNarrow, useUI } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
@@ -73,6 +74,18 @@ export function checklistSteps(game: GameView): Step[] {
           <Button small onClick={() => copyText(link).then((ok) => toast(ok ? t('Link copied') : t('Copy failed'), ok ? 'success' : 'error'))}>
             {t('Copy')}
           </Button>
+          {!game.config.table?.demo && (
+            <Button
+              small
+              variant="primary"
+              onClick={() => {
+                setUI({ checklistOpen: false });
+                openInvite();
+              }}
+            >
+              {t('Invite with a QR code')}
+            </Button>
+          )}
         </div>
       ),
     },

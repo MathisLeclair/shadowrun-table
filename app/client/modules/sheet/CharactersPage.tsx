@@ -13,6 +13,7 @@ import type { GameProps } from '../../lib/net.ts';
 import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
 import { RunnerImportDialog, RunnerRequestsPanel, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
+import { openInvite } from '../invites/Invites.tsx';
 
 function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
   const d = derive(actor);
@@ -58,6 +59,11 @@ function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
     <div className="row ch-assign">
       <span className="faint small">{t('Player')}</span>
       <Select value={owner?.id || ''} options={[{ value: '', label: t('— nobody —') }, ...users.map((u) => ({ value: u.id, label: u.name }))]} onChange={assign} />
+      {!owner && !game.config.table?.demo && (
+        <Button small variant="ghost" title={t('A link and a QR code that log a player in with this character')} onClick={() => openInvite({ characterId: actor.id })}>
+          {t('Invite')}
+        </Button>
+      )}
     </div>
   </div>;
 }

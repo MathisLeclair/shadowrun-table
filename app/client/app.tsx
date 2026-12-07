@@ -15,7 +15,7 @@ import { PhoneNav } from './modules/core/PhoneNav.tsx';
 import { OnboardingHost, GettingStartedButton, openHelp } from './modules/core/Onboarding.tsx';
 import { POPOUT_TAB, DOCK_PANE, useLayout, usePoppedOut, putBack, sendUI } from './lib/layout-store.ts';
 import DisplayApp from './modules/display/DisplayShell.tsx';
-import type { GameView } from '../shared/types.ts';
+import type { GameView, InviteInfo } from '../shared/types.ts';
 
 import './modules/admin/admin.css'; // table picker + admin page + login extras
 import './modules/core/core.css'; // language switch, translation tools
@@ -66,6 +66,17 @@ const takeLobby = () => {
   return p;
 };
 
+/** Token of an invitation link (/t/<slug>/?invite=<token>): the login opens with its name and character filled in. */
+const INVITE: string | null = TABLE ? new URLSearchParams(location.search).get('invite') : null;
+/** Drop ?invite= from the address bar (after use, or when it can't be used). */
+const forgetInviteParam = () => {
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete('invite');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  } catch {}
+};
+
 /** Language switch before login: remembered in this browser, sent with the login. */
 function pickLangLoggedOut(l: string) {
   storeLang(l);
@@ -90,6 +101,32 @@ function Login({ onDone }: { onDone: () => void }) {
   const [err, setErr] = useState('');
   const [closed, setClosed] = useState<string | null>(null); // table unknown / archived: no login form
   const demo = !!lobby?.table?.demo; // public demo table: no GM password, no PIN, PCs can be shared
+  // Invitation link: what it fills in, or why it can't be used (the normal login stays available).
+  const [invite, setInvite] = useState<InviteInfo | null>(null);
+  const [inviteErr, setInviteErr] = useState('');
+  useEffect(() => {
+    if (!INVITE) return;
+    fetch(`/api/invite?table=${encodeURIComponent(TABLE || '')}&token=${encodeURIComponent(INVITE)}`)
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const why = errorText(data, 'Invitation not found: ask the GM for a new link');
+          forgetInviteParam();
+          // Already logged in on this browser: say why and go back to the table.
+          if (getToken()) {
+            toast(why, 'warn');
+            onDone();
+          } else setInviteErr(why);
+          return;
+        }
+        const info = data as InviteInfo;
+        setInvite(info);
+        setMode('player');
+        if (info.name) setName(info.name);
+        if (info.characterId) setCharacterId(info.characterId);
+      })
+      .catch(() => setInviteErr(t('Server unreachable')));
+  }, []);
 
   useEffect(() => {
     takeLobby().then((r) => {
@@ -108,7 +145,9 @@ function Login({ onDone }: { onDone: () => void }) {
       const body: Record<string, unknown> =
         mode === 'gm' ? { role: 'gm', password, table: TABLE } : { role: 'player', name, pin: demo ? '' : pin, characterId, table: TABLE };
       if (chosen) body.lang = chosen;
+      if (mode === 'player' && invite && INVITE) body.invite = INVITE;
       const res = await api<{ token: string }>('/api/login', { method: 'POST', body });
+      if (INVITE) forgetInviteParam();
       if (mode === 'player') lsSet('sr.lastName', name);
       if (!setToken(res.token)) toast(t('Browser storage is blocked: your session will not survive a reload'), 'warn');
       onDone();
@@ -162,6 +201,13 @@ function Login({ onDone }: { onDone: () => void }) {
             <span className="muted small">{t('Tip: open the table in a private window to play the players’ side at the same time.')}</span>
           </div>
         )}
+        {invite && (
+          <div className="login-invite">
+            <strong>{invite.characterName ? t('You are invited to play {character}', { character: invite.characterName }) : t('You are invited to this table')}</strong>
+            <span className="muted small">{demo ? null : t('Check your name and choose a PIN: it protects your access next time.')}</span>
+          </div>
+        )}
+        {inviteErr && <div className="error">{inviteErr}</div>}
         <Tabs
           tabs={[
             { id: 'player', label: t('Player') },
@@ -194,13 +240,13 @@ function Login({ onDone }: { onDone: () => void }) {
             <div className="field">
               <span className="field-label">{t('Your character')}</span>
               <div className="pc-pick">
-                {(lobby?.pcs || []).map((pc) => (
+                {(lobby?.pcs || []).filter((pc) => !invite?.characterId || pc.id === invite.characterId).map((pc) => (
                   <button
                     key={pc.id}
                     type="button"
                     className={'pc-choice' + (characterId === pc.id ? ' active' : '')}
                     disabled={!demo && !!pc.claimedBy && pc.claimedBy.toLowerCase() !== name.trim().toLowerCase()}
-                    onClick={() => setCharacterId(characterId === pc.id ? '' : pc.id)}
+                    onClick={() => !invite?.characterId && setCharacterId(characterId === pc.id ? '' : pc.id)}
                   >
                     <strong>{pc.name}</strong>
                     <span className="muted">{pc.claimedBy ? t('played by {name}', { name: pc.claimedBy }) : pc.player || t('available')}</span>
@@ -472,7 +518,8 @@ function Toasts() {
 
 function App() {
   useLang(); // re-render the whole tree on a language switch
-  const [authed, setAuthed] = useState(!!getToken());
+  // An invitation link opens the login even with a session in this browser (another player's phone, or a test).
+  const [authed, setAuthed] = useState(!!getToken() && !INVITE);
   useEffect(() => {
     if (!authed) return;
     let done = false;

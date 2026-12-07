@@ -57,6 +57,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   relations: ['server/modules/74-relations.ts', 'shared/relations.ts'],
   assistant: ['server/modules/95-assistant.ts', 'server/lib/assistant', 'client/modules/admin/AssistantAdmin.tsx'],
   display: ['server/modules/96-display.ts', 'shared/display.ts'],
+  invites: ['server/modules/97-invites.ts', 'shared/invites.ts'],
   social: ['server/modules/37-social.ts', 'shared/social.ts'],
   demolitions: ['server/modules/36-demolitions.ts', 'shared/demolitions.ts', 'client/modules/sheet/charges.tsx'],
 };
