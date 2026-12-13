@@ -28,6 +28,23 @@ Types `Template`, `CombatState`, `CombatEntry` in types.ts.
   combat, 'start'|'add'|'newTurn'|'end'); `end` is fired by `combat/end` with the fight that ends — the timed gear effects
   run in real time again, [gear-actions](gear-actions.md#timed-effects-actoreffects)), see [matrix.md](matrix.md#combat-tracker).
 
+### Seed bestiary
+
+At every boot `init` adds the templates of the pack's `bestiary/*.json` that the table does not have yet (a deleted one
+stays out: `bestiaryRemoved`). Pack templates are written in French. `bestiary/<lang>/<file>.json` holds their text in
+another language, keyed by template id; stats are not repeated (`server/lib/bestiary-lang.ts`):
+`{ [templateId]: { name?, concept?, description?, gmNotes?, npc?: { tactics?, loot? }, matrix?: { device?, programs? },
+<list>?: { [itemId]: { name?, category?, notes?, spec?, range? } } } }`, `<list>` = `skills`, `knowledge`, `weapons`,
+`armor`, `gear`, `vehicles`, `qualities`, `augmentations`, `spells`, `powers`.
+- A table whose `config.lang` has such a file gets the translated text when the template is first stored.
+- A template stored before the translation existed is translated field by field, only where the field still equals the
+  pack's French: the GM's edits stay. Idempotent.
+- Stored codes stay French whatever the language — `folder` (« Gangs », « Sécurité corpo »…) and `metatype` (« Humain »,
+  « Créature »…) are translated on display.
+- `blank` has `bestiary/en/generic.json` (all 26 generic templates; the `demo` pack builds on it). Item names come from
+  the catalog's English `name` / `category` where the item has a `catalogId`; weapon categories use the catalog's English
+  names (`Heavy Pistols`, `Assault Rifles`…), which the strikes read like the French ones.
+
 ## Behaviour
 
 - `'bestiary/spawn'` `{ templateId, mapId, x, y, count = 1, hidden? }` creates NPC actors (copy of template, new id,

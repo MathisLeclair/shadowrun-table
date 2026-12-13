@@ -4,6 +4,8 @@
 //   data/packs/blank/shop.json              no fixer deals
 //   data/packs/blank/campaign.json          empty acts/quests/sessions
 // No actors/ and no maps/: a blank table starts without PCs nor maps. Re-run after editing data/seed/bestiary/core.json.
+// bestiary/en/generic.json (English text, keyed by template / item id) is written by hand: update it when a generic
+// template's text or items change (node tools/test-bestiary-lang.ts checks it still matches the pack).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
