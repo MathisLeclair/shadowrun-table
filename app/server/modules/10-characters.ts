@@ -14,6 +14,7 @@ import { sanitizeHome } from '../../shared/home.ts';
 import { sanitizePlace } from '../../shared/city.ts';
 import { contactSheet, connectionOf, loyaltyOf, bribeCost, MAX_CONNECTION, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
+import { playerLog } from '../lib/player-log.ts';
 import { checkPayment, settleCash } from '../lib/wallet.ts';
 import { clampSticks, isCredstick, stickCredit } from '../../shared/credsticks.ts';
 import { CASH } from '../../shared/bank.ts';
@@ -2031,6 +2032,10 @@ const mod: ServerModule<ExpressApp> = {
         for (const [k, v] of Object.entries(loose(a)[list][idx])) if (v === null) delete loose(a)[list][idx][k];
         settleItem(a, list, loose(a)[list][idx], clean.equipped === true || clean.active === true, ctx.isGM);
         if (listed(LOCATED_LISTS, list) && clean.location !== undefined) noteRetrieval(ctx, a, loose(a)[list][idx], before.location);
+        if (list === 'gear' && a.type === 'pc' && clean.active !== undefined && !!clean.active !== !!before.active) {
+          // Gear switched on / off: « Player » log (GM only), see server/lib/player-log.ts.
+          playerLog(ctx, a, { i18n: { key: clean.active ? tk('{name} switches {item} on.') : tk('{name} switches {item} off.'), params: { name: a.name, item: String(before.name || '') } } });
+        }
         if (BONUS_LISTS.includes(list) && BONUS_FIELDS.some((k) => clean[k] !== undefined && clean[k] !== before[k]) && !importedItem(before)) {
           // New rating / level / choice: the stored attribute / initiative bonus follows (items whose bonus the app recorded, or that had none).
           const st: Partial<WareStats> = list === 'augmentations' ? wareCatalogItem(loose(a)[list][idx].catalogId)?.stats || {} : {};

@@ -1,4 +1,4 @@
-// Sheet tab « Résumé »: attributes, derived values, condition monitors, Edge.
+// Sheet tab « Résumé »: attributes, derived values, condition monitors, Edge, wireless icons.
 import { useState } from 'react';
 import { Button, NumberInput, Toggle, Badge } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
@@ -14,6 +14,7 @@ import { BookRef, RuleRef } from '../books/BookRef.tsx';
 import { openSocial } from '../social/common.tsx';
 import { NpcAttitude } from '../social/NpcAttitude.tsx';
 import { HealthBadges } from './HealBadges.tsx';
+import { WirelessIcons } from './WirelessIcons.tsx';
 
 const BASE_ATTRS: string[] = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'EDG'];
 
@@ -207,5 +208,6 @@ export function SummaryTab({ s }: { s: SheetCtx }) {
         {tRich(t('Before a roll: {push} (+Edge in dice, rule of six, no limit). After: {second} (reroll misses) from the roll result.'), { push: <b>{t('Push the Limit')}</b>, second: <b>{t('Second Chance')}</b> })}
       </div>
     </section>
+    <WirelessIcons s={s} />
   </div>;
 }

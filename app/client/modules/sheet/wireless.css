@@ -1,0 +1,5 @@
+/* Sheet summary « Wireless icons » (WirelessIcons.tsx). */
+.sh-wl .sh-wl-row { gap: 8px; }
+.sh-wl .sh-wl-icon { width: 1.4em; text-align: center; }
+.sh-wl .sh-wl-off { opacity: 0.55; border-style: dashed; }
+.sh-wl > .faint.small { margin-top: 6px; }

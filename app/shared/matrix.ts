@@ -832,6 +832,10 @@ export interface PanDevice {
   nameEn?: string;
   rating?: number;
   deviceRating: number;
+  /** Wireless switched off (`wirelessDevices` only: `panDevices` leaves those out). */
+  off?: boolean;
+  /** Item list on the sheet. */
+  list?: 'augmentations' | 'weapons' | 'gear';
 }
 /** The PAN master: the commlink or deck behind the persona. */
 export interface PanMaster {
@@ -1023,23 +1027,52 @@ export function rollDevices(actor: ActorLike | null | undefined, stats?: GearMat
  * weapons: the implant is the device), then electronic gear. Items with their wireless switched off are left out.
  */
 export function panDevices(actor: ActorLike | null | undefined, cat?: PanCatalog): PanDevice[] {
+  return wirelessDevices(actor, cat).filter((d) => !d.off);
+}
+
+/**
+ * Every wireless-capable device of a character but the PAN master (commlink / deck), wireless on or off (`off`), in
+ * sheet order. Those on are icons on the Matrix, slaved to the PAN (SR5 p. 233-235).
+ */
+export function wirelessDevices(actor: ActorLike | null | undefined, cat?: PanCatalog): PanDevice[] {
   const out: PanDevice[] = [];
   const rated = (it: PanItem) => (Number(it.rating) > 0 ? { rating: Number(it.rating) } : {});
+  const off = (it: PanItem) => (it.wirelessOff ? { off: true } : {});
   for (const a of ((actor?.augmentations || []) as Array<PanItem & { kind?: string; grade?: string }>)) {
-    if (!a?.id || a.kind !== 'cyberware' || a.wirelessOff || !isDigitalWare(a, cat)) continue;
-    out.push({ id: a.id, kind: 'cyberware', ...names(a), ...rated(a), deviceRating: WARE_DEVICE_RATING[a.grade || 'standard'] || AVERAGE_DEVICE_RATING });
+    if (!a?.id || a.kind !== 'cyberware' || !isDigitalWare(a, cat)) continue;
+    out.push({ id: a.id, kind: 'cyberware', list: 'augmentations', ...names(a), ...rated(a), deviceRating: WARE_DEVICE_RATING[a.grade || 'standard'] || AVERAGE_DEVICE_RATING, ...off(a) });
   }
   for (const w of ((actor?.weapons || []) as Array<PanItem & { kind?: string; augId?: string; accessories?: unknown[] }>)) {
-    if (!w?.id || w.kind !== 'ranged' || w.augId || w.wirelessOff || !isSmartWeapon(w, cat)) continue;
-    out.push({ id: w.id, kind: 'weapon', ...names(w), deviceRating: AVERAGE_DEVICE_RATING });
+    if (!w?.id || w.kind !== 'ranged' || w.augId || !isSmartWeapon(w, cat)) continue;
+    out.push({ id: w.id, kind: 'weapon', list: 'weapons', ...names(w), deviceRating: AVERAGE_DEVICE_RATING, ...off(w) });
   }
   // Electronics: their Rating is their Device Rating (SR5 p. 438), else « Average ».
   for (const g of ((actor?.gear || []) as PanItem[])) {
-    if (!g?.id || g.wirelessOff || !isDigitalGear(g, cat)) continue;
-    out.push({ id: g.id, kind: 'gear', ...names(g), ...rated(g), deviceRating: Number(g.rating) > 0 ? Math.min(6, Number(g.rating)) : AVERAGE_DEVICE_RATING });
+    if (!g?.id || !isDigitalGear(g, cat)) continue;
+    out.push({ id: g.id, kind: 'gear', list: 'gear', ...names(g), ...rated(g), deviceRating: Number(g.rating) > 0 ? Math.min(6, Number(g.rating)) : AVERAGE_DEVICE_RATING, ...off(g) });
   }
   return out;
 }
+
+const DNI_WARE_RE = /\b(datajack|control rig|commlink|cyberdeck|neural interface)\b/i;
+const DNI_GEAR_RE = /\btrodes\b/i;
+/**
+ * Direct neural interface (SR5 p. 222): trodes, a datajack, an implanted commlink or deck, a control rig (« like getting a
+ * free datajack », p. 452), or being in VR. Switching a device through DNI is a Free Action instead of a Simple one.
+ */
+export function hasDni(actor: ActorLike | null | undefined, persona?: { online?: boolean | null; mode?: MatrixMode | null } | null): boolean {
+  if (!actor) return false;
+  if (persona?.online && (persona.mode === 'cold' || persona.mode === 'hot')) return true;
+  if (((actor.augmentations || []) as PanItem[]).some((a) => itemNames(a).some((n) => DNI_WARE_RE.test(n)))) return true;
+  return ((actor.gear || []) as PanItem[]).some((g) => itemNames(g).some((n) => DNI_GEAR_RE.test(n)));
+}
+
+/**
+ * Switching wireless on or off, one device or all of them at once (SR5 p. 421; Change Device Mode p. 164): a Free Action
+ * through a direct neural interface, else a Simple Action (a button or a commlink command).
+ */
+export const wirelessSwitchAction = (actor: ActorLike | null | undefined, persona?: { online?: boolean | null; mode?: MatrixMode | null } | null): 'free' | 'simple' =>
+  (hasDni(actor, persona) ? 'free' : 'simple');
 
 /** A slaved device's rating for each part of a test: its own or its master's, whichever is higher (SR5 p. 233). Devices have no Attack / Sleaze. */
 export function panDeviceRating(device: { deviceRating: number }, master: PanMaster | null, k: AsdfKey | 'device'): number {

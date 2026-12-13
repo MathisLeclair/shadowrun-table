@@ -824,5 +824,12 @@
   "Online without AR: switch to AR or VR to hack": "En ligne sans RA : passez en RA ou en RV pour pirater",
   "Grid": "Grille",
   "Cell": "Case",
-  "Full defense (LOG)": "Défense totale (LOG)"
+  "Full defense (LOG)": "Défense totale (LOG)",
+  "Wireless back on (all devices)": "Sans fil rallumé (tous les appareils)",
+  "Wireless off (all devices)": "Sans fil coupé (tous les appareils)",
+  "{name} switches the wireless of {item} on ({action}).": "{name} active le sans fil de {item} ({action}).",
+  "{name} switches the wireless of {item} off ({action}).": "{name} coupe le sans fil de {item} ({action}).",
+  "{name} switches the wireless of all their devices back on: {items} ({action}).": "{name} rallume le sans fil de tous ses appareils : {items} ({action}).",
+  "{name} switches the wireless of all their devices off, commlink kept: {items} ({action}).": "{name} coupe le sans fil de tous ses appareils, commlink gardé : {items} ({action}).",
+  "This item has no wireless": "Cet objet n’a pas de sans fil"
 }

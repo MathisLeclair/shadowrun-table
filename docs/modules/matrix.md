@@ -104,6 +104,22 @@ devices with marks, state and Hack on the Fly / Control Device / Data Spike butt
 as `pan:<actorId>:<itemId>` targets (🔫 smart weapon, 📟 electronics, ⚙ cyberware). Augmentations, weapons and gear
 have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PAN. The GM's Deckers view lists hacked PAN devices with a Repair button (`matrix/panReset`).
 
+### Wireless icons (sheet summary)
+`client/modules/sheet/WirelessIcons.tsx`, last section of the sheet's Summary: the commlink / deck (persona, PAN master)
+and every device of `wirelessDevices(actor)` (shared: `panDevices` plus the switched-off ones, `off: true`, with their
+`list`).
+- Owner or GM: a toggle per device (`matrix/wireless`), « Devices off (keep commlink) » and « All back on »
+  (`matrix/wirelessAll`). The commlink / deck is never switched there: the ladder's Off and 🔇 stay the way to go dark.
+- Cost (SR5 p. 421, Change Device Mode p. 164): `wirelessSwitchAction` = a Free Action through a direct neural
+  interface (`hasDni`: trodes, datajack, implanted commlink / deck, control rig, or VR; SR5 p. 222, 452), else a Simple
+  Action; one action switches one device or all of them. Recorded on the combat tracker (`recordAction`).
+- Another player sees `view.matrix.panStatus[actorId]` (`PanVisibility`, computed in the filter): `online` (icons
+  shown), `silent` (running silent, spotted by one of their characters: `silentSpotted`, a scan or a mark on the persona /
+  a PAN device — spotting lasts until that persona jacks out, SR5 p. 235), `unspotted` (« Running silent: not spotted »,
+  no icon) or `offline` (no icon). Seeing a runner physically does not spot their icons. The section hides the icons; the
+  teammate's gear is still on their read-only sheet.
+- Every switch is a « Player » log line (GM only, [dice](dice.md#player-log)).
+
 ### Nearby icons and grid devices
 - `nearbyIcons` (shared) lists the icons within 100 m of a character's token. Players get theirs in `persona.nearby`
   (+ `nearbyOffMap`) when `autoSpot` is on; the GM's cockpit computes them. The cockpit's « Nearby (100 m) » panel has
@@ -129,7 +145,9 @@ have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PA
   unloadProgram {name}|configureAgent {rating, name}|agentLoad {loaded}|agentAssist {actorId, actionId}|agentAct
   {actorId, actionId, targetId…}|action {actorId, actionId, targetId?, marks?, assistFromAgent?, fileOp?, edge?, …}|
   setFullDefense|forgetScan {actorId, targetId}|setPan {actorId, mode: 'online'|'silent'|'offline'}` (characters;
-  NPCs: their sheet). `connect {mode: 'on'|'ar'|'cold'|'hot'}` steps up the ladder (from Off the PAN comes back),
+  NPCs: their sheet). `connect`, `disconnect` and `setPan` of a character are « Player » log lines (GM only).
+- Owner or GM, no Matrix device needed: `matrix/wireless {actorId, list, itemId, on}` (one device) and
+  `matrix/wirelessAll {actorId, on}` (every device but the commlink / deck) → `{ on, changed }`, see « Wireless icons ». `connect {mode: 'on'|'ar'|'cold'|'hot'}` steps up the ladder (from Off the PAN comes back),
   `disconnect` / `setPan offline` = Off; `connect`, `disconnect` and `setPan` accept a commlink that is only in the gear
   (`ownPresence`). Commlinks: VR only with a sim module, no Attack / Sleaze actions, no hacking programs
   ([rules/matrix.md](../rules/matrix.md#commlinks)).
@@ -148,4 +166,5 @@ have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PA
 Only their own personas; hosts only when `visible`, when inside, or with a mark on them; rating, IC ratings, files and
 devices only once revealed to one of their deckers (`known` / `perceivedBy`), IC types when inside, file contents never
 listed, GM notes/spider stripped; their own pending reveals without options; no `pans`; with `autoSpot`, `nearby` on
-their personas; `gridDevices`: only the spotted / marked / nearby ones, without position, owner or notes.
+their personas; `gridDevices`: only the spotted / marked / nearby ones, without position, owner or notes; `panStatus`:
+the other characters' PANs as their characters see them.
