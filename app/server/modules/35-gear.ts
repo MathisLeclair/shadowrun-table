@@ -18,6 +18,7 @@ import { isBleedingOut } from '../../shared/healing.ts';
 import { attr } from '../../shared/sr5.ts';
 import { wirelessActive } from '../../shared/matrix.ts';
 import { advanceEffects, daysNow, endEffect, pauseEffects, resumeEffects, runningDrug, shiftEffects, startEffect, sweepEffects, tickCombatTurn } from '../lib/gear-effects.ts';
+import { playerLogTag } from '../lib/player-log.ts';
 import { downtimeHooks } from '../lib/downtime.ts';
 import { timeHooks } from '../lib/clock.ts';
 import { combatHooks } from './30-combat.ts';
@@ -406,7 +407,9 @@ function applyUse(u: GearUseContext, handler: GearHandler): GearUseResult {
   const key = other
     ? res.message ? tk('{actor} uses {item} on {target}: {result}') : tk('{actor} uses {item} on {target}')
     : res.message ? tk('{actor} uses {item}: {result}') : tk('{actor} uses {item}');
-  ctx.log({ kind: inFight ? 'combat' : 'system', userId: ctx.user.id, author: a.name, i18n: { key, params }, gmOnly: hiddenNpc(ctx, a, map) || undefined });
+  // A character switching a device on / off: « Player » log (GM only, server/lib/player-log.ts).
+  const tag = handler === deviceHandler ? playerLogTag(a) : {};
+  ctx.log({ kind: inFight ? 'combat' : 'system', userId: ctx.user.id, author: a.name, i18n: { key, params }, gmOnly: hiddenNpc(ctx, a, map) || undefined, ...tag });
   return res;
 }
 

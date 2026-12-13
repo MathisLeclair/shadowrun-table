@@ -175,6 +175,11 @@ export interface TableMeta {
 // =====================================================================================================================
 
 export type LogKind = 'chat' | 'whisper' | 'roll' | 'system' | 'combat' | 'shop' | 'training' | 'matrix' | 'magic';
+/**
+ * Log categories across kinds. 'player': a character's own state switches (wireless, PAN mode, Matrix connection, gear
+ * on / off), GM only and out of « All », so a player cannot switch and claim it was so all along (server/lib/player-log.ts).
+ */
+export type LogCategory = 'player';
 
 /** One line of `state.log` (max 600). Display with `logText(entry)`. */
 export interface LogEntry {
@@ -193,6 +198,8 @@ export interface LogEntry {
   to?: UserId[];
   /** Hidden from players. */
   gmOnly?: boolean;
+  /** GM « Player » filter of Log & dice (always gmOnly). */
+  category?: LogCategory;
   roll?: RollRecord;
   /** Matrix entries (kind 'matrix'). */
   matrix?: MatrixLogInfo;
@@ -3773,7 +3780,15 @@ export interface MatrixView {
   reveals?: Record<string, MatrixReveal>;
   /** GM: every grid device; players: the ones their characters spotted or see nearby. */
   gridDevices?: Record<string, GridDevice | GridDeviceView>;
+  /** Players: what their characters see of the other characters' PANs (sheet summary « Wireless icons »). */
+  panStatus?: Record<ActorId, PanVisibility>;
 }
+
+/**
+ * Another character's PAN seen from a player's characters: online (spotted within 100 m, SR5 p. 235), running silent and
+ * spotted by one of them (Matrix Perception, a scan or a mark), running silent and not spotted, or offline (no icon).
+ */
+export type PanVisibility = 'online' | 'silent' | 'unspotted' | 'offline';
 
 // =====================================================================================================================
 // Magic — owner: 47-magic.ts, rules shared/magic.ts (design: docs/design/magic.md)

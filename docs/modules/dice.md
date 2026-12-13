@@ -92,7 +92,15 @@ button (`RollDramaPicker`) next to the 🎲 one: click cycles the mode, right-cl
 ## Log dock
 
 `client/modules/sheet/LogDock.tsx`. The server keeps up to 600 entries; the dock renders the last 150 of the current
-filter (All / Rolls / Messages) and a « Show older » button adds 150 at a time, keeping the entries in view still
+filter (All / Rolls / Messages / Player) and a « Show older » button adds 150 at a time, keeping the entries in view still
 (#170). Each entry is a `memo` that renders again only when its entry, `users`, `me` or the actors it shows (roller,
 author's and recipients' first characters; `social`/`stealth` slices for those result lines) change, which the
 shared state (`lib/share.ts`) makes an identity check: a new chat line renders one entry, not 600.
+
+### Player log
+
+`LogEntry.category: 'player'` (always `gmOnly`): a character's own state switches — wireless on / off
+(`matrix/wireless|wirelessAll`), PAN mode (`matrix/setPan`), Matrix connection (`matrix/connect|disconnect`), gear on / off
+(`actor/updateItem` `active`, and the « Switch on / off » gear actions). `server/lib/player-log.ts`: `playerLog(ctx, actor,
+entry)` and `playerLogTag(actor)` (PCs only; NPCs keep their usual lines). The GM's « Player » filter shows them; « All »
+leaves them out, players never get them. The point: a player cannot switch and claim it was so all along.

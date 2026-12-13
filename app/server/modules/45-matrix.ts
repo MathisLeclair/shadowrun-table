@@ -11,7 +11,7 @@ import {
   personaDefensePool, programId, convergenceAt, hasMatrixQuality, biofeedbackDice, programSlots, programSum, availablePrograms, detectAgents, matrixMonitor,
   matrixInitiative, dumpshock, hostAttributes, defaultIcFor, icAttackPool, skillRating, loadedProgramIds,
   OS_TICK_MS, DEVICE_LINK_KINDS, DEVICE_CMD_LABELS, deviceWorks, jamNoise, type MatrixActionDef, type MatrixTargetKind,
-  panMaster, panDevices, panDefensePool, panDeviceRating, type PanDevice, type PanMaster, type PanCatalog, type PanCatalogEntry,
+  panMaster, panDevices, wirelessDevices, wirelessSwitchAction, panDefensePool, panDeviceRating, type PanDevice, type PanMaster, type PanCatalog, type PanCatalogEntry,
   SEARCH_LEVELS, searchLevel, searchMinutes, panMode, isHackingProgram, allowedModes, connectionOf, nearbyIcons, type NearbyIcon,
 } from '../../shared/matrix.ts';
 import { uid, deepClone, slug } from '../../shared/util.ts';
@@ -29,9 +29,10 @@ import notesModule from './75-notes.ts';
 import campaignModule from './70-campaign.ts';
 import type {
   ActionContext, ActionDef, Actor, ActorId, AsdfKey, BiName, GameMap, GridDevice, GridDeviceView, NearbyIconView, MatrixScan, MatrixReveal, RevealOption, HostKnowledge, EmitTarget, GameView, Host, HostDevice, HostFile, HostIc, I18nMessage, I18nParams, IcType,
-  MatrixMark, MatrixMarkOnMe, MatrixMode, MatrixState, NewLogEntry, Persona, PersonaFile, PlayerHostView, ServerModule, SessionUser, SfxId, TableState, UserId,
+  MatrixMark, MatrixMarkOnMe, MatrixMode, MatrixState, NewLogEntry, PanVisibility, Persona, PersonaFile, PlayerHostView, ServerModule, SessionUser, SfxId, TableState, UserId,
 } from '../../shared/types.ts';
 import { gearMatrixStats } from '../lib/gear-stats.ts';
+import { playerLog, playerLogTag } from '../lib/player-log.ts';
 
 /** Dynamic data read field by field (rules data of shared/matrix.js, GM patches, map objects). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1884,6 +1885,34 @@ const wrap = <P>(handler: Handler<P>) => (ctx: ActionContext, p: P) => {
 const any = <P>(handler: Handler<P>): ActionDef => ({ role: 'any', handler: wrap(handler) as ActionDef['handler'] });
 const gm = <P>(handler: Handler<P>): ActionDef => ({ role: 'gm', handler: wrap(handler) as ActionDef['handler'] });
 
+const ACTION_TYPE_LABELS = { free: tk('Free Action'), simple: tk('Simple Action') } as const;
+
+/**
+ * Devices whose wireless a character can switch: the catalog's reading (server) plus the sheet's (the client lists them
+ * without the catalog), so a device the summary shows can always be switched.
+ */
+function switchableDevices(actor: Actor): PanDevice[] {
+  const out = wirelessDevices(actor, panCatalog);
+  for (const d of wirelessDevices(actor)) if (!out.some((x) => x.list === d.list && x.id === d.id)) out.push(d);
+  return out;
+}
+
+/** Writes a device's wireless switch on its sheet item. */
+function setWireless(actor: Actor, dev: PanDevice, on: boolean): void {
+  const it = ((actor as unknown as Loose)[dev.list || 'gear'] as Loose[] | undefined)?.find((x) => x?.id === dev.id);
+  if (!it) return;
+  if (on) delete it.wirelessOff;
+  else it.wirelessOff = true;
+}
+
+/** Records the switch on the combat tracker (one action for one device or for all of them) and returns its type. */
+function switchWireless(ctx: ActionContext, actor: Actor, n: number, on: boolean): 'free' | 'simple' {
+  const type = wirelessSwitchAction(actor, ctx.state.matrix?.personas?.[actor.id]);
+  const label = n > 1 ? (on ? tk('Wireless back on (all devices)') : tk('Wireless off (all devices)')) : on ? tk('Wireless on') : tk('Wireless off');
+  recordAction(ctx, { actorId: actor.id }, { type, label: { t: label }, auto: true });
+  return type;
+}
+
 // Rolls written to the log carry no roll.actorId on purpose: the LogDock would offer « 2ᵉ chance » (dice/secondChance
 // only handles kind 'roll'); the actor is in entry.matrix.actorId.
 const actions: Record<string, ActionDef> = {
@@ -1911,7 +1940,7 @@ const actions: Record<string, ActionDef> = {
     const ini = matrixInitiative(actor, persona, mode, actorModifiers(actor));
     if (was !== mode) {
       const params = { name: actor.name, mode: { t: MODE_LABELS[mode as MatrixMode] }, ini: ini.text };
-      mlog(ctx, { author: actor.name, msgs: [was ? { t: '{name} switches to {mode} (initiative {ini}).', params } : { t: '{name} connects to the Matrix in {mode} (initiative {ini}).', params }], matrix: { event: 'connect', actorId, mode } });
+      mlog(ctx, { author: actor.name, msgs: [was ? { t: '{name} switches to {mode} (initiative {ini}).', params } : { t: '{name} connects to the Matrix in {mode} (initiative {ini}).', params }], matrix: { event: 'connect', actorId, mode }, ...playerLogTag(actor) });
     }
     return { mode, initiative: ini };
   }),
@@ -1924,7 +1953,7 @@ const actions: Record<string, ActionDef> = {
     if (!forced && persona.linkLocked) ctx.fail('Link-lock: use the “Jack Out” action to try to break it');
     const out = goOffline(ctx, actor, persona, { dumped: forced });
     const head = forced ? { t: '{name} is booted out of the Matrix.', params: { name: actor.name } } : { t: '{name} jacks out of the Matrix.', params: { name: actor.name } };
-    mlog(ctx, { author: actor.name, msgs: [head, ...out], matrix: { event: 'disconnect', actorId } });
+    mlog(ctx, { author: actor.name, msgs: [head, ...out], matrix: { event: 'disconnect', actorId }, ...playerLogTag(actor) });
     if (forced) sfx(ctx, 'matrix-glitch', [...ownersOf(ctx.state, actorId as ActorId), 'gm']);
     return { online: false, outcomes: out.map(fr), msgs: out };
   }),
@@ -1951,9 +1980,43 @@ const actions: Record<string, ActionDef> = {
       persona.mode = 'on';
     }
     const label = { online: tk('online'), silent: tk('running silent'), offline: tk('offline (wireless off)') }[mode];
-    mlog(ctx, { author: actor.name, msgs: [{ t: '{name}’s PAN is now {mode}.', params: { name: actor.name, mode: { t: label } } }, ...msgs], matrix: { event: 'pan', actorId, mode } });
+    mlog(ctx, { author: actor.name, msgs: [{ t: '{name}’s PAN is now {mode}.', params: { name: actor.name, mode: { t: label } } }, ...msgs], matrix: { event: 'pan', actorId, mode }, ...playerLogTag(actor) });
     recordAction(ctx, { actorId: actor.id }, { type: 'simple', label: { t: tk('Switch PAN mode: {mode}'), params: { mode: { t: label } } }, auto: true });
     return { pan: mode };
+  }),
+
+  // { actorId, list: 'augmentations'|'weapons'|'gear', itemId, on } — one device's wireless (SR5 p. 421). Owner or GM.
+  // A Free Action through DNI, else a Simple Action (hasDni). Logged under « Player » (GM only).
+  'matrix/wireless': any((ctx: ActionContext, { actorId, list, itemId, on }: ActorPayload & { list?: string; itemId?: string; on?: boolean } = {}) => {
+    const actor = getActor(ctx, actorId);
+    if (!ctx.owns(actor.id)) ctx.fail('This character is not yours');
+    const dev = switchableDevices(actor).find((d) => d.list === list && d.id === itemId);
+    if (!dev) ctx.fail('This item has no wireless');
+    const want = !!on;
+    if (!dev.off === want) return { on: want, changed: 0 };
+    setWireless(actor, dev, want);
+    const type = switchWireless(ctx, actor, 1, want);
+    playerLog(ctx, actor, { i18n: { key: want ? tk('{name} switches the wireless of {item} on ({action}).') : tk('{name} switches the wireless of {item} off ({action}).'), params: { name: actor.name, item: dev.name, action: { t: ACTION_TYPE_LABELS[type] } } } });
+    return { on: want, changed: 1 };
+  }),
+
+  // { actorId, on } — every wireless device at once (SR5 p. 421), the commlink / deck aside: off keeps the Matrix
+  // connection (the persona's own Off / Silent switches stay on the ladder), on switches them all back on.
+  'matrix/wirelessAll': any((ctx: ActionContext, { actorId, on }: ActorPayload & { on?: boolean } = {}) => {
+    const actor = getActor(ctx, actorId);
+    if (!ctx.owns(actor.id)) ctx.fail('This character is not yours');
+    const want = !!on;
+    const devs = switchableDevices(actor).filter((d) => !d.off !== want);
+    if (!devs.length) return { on: want, changed: 0 };
+    for (const d of devs) setWireless(actor, d, want);
+    const type = switchWireless(ctx, actor, devs.length, want);
+    playerLog(ctx, actor, {
+      i18n: {
+        key: want ? tk('{name} switches the wireless of all their devices back on: {items} ({action}).') : tk('{name} switches the wireless of all their devices off, commlink kept: {items} ({action}).'),
+        params: { name: actor.name, items: devs.map((d) => d.name).join(', '), action: { t: ACTION_TYPE_LABELS[type] } },
+      },
+    });
+    return { on: want, changed: devs.length };
   }),
 
   // { actorId, swap: [a, b] } or { actorId, asdf: { attack: 'sleaze', … } } — cyberdecks only (Free Action).
@@ -2599,6 +2662,24 @@ const mod: ServerModule = {
       }
     }
     delete m.pans;
+    // Other characters' PANs as these characters see them (sheet summary « Wireless icons »): online icons are spotted
+    // (SR5 p. 235: within 100 m, distance left to the table); a silent PAN only once one of them spotted it — Matrix
+    // Perception (silentSpotted), a scan or a mark — and until that persona jacks out; offline, no icon at all.
+    const panStatus: Record<ActorId, PanVisibility> = {};
+    for (const a of Object.values(view.actors || {})) {
+      if (!a || a.type !== 'pc' || own.includes(a.id)) continue;
+      const target = full.actors?.[a.id];
+      if (!target || !hasDevice(target)) continue;
+      const persona = full.matrix?.personas?.[a.id] ?? null;
+      if (connectionOf(target, persona, true) === 'off') panStatus[a.id] = 'offline';
+      else if (panMode(target, persona) !== 'silent') panStatus[a.id] = 'online';
+      else {
+        const spotted = Object.values(personas).some((p) => (p.silentSpotted || []).includes(a.id) || !!p.scans?.[a.id]
+          || (p.marks || []).some((x) => x.count > 0 && (x.targetId === `persona:${a.id}` || x.targetId.startsWith(`pan:${a.id}:`))));
+        panStatus[a.id] = spotted ? 'silent' : 'unspotted';
+      }
+    }
+    m.panStatus = panStatus;
     // Icons within 100 m (setting autoSpot): characters' PANs and grid devices that are not running silent.
     const auto = !!full.matrix?.settings?.autoSpot;
     const near = new Map<string, NearbyIcon[]>();

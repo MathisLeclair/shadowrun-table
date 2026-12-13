@@ -261,7 +261,10 @@ export default function LogDock({ game }: GameProps) {
   const [rollActorId, setRollActorId] = useState(gm ? '' : myActors[0]?.id || '');
   const effectiveRollActor = actorOptions.some((a) => a.id === rollActorId) ? rollActorId : gm ? '' : myActors[0]?.id || '';
 
-  const filtered = log.filter((e) => (filter === 'rolls' ? e.kind === 'roll' : filter === 'chat' ? e.kind === 'chat' || e.kind === 'whisper' : true));
+  // « Player » (GM): the characters' own state switches (wireless, PAN, connection, gear on / off), kept out of « All ».
+  const filter_ = filter === 'player' && !gm ? 'all' : filter;
+  const filtered = log.filter((e) => (filter_ === 'player' ? e.category === 'player' : e.category === 'player' ? false
+    : filter_ === 'rolls' ? e.kind === 'roll' : filter_ === 'chat' ? e.kind === 'chat' || e.kind === 'whisper' : true));
   // Only the last entries are in the page (#170); « Show older » adds a page at a time. The filter applies first.
   const [shown, setShown] = useState(LOG_PAGE);
   const entries = filtered.length > shown ? filtered.slice(-shown) : filtered;
@@ -297,7 +300,8 @@ export default function LogDock({ game }: GameProps) {
     if (!logFocus) return;
     setUI({ logFocus: null });
     focusId.current = logFocus.id;
-    if (filter !== 'all') setFilter('all'); // the filter effect below applies it
+    const want = log.find((e) => e.id === logFocus.id)?.category === 'player' ? 'player' : 'all';
+    if (filter !== want) setFilter(want); // the filter effect below applies it
     else applyFocus();
   }, [logFocus?.nonce]);
   useEffect(() => {
@@ -398,7 +402,7 @@ export default function LogDock({ game }: GameProps) {
 
   return <div className="ld">
     <div className="ld-bar">
-      {[['all', tk('everything::All')], ['rolls', tk('Rolls')], ['chat', tk('Messages')]].map(([id, l]) => <button key={id} type="button" className={'ld-filter' + (filter === id ? ' on' : '')} onClick={() => setF(id)}>{t(l)}</button>)}
+      {[['all', tk('everything::All')], ['rolls', tk('Rolls')], ['chat', tk('Messages')], ...(gm ? [['player', tk('logfilter::Player')]] : [])].map(([id, l]) => <button key={id} type="button" className={'ld-filter' + (filter_ === id ? ' on' : '') + (id === 'player' ? ' ld-filter-player' : '')} title={id === 'player' ? t('Characters’ own switches (wireless, PAN, Matrix connection, gear on / off). GM only, not in « All ».') : undefined} onClick={() => setF(id)}>{t(l)}</button>)}
       <span className="grow" />
       <Dice3dPicker />
       <RollDramaPicker />
