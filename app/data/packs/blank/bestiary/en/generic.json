@@ -1,0 +1,1308 @@
+{
+  "tpl_crimson_ganger": {
+    "name": "Crimson Crush ganger",
+    "concept": "Crimson Crush gang biker",
+    "description": "Biker gang. Basic muscle, in packs of 4-6 around a **Sarge**.",
+    "npc": {
+      "tactics": "- Charges on bikes, circles, intimidates before striking.\n- Flees if the Sarge goes down or half the pack is down."
+    },
+    "skills": {
+      "clubs": {
+        "name": "Clubs"
+      },
+      "blades": {
+        "name": "Blades"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "pistols": {
+        "name": "Pistols"
+      }
+    },
+    "weapons": {
+      "fvtt_cyPMQFpcvvdUweO5": {
+        "category": "Light Pistols"
+      },
+      "fvtt_MQmKl5r9rL1zNgUB": {
+        "name": "Club",
+        "category": "Clubs"
+      },
+      "fvtt_YzuWCfxVzlzSu3Ab": {
+        "name": "Knife",
+        "category": "Blades"
+      },
+      "fvtt_1jjY0I76ku2MQl4K": {
+        "name": "Unarmed",
+        "category": "Unarmed",
+        "notes": "Accuracy = Physical limit"
+      }
+    },
+    "armor": {
+      "fvtt_9hPzEXLJ1fReBFmp": {
+        "name": "Armor Vest"
+      }
+    },
+    "gear": {
+      "g13": {
+        "category": "Gear"
+      },
+      "g14": {
+        "name": "Gang colors (red jacket)",
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_crimson_sarge": {
+    "name": "Crimson Crush Sarge",
+    "concept": "Crimson Crush gang lieutenant",
+    "description": "Scar-covered ork pack leader. Rules his gangers through fear.",
+    "npc": {
+      "tactics": "- Hangs back, shotgun in hand, barking orders.\n- If he goes down, the pack scatters.\n- Open to a deal if offered respect… and nuyen."
+    },
+    "skills": {
+      "clubs": {
+        "name": "Clubs"
+      },
+      "blades": {
+        "name": "Blades"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "etiquette": {
+        "name": "Etiquette"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "longarms": {
+        "name": "Longarms"
+      }
+    },
+    "weapons": {
+      "fvtt_dghXd8EGBeoc7bQ8": {
+        "name": "Knife",
+        "category": "Blades"
+      },
+      "fvtt_qLJpkb89FjwVxc8a": {
+        "category": "Light Pistols"
+      },
+      "fvtt_qW9pxydMn0CuEZGs": {
+        "name": "Defiance T-250",
+        "category": "Shotguns",
+        "notes": "Heavy pistol range"
+      }
+    },
+    "armor": {
+      "fvtt_eLp0t8e05DpwUOsb": {
+        "name": "Armor Jacket"
+      }
+    },
+    "gear": {
+      "g15": {
+        "category": "Gear"
+      }
+    },
+    "qualities": {
+      "fvtt_lHSEpIEaswbaPKuB": {
+        "name": "Toughness"
+      }
+    },
+    "augmentations": {
+      "fvtt_LTxxbWyTPWVHPIAf": {
+        "name": "Spurs",
+        "notes": "Not installed (Foundry)"
+      }
+    }
+  },
+  "tpl_street_thug": {
+    "name": "Street thug",
+    "concept": "Small-time muscle (PR 1)",
+    "description": "Street-corner punk, extortionist or cheap hired muscle.",
+    "npc": {
+      "tactics": "Brave in a group, cowardly alone. Flees at the first death or the first serious wound."
+    },
+    "skills": {
+      "clubs": {
+        "name": "Clubs"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "pistols": {
+        "name": "Pistols"
+      }
+    },
+    "weapons": {
+      "w16": {
+        "name": "Bat / club",
+        "category": "Clubs"
+      },
+      "w17": {
+        "category": "Holdouts"
+      },
+      "w18": {
+        "name": "Unarmed",
+        "category": "Unarmed",
+        "notes": "Accuracy = Physical limit"
+      }
+    },
+    "armor": {
+      "a9": {
+        "name": "Armor clothing"
+      }
+    },
+    "gear": {
+      "g16": {
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_street_ganger": {
+    "name": "Street ganger",
+    "concept": "Armed gang member (PR 2)",
+    "description": "Neighborhood ganger, defends their turf and their business.",
+    "npc": {
+      "tactics": "Sloppy covering fire, tries to flank. Breaks off when the leader goes down."
+    },
+    "skills": {
+      "blades": {
+        "name": "Blades"
+      },
+      "clubs": {
+        "name": "Clubs"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "automatics": {
+        "name": "Automatics"
+      },
+      "running": {
+        "name": "Running"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "w19": {
+        "category": "Machine Pistols"
+      },
+      "w20": {
+        "name": "Knife",
+        "category": "Blades"
+      },
+      "w21": {
+        "name": "Unarmed",
+        "category": "Unarmed",
+        "notes": "Accuracy = Physical limit"
+      }
+    },
+    "armor": {
+      "a10": {
+        "name": "Armor clothing"
+      }
+    },
+    "gear": {
+      "g17": {
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_halloweener": {
+    "name": "Halloweener ganger",
+    "concept": "Ganger in Halloweeners make-up (PR 1)",
+    "description": "Pumpkin-painted face, orange and black colors. Unpredictable, loves fire and a show.",
+    "npc": {
+      "tactics": "Noisy ambushes, the odd Molotov cocktail. Flees if the target really fights back."
+    },
+    "skills": {
+      "blades": {
+        "name": "Blades"
+      },
+      "clubs": {
+        "name": "Clubs"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "running": {
+        "name": "Running"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "w22": {
+        "name": "Knife",
+        "category": "Blades"
+      },
+      "w23": {
+        "name": "Spiked bat",
+        "category": "Clubs"
+      },
+      "w24": {
+        "category": "Light Pistols"
+      },
+      "w25": {
+        "name": "Unarmed",
+        "category": "Unarmed",
+        "notes": "Accuracy = Physical limit"
+      }
+    },
+    "armor": {
+      "a11": {
+        "name": "Armor clothing"
+      }
+    },
+    "gear": {
+      "g18": {
+        "name": "Pumpkin make-up / mask",
+        "category": "Gear"
+      },
+      "g19": {
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_corpsec_human_r3": {
+    "name": "Corporate security, human R3",
+    "concept": "Corporate security officer",
+    "description": "Hospital or office security, or a low-end bodyguard.\n\nOne officer in three carries a **Colt Cobra TZ-120** (7P, SA/BF/FA, RC 2) instead of the pistol.",
+    "npc": {
+      "tactics": "- Raises the alarm first, shoots second.\n- Takes cover and waits for backup (5 to 10 min).\n- Won't die for a paycheck: surrenders to a clearly superior force."
+    },
+    "skills": {
+      "pistols": {
+        "name": "Pistols"
+      },
+      "automatics": {
+        "name": "Automatics"
+      },
+      "running": {
+        "name": "Running"
+      }
+    },
+    "weapons": {
+      "fvtt_5tJ3ExvNvDzp72Ar": {
+        "category": "Submachine Guns"
+      },
+      "fvtt_q5MSMM1B99HAYlG1": {
+        "category": "Light Pistols"
+      }
+    },
+    "armor": {
+      "fvtt_XICh0otMxiWFDLoO": {
+        "name": "Armor Jacket"
+      },
+      "fvtt_HCj4nUq0xRU9GP0J": {
+        "name": "Armor Vest"
+      }
+    },
+    "gear": {
+      "g20": {
+        "category": "Gear"
+      },
+      "g21": {
+        "name": "Plastic restraints",
+        "category": "Gear"
+      },
+      "g22": {
+        "name": "Flashlight",
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_corpsec_troll_r3": {
+    "name": "Corporate security, troll R3",
+    "concept": "Corporate security heavy",
+    "description": "A wall of muscle in uniform. Mostly there to impress… and to soak damage.",
+    "npc": {
+      "tactics": "Closes to melee to block a corridor or a door, shields their human colleagues."
+    },
+    "skills": {
+      "pistols": {
+        "name": "Pistols"
+      },
+      "automatics": {
+        "name": "Automatics"
+      },
+      "clubs": {
+        "name": "Clubs"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "fvtt_bbTT0fHDck0TSY2v": {
+        "category": "Submachine Guns"
+      },
+      "fvtt_EzbxorVIeSPlwJX8": {
+        "category": "Light Pistols"
+      }
+    },
+    "armor": {
+      "fvtt_z7CRWcdlATG7joee": {
+        "name": "Full Body Armor"
+      }
+    },
+    "gear": {
+      "g23": {
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_corpsec_r4": {
+    "name": "Corporate security R4",
+    "concept": "Corporate response team",
+    "description": "Rapid response team of an A-rated corp. Well equipped, coordinated by commlink.",
+    "npc": {
+      "tactics": "- Moves in pairs, suppressive fire then flash-bang.\n- Falls back to a fortified position if it loses half the team."
+    },
+    "skills": {
+      "automatics": {
+        "name": "Automatics"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "clubs": {
+        "name": "Clubs"
+      },
+      "running": {
+        "name": "Running"
+      }
+    },
+    "weapons": {
+      "fvtt_kl7iTUQgd1i7e5vj": {
+        "category": "Submachine Guns"
+      },
+      "fvtt_GIqk1FsNgfE89FVG": {
+        "category": "Light Pistols"
+      }
+    },
+    "armor": {
+      "fvtt_QriiZlwdCyljMx3q": {
+        "name": "Armor Jacket"
+      }
+    },
+    "gear": {
+      "g24": {
+        "category": "Gear"
+      },
+      "g25": {
+        "name": "Plastic restraints",
+        "category": "Gear"
+      }
+    },
+    "augmentations": {
+      "x6": {
+        "name": "Cybereyes 1 (low-light vision, flare compensation)"
+      }
+    }
+  },
+  "tpl_elite_bodyguard_r5": {
+    "name": "Elite bodyguard R5",
+    "concept": "Executive close protection (boss level)",
+    "description": "Cold, fast professional. Top priority: get the VIP out alive, not kill the runners.",
+    "npc": {
+      "tactics": "- Stands between the VIP and the threat, returns pistol fire with surgical precision.\n- Interrupts (Intercept, Parry) as soon as anyone closes on the VIP.\n- Evacuates the VIP by the safest route instead of holding the position."
+    },
+    "skills": {
+      "automatics": {
+        "name": "Automatics"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "running": {
+        "name": "Running"
+      }
+    },
+    "weapons": {
+      "fvtt_KyCv2fNVvgM46hrx": {
+        "name": "Unarmed",
+        "category": "Unarmed"
+      },
+      "fvtt_FI9sUqxzQ7ZpR6Qs": {
+        "category": "Assault Rifles"
+      }
+    },
+    "armor": {
+      "fvtt_3PMjyyS98rwReeb4": {
+        "name": "Armor Jacket"
+      }
+    },
+    "gear": {
+      "g26": {
+        "category": "Gear"
+      },
+      "g27": {
+        "name": "Medkit (rating 3)",
+        "category": "Gear"
+      }
+    },
+    "augmentations": {
+      "x7": {
+        "name": "Wired Reflexes 2",
+        "notes": "+2 REA, +2D6 initiative"
+      },
+      "x8": {
+        "name": "Cybereyes 2 (smartlink, low-light vision, flare compensation)"
+      }
+    }
+  },
+  "tpl_ke_patrol": {
+    "name": "Knight Errant patrol officer",
+    "concept": "Patrol officer (PR 4)",
+    "description": "Knight Errant contract cop. Works in pairs with a patrol car; everything is recorded and sent up to HQ.",
+    "npc": {
+      "tactics": "- Warnings, taser first, lethal weapon second.\n- Calls for backup at the first shot (SWAT in 10-15 min).\n- Won't give chase alone into unknown ground."
+    },
+    "skills": {
+      "automatics": {
+        "name": "Automatics"
+      },
+      "clubs": {
+        "name": "Clubs"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "pilot_ground_craft": {
+        "name": "Pilot Ground Craft"
+      },
+      "first_aid": {
+        "name": "First Aid"
+      }
+    },
+    "knowledge": {
+      "k1": {
+        "name": "Police procedures"
+      },
+      "k2": {
+        "name": "Seattle gangs"
+      }
+    },
+    "weapons": {
+      "w39": {
+        "category": "Heavy Pistols"
+      },
+      "w40": {
+        "category": "Tasers"
+      },
+      "w41": {
+        "name": "Stun baton",
+        "category": "Clubs"
+      }
+    },
+    "armor": {
+      "a19": {
+        "name": "Armor jacket"
+      },
+      "a20": {
+        "name": "Helmet"
+      }
+    },
+    "gear": {
+      "g28": {
+        "category": "Gear"
+      },
+      "g29": {
+        "name": "Plastic restraints",
+        "category": "Gear"
+      },
+      "g30": {
+        "name": "Body camera",
+        "category": "Gear"
+      },
+      "g31": {
+        "name": "Smartglasses (low-light vision)",
+        "category": "Gear"
+      }
+    }
+  },
+  "tpl_ke_swat": {
+    "name": "Knight Errant tactical (SWAT)",
+    "concept": "Heavy response team (PR 5)",
+    "description": "Tactical unit: arrives in an armored van in teams of 4-6, with drone support and a combat mage if the alert warrants it.",
+    "npc": {
+      "tactics": "- Breach + flash-bang + simultaneous entry through two access points.\n- Suppressive fire (FA) to pin, flanking in pairs.\n- Orders surrender once the area is secure — they want arrests, not bodies."
+    },
+    "skills": {
+      "automatics": {
+        "name": "Automatics"
+      },
+      "longarms": {
+        "name": "Longarms"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "throwing_weapons": {
+        "name": "Throwing Weapons"
+      },
+      "sneaking": {
+        "name": "Sneaking"
+      },
+      "first_aid": {
+        "name": "First Aid"
+      }
+    },
+    "weapons": {
+      "w42": {
+        "category": "Assault Rifles",
+        "notes": "Underbarrel grenade launcher (Acc 6, 6(c))"
+      },
+      "w43": {
+        "category": "Heavy Pistols"
+      },
+      "w44": {
+        "name": "Flash-bang grenade (×2)",
+        "category": "Grenades",
+        "notes": "10 m radius, Accuracy = Physical limit"
+      },
+      "w45": {
+        "name": "Tear gas grenade (×1)",
+        "category": "Grenades",
+        "notes": "10 m radius, CS/tear gas"
+      },
+      "w46": {
+        "name": "Combat knife",
+        "category": "Blades"
+      }
+    },
+    "armor": {
+      "a21": {
+        "name": "Full body armor",
+        "notes": "Chemical seal"
+      },
+      "a22": {
+        "name": "Full body armor helmet"
+      }
+    },
+    "gear": {
+      "g32": {
+        "category": "Gear"
+      },
+      "g33": {
+        "name": "Built-in respirator",
+        "category": "Gear"
+      },
+      "g34": {
+        "name": "Medkit (rating 4)",
+        "category": "Gear"
+      },
+      "g35": {
+        "name": "Ram / breaching charge",
+        "category": "Gear"
+      }
+    },
+    "augmentations": {
+      "x10": {
+        "name": "Wired Reflexes 1"
+      },
+      "x11": {
+        "name": "Smartlink (cybereyes)"
+      }
+    }
+  },
+  "tpl_corp_sniper": {
+    "name": "Corporate sniper",
+    "concept": "Security or counter-run sniper",
+    "description": "Posted up high at 200-500 m. You don't see them; you hear them once.",
+    "npc": {
+      "tactics": "- Targets the magical threat or the leader first.\n- Take Aim action (+1 die per action, max ½ limit) before the first shot.\n- Moves after 2 shots; breaks off against a counter-sniper or a drone."
+    },
+    "skills": {
+      "longarms": {
+        "name": "Longarms"
+      },
+      "sneaking": {
+        "name": "Sneaking"
+      }
+    },
+    "weapons": {
+      "fvtt_VuT3VGb0qIVTnGqG": {
+        "name": "Unarmed",
+        "category": "Unarmed"
+      },
+      "fvtt_su9Xhoj95pe363hN": {
+        "category": "Shotguns"
+      }
+    },
+    "armor": {
+      "fvtt_2ONNjsAQrSEYdaUS": {
+        "name": "Armor Vest"
+      }
+    },
+    "gear": {
+      "g36": {
+        "category": "Gear"
+      },
+      "g37": {
+        "name": "Bipod",
+        "category": "Gear"
+      },
+      "g38": {
+        "name": "IR camouflage mat",
+        "category": "Gear"
+      }
+    },
+    "augmentations": {
+      "x12": {
+        "name": "Cybereyes 3 (smartlink, vision magnification, thermographic, low-light vision)"
+      },
+      "x13": {
+        "name": "Audio enhancement"
+      }
+    }
+  },
+  "tpl_rigger": {
+    "concept": "Drone pilot (jumped in, hot-sim VR)",
+    "description": "Stays in the van, jumped in through their RCC in **hot-sim VR**: their tracker initiative uses hot-sim VR (Data Processing + INT + 4D6). Their drones act on the rigger's initiative while jumped in, otherwise on their own autopilot (rating ×2 + 4D6).\n\nAttack test for a jumped-in drone: Gunnery + Logic [Accuracy].",
+    "npc": {
+      "tactics": "- Sends the Fly-Spy to scout, the Steel Lynx to engage.\n- Jams the opposition's comms (Electronic Warfare).\n- If anyone gets back to the van, drives off."
+    },
+    "matrix": {
+      "programs": [
+        "Targeting Autosoft (Automatics) 3",
+        "Maneuvering Autosoft 3",
+        "Clearsight Autosoft 3",
+        "Encryption",
+        "Armor"
+      ]
+    },
+    "skills": {
+      "gunnery": {
+        "name": "Gunnery"
+      },
+      "electronic_warfare": {
+        "name": "Electronic Warfare"
+      },
+      "pistols": {
+        "name": "Pistols"
+      }
+    },
+    "weapons": {
+      "fvtt_pLevqBAtmlkiXhkX": {
+        "name": "Unarmed",
+        "category": "Unarmed"
+      },
+      "fvtt_yUmmrglzu5pkyWM9": {
+        "category": "Submachine Guns"
+      }
+    },
+    "armor": {
+      "a24": {
+        "name": "Armor jacket"
+      }
+    },
+    "vehicles": {
+      "v3": {
+        "name": "Steel Lynx (combat drone)",
+        "notes": "Mounted weapon: FN HAR (10P, AP -2). See the « Steel Lynx combat drone » template."
+      },
+      "v4": {
+        "notes": "Mounted weapon: Ingram Smartgun X"
+      },
+      "v5": {
+        "notes": "Recon"
+      },
+      "v6": {
+        "name": "GMC Bulldog (van)"
+      }
+    },
+    "augmentations": {
+      "x14": {
+        "name": "Control rig 1",
+        "notes": "+1 die to vehicle tests while jumped in"
+      },
+      "x16": {
+        "name": "Cybereyes 1"
+      },
+      "x17": {
+        "name": "Enhanced hearing"
+      }
+    }
+  },
+  "tpl_drone_steel_lynx": {
+    "name": "Steel Lynx combat drone",
+    "concept": "Large combat drone (autopilot)",
+    "description": "Handling 5, Speed 4, Accel 2, Body 6, Armor 12, Pilot 3, Sensor 3.\n\n**Autopilot**: initiative = Pilot ×2 + 4D6 (6 + 4D6). Attack pool = Pilot + Targeting autosoft. Monitor = 8 + Body/2 (11), no Stun monitor.\n\nIf the rigger jumps into it, remove this drone from the tracker: it acts on the rigger's initiative.",
+    "npc": {
+      "tactics": "Moves straight at the nearest threat, fires bursts (BF), ignores fear and pain."
+    },
+    "skills": {
+      "autosoft_targeting": {
+        "name": "Targeting Autosoft (Automatics)"
+      },
+      "autosoft_maneuver": {
+        "name": "Maneuvering Autosoft"
+      },
+      "autosoft_clearsight": {
+        "name": "Clearsight Autosoft"
+      }
+    },
+    "weapons": {
+      "w52": {
+        "category": "Assault Rifles",
+        "notes": "Weapon mount: pool = Pilot 3 + Targeting 3 = 6 dice"
+      }
+    },
+    "armor": {
+      "a25": {
+        "name": "Vehicle armor"
+      }
+    }
+  },
+  "tpl_hired_mage": {
+    "name": "Hired mage",
+    "concept": "Hermetic combat mage",
+    "description": "Mage hired for the job. Typical spell Force: 5 (Magic). **Drain**: Logic + Willpower (9 dice). Can summon a Force 4 air or fire spirit (3 services).\n\nAstral initiative: INT ×2 + 2D6 (8 + 2D6) — switch the entry to « Astral » in the tracker if they project.",
+    "npc": {
+      "tactics": "- Casts Armor on themself before engaging, summons a spirit for support.\n- Stunball on groups, Manabolt on the most dangerous target.\n- Counterspells for the team; flees under Invisibility if wounded."
+    },
+    "skills": {
+      "spellcasting": {
+        "name": "Spellcasting"
+      },
+      "counterspelling": {
+        "name": "Counterspelling"
+      },
+      "assensing": {
+        "name": "Assensing"
+      }
+    },
+    "weapons": {
+      "fvtt_msRT7Pp7eMAVKApw": {
+        "name": "Unarmed",
+        "category": "Unarmed"
+      }
+    },
+    "armor": {
+      "a26": {
+        "name": "Armored coat"
+      }
+    },
+    "gear": {
+      "g39": {
+        "category": "Gear",
+        "notes": "+2 dice to Magic tests (bonded)"
+      },
+      "g40": {
+        "category": "Gear"
+      },
+      "g41": {
+        "category": "Gear"
+      }
+    },
+    "qualities": {
+      "q2": {
+        "name": "Magician (hermetic tradition)",
+        "notes": "Drain: Logic + Willpower = 9 dice"
+      }
+    },
+    "spells": {
+      "fvtt_jszmd6L73jsB5OS3": {
+        "name": "Stunbolt",
+        "range": "LOS"
+      },
+      "fvtt_TeNo3p5BDpcQpidO": {
+        "name": "Powerbolt",
+        "range": "LOS"
+      },
+      "fvtt_rPSgcq2HWGqaishg": {
+        "name": "Increase Reflexes",
+        "category": "Health",
+        "range": "T"
+      },
+      "fvtt_PU1BJNPkqHOKIoCc": {
+        "name": "Armor",
+        "range": "LOS"
+      }
+    }
+  },
+  "tpl_street_sam_merc": {
+    "name": "Mercenary street samurai",
+    "concept": "Chromed mercenary (PR 4)",
+    "description": "Chrome and scars. Hired per job by fixers who don't ask questions. Physical monitor 11.",
+    "npc": {
+      "tactics": "- Opens with a long burst, then closes in with the katana.\n- Looks for a duel with the opposing samurai.\n- Falls back if alone and badly wounded: a pro, not a martyr."
+    },
+    "skills": {
+      "automatics": {
+        "name": "Automatics"
+      },
+      "blades": {
+        "name": "Blades"
+      },
+      "pistols": {
+        "name": "Pistols"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      },
+      "sneaking": {
+        "name": "Sneaking"
+      },
+      "gymnastics": {
+        "name": "Gymnastics"
+      }
+    },
+    "weapons": {
+      "w55": {
+        "category": "Assault Rifles"
+      },
+      "w56": {
+        "category": "Blades"
+      },
+      "w57": {
+        "category": "Heavy Pistols"
+      },
+      "w58": {
+        "name": "Unarmed",
+        "category": "Unarmed",
+        "notes": "Accuracy = Physical limit"
+      }
+    },
+    "armor": {
+      "a27": {
+        "name": "Armor jacket"
+      },
+      "a28": {
+        "name": "Dermal Plating 2"
+      }
+    },
+    "gear": {
+      "g42": {
+        "category": "Gear"
+      },
+      "g43": {
+        "name": "Trauma patches",
+        "category": "Gear"
+      }
+    },
+    "augmentations": {
+      "x18": {
+        "name": "Wired Reflexes 2"
+      },
+      "x19": {
+        "name": "Dermal Plating 2"
+      },
+      "x20": {
+        "name": "Muscle Toner 1"
+      },
+      "x21": {
+        "name": "Cybereyes 2 (smartlink, low-light vision, flare compensation)"
+      }
+    }
+  },
+  "tpl_combat_decker": {
+    "name": "Combat decker",
+    "concept": "Offensive hacker in hot-sim VR",
+    "description": "Matrix mercenary. In hot-sim VR: initiative Data Processing + INT + 4D6 (10 + 4D6).\n\n**Cybercombat**: Cybercombat + Logic [Attack] = 12 dice. **Brick / Data Spike**: Cybercombat + Logic vs Intuition + Firewall.",
+    "npc": {
+      "tactics": "- Bricks the runners' commlinks and wireless weapons (Data Spike, Brick).\n- Link-locks the opposing decker, then hits with Biofeedback.\n- Jacks out cleanly if they drop below half their Matrix monitor."
+    },
+    "matrix": {
+      "device": "Novatech Navigator (rating 3)",
+      "programs": [
+        "Armor",
+        "Biofeedback",
+        "Blackout",
+        "Hammer",
+        "Lockdown",
+        "Toolbox",
+        "Decryption"
+      ]
+    },
+    "skills": {
+      "computer": {
+        "name": "Computer"
+      },
+      "electronic_warfare": {
+        "name": "Electronic Warfare"
+      },
+      "pistols": {
+        "name": "Pistols"
+      }
+    },
+    "weapons": {
+      "w59": {
+        "category": "Light Pistols"
+      }
+    },
+    "armor": {
+      "a29": {
+        "name": "Armor clothing"
+      }
+    },
+    "augmentations": {
+      "x23": {
+        "name": "Cybereyes 1 (low-light vision)"
+      }
+    }
+  },
+  "tpl_spider_junior": {
+    "name": "Junior security spider",
+    "concept": "Rookie security decker",
+    "description": "Watches the host from a security station. Hot-sim VR initiative: 8 + 4D6.",
+    "npc": {
+      "tactics": "Runs a Trace on the intruder, calls up IC, and alerts their supervisor at the slightest doubt."
+    },
+    "matrix": {
+      "programs": [
+        "Armor",
+        "Toolbox",
+        "Hammer"
+      ]
+    },
+    "skills": {
+      "electronic_warfare": {
+        "name": "Electronic Warfare"
+      },
+      "computer": {
+        "name": "Computer"
+      }
+    },
+    "armor": {
+      "a30": {
+        "name": "Armor clothing"
+      }
+    }
+  },
+  "tpl_spider_standard": {
+    "name": "Security spider",
+    "concept": "Experienced security decker",
+    "description": "Professional Matrix security decker. Hot-sim VR initiative: 10 + 4D6. Cybercombat + Logic = 10 dice.",
+    "npc": {
+      "tactics": "- Launches Killer IC, link-locks the intruder, then attacks with Biofeedback.\n- Runs a Trace to send physical security to their door."
+    },
+    "matrix": {
+      "programs": [
+        "Armor",
+        "Biofeedback",
+        "Lockdown",
+        "Hammer",
+        "Toolbox",
+        "Track"
+      ]
+    },
+    "armor": {
+      "a31": {
+        "name": "Armor clothing"
+      }
+    },
+    "augmentations": {
+      "x26": {
+        "name": "Cybereyes 1"
+      }
+    }
+  },
+  "tpl_ic_patrol": {
+    "name": "Patrol IC",
+    "description": "Patrols the host and makes **Matrix Perception** tests on every icon. Deals no damage: spots personas running silent (opposed by Logic + Sleaze) and **raises the alert**.\n\n**IC rules (host rating = H)** — Initiative: H ×2 + 4D6 (hot sim). Attack pool: H ×2. Matrix monitor: 8 + H/2. Defense: H + host Firewall. For another host, set REA/INT/WIL/LOG = H and adjust the monitor.",
+    "npc": {
+      "tactics": "Regular patrol; as soon as it spots an illegal icon, the alert goes up and the host launches its offensive IC / warns the spider."
+    },
+    "matrix": {
+      "device": "Host (rating 5)"
+    },
+    "skills": {
+      "ic_attack": {
+        "name": "Matrix Perception (H×2)"
+      }
+    }
+  },
+  "tpl_ic_killer": {
+    "name": "Killer IC",
+    "description": "Standard offensive IC. **Attack**: H ×2 [Attack] vs Intuition + Firewall. **Matrix** damage = host Attack (6) + net hits.\n\n**IC rules (host rating = H)** — Initiative: H ×2 + 4D6 (hot sim). Attack pool: H ×2. Matrix monitor: 8 + H/2. Defense: H + host Firewall. For another host, set REA/INT/WIL/LOG = H and adjust the monitor.",
+    "npc": {
+      "tactics": "Targets the most visible intruder (most marks or OS), strikes every pass."
+    },
+    "matrix": {
+      "device": "Host (rating 5)"
+    },
+    "skills": {
+      "ic_attack": {
+        "name": "IC attack (H×2)"
+      }
+    },
+    "weapons": {
+      "w60": {
+        "name": "Matrix attack",
+        "notes": "H×2 [Attack] vs Intuition + Firewall. Matrix damage = host Attack + net hits."
+      }
+    }
+  },
+  "tpl_ic_black": {
+    "name": "Black IC",
+    "description": "The most dangerous IC: **Attack** H ×2 [Attack] vs Intuition + Firewall. Matrix damage = host Attack + net hits, **plus as much biofeedback damage** (Physical in hot sim, Stun in cold sim; resisted with Willpower + Firewall). Also link-locks the persona if it isn't already.\n\n**IC rules (host rating = H)** — Initiative: H ×2 + 4D6 (hot sim). Attack pool: H ×2. Matrix monitor: 8 + H/2. Defense: H + host Firewall. For another host, set REA/INT/WIL/LOG = H and adjust the monitor.",
+    "npc": {
+      "tactics": "Link-locks first, kills second. Never lets go of a locked target."
+    },
+    "matrix": {
+      "device": "Host (rating 5)"
+    },
+    "skills": {
+      "ic_attack": {
+        "name": "IC attack (H×2)"
+      }
+    },
+    "weapons": {
+      "w61": {
+        "name": "Biofeedback attack",
+        "notes": "H×2 [Attack] vs Intuition + Firewall. Matrix damage = Attack + net hits, plus as much biofeedback (P in hot sim, S in cold sim). Link-locks the persona."
+      }
+    }
+  },
+  "tpl_hellhound": {
+    "name": "Hellhound",
+    "concept": "Paranormal critter (fire-breathing hound)",
+    "description": "Black hound with glowing red eyes, often trained as a guard dog by corps or unscrupulous mages. Dual natured: visible and attackable on the astral.",
+    "npc": {
+      "tactics": "- Hunts in packs of 2-3, circles the prey.\n- Uses Fear to split the group, then fire breath on the isolated target."
+    },
+    "skills": {
+      "exotic_weapon": {
+        "name": "Exotic Weapon",
+        "spec": "Elemental Attack"
+      },
+      "sneaking": {
+        "name": "Sneaking"
+      },
+      "running": {
+        "name": "Running"
+      },
+      "tracking": {
+        "name": "Tracking"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "w62": {
+        "name": "Bite",
+        "category": "Natural weapon"
+      },
+      "w63": {
+        "name": "Fire breath (elemental attack)",
+        "category": "Critter power",
+        "notes": "DV = Magic, fire elemental effect (can ignite). LOS range."
+      }
+    },
+    "armor": {
+      "a32": {
+        "name": "Natural armor (power)",
+        "notes": "Critter power: also reduces the DV of attacks"
+      }
+    },
+    "powers": {
+      "p1": {
+        "name": "Armor",
+        "notes": "Natural armor 2"
+      },
+      "p2": {
+        "name": "Dual Natured"
+      },
+      "p3": {
+        "name": "Elemental Attack (fire)"
+      },
+      "p4": {
+        "name": "Enhanced Senses",
+        "notes": "Hearing, low-light vision, smell"
+      },
+      "p5": {
+        "name": "Fear"
+      },
+      "p6": {
+        "name": "Immunity (fire)"
+      },
+      "p7": {
+        "name": "Natural Weapon",
+        "notes": "Bite (STR+1)P, AP −1"
+      }
+    }
+  },
+  "tpl_devil_rat": {
+    "name": "Devil rat (pack)",
+    "concept": "Paranormal sewer critter",
+    "description": "Cat-sized rat, smart and vicious. Play them as a **pack of 4 to 8** (spawn several at once), with a swarm of ordinary rats.",
+    "npc": {
+      "tactics": "Bursts out of the ducts under Concealment, bites and pulls back. Shuns bright light."
+    },
+    "skills": {
+      "gymnastics": {
+        "name": "Gymnastics"
+      },
+      "running": {
+        "name": "Running"
+      },
+      "sneaking": {
+        "name": "Sneaking"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "w64": {
+        "name": "Bite",
+        "category": "Natural weapon",
+        "notes": "Can transmit disease"
+      }
+    },
+    "powers": {
+      "p8": {
+        "name": "Animal Control (ordinary rats)"
+      },
+      "p9": {
+        "name": "Concealment",
+        "notes": "Makes the pack very hard to spot (−MAG dice to Perception)"
+      },
+      "p10": {
+        "name": "Immunity (toxins)"
+      },
+      "p11": {
+        "name": "Natural Weapon",
+        "notes": "Bite (STR+1)P, Reach −1"
+      },
+      "p12": {
+        "name": "Allergy (sunlight, mild)"
+      }
+    }
+  },
+  "tpl_barghest": {
+    "concept": "Paranormal critter (howling hound)",
+    "description": "Huge dog with jutting fangs whose howl paralyzes. A formidable perimeter guard.",
+    "npc": {
+      "tactics": "Paralyzing howl on the first pass, then mauls the paralyzed target."
+    },
+    "skills": {
+      "running": {
+        "name": "Running"
+      },
+      "tracking": {
+        "name": "Tracking"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "w65": {
+        "name": "Bite",
+        "category": "Natural weapon"
+      }
+    },
+    "armor": {
+      "a33": {
+        "name": "Natural armor (power)",
+        "notes": "Critter power: also reduces the DV of attacks"
+      }
+    },
+    "powers": {
+      "p13": {
+        "name": "Armor",
+        "notes": "Natural armor 3"
+      },
+      "p14": {
+        "name": "Dual Natured"
+      },
+      "p15": {
+        "name": "Enhanced Senses",
+        "notes": "Hearing, smell, sonar"
+      },
+      "p16": {
+        "name": "Fear"
+      },
+      "p17": {
+        "name": "Immunity (barghest howls)"
+      },
+      "p18": {
+        "name": "Natural Weapon",
+        "notes": "Bite (STR+2)P, AP −1"
+      },
+      "p19": {
+        "name": "Paralyzing Howl",
+        "notes": "Opposed test; targets who fail are paralyzed"
+      }
+    }
+  },
+  "tpl_ghoul": {
+    "name": "Ghoul",
+    "concept": "Infected metahuman (HMHVV)",
+    "description": "Metahuman infected with HMHVV. Physically blind, it « sees » through astral perception. Often organized in packs in the ruins (Redmond Barrens).",
+    "npc": {
+      "tactics": "Attacks as a group in the dark, targets the wounded. A sapient ghoul may bargain for meat."
+    },
+    "skills": {
+      "assensing": {
+        "name": "Assensing"
+      },
+      "sneaking": {
+        "name": "Sneaking"
+      },
+      "running": {
+        "name": "Running"
+      },
+      "unarmed_combat": {
+        "name": "Unarmed Combat"
+      }
+    },
+    "weapons": {
+      "w66": {
+        "name": "Claws",
+        "category": "Natural weapon"
+      }
+    },
+    "armor": {
+      "a34": {
+        "name": "Natural armor (power)",
+        "notes": "Critter power: also reduces the DV of attacks"
+      }
+    },
+    "powers": {
+      "p20": {
+        "name": "Armor",
+        "notes": "Natural armor 1"
+      },
+      "p21": {
+        "name": "Dual Natured"
+      },
+      "p22": {
+        "name": "Enhanced Senses",
+        "notes": "Hearing, smell"
+      },
+      "p23": {
+        "name": "Natural Weapon",
+        "notes": "Claws (STR+1)P, AP −1"
+      },
+      "p25": {
+        "name": "Allergy (sunlight, moderate)"
+      },
+      "p26": {
+        "name": "Dietary Requirement (metahuman flesh)"
+      },
+      "p27": {
+        "name": "Reduced Senses (blind)",
+        "notes": "Perceives through the astral"
+      }
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { rollInitiative, attr, ATTRS } from '../../shared/sr5.ts';
 import { deriveFull as derive, actorModifiers } from '../lib/modifiers.ts';
 import { icInitiative, agentInitiative, matrixInitiative } from '../../shared/matrix.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { readBestiaryText, applyTemplateText } from '../lib/bestiary-lang.ts';
 import { actorTradition } from '../lib/traditions.ts';
 import { DRAIN_ATTRS, SPELL_CATEGORIES } from '../../shared/magic.ts';
 import { uid, clamp, deepClone } from '../../shared/util.ts';
@@ -913,12 +914,13 @@ function setCoverStatus(ctx: ActionContext, c: CombatState, e: CombatEntry, on: 
 const mod: ServerModule = {
   name: 'combat',
 
-  init(state: TableState, { seedDir }: InitOptions) {
+  init(state: TableState, { seedDir, table }: InitOptions) {
     state.bestiary = isObj(state.bestiary) ? state.bestiary : {};
     state.bestiaryRemoved = Array.isArray(state.bestiaryRemoved) ? state.bestiaryRemoved : [];
     const removed = new Set(state.bestiaryRemoved);
     const dir = path.join(seedDir, 'bestiary');
     if (fs.existsSync(dir)) {
+      const lang = state.config?.lang || table?.lang || 'fr'; // set by the core module, which runs first
       for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
         let data;
         try {
@@ -928,10 +930,18 @@ const mod: ServerModule = {
           continue;
         }
         const list = Array.isArray(data) ? data : Array.isArray(data?.templates) ? data.templates : isObj(data) ? [data] : [];
+        const text = readBestiaryText(dir, lang, f); // the pack's text in the table language, when it has one
         for (const t of list) {
-          if (!isObj(t) || typeof t.id !== 'string' || !t.id) continue;
-          if (state.bestiary[t.id] || removed.has(t.id)) continue;
-          state.bestiary[t.id] = sanitizeTemplate(t, { id: t.id });
+          if (!isObj(t) || typeof t.id !== 'string' || !t.id || removed.has(t.id)) continue;
+          const stored = state.bestiary[t.id];
+          if (stored) {
+            // Seeded before the translation existed: translate what the GM has not edited.
+            if (text[t.id]) applyTemplateText(stored, text[t.id], sanitizeTemplate(t, { id: t.id }));
+            continue;
+          }
+          const tpl = sanitizeTemplate(t, { id: t.id });
+          applyTemplateText(tpl, text[t.id]);
+          state.bestiary[t.id] = tpl;
         }
       }
     }
