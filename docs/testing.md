@@ -106,6 +106,7 @@ run at the same time.
 | `test-vehicles.ts` | 3295 | [vehicles](modules/vehicles.md) |
 | `test-interiors.ts` | 3296 | [vehicles](modules/vehicles.md#interiors) |
 | `test-wireless.ts` | 3717 | [matrix](modules/matrix.md#wireless-icons-sheet-summary) |
+| `test-player-log.ts` | 3718 | [dice](modules/dice.md#player-log) |
 | `smoke.ts` | 3998 | — |
 
 ## Integration checks

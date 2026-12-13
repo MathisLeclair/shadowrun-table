@@ -104,3 +104,13 @@ shared state (`lib/share.ts`) makes an identity check: a new chat line renders o
 (`actor/updateItem` `active`, and the « Switch on / off » gear actions). `server/lib/player-log.ts`: `playerLog(ctx, actor,
 entry)` and `playerLogTag(actor)` (PCs only; NPCs keep their usual lines). The GM's « Player » filter shows them; « All »
 leaves them out, players never get them. The point: a player cannot switch and claim it was so all along.
+
+A player's own sheet edits without a roll are « Player » lines too (`playerActs(ctx, actor)`: a PC, and the user is not the
+GM, so the GM's own clicks on a runner stay out):
+- item moves between Carried, bags, vehicles and safehouses (`inventory/move`, `actor/updateItem` `location`: « from → to »)
+  and containers added, renamed, retyped or removed (`inventory/addContainer|updateContainer|removeContainer`);
+- `weapon/reload|load|unload` (rounds loaded and the action it took);
+- damage and healing marked by hand: `actor/damage`, `actor/heal` (boxes, or « all »), and a condition monitor edited through
+  `actor/update`, each with Physical / Stun (/ Overflow) before → after.
+
+Shop, trade and loot lines are unchanged (owner + GM, in « All »).
