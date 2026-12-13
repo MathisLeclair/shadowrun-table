@@ -14,7 +14,7 @@ import { sanitizeHome } from '../../shared/home.ts';
 import { sanitizePlace } from '../../shared/city.ts';
 import { contactSheet, connectionOf, loyaltyOf, bribeCost, MAX_CONNECTION, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
-import { playerLog } from '../lib/player-log.ts';
+import { playerLog, playerActs } from '../lib/player-log.ts';
 import { checkPayment, settleCash } from '../lib/wallet.ts';
 import { clampSticks, isCredstick, stickCredit } from '../../shared/credsticks.ts';
 import { CASH } from '../../shared/bank.ts';
@@ -959,6 +959,39 @@ function returnRounds(ctx: ActionContext, a: Actor, w: Loose, gear: Loose[], kin
 }
 
 /** Reply of weapon/reload and weapon/load. */
+/** Where an item sits, for a log line: the container's name, or « Carried ». */
+function placeLabel(a: Actor, loc: unknown): string | { t: string } {
+  const name = loc && loc !== ON_BODY ? containerOf(a, loc as string)?.name : '';
+  return name || { t: tk('Carried') };
+}
+
+/** « Player » line (GM only) when a player moves one of their items (Carried, a bag, a vehicle, a safehouse). */
+function logMove(ctx: ActionContext, a: Actor, it: Loose, from: unknown): void {
+  if (!playerActs(ctx, a) || (from || ON_BODY) === (it.location || ON_BODY)) return;
+  playerLog(ctx, a, { i18n: { key: tk('{name} moves {item}: {from} → {to}.'), params: { name: a.name, item: biName(it), from: placeLabel(a, from), to: placeLabel(a, it.location) } } });
+}
+
+/** « Player » line (GM only) for a player's own reload / load / unload (server/lib/player-log.ts). */
+function logAmmo(ctx: ActionContext, a: Actor, w: Loose, key: string, res: { ammoLoaded: number; max: number; action: string }): void {
+  if (!playerActs(ctx, a)) return;
+  const action = res.action === 'complex' ? tk('Complex Action') : res.action === 'free' ? tk('Free Action') : tk('Simple Action');
+  playerLog(ctx, a, { i18n: { key, params: { name: a.name, weapon: biName(w), loaded: res.ammoLoaded, max: Number(res.max) || 0, action: { t: action } } } });
+}
+
+/** « Player » line (GM only) when a player changes their own condition monitor: values before → after. */
+function logCondition(ctx: ActionContext, a: Actor, before: { physical: number; stun: number; overflow: number }, key: string, extra: I18nParams = {}): void {
+  if (!playerActs(ctx, a)) return;
+  const c = a.condition || {};
+  const now = { physical: Number(c.physical) || 0, stun: Number(c.stun) || 0, overflow: Number(c.overflow) || 0 };
+  if (now.physical === before.physical && now.stun === before.stun && now.overflow === before.overflow) return;
+  playerLog(ctx, a, { i18n: { key, params: { name: a.name, ...extra, p0: before.physical, p: now.physical, s0: before.stun, s: now.stun, o0: before.overflow, o: now.overflow } } });
+}
+
+function conditionNow(a: Actor): { physical: number; stun: number; overflow: number } {
+  const c = a.condition || {};
+  return { physical: Number(c.physical) || 0, stun: Number(c.stun) || 0, overflow: Number(c.overflow) || 0 };
+}
+
 interface ReloadResult {
   loaded: number;
   ammoLoaded: number;
@@ -1878,8 +1911,10 @@ const mod: ServerModule<ExpressApp> = {
         requireOwn(ctx, actorId);
         const wasStatus = statusOf(a);
         const wasOverflow = Number(a.condition?.overflow) || 0;
+        const wasCondition = conditionNow(a);
         applyPatch(ctx, a, patch);
         syncHealth(ctx.state, a, wasStatus, { ctx, wasOverflow });
+        logCondition(ctx, a, wasCondition, tk('{name} edits their condition monitor: Physical {p0} → {p}, Stun {s0} → {s}, Overflow {o0} → {o}.'));
         return true;
       },
     },
@@ -2031,7 +2066,10 @@ const mod: ServerModule<ExpressApp> = {
         loose(a)[list][idx] = { ...loose(a)[list][idx], ...clean };
         for (const [k, v] of Object.entries(loose(a)[list][idx])) if (v === null) delete loose(a)[list][idx][k];
         settleItem(a, list, loose(a)[list][idx], clean.equipped === true || clean.active === true, ctx.isGM);
-        if (listed(LOCATED_LISTS, list) && clean.location !== undefined) noteRetrieval(ctx, a, loose(a)[list][idx], before.location);
+        if (listed(LOCATED_LISTS, list) && clean.location !== undefined) {
+          noteRetrieval(ctx, a, loose(a)[list][idx], before.location);
+          logMove(ctx, a, loose(a)[list][idx], before.location);
+        }
         if (list === 'gear' && a.type === 'pc' && clean.active !== undefined && !!clean.active !== !!before.active) {
           // Gear switched on / off: « Player » log (GM only), see server/lib/player-log.ts.
           playerLog(ctx, a, { i18n: { key: clean.active ? tk('{name} switches {item} on.') : tk('{name} switches {item} off.'), params: { name: a.name, item: String(before.name || '') } } });
@@ -2132,6 +2170,7 @@ const mod: ServerModule<ExpressApp> = {
         const c: Container = { id: ctx.uid('ct'), name: n, kind: (CONTAINER_KINDS as Record<string, string>)[kind as string] ? (kind as ContainerKind) : guessContainerKind(n) };
         if (notes) c.notes = str(notes, 500);
         containers.push(c);
+        if (playerActs(ctx, a)) playerLog(ctx, a, { i18n: { key: tk('{name} adds the container « {place} » ({kind}).'), params: { name: a.name, place: c.name, kind: { t: CONTAINER_KINDS[c.kind] } } } });
         return c.id;
       },
     },
@@ -2145,6 +2184,7 @@ const mod: ServerModule<ExpressApp> = {
         const c = containerOf(a, containerId);
         if (!c) ctx.fail('Container not found');
         if (!isObj(patch)) ctx.fail('Invalid change');
+        const was = { name: c.name, kind: c.kind };
         if (patch.name !== undefined) {
           const n = str(patch.name, 60).trim();
           if (!n) ctx.fail('Give the container a name');
@@ -2161,6 +2201,10 @@ const mod: ServerModule<ExpressApp> = {
           else delete c.notes;
         }
         normalizeActor(a, uid); // a bag that became a vehicle / safehouse: what it holds is switched off
+        if (playerActs(ctx, a)) {
+          if (c.name !== was.name) playerLog(ctx, a, { i18n: { key: tk('{name} renames the container « {old} » to « {place} ».'), params: { name: a.name, old: was.name, place: c.name } } });
+          if (c.kind !== was.kind) playerLog(ctx, a, { i18n: { key: tk('{name} changes the type of « {place} » to {kind}.'), params: { name: a.name, place: c.name, kind: { t: CONTAINER_KINDS[c.kind] } } } });
+        }
         return true;
       },
     },
@@ -2187,6 +2231,7 @@ const mod: ServerModule<ExpressApp> = {
             }
           }
         }
+        if (playerActs(ctx, a)) playerLog(ctx, a, { i18n: { key: tk('{name} removes the container « {place} »: {n} item(s) back to Carried.'), params: { name: a.name, place: c.name, n: moved } } });
         return moved;
       },
     },
@@ -2203,6 +2248,7 @@ const mod: ServerModule<ExpressApp> = {
         const from = it.location;
         it.location = cleanLocation(ctx, a, location);
         noteRetrieval(ctx, a, it, from);
+        logMove(ctx, a, it, from);
         return { location: it.location, stowed: settleItem(a, list, it, false) === 'stowed' };
       },
     },
@@ -2262,7 +2308,9 @@ const mod: ServerModule<ExpressApp> = {
         requireOwn(ctx, actorId);
         const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
         if (!w) ctx.fail('Weapon not found');
-        return reloadWeapon(ctx, a, w, { sourceItemId, free });
+        const res = reloadWeapon(ctx, a, w, { sourceItemId, free });
+        logAmmo(ctx, a, w, tk('{name} reloads {weapon}: {loaded}/{max} ({action}).'), res);
+        return res;
       },
     },
 
@@ -2287,7 +2335,9 @@ const mod: ServerModule<ExpressApp> = {
         requireOwn(ctx, actorId);
         const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
         if (!w) ctx.fail('Weapon not found');
-        return unloadWeapon(ctx, a, w as Loose);
+        const res = unloadWeapon(ctx, a, w as Loose);
+        logAmmo(ctx, a, w, tk('{name} unloads {weapon} ({action}).'), res);
+        return res;
       },
     },
 
@@ -2300,7 +2350,9 @@ const mod: ServerModule<ExpressApp> = {
         requireOwn(ctx, actorId);
         const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
         if (!w) ctx.fail('Weapon not found');
-        return loadWeapon(ctx, a, w as Loose, { sourceItemId, free });
+        const res = loadWeapon(ctx, a, w as Loose, { sourceItemId, free });
+        logAmmo(ctx, a, w, tk('{name} loads {weapon}: {loaded}/{max} ({action}).'), res);
+        return res;
       },
     },
 
@@ -2339,7 +2391,10 @@ const mod: ServerModule<ExpressApp> = {
         const n = clampInt(amount, 0, 100);
         if (!n) ctx.fail('Give a number of damage boxes');
         if (!['P', 'S'].includes(type as string)) ctx.fail('Invalid damage type (P or S)');
-        return applyDamage(ctx, a, n, type as DamageType);
+        const was = conditionNow(a);
+        const res = applyDamage(ctx, a, n, type as DamageType);
+        logCondition(ctx, a, was, tk('{name} marks {n} box(es) of {type} damage: Physical {p0} → {p}, Stun {s0} → {s}.'), { n, type: { t: type === 'P' ? tk('Physical') : tk('Stun') } });
+        return res;
       },
     },
 
@@ -2349,6 +2404,7 @@ const mod: ServerModule<ExpressApp> = {
       handler(ctx: ActionContext, { actorId, amount, type }: DamagePayload) {
         const a = getActor(ctx, actorId);
         requireOwn(ctx, actorId);
+        const wasCondition = conditionNow(a);
         if (type === 'all') {
           const c = a.condition;
           const wasStatus = statusOf(a);
@@ -2357,12 +2413,15 @@ const mod: ServerModule<ExpressApp> = {
           c.overflow = 0;
           delete a.treatment;
           sfx(ctx, 'heal', a.type === 'npc' ? 'gm' : 'all');
-          return { condition: { ...c }, status: syncHealth(ctx.state, a, wasStatus) };
+          const status = syncHealth(ctx.state, a, wasStatus);
+          logCondition(ctx, a, wasCondition, tk('{name} heals all their damage: Physical {p0} → {p}, Stun {s0} → {s}, Overflow {o0} → {o}.'));
+          return { condition: { ...c }, status };
         }
         const n = clampInt(amount, 0, 999);
         if (!n) ctx.fail('Give a number of boxes to heal');
         if (type !== 'S' && type !== 'P') ctx.fail('Invalid healing type');
         const { condition, status } = healDamage(ctx, a, n, type);
+        logCondition(ctx, a, wasCondition, tk('{name} heals {n} box(es) of {type}: Physical {p0} → {p}, Stun {s0} → {s}.'), { n, type: { t: type === 'P' ? tk('Physical') : tk('Stun') } });
         return { condition, status };
       },
     },

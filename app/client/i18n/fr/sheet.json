@@ -1972,5 +1972,17 @@
   "No wireless device.": "Aucun appareil sans fil.",
   "Switching wireless, one device or all of them: {cost} (SR5 p. 421). The GM sees each switch in the « Player » log.": "Activer / couper le sans fil, d’un appareil ou de tous : {cost} (SR5 p. 421). Le MJ voit chaque changement dans le journal « Joueurs ».",
   "{name} switches {item} on.": "{name} allume {item}.",
-  "{name} switches {item} off.": "{name} éteint {item}."
+  "{name} switches {item} off.": "{name} éteint {item}.",
+  "{name} moves {item}: {from} → {to}.": "{name} déplace {item} : {from} → {to}.",
+  "{name} adds the container « {place} » ({kind}).": "{name} ajoute le contenant « {place} » ({kind}).",
+  "{name} renames the container « {old} » to « {place} ».": "{name} renomme le contenant « {old} » en « {place} ».",
+  "{name} changes the type of « {place} » to {kind}.": "{name} change le type de « {place} » : {kind}.",
+  "{name} removes the container « {place} »: {n} item(s) back to Carried.": "{name} supprime le contenant « {place} » : {n} objet(s) reviennent « Sur soi ».",
+  "{name} reloads {weapon}: {loaded}/{max} ({action}).": "{name} recharge {weapon} : {loaded}/{max} ({action}).",
+  "{name} loads {weapon}: {loaded}/{max} ({action}).": "{name} charge {weapon} : {loaded}/{max} ({action}).",
+  "{name} unloads {weapon} ({action}).": "{name} décharge {weapon} ({action}).",
+  "{name} marks {n} box(es) of {type} damage: Physical {p0} → {p}, Stun {s0} → {s}.": "{name} coche {n} case(s) de dommages ({type}) : Physique {p0} → {p}, Étourdissant {s0} → {s}.",
+  "{name} heals {n} box(es) of {type}: Physical {p0} → {p}, Stun {s0} → {s}.": "{name} soigne {n} case(s) ({type}) : Physique {p0} → {p}, Étourdissant {s0} → {s}.",
+  "{name} heals all their damage: Physical {p0} → {p}, Stun {s0} → {s}, Overflow {o0} → {o}.": "{name} soigne tous ses dommages : Physique {p0} → {p}, Étourdissant {s0} → {s}, Surplus {o0} → {o}.",
+  "{name} edits their condition monitor: Physical {p0} → {p}, Stun {s0} → {s}, Overflow {o0} → {o}.": "{name} modifie son moniteur de condition : Physique {p0} → {p}, Étourdissant {s0} → {s}, Surplus {o0} → {o}."
 }

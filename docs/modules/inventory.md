@@ -108,6 +108,8 @@ splits the rounds. Chummer: the parse reads every `<clip>` and `activeammoslot`;
 
 ## Ready weapons and locations
 
+A player's own moves, containers and reload / load / unload are GM-only « Player » log lines ([dice](dice.md#player-log)).
+
 `weapon.equipped` (« prête » / « rangée »; unarmed always ready). Defaults (idempotent): flags already set are kept;
 otherwise the first carried ranged weapon and the first carried melee weapon when none is ready. Soft limit: more than
 2 ranged + 2 melee ready (unarmed, grenades not counted) → warning (`readyCount`), never a block. The Combat tab and the
