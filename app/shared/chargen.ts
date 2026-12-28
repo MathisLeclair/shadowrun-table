@@ -386,6 +386,35 @@ export const GEAR_FILES: ChargenGearFile[] = ['weapons', 'armor', 'gear', 'cyber
 /** Upgrade catalogs offered at creation: installed on a weapon / armor row of the same draft (gear row `target` = that row's id). */
 export const CREATION_UPGRADES: Record<string, { file: 'weapons' | 'armor'; list: 'weapons' | 'armor'; sub: 'accessories' | 'mods' }> = { accessories: { file: 'weapons', list: 'weapons', sub: 'accessories' }, armormods: { file: 'armor', list: 'armor', sub: 'mods' } };
 
+/**
+ * Implant subsystems (Chummer cyberware.xml <allowsubsystems>): host category → categories it holds. A subsystem
+ * (capacity « [n] »: cybereye enhancements, cyberlimb accessories…) installed in a host (cybereyes, cyberears,
+ * cyberlimbs: a capacity without brackets) uses its capacity and no Essence (SR5 p. 451-456).
+ */
+export const WARE_SUBSYSTEMS: Record<string, string[]> = {
+  Eyeware: ['Eyeware'],
+  Earware: ['Earware'],
+  Cyberlimb: ['Bodyware', 'Cosmetic Enhancement', 'Cyber Implant Weapon', 'Cyberlimb', 'Cyberlimb Accessory', 'Cyberlimb Enhancement', 'Headware', 'Nanocybernetics'],
+};
+const capOf = (item: CatalogItem | null | undefined): string => String((item?.stats as { capacity?: Formula } | undefined)?.capacity ?? '').trim();
+/** Cyberware holding subsystems (cybereyes, cyberears, cyberlimbs). */
+export const isWareHost = (item: CatalogItem | null | undefined): boolean => !!item && !!WARE_SUBSYSTEMS[item.category || ''] && capOf(item) !== '' && !capOf(item).startsWith('[');
+/** Cyberware that can go into a host's capacity (« [2] », « [Rating] »). */
+export const isWareSubsystem = (item: CatalogItem | null | undefined): boolean => capOf(item).startsWith('[');
+export const canHostWare = (host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined): boolean =>
+  isWareHost(host) && isWareSubsystem(sub) && (WARE_SUBSYSTEMS[host!.category || ''] || []).includes(sub!.category || '');
+/** Capacity of a host at its rating, or used by a subsystem at its rating (« [Rating] »; « [*] » = 0). */
+export function wareCapacity(evalFormula: ((src: string, vars: Record<string, number>) => number) | undefined, item: CatalogItem | null | undefined, rating?: number | null): number {
+  const c = capOf(item).replace(/^\[|\]$/g, '');
+  if (!c || c === '*') return 0;
+  if (/^-?\d+(\.\d+)?$/.test(c)) return Number(c);
+  try {
+    return Math.max(0, Math.round((evalFormula?.(c, { Rating: rating ?? 1 }) ?? 0) * 100) / 100);
+  } catch {
+    return 0;
+  }
+}
+
 export const LIMITS = {
   karma: 25, // starting karma
   positiveQualities: 25,
@@ -854,9 +883,12 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
   };
   let gearCost = 0;
   let essenceCost = 0;
-  // Upgrade rows (accessories, armor mods) are priced and fitted after the weapons / armors they are installed on.
+  // Upgrade rows (accessories, armor mods) are priced and fitted after the weapons / armors they are installed on, and
+  // implant subsystems after their host (cybereyes…).
   const isUpgradeRow = (g: DraftGearRow) => !!CREATION_UPGRADES[lookup(g.ref)?.file as string];
-  for (const g of [...data.gear.filter((x) => !isUpgradeRow(x)), ...data.gear.filter(isUpgradeRow)]) {
+  const isSubRow = (g: DraftGearRow) => !!g.target && lookup(g.ref)?.file === 'cyberware';
+  const hostUsed = new Map<string, number>(); // host row id → capacity used
+  for (const g of [...data.gear.filter((x) => !isUpgradeRow(x) && !isSubRow(x)), ...data.gear.filter(isSubRow), ...data.gear.filter(isUpgradeRow)]) {
     const e = lookup(g.ref);
     if (!e) {
       gearLines.push({ row: g, missing: true, name: g.name || g.ref });
@@ -878,9 +910,17 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
       continue;
     }
     const ware = e.file === 'cyberware' || e.file === 'bioware';
+    // Implant subsystem in a host of the draft (cybereye enhancement in cybereyes…): the host's grade, its capacity, no Essence.
+    const host = isSubRow(g) ? (gearLines.find((l) => l.row.id === g.target && l.file === 'cyberware' && l.quote && !l.target) as PricedLine | undefined) : undefined;
+    if (isSubRow(g) && (!host || !canHostWare(host.item, e.item))) {
+      const [nfr, nen] = itemNames(e.item);
+      err('gear', tk('{name}: its implant is no longer in the purchases (or cannot hold it).'), { name: nfr }, { name: nen });
+      gearLines.push({ row: g, item: e.item, file: e.file, name: nfr, misfit: true });
+      continue;
+    }
     let q: Quote | null = null;
     try {
-      q = rules.quote ? rules.quote(e.item, { rating: g.rating, grade: ware ? g.grade || 'standard' : undefined }) : null;
+      q = rules.quote ? rules.quote(e.item, { rating: g.rating, grade: ware ? (host ? host.quote.grade : g.grade) || 'standard' : undefined }) : null;
     } catch {
       q = null;
     }
@@ -889,10 +929,21 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
       continue;
     }
     const name = e.item.nameFr || e.item.name;
-    const line = { row: g, item: e.item, file: e.file, name, quote: q, qty: g.qty, total: q.unitCost * g.qty, essence: ware ? round3((q.essence || 0) * g.qty) : 0 };
+    const line: PricedLine = { row: g, item: e.item, file: e.file, name, quote: q, qty: host ? 1 : g.qty, total: q.unitCost * (host ? 1 : g.qty), essence: ware && !host ? round3((q.essence || 0) * g.qty) : 0 };
+    if (host) {
+      const need = wareCapacity(rules.evalFormula, e.item, q.rating);
+      const cap = wareCapacity(rules.evalFormula, host.item, host.quote.rating);
+      const used = hostUsed.get(host.row.id) || 0;
+      line.target = { rowId: host.row.id, name: host.name };
+      line.capacity = need;
+      if (used + need > cap) {
+        err('gear', tk('Not enough capacity in {host}: {need} needed, {free} free.'), { host: host.name, need, free: Math.max(0, cap - used) }, { host: host.item.name, need, free: Math.max(0, cap - used) });
+        line.misfit = true;
+      } else hostUsed.set(host.row.id, used + need);
+    }
     gearLines.push(line);
-    gearCost += line.total;
-    essenceCost += line.essence;
+    gearCost += line.total!;
+    essenceCost += line.essence!;
     const en = { name: e.item.name };
     if (q.availValue > LIMITS.maxAvail) err('gear', tk('{name}: availability {avail} above {max} (creation).'), { name, avail: q.avail, max: LIMITS.maxAvail }, en);
     if (ware && q.grade && !CREATION_GRADES.includes(q.grade)) err('gear', tk('{name}: grade {grade} is not allowed at creation (standard, alpha or used).'), { name, grade: q.grade }, en);
@@ -1459,6 +1510,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   // Gear (same item → actor mapping as the shop, server/modules/40-shop.js addLine)
   let device: { rank: number; gear: Gear; st: CatStats; q: Quote } | null = null;
   const built = new Map<string, Weapon | Armor>(); // draft row id → first weapon / armor built from it (upgrade target)
+  const builtAug = new Map<string, Augmentation>(); // draft row id → implant built from it (subsystem host)
   const DEVICE = rules.DEVICE_GEAR || new Set(['Commlinks', 'Cyberdecks', 'Rigger Command Consoles', 'Cyberterminals']);
   for (const line of result.gearLines) {
     if (!line.quote) continue;
@@ -1487,8 +1539,12 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
       }
     } else if (listName === 'augmentations') {
       for (let i = 0; i < qty; i++) {
-        const aug: Augmentation = { id: makeId('aug'), name: lname, kind: st.kind || (file === 'bioware' ? 'bioware' : 'cyberware'), grade: q.grade || 'standard', essence: q.essence || 0, ...base };
+        const host = line.target ? builtAug.get(line.target.rowId) : undefined;
+        // A subsystem (cybereye enhancement…) sits in its host's capacity: no Essence (compute() checked the fit).
+        const aug: Augmentation = { id: makeId('aug'), name: lname, kind: st.kind || (file === 'bioware' ? 'bioware' : 'cyberware'), grade: q.grade || 'standard', essence: host ? 0 : q.essence || 0, ...base };
+        if (host) aug.parentId = host.id;
         if (q.rating) aug.rating = q.rating;
+        if (!builtAug.has(line.row.id)) builtAug.set(line.row.id, aug);
         actor.attributes.ESS = round3(actor.attributes.ESS - aug.essence);
         const applied = applyBonusPure(actor, (Array.isArray(item.effects) ? bonusFromEffects(item.effects, aug) : null) || st.bonus, q.rating, rules);
         if (applied) aug.bonus = applied;

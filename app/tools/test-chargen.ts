@@ -388,6 +388,34 @@ function unitTests() {
   ok(ad.skills.find((s) => s.id === 'blades')?.rating === 6, 'adept free skill at 4 + 2 points');
 }
 
+// Implant subsystems: cybereye enhancements in cybereyes (capacity, no Essence; SR5 p. 451-456)
+function subsystemTests() {
+  console.log('• implant subsystems');
+  const eyes = (rating: number) => ({ id: 'g-eyes', ref: id('cyberware', 'Cybereyes Basic System'), file: 'cyberware', qty: 1, rating, grade: 'alpha' });
+  const sub = (rowId: string, name: string, target?: string) => ({ id: rowId, ref: id('cyberware', name), file: 'cyberware', qty: 1, grade: 'standard', ...(target ? { target } : {}) });
+  const d = clone(legal);
+  d.gear = [d.gear[0], eyes(3), sub('g-sl', 'Smartlink', 'g-eyes'), sub('g-ll', 'Low-Light Vision', 'g-eyes')];
+  const r = compute(d, ctx);
+  const base = compute({ ...clone(legal), gear: [d.gear[0]] }, ctx);
+  const sl = r.gearLines.find((l) => l.row.id === 'g-sl')!;
+  ok(r.ok, `cybereyes 3 + smartlink + low-light: ${r.errors.map((e) => e.text).join(' | ')}`);
+  ok(Math.abs(base.essence - r.essence - 0.4 * 0.8) < 1e-6, `only the cybereyes cost Essence (alpha ×0.8): ${base.essence} → ${r.essence}`);
+  ok(sl.essence === 0 && sl.capacity === 3 && sl.target?.rowId === 'g-eyes' && sl.quote?.grade === 'alpha', 'subsystem: capacity 3, no Essence, host grade');
+  const { actor } = buildActor(d, ctx, {});
+  const host = actor.augmentations.find((a) => a.catalogId === id('cyberware', 'Cybereyes Basic System'))!;
+  ok(actor.augmentations.filter((a) => a.parentId === host.id && a.essence === 0).length === 2, 'built: subsystems under the cybereyes, 0 Essence');
+  ok(Math.abs(actor.attributes.ESS - r.essence) < 1e-6, 'actor Essence = compute()');
+  const full = clone(legal);
+  full.gear = [...full.gear, eyes(1), sub('g-sl', 'Smartlink', 'g-eyes'), sub('g-ll', 'Low-Light Vision', 'g-eyes')];
+  ok(hasError(full, /Not enough capacity in .*: 2 needed, 1 free/), 'cybereyes 1 (capacity 4): smartlink fits, low-light does not');
+  const ear = clone(legal);
+  ear.gear = [...ear.gear, eyes(2), sub('g-dp', 'Damper', 'g-eyes')];
+  ok(hasError(ear, /its implant is no longer in the purchases/), 'earware cannot go into cybereyes');
+  const lone = clone(legal);
+  lone.gear = [...lone.gear, sub('g-ll', 'Low-Light Vision')];
+  ok(compute(lone, ctx).gearLines.find((l) => l.row.id === 'g-ll')?.essence === 0.1, 'on its own: Essence 0.1');
+}
+
 // Quality tags (catalog stats.tags, tools/lib/quality-tags.ts) and the books list of the qualities step
 {
   console.log('• quality tags and books');
@@ -507,6 +535,7 @@ async function serverTests() {
 }
 
 unitTests();
+subsystemTests();
 i18nTests();
 await serverTests();
 console.log(failures ? `\n${failures} failed, ${passes} passed` : `\nOK — ${passes} checks`);

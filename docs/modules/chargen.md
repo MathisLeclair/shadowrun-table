@@ -25,6 +25,11 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   `buildActor()` gives weapons their `mounts` and included accessories (like a shop purchase), armors their
   `capacity`, then installs the upgrades (`paid`, `effects`, armor-mod `bonus`). UI: « Accessoires d’armes » /
   « Modifications d’armure » sections of the gear step, « Sur l’arme / l’armure » + mount pickers.
+- Implant subsystems (`WARE_SUBSYSTEMS`, `isWareHost`, `canHostWare`, `wareCapacity`): a cyberware row with
+  `target: <host implant row id>` is priced with the host's grade, costs no Essence, and fills the host's capacity
+  (error and misfit line when over capacity or when the host is gone). `buildActor()` gives the augmentation
+  `parentId` = the host's id (the sheet lists it under the host). UI: « Installé dans » picker in the item detail
+  (host or « Seul (Essence) »), capacity badge; removing a host removes its subsystems.
 - Actions: `chargen/saveDraft {draftId?, data}` → `{ draftId, check }`, `chargen/submit`, `chargen/withdraw`,
   `chargen/delete` (owner or GM); GM: `chargen/resolve {draftId, approve, note?, force?, type?}` (approve =
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,
