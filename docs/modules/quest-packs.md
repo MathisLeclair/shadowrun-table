@@ -31,17 +31,18 @@ the book's adventures into packs on their own PC (below). Those packs stay in `q
   templates[],                                            // bestiary templates (quest NPCs)
   actors[],                                               // NPC actors: quest NPCs and the NPCs on the maps (never PCs or spirits)
   maps[],                                                 // the quests' maps
+  hosts[],                                                // Matrix hosts (matrix.md); missing in packs made before 2026-12-28
   docs: [{ name: 'file.md', text }],                      // campaign docs of the quests (quest.doc)
   files: { '<url in the pack>': { name, data: base64 } } } // this table's uploaded files the pack shows
 ```
 
 Ids are the exporting table's. Limits per pack (`QUEST_LIMITS`): 20 acts, 50 quests, 200 handouts, 100 threads,
-100 news, 200 templates, 200 NPCs, 30 maps, 50 docs of ≤ 500 KB, 150 MB of files.
+100 news, 200 templates, 200 NPCs, 30 maps, 100 hosts, 50 docs of ≤ 500 KB, 150 MB of files.
 
 ## Export — `POST /api/questpacks/export` (GM)
 
-Body `{ whole?, actIds?, questIds?, handoutIds?, threadIds?, meta? }` → the pack (`buildQuestPack`). The unit is the
-act: `whole: true` takes every act, quest, handout and thread (the lists are ignored); `actIds` take all the quests of
+Body `{ whole?, actIds?, questIds?, handoutIds?, threadIds?, hostIds?, meta? }` → the pack (`buildQuestPack`). The unit is the
+act: `whole: true` takes every act, quest, handout, thread and Matrix host (the lists are ignored); `actIds` take all the quests of
 those acts; `questIds` add single quests. `meta.kind` is set by the server: `campaign` for `whole` or more than one act,
 else `run`. Sessions, GM notes and the player recap are never exported. It carries the chosen quests and their acts; the quests' NPCs (bestiary templates or NPC actors; an actor's template comes along); their maps (not homes
 or vehicle interiors) with the NPC actors whose tokens stand on them; the news items linked to the quests; the ticked
@@ -50,6 +51,14 @@ appears anywhere in the pack. Quests start over (`upcoming`, phases unticked), h
 their fog memory and their links to this table (home, interior, map library, Foundry), PC tokens are dropped. An empty
 `meta.title` takes the table's campaign name (`whole`), else the quest's title (one quest) or the first act's. Images of the map library or global assets are not
 embedded (their URL stays).
+
+**Matrix hosts.** Quests don't list hosts: a host with a device linked to one of the exported maps (door, light, camera
+zone) always comes; the others with `hostIds` (ticked in the form) or `whole`. Their spiders' templates join
+`templates`; device links to a map outside the pack are cut. `freshHost` puts the host back as it was before the
+runners: hidden, no alert, nobody spotted, nothing perceived, only the Patrol IC running, IC and devices repaired, no
+data bomb set by a decker, files not « edited ». What the GM set stays (ratings, files and their own bombs, notes,
+devices offline or switched off); a light or camera zone cut by a bricked or formatted device works again on the pack's
+map. A file a decker deleted or unlocked stays so. Grid devices (outside any host) are not exported.
 
 ## Import
 
@@ -66,15 +75,17 @@ embedded (their URL stays).
   `/` written `~`, checked against `^[\w.~-]{1,200}$` and looked up among the listed files (never joined to a path). The
   files are re-read when their mtime changes: a pack dropped in the folder shows at once.
 
-`applyPack` never replaces anything: every act, quest, handout, thread, news item, template, NPC and map gets a fresh
-id, and every link follows (quest → act / NPCs / maps / doc, token → NPC, NPC → template, news → quest). `actId`
+`applyPack` never replaces anything: every act, quest, handout, thread, news item, template, NPC, map and Matrix host gets a
+fresh id, and every link follows (quest → act / NPCs / maps / doc, token → NPC, NPC → template, news → quest, host →
+spiders, host device → map). `actId`
 empty or `'new'` = the pack's own acts (one made from the pack title for quests without act); else an act of this
 table that receives every quest (refused for a campaign pack: « A campaign keeps its own acts »). `storyline: true`
 (both import actions) first creates and plays a new storyline named after the pack, then imports into it with its own
-acts ([storylines.md](storylines.md)). Templates go to the bestiary folder named after the pack. Quests arrive `upcoming`,
+acts ([storylines.md](storylines.md)). Templates go to the bestiary folder named after the pack; hosts keep their folder,
+else take that name, and go through `freshHost` again (always hidden, whatever the file says). Quests arrive `upcoming`,
 handouts and news hidden, news lose their PCs, session and unknown district. A doc whose name is taken by another text
 is saved as `name (2).md`; the same text is not written twice. A GM-only log line sums it up. Returns
-`{ title, acts, quests, maps, docs, handouts, threads, news, templates, actors }`.
+`{ title, acts, quests, maps, hosts, docs, handouts, threads, news, templates, actors }`.
 
 ## Built-in library
 

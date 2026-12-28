@@ -1,5 +1,5 @@
 // Quest packs (server/lib/quest-pack.ts, server/modules/71-questpacks.ts) — run: node tools/test-questpacks.ts (port 3935)
-// Table B builds a quest (act, phases, template, NPC on a map next to a PC, uploaded background, handout, thread, doc),
+// Table B builds a quest (act, phases, template, NPC on a map next to a PC, uploaded background, Matrix hosts, handout, thread, doc),
 // exports it; table C imports it the way the client does (upload the embedded files, rewrite their URLs,
 // questpack/import), then imports a pack of the built-in library.
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startServer, login, client, settle } from './test-client.ts';
 import { listLibrary } from '../server/lib/quest-pack.ts';
-import type { Actor, Campaign, QuestPack, QuestPackListing } from '../shared/types.ts';
+import type { Actor, Campaign, Host, QuestPack, QuestPackListing } from '../shared/types.ts';
 
 // The GM's own folder (SR_QUEST_DIR): packs at the top and one subfolder down; `_` and `.` entries are skipped.
 const questDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-quests-'));
@@ -61,6 +61,8 @@ async function withUploads(token: string, pack: QuestPack): Promise<Omit<QuestPa
 }
 /** The GM view's campaign (the full slice). */
 const campOf = (c: { state: { campaign?: unknown } }) => c.state.campaign as Campaign;
+/** The GM view's Matrix hosts (full records). */
+const hostsIn = (c: { state: { matrix?: { hosts: unknown } } }) => Object.values((c.state.matrix?.hosts || {}) as Record<string, Host>);
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 try {
@@ -89,6 +91,8 @@ try {
     map: {
       name: 'Pier 9', width: 4, height: 3, tiles: ['....', '....', '....'],
       background: { url: bg, opacity: 1, mode: 'image', x: 0, y: 0, w: 4, h: 3 },
+      lights: [{ id: 'lamp', x: 1, y: 1, radius: 3, on: true }],
+      regions: [{ id: 'cams', name: 'Cameras', x: 0, y: 0, w: 2, h: 2 }],
       tokens: [
         { id: 'tk1', actorId: npcId, name: 'Rhino', x: 1, y: 1 },
         { id: 'tk2', actorId: pcId, name: 'Runner', x: 2, y: 1 },
@@ -105,6 +109,27 @@ try {
   await gmB.send('campaign/setQuestStatus', { questId, status: 'done' });
   const handoutId = await gmB.send<string>('campaign/addHandout', { title: 'Flyer', body: `![flyer](${flyer})`, image: flyer });
   await gmB.send('campaign/revealHandout', { handoutId, to: 'all' });
+  // Matrix hosts: the pier's (linked to its map, already hacked by a runner) and one linked to nothing.
+  const { id: pierHost } = await gmB.send<{ id: string }>('matrix/hostFromMap', {
+    mapId, name: 'Pier 9 host', rating: 5, devices: [{ link: 'light:lamp', name: 'Neons' }, { link: 'camera:cams', name: 'Cameras' }],
+  });
+  await settle();
+  const made = hostsIn(gmB).find((h) => h.id === pierHost)!;
+  await gmB.send('matrix/hostUpdate', {
+    hostId: pierHost,
+    patch: {
+      alert: 'active', visible: true, spotted: [pcId], perceivedBy: ['u_ann'], spider: templateId, spiderAlert: 'tpl_gone', notes: `Plan: ![plan](${flyer})`,
+      ic: made.ic.map((ic) => ({ ...ic, active: true, damage: 2, detected: true })),
+      files: [
+        { id: 'f1', name: 'Manifest', protected: true, protection: 4, bomb: 3, value: 2000, content: 'Six crates.', edited: true },
+        { id: 'f2', name: 'Payroll', bomb: 6, bombBy: pcId },
+      ],
+      devices: made.devices.map((d) => (d.name === 'Neons' ? { ...d, bricked: true, damage: 9, controlledBy: pcId } : { ...d, on: false })),
+    },
+  });
+  const { templateId: spiderId } = await gmB.send<{ templateId: string }>('bestiary/create', { template: { name: 'Corp spider' } });
+  const { id: corpHost } = await gmB.send<{ id: string }>('matrix/hostCreate', { name: 'Corp host', rating: 7, preset: 'fortress', folder: 'Corps' });
+  await gmB.send('matrix/hostUpdate', { hostId: corpHost, patch: { spider: spiderId } });
   await gmB.send('campaign/addThread', {});
   await settle();
   const threadId = campOf(gmB).threads[0].id;
@@ -136,6 +161,30 @@ try {
     assert.equal(Buffer.from(pack.files[bg].data, 'base64').length, PNG.length);
   });
 
+  await test('export: the host linked to the map comes along, as it was before the runners; the others when ticked', async () => {
+    const lampB = gmB.state.maps[mapId].lights!.find((l) => l.id === 'lamp')!;
+    assert.equal(lampB.on, false, 'bricked on table B: the light is off');
+    assert.deepEqual(pack.hosts!.map((h) => h.id), [pierHost], 'only the linked host');
+    const h = pack.hosts![0];
+    assert.deepEqual([h.name, h.rating, h.alert, h.visible, h.spotted, h.perceivedBy, h.known], ['Pier 9 host', 5, 'none', false, [], [], undefined]);
+    assert.deepEqual([h.spider, h.spiderAlert], [templateId, null], 'a spider that no longer exists is cut');
+    assert.ok(h.ic.length > 1);
+    for (const ic of h.ic) assert.deepEqual([ic.active, ic.damage, ic.detected, ic.crashed], [ic.type === 'patrol', 0, false, false]);
+    assert.deepEqual(h.files.map((f) => [f.name, f.protection, f.bomb, f.bombBy, f.value, f.content, f.edited]), [
+      ['Manifest', 4, 3, null, 2000, 'Six crates.', false],
+      ['Payroll', 0, 0, null, null, '', false],
+    ], 'the GM’s bomb stays, the decker’s goes');
+    assert.deepEqual(h.devices.map((d) => [d.name, d.on, d.bricked, d.damage, d.controlledBy, d.link?.mapId]), [['Neons', true, false, 0, null, mapId], ['Cameras', false, false, 0, null, mapId]]);
+    assert.equal(pack.maps[0].lights!.find((l) => l.id === 'lamp')!.on, true, 'the repaired light is on in the pack');
+    assert.equal(pack.maps[0].regions!.find((r) => r.id === 'cams')!.cams, 'off', 'cameras the GM switched off stay off');
+    const both = (await call('POST', '/api/questpacks/export', tokB, { questIds: [questId], hostIds: [corpHost, 'host_nope'] })).body as QuestPack;
+    assert.deepEqual(both.hosts!.map((x) => x.id).sort(), [pierHost, corpHost].sort());
+    assert.ok(both.templates.some((x) => x.id === spiderId), 'its spider comes along');
+    // The table itself is untouched.
+    const live = hostsIn(gmB).find((x) => x.id === pierHost)!;
+    assert.deepEqual([live.alert, live.visible, live.devices[0].bricked], ['active', true, true]);
+  });
+
   let campaignPack: QuestPack = null as unknown as QuestPack;
   await test('export by act (all its quests) and the whole campaign (a campaign pack)', async () => {
     const act2 = await gmB.send<string>('campaign/addAct', { title: 'The Fallout' });
@@ -147,6 +196,7 @@ try {
     assert.equal(byAct.meta.title, 'The Fallout');
     assert.deepEqual(byAct.quests.map((q) => q.id), [q2, q3]);
     assert.deepEqual(byAct.handouts, [], 'handouts only when ticked');
+    assert.deepEqual(byAct.hosts, [], 'no map, no host ticked');
     const two = (await call('POST', '/api/questpacks/export', tokB, { actIds: [actId], questIds: [q3] })).body as QuestPack;
     assert.equal(two.meta.kind, 'campaign', 'two acts make a campaign');
     assert.deepEqual(two.quests.map((q) => q.id), [questId, q3]);
@@ -161,6 +211,7 @@ try {
     assert.deepEqual(campaignPack.handouts[0].revealedTo, []);
     assert.equal(campaignPack.threads.length, 1);
     assert.equal(campaignPack.maps.length, 1);
+    assert.deepEqual(campaignPack.hosts!.map((h) => h.id).sort(), [pierHost, corpHost].sort(), 'every host of the table');
   });
 
   await test('export: refuses an empty selection and players', async () => {
@@ -171,7 +222,7 @@ try {
 
   await test('import: everything gets fresh ids, links follow, files and doc land on table C', async () => {
     const sendable = await withUploads(tokC, pack);
-    const s = await gmC.send<{ quests: string[]; acts: string[]; maps: string[]; docs: string[]; templates: number; actors: number }>('questpack/import', { pack: sendable });
+    const s = await gmC.send<{ quests: string[]; acts: string[]; maps: string[]; docs: string[]; templates: number; actors: number; hosts: string[] }>('questpack/import', { pack: sendable });
     await settle();
     const c = campOf(gmC);
     assert.equal(s.quests.length, 1);
@@ -200,14 +251,35 @@ try {
     assert.equal(img.status, 200);
     assert.equal(q.doc, 'docks.md#Docks');
     assert.equal(fs.readFileSync(path.join(srv.runtime, 'tables', 'tablec', 'docs', 'docks.md'), 'utf8'), '# Docks\n\nThe whole plan.');
+    const host = hostsIn(gmC).find((x) => x.id === s.hosts[0])!;
+    assert.notEqual(host.id, pierHost);
+    assert.deepEqual([host.name, host.rating, host.visible, host.spider, host.folder], ['Pier 9 host', 5, false, tpl.id, pack.hosts![0].folder || 'Hit the pier']);
+    assert.deepEqual(host.devices.map((d) => d.link), [{ mapId: m.id, kind: 'light', targetId: 'lamp' }, { mapId: m.id, kind: 'camera', targetId: 'cams' }]);
+    assert.ok(m.lights!.some((l) => l.id === 'lamp') && m.regions!.some((r) => r.id === 'cams'), 'the linked objects are on the new map');
+    assert.match(host.notes, /\/t\/tablec\/uploads\//);
     const h = c.handouts.find((x) => x.title === 'Flyer')!;
     assert.deepEqual(h.revealedTo, []);
     assert.ok(!JSON.stringify(c).includes('/t/tableb/'), 'no URL of table B left');
     assert.ok(gmC.state.log.some((l) => l.i18n?.key?.startsWith('Quest pack imported')));
   });
 
-  await test('import: players never see the imported handout, nor the log line', async () => {
+  await test('import: a hand-made pack can’t bring a visible host or links to this table; an older pack has none', async () => {
+    const mapC = Object.keys(gmC.state.maps)[0];
+    const raw = { name: 'Rogue', rating: 99, visible: true, alert: 'active', spotted: ['x'], spider: 'tpl_x', devices: [{ name: 'Door', link: { mapId: mapC, kind: 'door', targetId: 'd' } }, null], ic: [{ type: 'killer', active: true }, { type: 'nope' }] };
+    const { hosts: _h, files: _f, ...old } = pack;
+    const s = await gmC.send<{ hosts: string[] }>('questpack/import', { pack: { ...old, hosts: [raw, 'junk'] } });
     await settle();
+    assert.equal(s.hosts.length, 1);
+    const h = hostsIn(gmC).find((x) => x.id === s.hosts[0])!;
+    assert.deepEqual([h.rating, h.visible, h.alert, h.spider, h.folder, h.devices.length, h.devices[0].link], [12, false, 'none', null, 'Hit the pier', 1, null]);
+    assert.deepEqual(h.ic.map((ic) => [ic.type, ic.active]), [['killer', false]]);
+    assert.deepEqual((await gmC.send<{ hosts: string[] }>('questpack/import', { pack: old })).hosts, []);
+    await rejects(gmC.send('questpack/import', { pack: { ...old, hosts: Array.from({ length: 101 }, () => raw) } }), /too many Matrix hosts/);
+  });
+
+  await test('import: players never see the imported handout, host, nor the log line', async () => {
+    await settle();
+    assert.deepEqual(hostsIn(pC), []);
     assert.ok(!(pC.state.campaign?.handouts || []).some((h) => h.title === 'Flyer'));
     assert.ok(!pC.state.log.some((l) => l.i18n?.key?.startsWith('Quest pack imported')));
   });
