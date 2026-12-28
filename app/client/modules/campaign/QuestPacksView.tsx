@@ -8,7 +8,7 @@ import { t, tn } from '../../lib/i18n.ts';
 import { withUploads } from '../sheet/runner-file.tsx';
 import { slugify } from '../sheet/sheet-data.ts';
 import { campaignOf, cx } from './common.tsx';
-import type { GameView, QuestPack, QuestPackCounts, QuestPackListing, QuestPackMeta } from '../../../shared/types.ts';
+import type { GameView, Host, QuestPack, QuestPackCounts, QuestPackListing, QuestPackMeta } from '../../../shared/types.ts';
 import type { CampaignNav } from './types.ts';
 
 const QUEST_FORMAT = 'shadowrun-table/quest';
@@ -27,7 +27,7 @@ interface ImportSummary {
 function countsOf(p: QuestPack): QuestPackCounts {
   return {
     acts: (p.acts || []).length, quests: p.quests.length, handouts: (p.handouts || []).length, npcs: (p.templates || []).length + (p.actors || []).length,
-    maps: (p.maps || []).length, docs: (p.docs || []).length, files: Object.keys(p.files || {}).length,
+    maps: (p.maps || []).length, hosts: (p.hosts || []).length, docs: (p.docs || []).length, files: Object.keys(p.files || {}).length,
   };
 }
 
@@ -38,6 +38,7 @@ function CountsLine({ c }: { c: QuestPackCounts }) {
     tn(c.quests, '{n} quest', '{n} quests'),
     c.npcs ? tn(c.npcs, '{n} NPC', '{n} NPCs') : '',
     c.maps ? tn(c.maps, '{n} map', '{n} maps') : '',
+    c.hosts ? tn(c.hosts, '{n} Matrix host', '{n} Matrix hosts') : '',
     c.handouts ? tn(c.handouts, '{n} handout', '{n} handouts') : '',
     c.docs ? tn(c.docs, '{n} document', '{n} documents') : '',
     c.files ? tn(c.files, '{n} image', '{n} images') : '',
@@ -146,7 +147,7 @@ function ImportDialog({ game, meta, counts, run, onClose, onDone }: {
         </Field>
       )}
       <p className="muted small">
-        {t('Nothing on this table is replaced: the quests arrive as upcoming and the handouts hidden; NPC templates go to the bestiary (folder “{folder}”), NPCs and maps join the others.', { folder: meta.title })}
+        {t('Nothing on this table is replaced: the quests arrive as upcoming and the handouts hidden; NPC templates go to the bestiary (folder “{folder}”), NPCs, maps and Matrix hosts (hidden) join the others.', { folder: meta.title })}
       </p>
     </Modal>
   );
@@ -163,7 +164,8 @@ function TriCheck({ checked, partial, onChange }: { checked: boolean; partial: b
 
 /**
  * Export form. The unit is the act: the whole campaign (every act, quest, handout and thread), or chosen acts with all
- * their quests (a single quest can still be picked on its own), plus the handouts and threads to bring along; credits.
+ * their quests (a single quest can still be picked on its own), plus the handouts, threads and Matrix hosts to bring along; credits.
+ * A host linked to a map of the chosen quests always comes (shown ticked, locked).
  */
 function ExportPanel({ game }: { game: GameView }) {
   const c = campaignOf(game);
@@ -171,6 +173,7 @@ function ExportPanel({ game }: { game: GameView }) {
   const [quests, setQuests] = useState<string[]>([]);
   const [handouts, setHandouts] = useState<string[]>([]);
   const [threads, setThreads] = useState<string[]>([]);
+  const [hosts, setHosts] = useState<string[]>([]);
   const [meta, setMeta] = useState({ title: '', summary: '', author: '', license: '', source: '', players: '', rewards: '', tags: '' });
   const [busy, setBusy] = useState(false);
   const toggle = (list: string[], set: (v: string[]) => void, id: string, on: boolean) => set(on ? [...list, id] : list.filter((x) => x !== id));
@@ -184,13 +187,18 @@ function ExportPanel({ game }: { game: GameView }) {
   const isCampaign = whole || actsOut > 1;
   const canExport = whole ? c.quests.length > 0 : quests.length > 0;
 
+  const allHosts = (Object.values(game.matrix?.hosts || {}) as Host[]).sort((a, b) => a.name.localeCompare(b.name));
+  // Same rule as the server (quest-pack.ts): homes and vehicle interiors are not exported, so they bring no host.
+  const mapsOut = new Set(c.quests.filter((q) => quests.includes(q.id)).flatMap((q) => q.maps).filter((id) => game.maps[id] && !game.maps[id].home && !game.maps[id].interior));
+  const isLinked = (h: Host) => (h.devices || []).some((d) => d.link && mapsOut.has(d.link.mapId));
+
   const doExport = async () => {
     setBusy(true);
     try {
       const tags = meta.tags.split(',').map((s) => s.trim()).filter(Boolean);
       const body = whole
         ? { whole: true, meta: { ...meta, tags, lang: game.config?.lang } }
-        : { actIds: fullActs, questIds: loose, handoutIds: handouts, threadIds: threads, meta: { ...meta, tags, lang: game.config?.lang } };
+        : { actIds: fullActs, questIds: loose, handoutIds: handouts, threadIds: threads, hostIds: hosts, meta: { ...meta, tags, lang: game.config?.lang } };
       const pack = await api<QuestPack>('/api/questpacks/export', { method: 'POST', body });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(pack)], { type: 'application/json' }));
@@ -206,7 +214,7 @@ function ExportPanel({ game }: { game: GameView }) {
   return (
     <Panel title={t('Export')} className="qp-export">
       <p className="muted small">
-        {t('One file with the acts and quests, their NPCs, maps, linked documents and images. Share only what you wrote yourself or what its license lets you share.')}
+        {t('One file with the acts and quests, their NPCs, maps, Matrix hosts, linked documents and images. Share only what you wrote yourself or what its license lets you share.')}
       </p>
       <div className="camp-seg camp-mb">
         <button type="button" className={cx(whole && 'active')} onClick={() => setWhole(true)}>
@@ -220,8 +228,8 @@ function ExportPanel({ game }: { game: GameView }) {
         <div>
           {whole ? (
             <div className="small">
-              <div>{[tn(c.acts.length, '{n} act', '{n} acts'), tn(c.quests.length, '{n} quest', '{n} quests'), tn(c.handouts.length, '{n} handout', '{n} handouts'), tn(c.threads.length, '{n} plot thread', '{n} plot threads')].join(' · ')}</div>
-              <p className="muted">{t('Every act and quest in its order, every handout (hidden) and plot thread, the news of the quests. Sessions, notes and the player recap stay here.')}</p>
+              <div>{[tn(c.acts.length, '{n} act', '{n} acts'), tn(c.quests.length, '{n} quest', '{n} quests'), tn(c.handouts.length, '{n} handout', '{n} handouts'), tn(c.threads.length, '{n} plot thread', '{n} plot threads'), tn(allHosts.length, '{n} Matrix host', '{n} Matrix hosts')].join(' · ')}</div>
+              <p className="muted">{t('Every act and quest in its order, every handout (hidden) and plot thread, the news of the quests, every Matrix host of the table. Sessions, notes and the player recap stay here.')}</p>
             </div>
           ) : (
             <>
@@ -260,6 +268,17 @@ function ExportPanel({ game }: { game: GameView }) {
                   <span>{th.label}</span>
                 </label>
               ))}
+              {!!allHosts.length && <div className="camp-md-label camp-mt">{t('Matrix hosts')}</div>}
+              {allHosts.map((h) => {
+                const linked = isLinked(h);
+                return (
+                  <label key={h.id} className="qp-check">
+                    <input type="checkbox" checked={linked || hosts.includes(h.id)} disabled={linked} onChange={(e) => toggle(hosts, setHosts, h.id, e.target.checked)} />
+                    <span>{h.name}</span>
+                    {linked && <span className="faint small">{t('linked to a map of these quests')}</span>}
+                  </label>
+                );
+              })}
             </>
           )}
         </div>

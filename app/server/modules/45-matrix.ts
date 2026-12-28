@@ -1792,7 +1792,8 @@ function cleanGrid(x: unknown, state: TableState): GridDevice | null {
   return { ...base, mapId: str(x.mapId, 80), x: clampInt(x.x, 0, 999, 0), y: clampInt(x.y, 0, 999, 0), ownerId: owner ? owner.id : null, silent: !!x.silent };
 }
 
-function normalizeHost(h: Loose, id: string): Host {
+/** A host with every field valid (GM input, stored state, quest pack), under this id. */
+export function normalizeHost(h: Loose, id: string): Host {
   h.id = id;
   h.name = str(h.name, 80) || 'Host';
   h.rating = clampInt(h.rating, 1, 12, 3);
