@@ -3918,6 +3918,8 @@ export interface DraftData {
   concept: { name: string; alias: string; concept: string; gender: string; age: string; portrait: string; background: string; player: string; color: string };
   priorities: Record<PriorityColumn, PriorityLetter>;
   metatype: 'Humain' | 'Elfe' | 'Nain' | 'Ork' | 'Troll';
+  /** Run Faster metavariant of the metatype (English id, shared/metavariants.ts); '' = none. */
+  metavariant: string;
   /** Points spent above the metatype minimum (EDG / MAG / RES: special points). */
   attributes: Partial<Record<AttrKey, number>>;
   /** Extra ratings bought with karma. */

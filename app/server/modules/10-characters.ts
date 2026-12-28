@@ -173,6 +173,8 @@ function sanitizeTop(key: string, value: unknown, actor: Actor, ctx: ActionConte
     case 'player':
     case 'gender':
       return str(value, 200);
+    case 'metavariant': // Run Faster metavariant (English id, shared/metavariants.ts) or a Chummer import's name
+      return str(value, 80).trim() || null;
     case 'karma':
     case 'karmaTotal':
     case 'nuyen':

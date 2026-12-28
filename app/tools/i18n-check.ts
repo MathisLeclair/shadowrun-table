@@ -46,7 +46,7 @@ const AREA_EXTRA: Record<string, string[]> = {
   matrix: ['server/modules/45-matrix.ts', 'shared/matrix.ts'],
   magic: ['server/modules/47-magic.ts', 'shared/magic.ts', 'server/lib/traditions.ts'],
   notes: ['server/modules/75-notes.ts'],
-  chargen: ['server/modules/15-chargen.ts', 'shared/chargen.ts', 'shared/npcgen.ts'],
+  chargen: ['server/modules/15-chargen.ts', 'shared/chargen.ts', 'shared/npcgen.ts', 'shared/metavariants.ts'],
   training: ['server/modules/50-training.ts', 'shared/advancement.ts'],
   audio: ['server/modules/60-audio.ts'],
   campaign: ['server/modules/70-campaign.ts', 'shared/news.ts'],

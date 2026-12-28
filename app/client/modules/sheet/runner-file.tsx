@@ -11,7 +11,7 @@ import { Badge, Button, Select, Toggle } from '../../lib/ui.tsx';
 import { runnerSummary, runnerDiff, localChanges, diffIsEmpty, type RunnerDiff } from '/shared/runner-sync.ts';
 import { api, send, upload, type GameView } from '../../lib/net.ts';
 import { openSheet, toast } from '../../lib/ui-store.ts';
-import { t, tn, fmtNuyen, fmtDate, metatypeLabel } from '../../lib/i18n.ts';
+import { t, tn, fmtNuyen, fmtDate, metatypeLabel, metaLabel } from '../../lib/i18n.ts';
 import { Overlay } from './common.tsx';
 import { slugify } from './sheet-data.ts';
 import type { Actor, RunnerRequest } from '../../../shared/types.ts';
@@ -162,7 +162,7 @@ export function RunnerImportDialog({ game, file, onClose }: { game: GameView; fi
           {a.portrait && file.files?.[a.portrait] ? <img className="sh-runner-portrait" src={`data:${mimeOf(file.files[a.portrait].name)};base64,${file.files[a.portrait].data}`} alt="" /> : null}
           <div>
             <b>{a.name}</b>
-            <div className="muted small">{[metatypeLabel(a.metatype), a.concept].filter(Boolean).join(' · ')}</div>
+            <div className="muted small">{[metaLabel(a.metatype, a.metavariant), a.concept].filter(Boolean).join(' · ')}</div>
             <div className="small">
               {t('Karma {k} / {total}', { k: a.karma ?? 0, total: a.karmaTotal ?? 0 })} · {fmtNuyen(a.nuyen || 0)}
             </div>

@@ -368,6 +368,8 @@ export const limitLabel = (kind: string | null | undefined): string => (kind && 
 
 /** Stored metatype ('Humain', 'Elfe'…) → label in the UI language. */
 export const metatypeLabel = (m: unknown): string => tIfKnown(String(m ?? ''));
+/** Metatype with its metavariant (Run Faster; English id on actor.metavariant): « Nocturna (Elf) ». */
+export const metaLabel = (m: unknown, variant?: unknown): string => (variant ? `${tIfKnown(String(variant))} (${metatypeLabel(m)})` : metatypeLabel(m));
 
 /** Catalog item display name: English `name`, French `nameFr` when present. */
 export function itemName(item: NamedItem | null | undefined): string {
