@@ -53,7 +53,7 @@ export interface TileMap {
   tiles: string[];
   theme?: string;
   /** A vehicle's inside (GameMap.interior): drawn as the vehicle seen from above (vehicle-art.ts). */
-  interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null; fittings?: FittingInfo[] } | null;
+  interior?: { vehicleId?: string; driverSeat?: { x: number; y: number } | null; fittings?: FittingInfo[]; seats?: Array<[number, number, number, number]> } | null;
 }
 export type TileStyle = 'detailed' | 'painted';
 /** 'wall' (blocks both) | 'window' (move only) | 'curtain' (sight only) | 'ethereal' (nothing) */
@@ -790,6 +790,8 @@ export class MapRenderer {
           if (last[0] === t.x && last[1] === t.y) pts = lp.map((p) => [p[0], p[1]]);
         }
         if (!pts) pts = [[t.x, t.y]];
+        const end = this.seatPos(t);
+        pts[pts.length - 1] = [end.x, end.y];
         pts.unshift([from.x, from.y]);
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
@@ -819,7 +821,14 @@ export class MapRenderer {
     return turnTowards(turnTowards(a.facing, along, k0), end, k1);
   }
 
-  tokenDrawPos(id: string, fallback: Point, now = performance.now()): Point {
+  /** On a vehicle's real cabin a token is drawn on the seat itself, which is rarely in the middle of its square. */
+  seatPos(p: Point): Point {
+    const s = this.scene?.map?.interior?.seats?.find((q) => q[0] === p.x && q[1] === p.y);
+    return s ? { x: s[2] - 0.5, y: s[3] - 0.5 } : p;
+  }
+
+  tokenDrawPos(id: string, cell: Point, now = performance.now()): Point {
+    const fallback = this.seatPos(cell);
     const a = this.anims.get(id);
     if (!a) return fallback;
     const k = Math.min(1, (now - a.start) / a.dur);
@@ -1531,7 +1540,7 @@ export class MapRenderer {
       this.drawToken(ctx, tok, p, { now, alpha: 1 });
     }
     // ghost tokens (drag)
-    for (const g of ov.ghosts || []) this.drawToken(ctx, g.token, { x: g.x, y: g.y }, { now, alpha: 0.6, ghost: true });
+    for (const g of ov.ghosts || []) this.drawToken(ctx, g.token, this.seatPos({ x: g.x, y: g.y }), { now, alpha: 0.6, ghost: true });
     if (sc.combatMarks) this.drawCombatMarks(ctx, sc.combatMarks, now);
     if (ov.pathLabel && ov.labelAt) this.drawLabel(ctx, ov.labelAt, ov.pathLabel, ov.pathColor || '#3fd6d0');
     if (ov.box) {

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { I18nParams } from '../../../shared/types.ts';
+import { readCabin } from '../../../shared/interiors.ts';
 import { CHECKSUMS_FILE, PACK_FILE, PACK_TEXTS, VEHICLE_FILES, checkManifest, packExt, packPath } from '../../../shared/vehicle-packs.ts';
 import type { PackIssue, PackManifest } from '../../../shared/vehicle-packs.ts';
 
@@ -284,6 +285,7 @@ export async function checkPack(dir: string, { appVersion = '', checksums = true
     need(m.parts, PACK_FILE);
     for (const v of m.vehicles) {
       for (const f of Object.keys(VEHICLE_FILES) as Array<keyof typeof VEHICLE_FILES>) need(v[f], v.id);
+      if (v.cabin && json.has(v.cabin) && !readCabin(json.get(v.cabin))) err(tk('“{path}” does not describe a cabin'), { path: v.cabin });
       report.models.push({ id: v.id, bytes: byRel.get(v.model)?.size || 0, triangles: triangles.get(v.model) || 0 });
     }
     if (m.parts && json.has(m.parts)) {

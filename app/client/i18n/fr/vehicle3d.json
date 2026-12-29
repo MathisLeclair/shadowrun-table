@@ -190,5 +190,10 @@
   "Turn by itself": "Tourne tout seul",
   "View in 3D": "Voir en 3D",
   "Whole vehicle": "Véhicule entier",
-  "{length} long, {width} wide, {height} high": "{length} de long, {width} de large, {height} de haut"
+  "{length} long, {width} wide, {height} high": "{length} de long, {width} de large, {height} de haut",
+  "Make this interior again? What you added to it is lost; the people aboard stay.": "Refaire cet intérieur ? Ce que vous y avez ajouté est perdu ; les personnes à bord restent.",
+  "Use the usual plan": "Revenir au plan habituel",
+  "Use the 3D model’s cabin": "Utiliser la cabine du modèle 3D",
+  "“{path}” does not describe a cabin": "« {path} » ne décrit pas une cabine",
+  "No 3D pack has the inside of {vehicle}": "Aucun pack 3D n’a l’intérieur de {vehicle}"
 }

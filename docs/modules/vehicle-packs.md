@@ -103,6 +103,24 @@ The models found are remembered per table until a pack changes; any change in `/
 are those of any token. It turns to `token.facing` (degrees clockwise, 0 = right), set by the server at each move of a vehicle
 token from the last cells of its path; the browser follows the path with the same rule while the token slides.
 
+## Playable cabins
+
+A model may bring its real inside as the vehicle's interior map ([vehicles.md](vehicles.md#interiors)): `cabin` (.json) and
+`cabinPicture` (.webp), both or none. The picture is the vehicle from above without its roof, front at the top.
+
+`cabin`: `{ cell, tiles, driver: [col, row], doors: [[col, row]], picture: [x, y, w, h], seats: [[col, row, x, y]] }`
+(`readCabin` in `shared/interiors.ts`; a wrong file refuses the pack).
+- `cell`: metres per square, 0.25 to 3. Seats are closer than 1 m: about 0.7 in a car, 0.5 on a crew bench.
+- `tiles`: at most 60 x 60 of `#` wall, `W` window, `h` seat, `.` floor, `c` cargo, `D` door, `T` table, `=` low wall, space.
+- `picture`: where it goes, in squares. `seats`: the real centre of each seat, at most one square from its own. Tokens are
+  drawn there, and dropping one on the seat finds its square.
+
+A new interior uses it. One made before stays as it was; the GM switches with « Use the 3D model's cabin » at the bottom of
+the interior window (`vehicle/interior { cabin: true | false }`): what was added to the map goes, the people aboard are seated
+again. The map keeps the squares and `interior.cabin`, never the picture's address: `looks.ts` adds the picture and the
+seats to each view. Without the pack the same squares are drawn the usual way. Upgrades are not drawn on a real cabin, only
+listed in the window.
+
 ## The 3D window
 
 - Nothing 3D loads before the click: `VehicleView.tsx` imports `scene.ts` (three.js, its own bundle file, a dev dependency)

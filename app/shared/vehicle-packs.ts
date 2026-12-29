@@ -34,6 +34,9 @@ export interface PackVehicle {
   thumb?: string;
   /** Mount points (.json). */
   mounts?: string;
+  /** Its inside as a playable map (.json, Cabin in shared/interiors.ts) and the picture under it (.webp): both or none. */
+  cabin?: string;
+  cabinPicture?: string;
 }
 export interface PackManifest {
   format: number;
@@ -50,7 +53,7 @@ export interface PackManifest {
   vehicles: PackVehicle[];
 }
 /** The files a vehicle may name, and the type each must have. */
-export const VEHICLE_FILES = { model: '.glb', info: '.json', token: '.webp', thumb: '.webp', mounts: '.json' } as const;
+export const VEHICLE_FILES = { model: '.glb', info: '.json', token: '.webp', thumb: '.webp', mounts: '.json', cabin: '.json', cabinPicture: '.webp' } as const;
 
 /** A finding of the checks. An error refuses the pack, a warning is only shown. */
 export interface PackIssue {
@@ -182,6 +185,7 @@ export function checkManifest(raw: unknown, { appVersion = '' }: { appVersion?: 
         if (p) out[field] = p;
         else if (field === 'model' && !v.model) err(tk('{where}: “{field}” is missing'), { where, field });
       }
+      if (!!out.cabin !== !!out.cabinPicture) err(tk('{where}: “{field}” is missing'), { where, field: out.cabin ? 'cabinPicture' : 'cabin' });
       vehicles.push(out);
     });
   }

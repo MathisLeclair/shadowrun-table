@@ -2191,6 +2191,10 @@ export interface MapInterior {
   seated?: ActorId;
   /** Players see inside (a runner's vehicle always; an NPC's when the GM opens it). */
   shown?: boolean;
+  /** Made from the real cabin of the vehicle's 3D pack. */
+  cabin?: boolean;
+  /** View only, never stored: the real centre of the seats of that cabin, [column, row, x, y] (shared/interiors.ts Cabin). */
+  seats?: Array<[number, number, number, number]>;
   /** View only, never stored: what the vehicle's upgrades and mounted weapons look like (34-vehicles, shared/interiors.ts). */
   fittings?: FittingInfo[];
 }
@@ -4634,6 +4638,8 @@ export interface VehicleLook {
   thumb?: string;
   /** Catalogue id of the vehicle: some models serve two of them. */
   entry?: string;
+  /** Its inside can be the interior map (`vehicle/interior`). */
+  cabin?: true;
   /** Name and author of the pack. */
   pack: string;
   author?: string;

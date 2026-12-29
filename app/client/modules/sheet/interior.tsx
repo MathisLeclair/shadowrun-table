@@ -3,12 +3,13 @@
 // needed). Players drag their runner to a seat; the driver's seat puts its sitter at the controls (server: 34-vehicles
 // vehicle/board, vehicle/leave, maps/moveToken; server/lib/interiors.ts). The GM furnishes the map in the Maps tab.
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Button, Select, Toggle } from '../../lib/ui.tsx';
+import { Button, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, goTab, openSheet } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { itemLabel } from './common.tsx';
 import { MapCanvas, type MapHandlers } from '../map/MapCanvas.tsx';
+import { seatAt } from '/shared/interiors.ts';
 import type { MapRenderer, MapScene } from '../map/renderer.ts';
 import type { GameMap, GameView, Token, Vehicle, ViewActor } from '../../../shared/types.ts';
 import './interior.css';
@@ -76,6 +77,12 @@ function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; veh
   const board = (passengerId: string) => run(send('vehicle/board', { actorId: owner.id, vehicleId: vehicle.id, passengerId }));
   const leave = (passengerId: string) => run(send('vehicle/leave', { passengerId }));
   const close = () => setUI({ interior: null });
+  // GM: the real cabin of its 3D model as the floor plan (3D vehicle packs), or the usual one.
+  const real = !!map?.interior?.cabin;
+  const look = game.vehicleLooks?.models[game.vehicleLooks.vehicles[`${owner.id}/${vehicle.id}`]];
+  const remake = async () => {
+    if (await confirmAction(t('Make this interior again? What you added to it is lost; the people aboard stay.'))) run(send('vehicle/interior', { actorId: owner.id, vehicleId: vehicle.id, cabin: !real }));
+  };
 
   // Drag the window by its title bar.
   const drag = (e: ReactPointerEvent) => {
@@ -148,6 +155,7 @@ function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; veh
       <div className="vi-foot small faint">
         {t('Drag your runner to a seat; whoever sits in the driver’s seat drives.')}
         {gm && map && <> <a onClick={() => { setUI({ mapsEditId: map.id }); goTab('maps'); }}>{t('Edit in Maps')}</a></>}
+        {gm && map && (look?.cabin || real) && <> · <a onClick={remake}>{real ? t('Use the usual plan') : t('Use the 3D model’s cabin')}</a></>}
       </div>
     </div>
   </div>;
@@ -171,14 +179,16 @@ function InteriorCanvas({ game, map }: { game: GameView; map: GameMap }) {
     },
     onMove(info) {
       const tok = dragRef.current;
-      if (tok) rRef.current?.setOverlay({ ghosts: [{ token: tok, x: info.cx, y: info.cy }] });
+      const to = seatAt(map.interior?.seats, info.fx, info.fy) || { x: info.cx, y: info.cy };
+      if (tok) rRef.current?.setOverlay({ ghosts: [{ token: tok, ...to }] });
     },
     onUp(info, moved) {
       const tok = dragRef.current;
       dragRef.current = null;
       rRef.current?.setOverlay(null);
-      if (!tok || !moved || (info.cx === tok.x && info.cy === tok.y)) return;
-      send('maps/moveToken', { mapId: map.id, tokenId: tok.id, x: info.cx, y: info.cy }).catch(quiet);
+      const to = seatAt(map.interior?.seats, info.fx, info.fy) || { x: info.cx, y: info.cy };
+      if (!tok || !moved || (to.x === tok.x && to.y === tok.y)) return;
+      send('maps/moveToken', { mapId: map.id, tokenId: tok.id, ...to }).catch(quiet);
     },
     onCancel() {
       dragRef.current = null;

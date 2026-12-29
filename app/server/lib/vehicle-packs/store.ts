@@ -270,6 +270,18 @@ export function tablePacks(table: Pick<TableMeta, 'id' | 'demo'>): TablePacks {
   };
 }
 
+/** A .json file of an installed pack, or null. */
+export function packJson(id: string, rel: string): unknown {
+  const entry = readPacks().find((p) => p.id === id);
+  const pack = entry && loadPack(entry);
+  if (!pack?.files.has(rel)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(path.join(pack.dir, rel), 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return null;
+  }
+}
+
 /** The file behind an address, or null whatever is wrong with it. */
 export function packFile(key: string, id: string, rev: string, rel: string): { dir: string; rel: string } | null {
   const want = Buffer.from(keyOf(id));
