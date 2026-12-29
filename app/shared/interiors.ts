@@ -99,6 +99,62 @@ export function interiorLayout(v: InteriorLike): InteriorLayout | null {
 }
 
 /**
+ * The real cabin of one model, from a 3D vehicle pack (`cabin` file): a grid laid over a picture of the vehicle seen from
+ * above without its roof, front at the top. Everything is counted in squares from the top left corner.
+ */
+export interface Cabin {
+  /** Size of a square in metres: seats are closer together than 1 m. */
+  cell: number;
+  /** Same tiles as InteriorLayout. */
+  tiles: string[];
+  driver: { x: number; y: number };
+  doors: Array<{ x: number; y: number }>;
+  /** Where the picture goes. */
+  picture: { x: number; y: number; w: number; h: number };
+  /** [column, row, centre x, centre y] of the seats: the real ones are rarely in the middle of a square. */
+  seats: Array<[number, number, number, number]>;
+}
+const CABIN_ROW = /^[#Wh.cDT= ]+$/;
+export const MAX_CABIN = 60;
+
+/** A `cabin` file, or null when anything in it is wrong. */
+export function readCabin(raw: unknown): Cabin | null {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const nums = (v: unknown, n: number): number[] | null => (Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as number[]) : null);
+  const tiles = o.tiles as string[];
+  const cell = Number(o.cell);
+  if (!(cell >= 0.25 && cell <= 3) || !Array.isArray(tiles) || !tiles.length || tiles.length > MAX_CABIN) return null;
+  if (!tiles.every((r) => typeof r === 'string' && r.length <= MAX_CABIN && r.length === tiles[0].length && CABIN_ROW.test(r))) return null;
+  const at = (p: number[]) => tiles[p[1]]?.[p[0]];
+  const driver = nums(o.driver, 2);
+  const doors = (Array.isArray(o.doors) ? o.doors : []).map((d) => nums(d, 2));
+  const pic = nums(o.picture, 4);
+  const seats = (Array.isArray(o.seats) ? o.seats : []).map((s) => nums(s, 4));
+  if (!driver || at(driver) !== 'h' || !pic || !(pic[2] > 0 && pic[3] > 0) || pic.some((v) => Math.abs(v) > 4 * MAX_CABIN)) return null;
+  if (doors.some((d) => !d || at(d) !== 'D')) return null;
+  // A centre may be next to its square, never further.
+  if (seats.some((s) => !s || at(s) !== 'h' || Math.abs(s[2] - s[0] - 0.5) > 1 || Math.abs(s[3] - s[1] - 0.5) > 1)) return null;
+  return {
+    cell, tiles: [...tiles], driver: { x: driver[0], y: driver[1] }, doors: doors.map((d) => ({ x: d![0], y: d![1] })),
+    picture: { x: pic[0], y: pic[1], w: pic[2], h: pic[3] }, seats: seats as Array<[number, number, number, number]>,
+  };
+}
+
+/** The seat square under a point: the seat whose real centre is close, else null. */
+export function seatAt(seats: Cabin['seats'] | undefined, fx: number, fy: number): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let near = 0.5;
+  for (const [x, y, cx, cy] of seats || []) {
+    const d = Math.hypot(fx - cx, fy - cy);
+    if (d < near) {
+      near = d;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
+/**
  * What a vehicle's upgrades look like on its interior map (`MapInterior.fittings`, filled in each view by 34-vehicles):
  * equipment inside (stretcher, tanks, minibar, workbench, drone rack, rigger cocoon, harnesses, screens) and hardware on the
  * body (armor plates, ram plate, launchers, dish, lights, turret…). Mods that are hidden by design (concealed armor,

@@ -15,6 +15,7 @@ import { checkManifest, compareVersions, modelOf, packPath, resolveModels } from
 import type { PackIssue, PackManifest, TablePacks } from '../shared/vehicle-packs.ts';
 import type { Vehicle } from '../shared/types.ts';
 import { pathHeading, turnTowards } from '../shared/heading.ts';
+import { readCabin, seatAt } from '../shared/interiors.ts';
 import { metres, readInfo } from '../client/modules/vehicle3d/info.ts';
 import { writeZipFile } from '../server/lib/zip.ts';
 import type { ZipItem } from '../server/lib/zip.ts';
@@ -234,6 +235,25 @@ console.log('description file, heading');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+console.log('cabins');
+const CABIN = {
+  cell: 0.5, tiles: ['#WW#', '#hh#', '#..D', '#h.#', '####'], driver: [1, 1], doors: [[3, 2]], picture: [-0.2, 0.1, 4.4, 4.8],
+  seats: [[1, 1, 1.3, 1.5], [2, 1, 2.7, 1.5], [1, 3, 1.5, 3.9]],
+};
+{
+  const c = readCabin(CABIN);
+  same([c?.driver, c?.doors, c?.picture, c?.seats.length], [{ x: 1, y: 1 }, [{ x: 3, y: 2 }], { x: -0.2, y: 0.1, w: 4.4, h: 4.8 }, 3], 'read');
+  const bad: Array<[string, object]> = [
+    ['no square size', { cell: 0 }], ['rows of different lengths', { tiles: ['#h#', '##'] }], ['a tile that is not one of a cabin', { tiles: ['#h~#'], driver: [1, 0] }],
+    ['driver not on a seat', { driver: [1, 2] }], ['door that is not one', { doors: [[0, 0]] }], ['no picture', { picture: null }], ['picture without width', { picture: [0, 0, 0, 3] }],
+    ['seat centre far from its square', { seats: [[1, 1, 3.5, 1.5]] }], ['a seat on the floor', { seats: [[1, 2, 1.5, 2.5]] }], ['too big', { tiles: Array(61).fill('#hh#') }],
+  ];
+  for (const [what, over] of bad) same(readCabin({ ...CABIN, ...over }), null, what);
+  same([readCabin(null), readCabin('x'), readCabin([])], [null, null, null], 'not an object');
+  same([seatAt(c!.seats, 1.3, 1.6), seatAt(c!.seats, 1.5, 2.6), seatAt(undefined, 1, 1)], [{ x: 1, y: 1 }, null, null], 'the seat under the pointer');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 console.log('server');
 const PORT = Number(process.env.SR_TEST_PORT) || 3990;
 const env = { SR_DEMO_TABLE: 'demo' };
@@ -424,12 +444,52 @@ try {
     await settle();
     same('paint' in gm.state.actors[pc].vehicles![0], false, 'nothing kept');
 
+    // Playable inside: the usual plan until a pack has the real one.
+    const inside = async (who: typeof gm, over: object = {}) => {
+      const { mapId: id } = await who.send<{ mapId: string }>('vehicle/interior', { actorId: pc, vehicleId: vid(pc, 0), ...over });
+      await settle();
+      return gm.state.maps[id];
+    };
+    const plan = await inside(gm);
+    same([plan.interior!.cabin, plan.background, plan.metersPerCell, look.cabin], [undefined, undefined, 1, undefined], 'no cabin in the pack: the usual plan');
+    await gm.send('vehicle/board', { actorId: pc, vehicleId: vid(pc, 0), passengerId: pc });
+    await gm.send('vehicle/board', { actorId: pc, vehicleId: vid(pc, 0), passengerId: npc });
+    same(await gm.send('vehicle/interior', { actorId: pc, vehicleId: vid(pc, 0), cabin: true }).then(() => 'ok', (e: Error) => e.message), 'No 3D pack has the inside of Ares Roadmaster', 'nothing to switch to');
+    const withCabin = (cabin: unknown, over: Json = {}) => {
+      const files = full({}, { 'cabins/truck.json': JSON.stringify(cabin), 'cabins/truck.webp': webp() });
+      const m = JSON.parse(String(files['pack.json']));
+      Object.assign(m, { version: '1.2.1' });
+      Object.assign(m.vehicles[0], { cabin: 'cabins/truck.json', cabinPicture: 'cabins/truck.webp', ...over });
+      return zipOf({ ...files, 'pack.json': JSON.stringify(m) });
+    };
+    const wrong = await install(await withCabin({ ...CABIN, driver: [0, 0] }));
+    ok(wrong.status === 400 && /does not describe a cabin/.test(wrong.body.error || ''), `a wrong cabin is refused: ${wrong.body.error}`);
+    const half = await install(await withCabin(CABIN, { cabinPicture: undefined }));
+    ok(half.status === 400 && /“cabinPicture” is missing/.test(half.body.error || ''), `a cabin without its picture too: ${half.body.error}`);
+    same((await install(await withCabin(CABIN))).status, 200, 'a pack with a cabin');
+    await settle();
+    const base2 = (await at('alpha')).packs[0].base;
+    same([(await inside(gm)).interior!.cabin, gm.state.vehicleLooks!.models[gm.state.vehicleLooks!.vehicles[`${pc}/${vid(pc, 0)}`]].cabin], [undefined, true], 'an interior already made stays as it is');
+    same((await inside(player, { cabin: true })).interior!.cabin, undefined, 'a player cannot switch it');
+    const cab = await inside(gm, { cabin: true });
+    same([cab.width, cab.height, cab.metersPerCell, cab.interior!.driverSeat, cab.doors.map((d) => [d.x, d.y])], [4, 5, 0.5, { x: 1, y: 1 }, [[3, 2]]], 'the GM switches it: the real cabin');
+    same(cab.background, { url: `${base2}cabins/truck.webp`, opacity: 1, mode: 'image', x: -0.2, y: 0.1, w: 4.4, h: 4.8 }, 'on its picture');
+    same([cab.tokens.map((t) => cab.tiles[t.y][t.x]).join(''), cab.tokens.find((t) => t.actorId === pc)], ['hh', { ...cab.tokens.find((t) => t.actorId === pc), x: 1, y: 1 }], 'people aboard are seated again, the driver at the wheel');
+    const seen = player.state.interiors![cab.id];
+    same([seen.background?.url, seen.interior!.seats?.length], [cab.background!.url, 3], 'the player sees it too');
+    same(await status(cab.background!.url), 200, 'its picture opens');
+    const back = await inside(gm, { cabin: false });
+    same([back.interior!.cabin, back.background, back.metersPerCell, back.tokens.length], [undefined, undefined, 1, 2], 'and back to the usual plan');
+    await inside(gm, { cabin: true });
+
     // A change made in /admin reaches the open pages at once.
     await adminCall('/tiny', 'PATCH', { tables: [] });
     await settle();
     same([gm.state.vehicleLooks, player.state.vehicleLooks, tv.state.vehicleLooks], [undefined, undefined, undefined], 'pack taken from the table: the pictures go');
+    same([gm.state.maps[cab.id].background, gm.state.maps[cab.id].tiles], [undefined, CABIN.tiles], 'the cabin is drawn from its squares, nobody moves');
     await adminCall('/tiny', 'PATCH', { tables: 'all' });
     await settle();
+    same([gm.state.maps[cab.id].background?.url, gm.state.maps[cab.id].tiles], [`${base2}cabins/truck.webp`, CABIN.tiles], 'given back: the cabin has its picture again');
     ok(gm.state.vehicleLooks?.tokens[theirs], 'given back: they return');
     for (const c of [gm, player, tv]) c.close();
   }
@@ -454,6 +514,8 @@ try {
   // Restart: same addresses, leftovers of an interrupted install removed, a pack without files is not listed.
   const last = await at('beta');
   await srv.stopAndWait({ keep: true });
+  const saved = fs.readFileSync(path.join(srv.runtime, 'tables', 'alpha', 'state.json'), 'utf8');
+  ok(saved.includes('"cabin":true') && !saved.includes('/api/vehicle-packs/'), 'the cabin is saved, the address of its picture is not');
   fs.mkdirSync(path.join(packsDir, '.tmp-123', 'pack'), { recursive: true });
   fs.mkdirSync(path.join(packsDir, 'tiny', 'v0123456789abcdef'));
   fs.rmSync(path.join(packsDir, 'open'), { recursive: true });

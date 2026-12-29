@@ -6,7 +6,10 @@ import { matchVehicle } from '../../../shared/vehicle-match.ts';
 import type { VehicleEntry } from '../../../shared/vehicle-match.ts';
 import { modelOf } from '../../../shared/vehicle-packs.ts';
 import type { TablePacks } from '../../../shared/vehicle-packs.ts';
-import { onPacksChange, tablePacks } from './store.ts';
+import { readCabin } from '../../../shared/interiors.ts';
+import type { Cabin } from '../../../shared/interiors.ts';
+import { vehicleOfInterior } from '../interiors.ts';
+import { onPacksChange, packJson, tablePacks } from './store.ts';
 import type { GameMap, GameView, TableState, Vehicle, VehicleLook, VehicleLooks } from '../../../shared/types.ts';
 
 interface Found {
@@ -14,6 +17,8 @@ interface Found {
   look: VehicleLook;
   /** Address of the top-down picture. */
   token?: string;
+  /** Its inside as a map, and the address of the picture. */
+  cabin?: Cabin & { url: string };
 }
 interface TableCache {
   packs: TablePacks;
@@ -40,13 +45,14 @@ function find(c: TableCache, v: Vehicle): Found | null {
   let out: Found | null = null;
   if (m && pack) {
     const entry = String(matchVehicle(v, catalog)?.entry.id ?? '').toLowerCase();
+    const cabin = m.cabin && m.cabinPicture ? readCabin(packJson(m.pack, m.cabin)) : null;
     out = {
       key: `${m.pack}/${m.id}${entry ? `/${entry}` : ''}`,
       look: {
         name: m.name, model: pack.base + m.model, ...(m.info ? { info: pack.base + m.info } : {}), ...(m.thumb ? { thumb: pack.base + m.thumb } : {}),
-        ...(entry ? { entry } : {}), pack: pack.name, ...(pack.author ? { author: pack.author } : {}),
+        ...(entry ? { entry } : {}), ...(cabin ? { cabin: true as const } : {}), pack: pack.name, ...(pack.author ? { author: pack.author } : {}),
       },
-      ...(m.token ? { token: pack.base + m.token } : {}),
+      ...(m.token ? { token: pack.base + m.token } : {}), ...(cabin ? { cabin: { ...cabin, url: pack.base + m.cabinPicture } } : {}),
     };
   }
   if (c.found.size > 5000) c.found.clear(); // renamed over and over: never grow for good
@@ -54,10 +60,26 @@ function find(c: TableCache, v: Vehicle): Found | null {
   return out;
 }
 
+/** The real cabin of a vehicle, when a pack this table may use has one. */
+export const cabinOf = (table: { id: string; demo?: boolean }, v: Vehicle): Cabin | null => find(cacheOf(table), v)?.cabin || null;
+
+/** Interiors made from a pack's cabin get its picture as their floor (no pack any more: drawn from their tiles). */
+function addCabins(c: TableCache, view: GameView, state: TableState): void {
+  for (const map of [...Object.values<GameMap>(view.maps || {}), ...Object.values<GameMap>(view.interiors || {})]) {
+    if (!map?.interior?.cabin) continue;
+    const v = vehicleOfInterior(state, map)?.vehicle;
+    const cab = v && find(c, v)?.cabin;
+    if (!cab || cab.tiles.length !== map.height || cab.tiles[0].length !== map.width || cab.cell !== map.metersPerCell) continue;
+    map.background = { url: cab.url, opacity: 1, mode: 'image', ...cab.picture };
+    map.interior = { ...map.interior, seats: cab.seats }; // (a player's copy shares it with the state)
+  }
+}
+
 /** Last step of the filters: looks at what is left in the view, and adds nothing about vehicles that are not in it. */
 export function addVehicleLooks(view: GameView, state: TableState): void {
   const c = cacheOf(view.config.table);
   if (!c.packs.models.length) return;
+  addCabins(c, view, state);
   const out: VehicleLooks = { models: {}, vehicles: {}, tokens: {} };
   // A table display shows maps, never sheets.
   for (const a of view.me.role === 'display' ? [] : Object.values(view.actors || {})) {

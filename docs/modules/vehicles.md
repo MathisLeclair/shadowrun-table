@@ -91,8 +91,9 @@ gun ports, a turret for mounted weapons). Hidden mods (concealed armor, smugglin
 show nothing. The interior window lists the vehicle's upgrades. Seats come from the sheet, else the catalog
 (`catalogInteriorInfo`), else 2. The GM edits it like any map (Maps tab); a duplicated interior is a plain map.
 
-- `vehicle/interior { actorId, vehicleId, shown? }` → `{ mapId }`: makes the interior (owner, driver or GM); the GM's `shown`
-  lets players see an NPC vehicle's inside.
+- `vehicle/interior { actorId, vehicleId, shown?, cabin? }` → `{ mapId }`: makes the interior (owner, driver or GM); the GM's
+  `shown` lets players see an NPC vehicle's inside, `cabin` switches to the real cabin of its 3D model or back
+  ([vehicle-packs.md](vehicle-packs.md#playable-cabins)).
 - `vehicle/board { actorId, vehicleId, passengerId, x?, y? }`: the character's token (same id: initiative keeps it) moves
   from the street (or another interior) to a free seat, the driver's seat last unless asked; a character without a token
   gets one. A vehicle and a runner can have tokens on several maps (an older scene keeps them), so boarding takes the

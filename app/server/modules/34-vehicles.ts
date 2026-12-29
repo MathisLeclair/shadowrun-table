@@ -8,6 +8,8 @@ import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack
 import { normalizeMap, placeActorToken, putTokenNear, refreshFog } from './20-maps.ts';
 import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior } from '../lib/interiors.ts';
 import { t as tr } from '../lib/i18n.ts';
+import { cabinOf } from '../lib/vehicle-packs/looks.ts';
+import type { Cabin } from '../../shared/interiors.ts';
 import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interiors.ts';
 import { recordAction } from '../lib/combat-actions.ts';
 import { catalogDrone, catalogVehicle, catalogWeapon, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
@@ -25,7 +27,7 @@ import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
 import type {
   ActionContext, Actor, Autosoft, ChaseEnvironment, ChasePending, ChaseRange, ChaseState, ChaseVehicle, GameMap, GameView, I18nMessage, I18nParams,
-  RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo,
+  MapDoor, RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo,
 } from '../../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -278,20 +280,60 @@ function crash(ctx: ActionContext, c: ChaseState | null, cv: ChaseVehicle | null
 // Interiors (server/lib/interiors.ts): the inside map of a vehicle, boarding, the driver's seat
 // ---------------------------------------------------------------------------------------------------------------------
 
+interface InteriorPlan {
+  width: number;
+  height: number;
+  tiles: string[];
+  cell: number;
+  driverSeat: { x: number; y: number };
+  doors: Array<{ x: number; y: number }>;
+  cabin: boolean;
+}
+/** The real cabin of its 3D model when a pack has it, else the layout of its kind. Fails without seats. */
+function interiorPlan(ctx: ActionContext, v: Vehicle, cab: Cabin | null): InteriorPlan {
+  if (cab && !isDrone(v)) return { width: cab.tiles[0].length, height: cab.tiles.length, tiles: [...cab.tiles], cell: cab.cell, driverSeat: { ...cab.driver }, doors: cab.doors, cabin: true };
+  const lay = interiorLayout(interiorInput(v));
+  if (!lay) ctx.fail('{vehicle} has no seats', { vehicle: v.name });
+  return { width: lay.width, height: lay.height, tiles: lay.tiles, cell: 1, driverSeat: lay.driverSeat, doors: lay.doors, cabin: false };
+}
+const planDoors = (p: InteriorPlan): MapDoor[] => p.doors.map((d) => ({ id: uid('door'), x: d.x, y: d.y, state: 'closed', kind: 'door' }));
+
+/** Makes an interior again, with or without the real cabin: what the GM added to it goes, the people aboard are seated again. */
+function remakeInterior(ctx: ActionContext, map: GameMap, v: Vehicle, real: boolean): void {
+  const cab = real ? cabinOf(ctx.table, v) : null;
+  if (real && !cab) ctx.fail('No 3D pack has the inside of {vehicle}', { vehicle: v.name });
+  const p = interiorPlan(ctx, v, cab);
+  const room = p.tiles.join('').replace(/[^h.]/g, '').length;
+  if (map.tokens.length > room) ctx.fail('{vehicle} is full', { vehicle: map.name });
+  const tokens = map.tokens;
+  const seat = map.interior?.driverSeat;
+  const drives = (t: Token) => !!seat && t.x === seat.x && t.y === seat.y;
+  Object.assign(map, { width: p.width, height: p.height, tiles: p.tiles, metersPerCell: p.cell, doors: planDoors(p), walls: [], lights: [], regions: [], notes: [], drawings: [], explored: {}, tokens: [] });
+  delete map.background;
+  map.interior = { ...map.interior!, driverSeat: p.driverSeat };
+  if (p.cabin) map.interior.cabin = true;
+  else delete map.interior.cabin;
+  for (const t of [...tokens].sort((a, b) => Number(drives(b)) - Number(drives(a)))) {
+    const c = boardingCell(ctx, map, drives(t), undefined, undefined);
+    delete t.lastMove;
+    map.tokens.push(Object.assign(t, c));
+  }
+  syncDriverSeat(ctx.state, map);
+}
+
 /** The vehicle's interior map, made from its layout (shared/interiors.ts) the first time. Fails for a drone or no seats. */
 function ensureInterior(ctx: ActionContext, owner: Actor, v: Vehicle): GameMap {
   const have = interiorMapOf(ctx.state, owner, v);
   if (have) return have;
   settleDrone(v);
-  const lay = interiorLayout(interiorInput(v));
-  if (!lay) ctx.fail('{vehicle} has no seats', { vehicle: v.name });
+  const lay = interiorPlan(ctx, v, cabinOf(ctx.table, v));
   const lang = ctx.state.config?.lang;
   const map = normalizeMap({
     id: uid('map'), name: tr(lang, '{vehicle} — interior', { vehicle: v.name }), folder: tr(lang, 'Vehicles'),
-    width: lay.width, height: lay.height, tiles: lay.tiles, metersPerCell: 1, lighting: 'bright', theme: 'vehicle', fog: false,
-    doors: lay.doors.map((d) => ({ id: uid('door'), x: d.x, y: d.y, state: 'closed', kind: 'door' })),
+    width: lay.width, height: lay.height, tiles: lay.tiles, metersPerCell: lay.cell, lighting: 'bright', theme: 'vehicle', fog: false,
+    doors: planDoors(lay),
     lights: [], regions: [], notes: [], tokens: [], walls: [], explored: {},
-    interior: { actorId: owner.id, vehicleId: v.id, driverSeat: lay.driverSeat, ...(owner.type === 'pc' ? {} : { shown: false }) },
+    interior: { actorId: owner.id, vehicleId: v.id, driverSeat: lay.driverSeat, ...(lay.cabin ? { cabin: true } : {}), ...(owner.type === 'pc' ? {} : { shown: false }) },
   });
   ctx.state.maps[map.id] = map;
   v.interiorMapId = map.id;
@@ -442,7 +484,7 @@ type ConfigurePayload = VehicleRef & { patch?: unknown };
 type PlacePayload = VehicleRef & { mapId?: unknown; x?: unknown; y?: unknown };
 type RamPayload = VehicleRef & { targetTokenId?: unknown; metersPerTurn?: unknown; running?: unknown; modifier?: unknown; explode?: unknown; mapId?: unknown };
 type CrashPayload = VehicleRef & { passengerIds?: unknown };
-type InteriorPayload = VehicleRef & { shown?: unknown };
+type InteriorPayload = VehicleRef & { shown?: unknown; cabin?: unknown };
 type BoardPayload = VehicleRef & { passengerId?: unknown; x?: unknown; y?: unknown };
 type ChaseVehicleIn = VehicleRef & { role?: unknown; range?: unknown; hidden?: unknown };
 type ChaseStartPayload = { environment?: unknown; terrain?: unknown; vehicles?: unknown };
@@ -780,7 +822,8 @@ const mod: ServerModule = {
     },
 
     // The vehicle's interior map, made the first time (GM, its owner's / driver's player, any player for a runner's vehicle).
-    // GM: `shown` lets the players see inside an NPC's vehicle. { actorId, vehicleId, shown? } → { mapId }
+    // GM: `shown` lets the players see inside an NPC's vehicle; `cabin` makes it again with (true) or without (false) the real
+    // cabin of its 3D pack. { actorId, vehicleId, shown?, cabin? } → { mapId }
     'vehicle/interior': {
       role: 'any',
       handler(ctx: ActionContext, p: InteriorPayload = {}) {
@@ -789,6 +832,7 @@ const mod: ServerModule = {
         if (!ctx.isGM && !mayControl(ctx, owner, vehicle) && !(existing ? interiorShownTo(ctx.state, existing, ctx.user) : owner.type === 'pc')) ctx.fail('That is not your vehicle');
         const map = ensureInterior(ctx, owner, vehicle);
         if (p.shown !== undefined && ctx.isGM && map.interior) map.interior.shown = !!p.shown;
+        if (typeof p.cabin === 'boolean' && ctx.isGM && p.cabin !== !!map.interior?.cabin) remakeInterior(ctx, map, vehicle, p.cabin);
         return { mapId: map.id };
       },
     },
