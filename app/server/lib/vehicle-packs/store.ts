@@ -87,7 +87,11 @@ function writePacks(list: InstalledPack[]): void {
   writeJsonAtomic(LIBRARY, { packs: list });
   library = list;
   libraryRead = true;
+  for (const fn of listeners) fn();
 }
+const listeners: Array<() => void> = [];
+/** Called when a pack was installed, moved, removed or given to other tables. */
+export const onPacksChange = (fn: () => void): void => void listeners.push(fn);
 
 const folderOf = (e: InstalledPack): string => path.join(PACKS_DIR, e.id, e.folder);
 const loaded = new Map<string, LoadedPack>(); // folder -> pack (a folder never changes)

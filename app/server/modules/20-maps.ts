@@ -11,6 +11,7 @@ import { effectsLookup } from '../lib/modifiers.ts';
 import { aboardOf, interiorShownTo, syncDriverSeat } from '../lib/interiors.ts';
 import { displayEyes } from '../../shared/display.ts';
 import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
+import { pathHeading } from '../../shared/heading.ts';
 import { MAX_MAP_DRAWINGS, MAX_USER_DRAWINGS, canErase, cleanDrawingShape, cleanLaserPoints, normalizeDrawing, paletteColor } from '../../shared/drawings.ts';
 import {
   isTileChar, buildGrid, findPath, pathLength, createVisionContext, visibilityForUser, viewersForUser,
@@ -121,6 +122,7 @@ function cleanToken(t: Loose, map: MapSize): Token {
   if (t.lastMove && Array.isArray(t.lastMove.path)) tok.lastMove = t.lastMove;
   if (t.astral) tok.astral = true;
   if (t.vehicleId) tok.vehicleId = str(t.vehicleId, 60); // a vehicle / drone of actorId (34-vehicles)
+  if (t.vehicleId && Number.isFinite(t.facing)) tok.facing = ((Math.round(Number(t.facing)) % 360) + 360) % 360;
   return tok;
 }
 
@@ -390,7 +392,7 @@ function userOwnsToken(user: SessionUser, token: Token): boolean {
 function tokenFromActor(actor: Actor, extra: Loose = {}): Loose {
   const t: Loose = { actorId: actor.id, name: actor.name, disposition: actor.type === 'pc' ? 'pc' : 'hostile', hidden: false, ...extra };
   if (actor.color && !t.color) t.color = actor.color;
-  if (actor.portrait && !t.img) t.img = actor.portrait;
+  if (actor.portrait && !t.img && !t.vehicleId) t.img = actor.portrait; // (a vehicle keeps its own look; the map falls back on the portrait)
   return t;
 }
 
@@ -542,6 +544,7 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
   if (token.vehicleId && (to.x !== from.x || to.y !== from.y)) {
     const v = (ctx.state.actors?.[token.actorId || '']?.vehicles || []).find((x) => x?.id === token.vehicleId);
     if (v) v.moving = true;
+    token.facing = pathHeading(token.lastMove.path) ?? token.facing;
   }
   return { path: pathCells, meters: pathLength(pathCells, map.metersPerCell) };
 }

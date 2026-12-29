@@ -995,8 +995,9 @@ function pageCsp(): string {
   } catch {}
   return [
     "default-src 'self'",
+    // 'wasm-unsafe-eval' allows WebAssembly only, never eval(): the 3D models are compressed and their decoder needs it.
     // Dev only (npm run dev): Vite injects an inline React Refresh preamble and runs workers from blob: URLs.
-    VITE_DEV ? "script-src 'self' 'unsafe-inline' blob:" : `script-src 'self'${hash}`,
+    VITE_DEV ? "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' blob:" : `script-src 'self' 'wasm-unsafe-eval'${hash}`,
     ...(VITE_DEV ? ["worker-src 'self' blob:"] : []),
     "style-src 'self' 'unsafe-inline'",
     'img-src * data: blob:',

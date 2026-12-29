@@ -1,0 +1,27 @@
+/* « View in 3D » window (VehicleView.tsx). Prefix: .v3d- */
+.v3d { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; height: min(72vh, 760px); }
+.v3d-stage { position: relative; min-width: 0; overflow: hidden; border-radius: 6px; background: #14171b; }
+.v3d-stage canvas { display: block; touch-action: none; cursor: grab; }
+.v3d-stage canvas:active { cursor: grabbing; }
+.v3d-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--dim); }
+.v3d-side { display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.v3d-side h3 { margin: 0 0 6px; font-size: 13px; }
+.v3d-side p { margin: 0; }
+.v3d-row { display: flex; gap: 6px; }
+.v3d-row > * { flex: 1; }
+.v3d-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.v3d-list > button { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.v3d-list > button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); }
+.v3d-paints { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 6px; }
+.v3d-paint { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 50%; cursor: pointer; }
+.v3d-paint[aria-pressed=true], .v3d-any[data-on] { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.v3d-any { appearance: none; padding: 7px; overflow: hidden; background: conic-gradient(#d44, #dd4, #4d4, #4dd, #44d, #d4d, #d44); }
+.v3d-any::-webkit-color-swatch-wrapper { padding: 0; }
+.v3d-any::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.v3d-any::-moz-color-swatch { border: 0; border-radius: 50%; }
+.v3d-aim { display: block; margin-top: 8px; font-size: 13px; }
+.v3d-aim input { width: 100%; }
+@media (max-width: 760px) {
+  .v3d { grid-template-columns: 1fr; grid-template-rows: 46vh auto; height: auto; }
+  .v3d-side { overflow: visible; }
+}

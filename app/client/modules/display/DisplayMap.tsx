@@ -82,8 +82,9 @@ function RotatedMap({ game, map, rotation }: { game: GameView; map: GameMap; rot
       // Same bars a player sees on the party's tokens.
       barsFor: (tok, actor) => (tok.disposition === 'pc' || tok.disposition === 'ally') && !!actor,
       combatMarks: null,
+      vehiclePics: game.vehicleLooks?.tokens,
     }),
-    [map, actors, fog, turnTokenId, game.me]
+    [map, actors, fog, turnTokenId, game.me, game.vehicleLooks?.tokens]
   );
 
   // A new map: fit it on screen.

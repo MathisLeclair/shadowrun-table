@@ -34,6 +34,7 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
   an uncontrolled chase vehicle.
 - `vehicle/mount { actorId, weaponId, vehicleId | null, mountId? }` (owner or GM): put a weapon on a mount (without `mountId`:
   the first free one that fits) or take it off. The GM can also put a ranged weapon on a vehicle without a mount.
+- `vehicle/paint { actorId, vehicleId, paint: '#rrggbb' | null }` (owner or GM): paint of its 3D model ([vehicle-packs.md](vehicle-packs.md)).
 - `vehicle/configure { actorId, vehicleId, patch: { drone?, skill?, riggerInterface?, autosofts?, mount?: { id, manual } } }` (GM).
 - `vehicle/factoryMounts { actorId, vehicleId }` (GM) → `{ added }`: what the model is sold with and the sheet is missing.
 - `vehicle/place { actorId, vehicleId, mapId?, x?, y? }` / `vehicle/unplace`: the vehicle's token (players: on the shown

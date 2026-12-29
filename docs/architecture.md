@@ -102,7 +102,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `80-foundry.ts` | `foundry/`, `admin/FoundryUpload.tsx` | [modules/foundry.md](modules/foundry.md) |
 | `85-chummer.ts` | `chummer/` | [modules/chummer.md](modules/chummer.md) |
 | `90-books.ts` | `books/` | [books](modules/books.md), [book references](modules/book-refs.md) |
-| `92-vehicle-packs.ts`, `server/lib/vehicle-packs/` | `admin/VehiclePacksAdmin.tsx` | [modules/vehicle-packs.md](modules/vehicle-packs.md) |
+| `92-vehicle-packs.ts`, `server/lib/vehicle-packs/` | `admin/VehiclePacksAdmin.tsx`, `vehicle3d/` | [modules/vehicle-packs.md](modules/vehicle-packs.md) |
 | `95-assistant.ts` | `assistant/`, `admin/AssistantAdmin.tsx` | [modules/assistant.md](modules/assistant.md) |
 | (core) `server/lib/tables.ts`, `admin.ts` | `admin/` | [multi-table](modules/multi-table.md), [demo table](modules/demo-table.md) |
 | `96-display.ts` (auth in `index.ts`) | `display/` | [modules/display.md](modules/display.md) |

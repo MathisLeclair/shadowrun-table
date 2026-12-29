@@ -1,0 +1,82 @@
+// What a view shows of the 3D vehicle packs (module 92-vehicle-packs): the top-down picture of each vehicle token and
+// the model of each vehicle on a sheet. Worked out here, not in the browser: a player's view holds no sheet for an
+// NPC's vehicle, only its token, and a table display has no login to ask for the list of packs.
+import { appCatalog } from '../chummer/data.ts';
+import { matchVehicle } from '../../../shared/vehicle-match.ts';
+import type { VehicleEntry } from '../../../shared/vehicle-match.ts';
+import { modelOf } from '../../../shared/vehicle-packs.ts';
+import type { TablePacks } from '../../../shared/vehicle-packs.ts';
+import { onPacksChange, tablePacks } from './store.ts';
+import type { GameMap, GameView, TableState, Vehicle, VehicleLook, VehicleLooks } from '../../../shared/types.ts';
+
+interface Found {
+  key: string;
+  look: VehicleLook;
+  /** Address of the top-down picture. */
+  token?: string;
+}
+interface TableCache {
+  packs: TablePacks;
+  /** Vehicle (catalogue id and names) → its model. */
+  found: Map<string, Found | null>;
+}
+const caches = new Map<string, TableCache>(); // table id → what it may use, until a pack changes
+onPacksChange(() => caches.clear());
+
+function cacheOf(table: { id: string; demo?: boolean }): TableCache {
+  const key = `${table.id}|${table.demo ? 1 : 0}`;
+  let c = caches.get(key);
+  if (!c) caches.set(key, (c = { packs: tablePacks({ id: table.id, demo: !!table.demo }), found: new Map() }));
+  return c;
+}
+
+function find(c: TableCache, v: Vehicle): Found | null {
+  const key = JSON.stringify([v.catalogId, v.name, v.nameEn, v.nameFr]);
+  const known = c.found.get(key);
+  if (known !== undefined) return known;
+  const catalog = appCatalog('vehicles').list as VehicleEntry[];
+  const m = modelOf(v, c.packs.models, catalog);
+  const pack = m && c.packs.packs.find((p) => p.id === m.pack);
+  let out: Found | null = null;
+  if (m && pack) {
+    const entry = String(matchVehicle(v, catalog)?.entry.id ?? '').toLowerCase();
+    out = {
+      key: `${m.pack}/${m.id}${entry ? `/${entry}` : ''}`,
+      look: {
+        name: m.name, model: pack.base + m.model, ...(m.info ? { info: pack.base + m.info } : {}), ...(m.thumb ? { thumb: pack.base + m.thumb } : {}),
+        ...(entry ? { entry } : {}), pack: pack.name, ...(pack.author ? { author: pack.author } : {}),
+      },
+      ...(m.token ? { token: pack.base + m.token } : {}),
+    };
+  }
+  if (c.found.size > 5000) c.found.clear(); // renamed over and over: never grow for good
+  c.found.set(key, out);
+  return out;
+}
+
+/** Last step of the filters: looks at what is left in the view, and adds nothing about vehicles that are not in it. */
+export function addVehicleLooks(view: GameView, state: TableState): void {
+  const c = cacheOf(view.config.table);
+  if (!c.packs.models.length) return;
+  const out: VehicleLooks = { models: {}, vehicles: {}, tokens: {} };
+  // A table display shows maps, never sheets.
+  for (const a of view.me.role === 'display' ? [] : Object.values(view.actors || {})) {
+    for (const v of (a && 'vehicles' in a && a.vehicles) || []) {
+      const f = v && find(c, v);
+      if (!f) continue;
+      out.models[f.key] = f.look;
+      out.vehicles[`${a.id}/${v.id}`] = f.key;
+    }
+  }
+  for (const map of Object.values<GameMap>(view.maps || {})) {
+    for (const t of map?.tokens || []) {
+      const owner = t.vehicleId && t.actorId ? state.actors?.[t.actorId] : null;
+      // A picture chosen by hand wins. The owner's portrait is not one: vehicle tokens used to get it when placed.
+      if (!owner || (t.img && t.img !== owner.portrait)) continue;
+      const v = owner.vehicles?.find((x) => x?.id === t.vehicleId);
+      const url = v && find(c, v)?.token;
+      if (url) out.tokens[t.id] = url;
+    }
+  }
+  if (Object.keys(out.vehicles).length || Object.keys(out.tokens).length) view.vehicleLooks = out;
+}

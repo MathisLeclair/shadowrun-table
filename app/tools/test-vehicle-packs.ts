@@ -1,18 +1,21 @@
 // 3D vehicle pack tests: node tools/test-vehicle-packs.ts  (port 3990 or SR_TEST_PORT, exit code ≠ 0 on failure). No real model is needed:
 // the packs are made here, a few hundred bytes each.
 // 1) names → catalogue entry / drone / model (pure).  2) tools/vehicle-pack.ts.  3) on an isolated server: install,
-// replace, refuse, order, access per table, file addresses, remove, restart.
+// replace, refuse, order, access per table, file addresses, what the views show (card, tokens, displays), paint, remove, restart.
+// Also pure: the description file of a model, the heading of a token.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer, login } from './test-client.ts';
+import { client, login, settle, startServer } from './test-client.ts';
 import { matchVehicle } from '../shared/vehicle-match.ts';
 import { checkManifest, compareVersions, modelOf, packPath, resolveModels } from '../shared/vehicle-packs.ts';
 import type { PackIssue, PackManifest, TablePacks } from '../shared/vehicle-packs.ts';
 import type { Vehicle } from '../shared/types.ts';
+import { pathHeading, turnTowards } from '../shared/heading.ts';
+import { metres, readInfo } from '../client/modules/vehicle3d/info.ts';
 import { writeZipFile } from '../server/lib/zip.ts';
 import type { ZipItem } from '../server/lib/zip.ts';
 
@@ -204,6 +207,33 @@ const builtZip = path.join(TMP, 'built.zip');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+console.log('description file, heading');
+{
+  const empty = readInfo(null);
+  same([empty.seats, empty.acts, empty.aim, empty.scale, empty.water], [[], [], null, 1, null], 'nothing given: nothing shown');
+  same([readInfo([1]), readInfo('x')], [empty, empty], 'not an object: same');
+  const i = readInfo({
+    seats: { Driver: [[0, 1, 0], [0, 1, 2]], Broken: [[0, 'x', 0], [0, 1, 2]], Here: [[1, 1, 1], [1, 1, 1]] },
+    lights: [[0, 1, 0, 4], [0, 1], [0, 1, 0, -3]],
+    acts: [['door', 'Open door', 'Close door', null], ['door', 'Twice', 'Twice'], ['', 'x', 'y'], 5],
+    clash: [['a', 'b'], ['a', 'a'], ['a']], spin: [['rotor', 'z', 4], ['rotor', 'w', 4], ['rotor', 'x', 'fast']], spinLabel: ['Start', 'Stop'],
+    aim: { node: 'turret', label: 'Turn turret', range: [70, -70] }, scale: 0.25, sky: true, water: 0.6, show: { mod_x: ['ABC'] },
+  });
+  same(i.seats, [{ label: 'Driver', eye: [0, 1, 0], at: [0, 1, 2] }], 'seats: the malformed ones are left out');
+  same([i.lights.length, i.acts, i.clash], [1, [{ id: 'door', on: 'Open door', off: 'Close door' }], [['a', 'b']]], 'lights, moving parts');
+  same(i.spin, [{ node: 'rotor', axis: 'Y', rate: 4 }], 'spin: up is z in the file, y in the model');
+  same([i.aim, i.scale, i.sky, i.water, i.show], [{ node: 'turret', label: 'Turn turret', min: -180, max: 180 }, 0.25, true, 0.6, { mod_x: ['abc'] }], 'aim (bad range: all around) and the rest');
+  same([readInfo({ scale: 0 }).scale, readInfo({ scale: Infinity }).scale], [1, 1], 'bad scale: 1');
+  same([metres(4.52), metres(0.32), metres(0.012)], ['4.5 m', '32 cm', '12 mm'], 'sizes');
+
+  same([[[0, 0], [3, 0]], [[0, 0], [0, 3]], [[3, 0], [0, 0]], [[0, 3], [0, 0]], [[0, 0], [2, 2]]].map((p) => pathHeading(p)), [0, 90, 180, 270, 45], 'headings');
+  same([pathHeading([[1, 1]]), pathHeading([[1, 1], [1, 1]]), pathHeading([])], [null, null, null], 'no move, no heading');
+  same(pathHeading([[0, 0], [5, 0], [5, 1], [5, 2], [5, 3]]), 90, 'the end of the path counts');
+  same(pathHeading([[0, 0], [5, 0], [5, 5]], 0), 0, 'the start too, when asked');
+  same([turnTowards(350, 10, 0.5), turnTowards(10, 350, 1), turnTowards(0, 90, 0)], [360, -10, 0], 'turns by the shorter side');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 console.log('server');
 const PORT = Number(process.env.SR_TEST_PORT) || 3990;
 const env = { SR_DEMO_TABLE: 'demo' };
@@ -309,6 +339,8 @@ try {
     ok(r.status === 400 && re.test(r.body.error || ''), `refused: ${what} — ${r.status} ${r.body.error}`);
   }
   same(await at('alpha'), before, 'the old version is still there');
+  // (The temporary folder is removed just after the answer.)
+  for (let i = 0; i < 40 && fs.readdirSync(packsDir).some((f) => f.startsWith('.tmp-')); i++) await settle(50);
   same([(await get('models/truck.glb')).status, fs.readdirSync(packsDir).sort(), fs.readdirSync(path.join(packsDir, 'tiny')).length], [200, ['library.json', 'tiny'], 1], 'files too, and nothing is left behind');
   ok(!fs.existsSync(path.join(srv.runtime, 'evil.json')) && !fs.existsSync(path.join(packsDir, 'evil.json')), 'nothing written outside');
 
@@ -335,6 +367,72 @@ try {
   same([(await adminCall('/mine', 'DELETE', {})).status, (await adminCall('/ghost', 'DELETE', { confirm: 'ghost' })).status, (await adminCall('/order', 'POST', {})).status], [400, 404, 400], 'remove: confirmation needed');
   const removed = await adminCall('/mine', 'DELETE', { confirm: 'mine' });
   same([removed.body.packs.map((p) => p.id), await winner(), fs.existsSync(path.join(packsDir, 'mine'))], [['tiny'], 'tiny', false], 'removed: the other pack is back');
+
+  // Views: the card's picture and model, the picture of the tokens, for the GM, a player and a table display.
+  {
+    const page = await fetch(srv.url + '/admin');
+    const csp = page.headers.get('content-security-policy');
+    if (csp) ok(/script-src 'self' 'wasm-unsafe-eval'/.test(csp) && !/'unsafe-eval'/.test(csp), `page policy: WebAssembly, not eval (${csp})`);
+    const gm = await client(srv.url, tokens.alpha, { table: 'alpha' });
+    const pc = await gm.send<string>('actor/create', { type: 'pc', name: 'Rigger' });
+    const npc = await gm.send<string>('actor/create', { type: 'npc', name: 'Guard' });
+    const car = { body: 16, armor: 10, pilot: 1, sensor: 2, handling: 3, speed: 3, accel: 1 };
+    for (const [actorId, name] of [[pc, 'Ares Roadmaster'], [pc, 'Paper Plane'], [pc, 'Homebrew Hovertank'], [npc, 'Ares Roadmaster']]) await gm.send('actor/addItem', { actorId, list: 'vehicles', item: { ...car, name } });
+    const mapId = await gm.send<string>('maps/create', { name: 'Yard', width: 20, height: 12, lighting: 'bright' });
+    await gm.send('maps/setActive', { mapId });
+    await gm.send('maps/update', { mapId, patch: { fog: false } });
+    await settle();
+    const vid = (actorId: string, n: number) => gm.state.actors[actorId].vehicles![n].id;
+    const place = async (actorId: string, n: number, x: number) => (await gm.send<{ tokenId: string }>('vehicle/place', { actorId, vehicleId: vid(actorId, n), mapId, x, y: 3 })).tokenId;
+    const [mine, plane, theirs] = [await place(pc, 0, 3), await place(pc, 1, 8), await place(npc, 0, 13)];
+    const user = await login(srv.url, { role: 'player', name: 'Rig', characterId: pc, table: 'alpha' });
+    const player = await client(srv.url, user, { table: 'alpha' });
+    const { token: link } = await gm.send<{ token: string }>('display/create', { name: 'TV' });
+    const tv = await client(srv.url, link, { table: 'alpha' });
+    await settle();
+    const looks = gm.state.vehicleLooks!;
+    const { base } = (await at('alpha')).packs[0];
+    const look = looks.models[looks.vehicles[`${pc}/${vid(pc, 0)}`]];
+    same([look.model, look.info, look.thumb, look.entry, look.pack], [`${base}models/truck.glb`, `${base}models/truck.json`, `${base}thumbs/truck.webp`, ROADMASTER, 'Tiny pack'], 'card: picture and model');
+    const wing = looks.models[looks.vehicles[`${pc}/${vid(pc, 1)}`]];
+    same([wing.model, wing.thumb, wing.entry], [`${base}models/wing.glb`, undefined, undefined], 'a homebrew vehicle, model only');
+    same(looks.vehicles[`${pc}/${vid(pc, 2)}`], undefined, 'no model: nothing');
+    same(looks.tokens, { [mine]: `${base}tokens/truck.webp`, [theirs]: `${base}tokens/truck.webp` }, 'tokens: only the models with a picture from above');
+    same([player.state.vehicleLooks!.tokens, Object.keys(player.state.vehicleLooks!.vehicles).filter((k) => k.startsWith(npc))], [looks.tokens, []], "player: the NPC's token has its picture, its sheet stays unknown");
+    same(tv.state.vehicleLooks, { models: {}, vehicles: {}, tokens: looks.tokens }, 'table display: pictures of the map only');
+    same(await status(looks.tokens[mine]), 200, 'the picture opens');
+
+    // Turned by its moves; the GM's own picture wins; the owner's portrait is not a picture of the car.
+    const tok = (id: string) => gm.state.maps[mapId].tokens.find((x) => x.id === id)!;
+    same(tok(mine).facing, undefined, 'not moved yet');
+    await gm.send('maps/moveToken', { mapId, tokenId: mine, x: 3, y: 8 });
+    await settle();
+    same([tok(mine).facing, player.state.maps[mapId].tokens.find((x) => x.id === mine)?.facing], [90, 90], 'moved down: faces down, for everyone');
+    await gm.send('maps/updateToken', { mapId, tokenId: mine, patch: { img: '/assets/a.png' } });
+    await gm.send('actor/update', { actorId: npc, patch: { portrait: '/assets/face.png' } });
+    await gm.send('maps/updateToken', { mapId, tokenId: theirs, patch: { img: '/assets/face.png' } });
+    await gm.send('vehicle/unplace', { actorId: pc, vehicleId: vid(pc, 1), mapId });
+    await settle();
+    same([Object.keys(gm.state.vehicleLooks!.tokens), tok(theirs).img, tok(plane)], [[theirs], '/assets/face.png', undefined], "a chosen picture wins, the owner's portrait does not");
+
+    // Paint.
+    const paint = (who: typeof gm, actorId: string, value: unknown) => who.send('vehicle/paint', { actorId, vehicleId: vid(actorId, 0), paint: value }).then(() => 'ok', (e: Error) => e.message);
+    same([await paint(player, pc, '#AA3311'), await paint(player, npc, '#aa3311'), await paint(player, pc, 'red; x'), await paint(gm, npc, '#112233')], ['ok', 'That is not your vehicle', 'Invalid color (format #rrggbb)', 'ok'], 'painted by its owner or the GM');
+    await settle();
+    same([gm.state.actors[pc].vehicles![0].paint, player.state.actors[pc].vehicles![0].paint, gm.state.actors[npc].vehicles![0].paint], ['#aa3311', '#aa3311', '#112233'], 'saved, seen by everyone');
+    same(await paint(player, pc, null), 'ok', 'back to its own paint');
+    await settle();
+    same('paint' in gm.state.actors[pc].vehicles![0], false, 'nothing kept');
+
+    // A change made in /admin reaches the open pages at once.
+    await adminCall('/tiny', 'PATCH', { tables: [] });
+    await settle();
+    same([gm.state.vehicleLooks, player.state.vehicleLooks, tv.state.vehicleLooks], [undefined, undefined, undefined], 'pack taken from the table: the pictures go');
+    await adminCall('/tiny', 'PATCH', { tables: 'all' });
+    await settle();
+    ok(gm.state.vehicleLooks?.tokens[theirs], 'given back: they return');
+    for (const c of [gm, player, tv]) c.close();
+  }
 
   // Tables.
   same([await winner('beta'), (await at('demo')).packs.length], ['tiny', 0], 'every table but the demo');

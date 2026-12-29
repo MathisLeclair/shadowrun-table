@@ -846,6 +846,8 @@ export interface Vehicle extends ItemBase {
   breakdowns?: VehicleBreakdowns;
   /** Its interior map (`state.maps[id].interior` points back; server/lib/interiors.ts). Absent = not made yet. */
   interiorMapId?: MapId;
+  /** Paint of its 3D model, '#rrggbb' (absent = the model's own). Set by its owner or the GM. */
+  paint?: string;
   /** Moving: people aboard get +3 on defense (SR5 p. 189). Set when its token moves, cleared by « Parked »; always moving in a chase. */
   moving?: boolean;
 }
@@ -2123,6 +2125,8 @@ export interface Token {
   astral?: boolean;
   /** A vehicle / drone of `actorId` (its owner): `actor.vehicles[].id` (34-vehicles). */
   vehicleId?: string;
+  /** Vehicle tokens: where its last move turned it, in degrees clockwise, 0 = right (shared/heading.ts). Absent = right. */
+  facing?: number;
 }
 
 /**
@@ -4619,6 +4623,30 @@ export interface TableState {
  * the full state minus sessions/config (plus a few trims); a player view drops GM data and filters each slice — the
  * unions below cover both. Slices a player never receives are optional.
  */
+/** The 3D model a vehicle uses (3D vehicle packs, 92-vehicle-packs). Addresses are ready to use. */
+export interface VehicleLook {
+  name: string;
+  /** .glb */
+  model: string;
+  /** .json: size, seats, lights, moving parts. */
+  info?: string;
+  /** Picture for the vehicle card. */
+  thumb?: string;
+  /** Catalogue id of the vehicle: some models serve two of them. */
+  entry?: string;
+  /** Name and author of the pack. */
+  pack: string;
+  author?: string;
+}
+/** Models and pictures of the vehicles in a view. Absent without a pack. */
+export interface VehicleLooks {
+  models: Record<string, VehicleLook>;
+  /** `<actorId>/<vehicleId>` → key in `models`. */
+  vehicles: Record<string, string>;
+  /** Token id → its top-down picture, facing right. Not given for tokens with a picture of their own. */
+  tokens: Record<string, string>;
+}
+
 export interface GameView {
   version: number;
   config: ViewConfig;
@@ -4634,6 +4662,8 @@ export interface GameView {
   scene: SceneState;
   /** Players: only the shown map, masked. */
   maps: Record<MapId, GameMap>;
+  /** Pictures and 3D models of the vehicles in this view (added by its filter, never stored). */
+  vehicleLooks?: VehicleLooks;
   /** GM only. */
   bestiary?: Record<string, Template>;
   /** GM only. */
