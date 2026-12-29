@@ -36,7 +36,7 @@ run at the same time.
 | test file | ports | area page |
 |---|---|---|
 | `test-adventure-packs.ts` | no server (runs `tools/adventure-packs.ts build` in a temp folder) | [quest-packs](modules/quest-packs.md#packs-from-your-rulebooks-adventures) |
-| `test-assistant.ts` | 3990-3999 (uses 3991) | [assistant](modules/assistant.md) |
+| `test-assistant.ts` | 3990-3999 (uses 3990-3991) | [assistant](modules/assistant.md) |
 | `test-attacks.ts` | 3291 — same as `test-restore-lifestyles.ts` | [attacks](modules/attacks.md) |
 | `test-audio.ts` | 3912 — same as `test-maplib.ts` | [audio](modules/audio.md) |
 | `test-bank.ts` | 3276 | [contacts-sins](modules/contacts-sins.md#bank-accounts) |
@@ -104,6 +104,7 @@ run at the same time.
 | `test-tables.ts` | 3500-3599 (uses 3501-3505) | [multi-table](modules/multi-table.md) |
 | `test-training.ts` | 3105 | [training](modules/training.md) |
 | `test-vehicles.ts` | 3295 | [vehicles](modules/vehicles.md) |
+| `test-vehicle-packs.ts` | 3990 (`SR_TEST_PORT`) — same as `test-assistant.ts` | [vehicle-packs](modules/vehicle-packs.md) |
 | `test-interiors.ts` | 3296 | [vehicles](modules/vehicles.md#interiors) |
 | `test-wireless.ts` | 3717 | [matrix](modules/matrix.md#wireless-icons-sheet-summary) |
 | `test-player-log.ts` | 3718 | [dice](modules/dice.md#player-log) |

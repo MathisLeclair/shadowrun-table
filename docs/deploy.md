@@ -312,6 +312,7 @@ add the PC's own JWKS (/admin on localhost) to the same issuer in the Console; t
 | `SR_MAPLIB_DIR` | `<SR_RUNTIME_DIR>/maplib` | map library of this server (library.json, entries/, images/, thumbs/) |
 | `SR_MAPLIB_KEY_FILE` | `<SR_RUNTIME_DIR>/maplib-sign.key` | HMAC key of the map image links |
 | `SR_MAX_MAPLIB_IMAGE_BYTES` | `60000000` | max size of a map image uploaded from `/admin` |
+| `SR_MAX_VEHICLE_PACK_BYTES` | `400e6` | largest 3D vehicle pack (.zip) accepted by `/admin` |
 | `SR_BOOKS_KEY_FILE` | `<SR_RUNTIME_DIR>/books-sign.key` | HMAC key of the PDF links (never inside the books folder) |
 | `SR_MEMORY_LIMIT_BYTES` | cgroup `memory.max` | memory limit used to refuse an indexing job that would not fit |
 | `SR_TRUST_PROXY` | off | `1` when served behind a reverse proxy (real client IP for the login rate limit) |

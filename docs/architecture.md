@@ -27,7 +27,7 @@ app/
   shared/*.ts            other pure modules usable by server AND browser (no Node/DOM APIs):
                          vision.ts (maps), advancement.ts (training), matrix.ts (Matrix rules), magic.ts (magic rules), chargen.ts (priority creation),
                          npcgen.ts (enemy generator), combat.ts (attacks), vehicles.ts (vehicles, chases), modifiers.ts, lifestyle.ts, home.ts, sins.ts,
-                         contacts.ts, bookrefs.ts, maplib.ts, display.ts (table displays), gear-actions.ts (what items do), social.ts (social tests),
+                         contacts.ts, bookrefs.ts, maplib.ts, vehicle-match.ts (vehicle → catalogue entry), vehicle-packs.ts (3D packs), display.ts (table displays), gear-actions.ts (what items do), social.ts (social tests),
                          demolitions.ts (explosive charges), healing.ts (healing rules), perception.ts (Perception vs Sneaking on the map)
   client/index.html      page shell, loads app.tsx (Vite)                               (core-owned)
   client/app.tsx         shell: login, top tabs, right dock, sheet modal, toasts, pop-out window (?pane=)  (core-owned)
@@ -102,6 +102,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `80-foundry.ts` | `foundry/`, `admin/FoundryUpload.tsx` | [modules/foundry.md](modules/foundry.md) |
 | `85-chummer.ts` | `chummer/` | [modules/chummer.md](modules/chummer.md) |
 | `90-books.ts` | `books/` | [books](modules/books.md), [book references](modules/book-refs.md) |
+| `92-vehicle-packs.ts`, `server/lib/vehicle-packs/` | `admin/VehiclePacksAdmin.tsx` | [modules/vehicle-packs.md](modules/vehicle-packs.md) |
 | `95-assistant.ts` | `assistant/`, `admin/AssistantAdmin.tsx` | [modules/assistant.md](modules/assistant.md) |
 | (core) `server/lib/tables.ts`, `admin.ts` | `admin/` | [multi-table](modules/multi-table.md), [demo table](modules/demo-table.md) |
 | `96-display.ts` (auth in `index.ts`) | `display/` | [modules/display.md](modules/display.md) |
@@ -294,5 +295,6 @@ is `client/modules/admin/AdminPage.tsx`, mounted by app.tsx outside the table UI
 - Never build upload URLs yourself: the server returns them (see « Routing »).
 - Validate every player payload in actions; check ownership with `ctx.owns()`.
 - Logins are rate-limited per IP ([multi-table.md](modules/multi-table.md)); signed links for rulebook PDFs and
-  map-library images are described in [books.md](modules/books.md) and [map-library.md](modules/map-library.md).
+  map-library images are described in [books.md](modules/books.md) and [map-library.md](modules/map-library.md); 3D vehicle
+  packs (files from strangers, keyed addresses) in [vehicle-packs.md](modules/vehicle-packs.md).
 - Zip uploads and extraction: [multi-table.md](modules/multi-table.md#zips).

@@ -1,0 +1,96 @@
+# 3D vehicle packs
+
+A pack is an optional zip of 3D models for vehicles and drones, installed by the server admin and shared by the tables
+that are allowed to use it. Without a pack, the app works exactly the same. The plan and the next steps (pictures, 3D
+view, mounts in 3D, tools for custom packs) are in [design/vehicle-packs.md](../design/vehicle-packs.md): **for now packs
+can be installed and served, nothing shows them yet**. Models are never committed to git nor put in the Docker image.
+
+| | |
+|---|---|
+| shared | `shared/vehicle-packs.ts` (format types, `checkManifest`, `resolveModels`, `modelOf`), `shared/vehicle-match.ts` (`matchVehicle`: vehicle → catalogue entry) |
+| server | `server/lib/vehicle-packs/validate.ts` (checks of a folder, also used by the tool), `store.ts` (install, order, access, addresses), `admin-routes.ts`; `server/modules/92-vehicle-packs.ts` (list and files) |
+| client | `client/modules/admin/VehiclePacksAdmin.tsx` (card « 3D vehicle packs » of `/admin`) |
+| tool | `node tools/vehicle-pack.ts check <folder>` / `build <folder> [out.zip]` |
+| tests | `node tools/test-vehicle-packs.ts` (port 3990) |
+
+## Format (`format: 1`)
+
+`pack.json` at the root of the zip (or of the single folder it holds):
+
+```json
+{
+  "format": 1,
+  "id": "my-pack", "name": "My pack", "version": "1.0.0",
+  "author": "Me", "licence": "CC BY 4.0", "needsApp": "1.2.0",
+  "parts": "parts/parts.json",
+  "vehicles": [
+    { "id": "van", "name": "GMC Bulldog", "note": "Boxy delivery van.",
+      "catalogue": ["<id in data/catalog/vehicles.json>"], "names": ["Bob's Van"],
+      "model": "models/van.glb",
+      "info": "models/van.json", "token": "tokens/van.webp", "thumb": "thumbs/van.webp", "mounts": "mounts/van.json" }
+  ]
+}
+```
+
+- `id`: small letters, digits and dashes. It is the pack's identity: installing the same id again replaces the pack.
+- `author`, `licence`, `needsApp`, `parts` are optional. No author, no licence or a newer `needsApp` only give a warning.
+- `vehicles[]`: the vehicles a model is for are catalogue ids (`catalogue`) and / or exact names of homebrew vehicles
+  (`names`, case and spacing ignored); at least one. A vehicle can have one model per pack.
+- **`model` is the only required file.** `info` (size, seats, lights, moving parts), `token` (top-down picture facing
+  right), `thumb` (card picture) and `mounts` (mount points) are optional.
+- `parts` describes add-on parts; their models are the `.glb` files of the same folder, `<part>.glb`.
+- `CREDITS.md`, `README.md`, `LICENSE(.md|.txt)` may sit at the root.
+- `checksums.json` (`{ "algorithm": "sha256", "files": { path: hex } }`) is written by `build` and checked when present.
+
+`check` says what the server would say; `build` checks, leaves out the files `pack.json` does not name and writes the zip
+with its checksums.
+
+## Checks and limits
+
+Packs may come from strangers. A pack with one error is refused as a whole:
+- only `.glb`, `.webp`, `.json` and the texts above; names of letters, digits, `.`, `_`, `-`, 3 folders deep at most (so
+  no path can leave the folder); no link; no name twice, whatever the capitals. Files Windows and macOS add are ignored;
+- zip: 400 MB (`SR_MAX_VEHICLE_PACK_BYTES`), 5,000 files, 800 MB unzipped; one file: `.glb` 60 MB, `.webp` 8 MB and
+  4096 px, `.json` 4 MB, texts 0.5 MB (`LIMITS` in `validate.ts`). Names and declared sizes are checked before anything
+  is unzipped, real sizes while unzipping;
+- `.glb`: header, length, parts and JSON description are read; **every `uri` must be `data:`**, extensions included, so a
+  model never loads anything from elsewhere. `.webp`: signature and size. `.json`: an object;
+- every file named by `pack.json` is there; checksums match.
+
+Warnings (shown in `/admin`): model above 10 MB or 300,000 triangles, unused files, no licence or author, newer app needed.
+
+## Install, order, access
+
+- Files: `<runtime>/vehicle-packs/<id>/<folder>/…`; list, order and access: `<runtime>/vehicle-packs/library.json`. A zip is
+  unzipped and checked in a temporary folder, moved beside the old version, then `library.json` is rewritten: that write is
+  the switch. A refused zip or a crash leaves the old version in place; leftovers are removed at the next start.
+- A new pack goes last, for every table. A new version keeps the place and the tables of the old one.
+- **Order:** the first pack with a model for a vehicle wins, and supplies everything for it: what its model lacks is never
+  taken from another pack. Removing a pack brings the next one back.
+- **Access**, per table as for the rulebooks: `tables` = `'all'` or a list of table ids. The public demo table is never in
+  « all »: it has its own switch (`demo`), off by default, because anyone can download what it shows.
+
+Admin routes (`requireAdmin`): `GET /api/admin/vehicle-packs`, `POST …/upload` (body = the zip), `POST …/order { ids }`,
+`PATCH …/:id { tables?, demo? }`, `DELETE …/:id { confirm: id }`.
+
+## What a table gets
+
+`GET /api/vehicle-packs` (logged-in users; not part of the view) → `TablePacks`:
+- `packs: [{ id, name, version, author?, licence?, base, parts?, texts? }]`: a file's address is `base` + its path;
+- `models: [{ pack, id, name, note?, catalogue?, names?, model, info?, token?, thumb?, mounts? }]`: already resolved, each
+  catalogue id and name appears once, in the pack that wins.
+
+`base` = `/api/vehicle-packs/file/<key>/<pack>/<version>-<hash>/`. The hash comes from the content: a changed pack always
+has new addresses, so files are cached for good (`immutable`). `<key>` is derived per pack from a random key made once per
+server (`<runtime>/vehicle-packs.key`), and only given in this list. The address alone opens the file (three.js and `<img>`
+send no login): someone who keeps an address can still read that file after losing access, until the pack changes. Only
+the files the pack names are served, `nosniff`, with their own type (texts are plain text); anything wrong gives a 404.
+Table displays have no HTTP login, so they cannot ask for the list.
+
+## Which model is this vehicle?
+
+`modelOf(vehicle, models, catalogue)`, on top of `matchVehicle(vehicle, catalogue)`, which also answers « is it a drone »
+(`catalogDrone`). In order: catalogue id; exact name (English or French, punctuation and accents ignored); name without
+the final parenthesis (« Artemis Industries Nightwing » = « … (Glider) »); same last word of 5 letters or more. The last two
+find nothing when several entries fit (« Cyberspace Designs Dragonfly » is two drones). A homebrew name written in a pack
+beats the last-word guess.

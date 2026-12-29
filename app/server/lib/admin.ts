@@ -19,6 +19,7 @@ import { errorBody } from './i18n.ts';
 import { registerBookAdminRoutes } from './books/admin-routes.ts';
 import { registerAssistantAdminRoutes } from './assistant/admin-routes.ts';
 import { registerMaplibAdminRoutes } from './maplib-admin.ts';
+import { registerVehiclePackAdminRoutes } from './vehicle-packs/admin-routes.ts';
 import { sessionTag } from './books/access.ts';
 
 const MAX_RESTORE = Number(process.env.SR_MAX_UPLOAD_BYTES) || 1.5e9;
@@ -466,6 +467,8 @@ export function registerAdminRoutes(app: Express, api: TableApi): void {
 
   // ----- rulebook library (server-wide PDFs, see ARCHITECTURE.md « Rulebooks ») -----
   registerBookAdminRoutes(app, { requireAdmin, fail, listMetas });
+  // ----- 3D vehicle packs (server-wide, see docs/modules/vehicle-packs.md) -----
+  registerVehiclePackAdminRoutes(app, { requireAdmin, fail, listMetas });
   // ----- GM assistant (server-wide settings, see ARCHITECTURE.md « Assistant MJ ») -----
   registerAssistantAdminRoutes(app, { requireAdmin, fail, listMetas });
   // ----- map library (server-wide fragmaps, see ARCHITECTURE.md « Map library ») -----

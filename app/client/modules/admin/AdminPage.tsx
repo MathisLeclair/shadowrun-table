@@ -10,6 +10,7 @@ import { fmtBytes, Progress, slugify, LANG_LABEL, packLabel, type UploadProgress
 import BooksAdmin from './BooksAdmin.tsx';
 import AssistantAdmin from './AssistantAdmin.tsx';
 import MaplibAdmin from './MaplibAdmin.tsx';
+import VehiclePacksAdmin from './VehiclePacksAdmin.tsx';
 import AppVersion from '../core/AppVersion.tsx';
 import type { AdminApi, AdminPack, AdminTable, AdminTablesReply, RunFn } from './types.ts';
 
@@ -532,6 +533,9 @@ export default function AdminPage({ onLang }: { onLang?: (l: string) => void }) 
           </Panel>
           <Panel title={t('Map library')} style={{ marginTop: 14 }}>
             <MaplibAdmin adminApi={adminApi} token={adminToken} run={run} />
+          </Panel>
+          <Panel title={t('3D vehicle packs')} style={{ marginTop: 14 }}>
+            <VehiclePacksAdmin adminApi={adminApi} token={adminToken} run={run} />
           </Panel>
           <Panel title={t('AI assistant')} style={{ marginTop: 14 }}>
             <AssistantAdmin adminApi={adminApi} run={run} />

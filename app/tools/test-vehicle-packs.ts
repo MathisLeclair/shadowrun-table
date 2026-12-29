@@ -1,0 +1,376 @@
+// 3D vehicle pack tests: node tools/test-vehicle-packs.ts  (port 3990 or SR_TEST_PORT, exit code ≠ 0 on failure). No real model is needed:
+// the packs are made here, a few hundred bytes each.
+// 1) names → catalogue entry / drone / model (pure).  2) tools/vehicle-pack.ts.  3) on an isolated server: install,
+// replace, refuse, order, access per table, file addresses, remove, restart.
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer, login } from './test-client.ts';
+import { matchVehicle } from '../shared/vehicle-match.ts';
+import { checkManifest, compareVersions, modelOf, packPath, resolveModels } from '../shared/vehicle-packs.ts';
+import type { PackIssue, PackManifest, TablePacks } from '../shared/vehicle-packs.ts';
+import type { Vehicle } from '../shared/types.ts';
+import { writeZipFile } from '../server/lib/zip.ts';
+import type { ZipItem } from '../server/lib/zip.ts';
+
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let failures = 0;
+let passes = 0;
+function ok(cond: unknown, msg: string): void {
+  if (cond) passes++;
+  else {
+    failures++;
+    console.error('  ✗ ' + msg);
+  }
+}
+const same = (a: unknown, b: unknown, msg: string) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg} — got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
+
+const catalog = JSON.parse(fs.readFileSync(path.join(APP, 'data/catalog/vehicles.json'), 'utf8')) as Array<{ id: string; name: string; nameFr?: string }>;
+const idOf = (name: string): string => catalog.find((x) => x.name === name)!.id;
+const ROADMASTER = idOf('Ares Roadmaster (Armored Transport)');
+const NIGHTWING = idOf('Artemis Industries Nightwing (Glider)');
+const DOBERMAN = idOf('GM-Nissan Doberman (Medium)');
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('names');
+{
+  const by = (v: Parameters<typeof matchVehicle>[0]) => {
+    const m = matchVehicle(v, catalog);
+    return m ? `${m.by}: ${m.entry.name}` : null;
+  };
+  same(by({ catalogId: NIGHTWING.toUpperCase(), name: 'Whatever' }), 'id: Artemis Industries Nightwing (Glider)', 'catalogue id first');
+  same(by({ name: 'ares roadmaster  (Armored transport)' }), 'name: Ares Roadmaster (Armored Transport)', 'exact name, case and spacing ignored');
+  same(by({ name: 'Ares Roadmaster (Transport blindé)' }), 'name: Ares Roadmaster (Armored Transport)', 'exact French name');
+  same(by({ name: 'Artemis Industries Nightwing' }), 'base: Artemis Industries Nightwing (Glider)', 'the parenthesis is ignored');
+  same(by({ name: 'Artemis Industries Nightwing (Jane)' }), 'base: Artemis Industries Nightwing (Glider)', 'whatever is in it');
+  same(by({ name: 'MCT Seven (Dirty)' }), 'base: MCT Seven (Dirty) (Small)', 'two parentheses: only the last one is dropped');
+  same(by({ name: 'Kamow Ka-226 Sergej' }), 'name: Kamow Ka-226 Sergej', 'a variant in parentheses does not hide the plain vehicle');
+  same(by({ name: 'Kamow Ka-226 Sergej (blue)' }), 'base: Kamow Ka-226 Sergej', 'nor when the sheet adds its own');
+  same(by({ name: 'MCT Seven' }), null, 'seven drones share this name: nothing');
+  same(by({ name: 'Cyberspace Designs Dragonfly' }), null, 'two drones share this name: nothing');
+  same(by({ name: 'Vi’s Nightwing' }), 'word: Artemis Industries Nightwing (Glider)', 'distinctive last word');
+  same(by({ name: 'Old Doberman (rusty)' }), 'word: GM-Nissan Doberman (Medium)', 'last word before the parenthesis');
+  same(by({ name: 'My Commuter' }), null, 'two « Commuter »: the last word must be unique');
+  same(by({ name: 'Steel Lynx' }), null, 'short last words say nothing');
+  same(by({ name: 'Homebrew Hovertank' }), null, 'unknown vehicle');
+  same(by({}), null, 'no name');
+  // Every entry is found by its own name, its French name and without its type (unless two entries share that name).
+  const lost = catalog.filter((x) => matchVehicle({ name: x.name }, catalog)?.entry.name !== x.name);
+  same(lost.map((x) => x.name), [], 'every catalogue name finds its entry');
+  const wrong = catalog.filter((x) => {
+    const m = matchVehicle({ name: x.name.replace(/\s*\([^()]*\)$/, '') }, catalog);
+    return m && m.entry !== x && m.by !== 'name';
+  });
+  same(wrong.map((x) => x.name), [], 'a shortened name never finds another vehicle');
+
+  const { catalogDrone } = await import('../server/lib/vehicles.ts');
+  const drone = (name: string, catalogId?: string) => catalogDrone({ name, catalogId } as Vehicle);
+  same([drone('Artemis Industries Nightwing'), drone('GM-Nissan Doberman'), drone('x', DOBERMAN), drone('Homebrew Hovertank')], [false, true, true, null], 'drone or not: same matching');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('models');
+{
+  const pack = (id: string, vehicles: Array<Partial<PackManifest['vehicles'][number]>>) => ({ id, vehicles: vehicles.map((v, i) => ({ id: `m${i}`, name: 'x', model: `${id}.glb`, ...v })) });
+  const core = pack('core', [{ catalogue: [ROADMASTER], mounts: 'm.json' }, { catalogue: [NIGHTWING, DOBERMAN] }]);
+  const mine = pack('mine', [{ catalogue: [ROADMASTER] }, { names: ['Hover  Tank', 'Bob’s Nightwing'] }]);
+  const pick = (v: Parameters<typeof modelOf>[0], ...packs: Array<typeof core>) => modelOf(v, resolveModels(packs), catalog);
+  same(pick({ name: 'Ares Roadmaster' }, core, mine)?.pack, 'core', 'first pack wins');
+  const m = pick({ name: 'Ares Roadmaster' }, mine, core);
+  ok(m?.pack === 'mine' && !m.mounts, 'the other way round too, and its mounts are not borrowed');
+  same(resolveModels([mine, core]).map((x) => [x.pack, x.id, x.catalogue?.length ?? 0]), [['mine', 'm0', 1], ['mine', 'm1', 0], ['core', 'm1', 2]], 'a model that wins nothing is not listed');
+  same(pick({ name: 'HOVER tank' }, core, mine)?.id, 'm1', 'homebrew name, case and spacing ignored');
+  same(pick({ name: 'Hover Tank 2' }, core, mine), null, 'but nothing else');
+  same(pick({ name: 'Bob’s Nightwing' }, core, mine)?.pack, 'mine', 'a homebrew name beats the « last word » guess of a pack placed before');
+  same(pick({ name: 'Ann’s Nightwing' }, core, mine)?.pack, 'core', 'the guess still works for others');
+  same(pick({ name: 'x', catalogId: DOBERMAN }, core)?.id, 'm1', 'by catalogue id');
+
+  ok(packPath('models/a-1.v2_b.glb') && packPath('LICENSE'), 'good paths');
+  for (const p of ['../a.glb', '/a.glb', 'a//b.glb', 'a/../b.glb', './a.glb', 'a\\b.glb', '.hidden.json', 'a./b.glb', 'con.json', 'a/NUL.glb', 'é.glb', 'a b.glb', 'a.glb:x.json', 'a/b/c/d/e.glb', 'c:/a.glb', '']) ok(!packPath(p), `bad path ${p}`);
+  ok(compareVersions('1.10.0', '1.9') > 0 && compareVersions('1.0', '1.0.0') === 0 && compareVersions('0.9', '1.0') < 0, 'versions');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tiny packs
+// ---------------------------------------------------------------------------------------------------------------------
+type Json = Record<string, unknown>;
+/** A .glb with one triangle. */
+function glb(extra: Json = {}, { triangles = 1 }: { triangles?: number } = {}): Buffer {
+  const json = Buffer.from(JSON.stringify({
+    asset: { version: '2.0' }, buffers: [{ byteLength: 36 }], bufferViews: [{ buffer: 0, byteLength: 36 }], accessors: [{ bufferView: 0, componentType: 5126, count: triangles * 3, type: 'VEC3' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], nodes: [{ mesh: 0 }], scenes: [{ nodes: [0] }], ...extra,
+  }));
+  const pad = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);
+  const head = Buffer.alloc(20);
+  head.write('glTF', 'latin1');
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + pad.length + 8 + 36, 8);
+  head.writeUInt32LE(pad.length, 12);
+  head.writeUInt32LE(0x4e4f534a, 16);
+  const bin = Buffer.alloc(8 + 36);
+  bin.writeUInt32LE(36, 0);
+  bin.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, pad, bin]);
+}
+function webp(w = 4, h = 4): Buffer {
+  const b = Buffer.alloc(34);
+  b.write('RIFF', 0, 'latin1');
+  b.writeUInt32LE(26, 4);
+  b.write('WEBPVP8L', 8, 'latin1');
+  b.writeUInt32LE(14, 16);
+  b[20] = 0x2f;
+  b.writeUInt32LE((w - 1) | ((h - 1) << 14), 21);
+  return b;
+}
+type Files = Record<string, Buffer | string>;
+const manifest = (over: Json = {}): string => JSON.stringify({ format: 1, id: 'tiny', name: 'Tiny pack', version: '1.0.0', author: 'Test', licence: 'CC0', vehicles: [{ id: 'truck', name: 'Truck', catalogue: [ROADMASTER], model: 'models/truck.glb' }], ...over });
+/** A complete pack. */
+const full = (over: Json = {}, files: Files = {}): Files => ({
+  'pack.json': manifest({
+    parts: 'parts/parts.json',
+    vehicles: [
+      { id: 'truck', name: 'Truck', note: 'A truck', catalogue: [ROADMASTER], model: 'models/truck.glb', info: 'models/truck.json', token: 'tokens/truck.webp', thumb: 'thumbs/truck.webp', mounts: 'mounts/truck.json' },
+      { id: 'wing', name: 'Wing', catalogue: [NIGHTWING], names: ['Paper Plane'], model: 'models/wing.glb' },
+    ],
+    ...over,
+  }),
+  'models/truck.glb': glb(), 'models/truck.json': '{"seats":{}}', 'models/wing.glb': glb({ asset: { version: '2.0', generator: 'wing' } }),
+  'tokens/truck.webp': webp(), 'thumbs/truck.webp': webp(8, 8), 'mounts/truck.json': '{"slots":[]}',
+  'parts/parts.json': '{"gun":{}}', 'parts/gun.glb': glb(), 'CREDITS.md': '# Credits\n<script>alert(1)</script>\n', ...files,
+});
+const modelOnly = (over: Json = {}, files: Files = {}): Files => ({ 'pack.json': manifest(over), 'models/truck.glb': glb({ asset: { version: '2.0', generator: 'mine' } }), ...files });
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-packs-'));
+let nZip = 0;
+async function zipOf(files: Files, patch?: (zip: Buffer) => Buffer | void, prefix = ''): Promise<Buffer> {
+  const file = path.join(TMP, `${nZip++}.zip`);
+  await writeZipFile(file, Object.entries(files).map(([name, data]): ZipItem => ({ name: prefix + name, data })));
+  const buf = fs.readFileSync(file);
+  return patch?.(buf) || buf;
+}
+/** Offset of an entry in the zip's central directory. */
+function central(zip: Buffer, name: string): number {
+  const n = Buffer.from(name);
+  for (let i = zip.indexOf('PK\x01\x02', 0, 'latin1'); i >= 0; i = zip.indexOf('PK\x01\x02', i + 1, 'latin1')) if (zip.subarray(i + 46, i + 46 + n.length).equals(n)) return i;
+  throw new Error(`no ${name} in the zip`);
+}
+const sha = (b: Buffer | string) => crypto.createHash('sha256').update(b).digest('hex');
+const sums = (files: Files): Files => ({ ...files, 'checksums.json': JSON.stringify({ algorithm: 'sha256', files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, sha(v)])) }) });
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('pack.json');
+{
+  const errors = (over: Json) => checkManifest(JSON.parse(manifest(over))).issues.filter((i) => i.level === 'error').map((i) => i.key);
+  same(errors({}), [], 'valid');
+  const v = { id: 'a', name: 'A', model: 'a.glb', names: ['A'] };
+  for (const [what, over] of Object.entries<Json>({
+    'no format': { format: undefined }, 'newer format': { format: 2 }, 'bad id': { id: '../x' }, 'capital id': { id: 'Tiny' }, 'no name': { name: '' }, 'bad version': { version: '1/2' }, 'bad needsApp': { needsApp: 'new' },
+    'no vehicles': { vehicles: [] }, 'no model': { vehicles: [{ ...v, model: undefined }] }, 'wrong type': { vehicles: [{ ...v, model: 'a.obj' }] }, 'path outside': { vehicles: [{ ...v, model: '../a.glb' }] },
+    'for no vehicle': { vehicles: [{ ...v, names: undefined }] }, 'bad catalogue id': { vehicles: [{ ...v, catalogue: ['bulldog'] }] }, 'id twice': { vehicles: [v, { ...v, names: ['B'] }] },
+    'vehicle twice': { vehicles: [v, { ...v, id: 'b', names: [' a '] }] }, 'names not a list': { vehicles: [{ ...v, names: 'A' }] }, 'parts not json': { parts: 'parts.glb' },
+  })) ok(errors(over).length === 1, `refused: ${what} — ${JSON.stringify(errors(over))}`);
+  const warns = checkManifest(JSON.parse(manifest({ licence: 'to be decided', needsApp: '99.0.0', author: '' })), { appVersion: '1.0.0' });
+  ok(warns.manifest && warns.issues.length === 3 && warns.issues.every((i) => i.level === 'warning'), 'no licence, no author, newer app: warnings');
+  ok(checkManifest(JSON.parse(manifest({ needsApp: '' }))).issues.length === 0, 'empty needsApp = none');
+  same(checkManifest(JSON.parse(manifest({ evil: 1 }))).manifest && 'evil' in checkManifest(JSON.parse(manifest({ evil: 1 }))).manifest!, false, 'unknown fields dropped');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('tools/vehicle-pack.ts');
+const tool = (...args: string[]) => new Promise<{ code: number; out: string }>((res) =>
+  execFile(process.execPath, [...process.execArgv, 'tools/vehicle-pack.ts', ...args], { cwd: APP }, (err, stdout, stderr) => res({ code: err ? Number(err.code) || 1 : 0, out: stdout + stderr })));
+const folder = (name: string, files: Files): string => {
+  const dir = path.join(TMP, name);
+  for (const [f, data] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), data);
+  }
+  return dir;
+};
+const builtZip = path.join(TMP, 'built.zip');
+{
+  const good = folder('good', full({}, { 'notes.json': '{}', '.DS_Store': 'x', 'checksums.json': '{"old":1}' }));
+  const [check, build, bad, usage] = await Promise.all([
+    tool('check', folder('fine', full())), tool('build', good, builtZip),
+    tool('check', folder('bad', { ...full(), 'models/truck.glb': 'nope', 'tokens/truck.webp': 'nope', 'run.js': '1' })), tool('what'),
+  ]);
+  ok(check.code === 0 && /2 model\(s\), 10 files/.test(check.out), `check: ${check.out}`);
+  ok(build.code === 0 && /notes\.json/.test(build.out) && fs.existsSync(builtZip), `build, unused file named: ${build.out}`);
+  ok(bad.code === 1 && /run\.js/.test(bad.out), `check fails: ${bad.out}`);
+  ok(usage.code === 2 && /Usage/.test(usage.out), 'usage');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+console.log('server');
+const PORT = Number(process.env.SR_TEST_PORT) || 3990;
+const env = { SR_DEMO_TABLE: 'demo' };
+const tables = [{ id: 'alpha', pack: 'blank' as const, gmPassword: 'secret-a' }, { id: 'beta', pack: 'blank' as const, gmPassword: 'secret-b' }];
+let srv = await startServer({ port: PORT, tables, env });
+const packsDir = path.join(srv.runtime, 'vehicle-packs');
+interface AdminPack { id: string; name: string; version: string; models: number; size: number; tables: 'all' | string[]; demo: boolean; present: boolean; warnings: PackIssue[] }
+interface AdminList { packs: AdminPack[]; tables: Array<{ id: string; demo: boolean }>; maxBytes: number }
+try {
+  let admin = await srv.admin();
+  const adminCall = async <R = AdminList>(url: string, method = 'GET', body?: unknown, token = admin): Promise<{ status: number; body: R & { error?: string; errorKey?: string } }> => {
+    const raw = body instanceof Buffer;
+    const r = await fetch(srv.url + '/api/admin/vehicle-packs' + url, {
+      method, headers: { authorization: `Bearer ${token}`, 'content-type': raw ? 'application/octet-stream' : 'application/json' }, ...(body !== undefined ? { body: raw ? new Uint8Array(body) : JSON.stringify(body) } : {}),
+    });
+    return { status: r.status, body: (await r.json()) as R & { error?: string } };
+  };
+  const install = (zip: Buffer) => adminCall<{ pack: AdminPack; replaced: string | null }>('/upload', 'POST', zip);
+  const list = async () => (await adminCall('')).body.packs;
+  const tokens = {
+    alpha: await login(srv.url, { role: 'gm', password: 'secret-a', table: 'alpha' }),
+    player: await login(srv.url, { role: 'player', name: 'Pat', table: 'alpha' }),
+    beta: await login(srv.url, { role: 'gm', password: 'secret-b', table: 'beta' }),
+    demo: await login(srv.url, { role: 'player', name: 'Visitor', table: 'demo' }),
+  };
+  const at = async (who: keyof typeof tokens): Promise<TablePacks> => {
+    const r = await fetch(srv.url + '/api/vehicle-packs', { headers: { authorization: `Bearer ${tokens[who]}`, 'x-sr-table': who === 'player' ? 'alpha' : who } });
+    if (!r.ok) throw new Error(`list ${who}: ${r.status}`);
+    return (await r.json()) as TablePacks;
+  };
+  const status = async (url: string, init: RequestInit = {}) => (await fetch(srv.url + url, init)).status;
+  const winner = async (who: keyof typeof tokens = 'alpha', name = 'Ares Roadmaster') => modelOf({ name }, (await at(who)).models, catalog)?.pack ?? null;
+
+  // Install (the zip made by the tool).
+  same([await at('alpha'), await list()], [{ packs: [], models: [] }, []], 'nothing installed');
+  const first = await install(fs.readFileSync(builtZip));
+  ok(first.status === 200 && first.body.replaced === null && first.body.pack.models === 2 && first.body.pack.tables === 'all' && !first.body.pack.demo, `installed: ${JSON.stringify(first.body)}`);
+  const a = await at('alpha');
+  same([a.packs.length, a.models.length, a.packs[0].parts, a.packs[0].texts], [1, 2, 'parts/parts.json', ['CREDITS.md']], 'list');
+  same(await at('player'), a, 'players get the same list');
+  ok(!('alpha' in a) && !JSON.stringify(a).includes(srv.runtime.replace(/\\/g, '\\\\')), 'no server path in it');
+
+  // Files.
+  const base = a.packs[0].base;
+  const get = async (rel: string, b = base) => fetch(srv.url + b + rel);
+  const g = await get('models/truck.glb');
+  ok(g.status === 200 && g.headers.get('content-type') === 'model/gltf-binary' && /immutable/.test(g.headers.get('cache-control') || '') && g.headers.get('x-content-type-options') === 'nosniff', 'model served, cached for good');
+  ok(Buffer.from(await g.arrayBuffer()).equals(glb()), 'same bytes');
+  const types = await Promise.all(['tokens/truck.webp', 'mounts/truck.json', 'parts/gun.glb', 'CREDITS.md'].map(async (f) => (await get(f)).headers.get('content-type')));
+  same(types, ['image/webp', 'application/json; charset=utf-8', 'model/gltf-binary', 'text/plain; charset=utf-8'], 'types; the credits are never HTML');
+  for (const f of ['', 'models', 'models/', 'models/nope.glb', 'MODELS/truck.glb', 'checksums.json', 'notes.json', '..%2f..%2flibrary.json', '%2e%2e/%2e%2e/library.json', '..%5c..%5clibrary.json', 'models/truck.glb/', 'models%00.glb']) {
+    const r = await get(f);
+    ok(r.status >= 400 && r.status < 500 && !/immutable/.test(r.headers.get('cache-control') || ''), `no file for “${f}” (${r.status})`);
+  }
+  const [, , , , key] = base.split('/');
+  ok(key.length === 32, 'key in the address');
+  const other = (key[0] === 'A' ? 'B' : 'A') + key.slice(1);
+  same([await status(base.replace(key, other) + 'models/truck.glb'), await status(base.replace(key, 'x') + 'models/truck.glb'), await status(base.replace(/1\.0\.0-\w+/, '1.0.0-0000000000') + 'models/truck.glb')], [404, 404, 404], 'wrong key, short key, wrong version');
+  same([await status('/api/vehicle-packs'), await status('/api/vehicle-packs', { headers: { authorization: 'Bearer nope' } })], [401, 401], 'logged out: no list');
+  same([(await adminCall('', 'GET', undefined, 'nope')).status, (await adminCall('/upload', 'POST', await zipOf(full()), tokens.alpha)).status, (await adminCall('/tiny', 'DELETE', { confirm: 'tiny' }, tokens.alpha)).status], [401, 401, 401], 'admin only: a GM is not enough');
+
+  // Refused packs: the old version stays, no leftovers.
+  const before = await at('alpha');
+  const big = glb();
+  const bad: Array<[string, Buffer, RegExp]> = [
+    ['not a zip', Buffer.from('hello world, this is not a zip file'), /Invalid ZIP/],
+    ['cut zip', (await zipOf(full())).subarray(0, 700), /ZIP/],
+    ['no pack.json', await zipOf({ 'models/truck.glb': glb() }), /no pack\.json/],
+    ['pack.json not JSON', await zipOf({ ...full(), 'pack.json': '{oops' }), /not valid JSON/],
+    ['model missing', await zipOf({ 'pack.json': manifest() }), /models\/truck\.glb” is not in the pack/],
+    ['optional file missing', await zipOf(Object.fromEntries(Object.entries(full()).filter(([k]) => k !== 'thumbs/truck.webp'))), /thumbs\/truck\.webp/],
+    ['newer format', await zipOf(full({ format: 2 })), /update the app/],
+    ['script', await zipOf(full({}, { 'run.js': '1' })), /run\.js”: this type of file is not allowed/],
+    ['page', await zipOf(full({}, { 'index.html': '<p>' })), /index\.html/],
+    ['text elsewhere than at the root', await zipOf(full({}, { 'models/README.md': 'x' })), /README\.md/],
+    ['path outside', await zipOf(full({}, { '../evil.json': '{}' })), /Forbidden path/],
+    ['absolute path', await zipOf(full({}, { '/evil.json': '{}' })), /Forbidden path/],
+    ['Windows path', await zipOf(full({}, { 'C:\\evil.json': '{}' })), /Forbidden path/],
+    ['device name', await zipOf(full({}, { 'models/con.json': '{}' })), /Bad file name/],
+    ['link', await zipOf(full(), (z) => void z.writeUInt32LE((0o120777 << 16) >>> 0, central(z, 'models/truck.json') + 38)), /is a link/],
+    ['same name twice', await zipOf(full({}, { 'Models/Truck.glb': glb() })), /there twice/],
+    ['zip bomb (declared)', await zipOf(full(), (z) => void z.writeUInt32LE(3e9, central(z, 'models/truck.glb') + 24)), /too large/],
+    ['zip bomb (hidden)', await zipOf(full({}, { 'models/truck.json': JSON.stringify({ x: ' '.repeat(200000) }) }), (z) => void z.writeUInt32LE(20, central(z, 'models/truck.json') + 24)), /larger than the archive says/],
+    ['too large JSON', await zipOf(full({}, { 'models/truck.json': JSON.stringify({ x: ' '.repeat(4.1e6) }) })), /too large/],
+    ['damaged zip entry', await zipOf(full(), (z) => void z.writeUInt32LE(1, central(z, 'models/truck.glb') + 16)), /CRC/],
+    ['not a model', await zipOf(full({}, { 'models/truck.glb': '<html>'.repeat(10) })), /not a \.glb/],
+    ['cut model', await zipOf(full({}, { 'models/truck.glb': big.subarray(0, big.length - 4) })), /damaged/],
+    ['model with broken JSON', await zipOf(full({}, { 'models/truck.glb': (() => { const b = glb(); b[20] = 0x78; return b; })() })), /unreadable description/],
+    ['empty model', await zipOf(full({}, { 'models/truck.glb': glb({ meshes: [], nodes: [] }) })), /nothing to show/],
+    ['texture from the web', await zipOf(full({}, { 'models/truck.glb': glb({ images: [{ uri: 'https://example.org/x.png' }] }) })), /points to another file \(https/],
+    ['file beside it', await zipOf(full({}, { 'models/truck.glb': glb({ buffers: [{ byteLength: 36, uri: 'truck.bin' }] }) })), /points to another file/],
+    ['address in an extension', await zipOf(full({}, { 'models/truck.glb': glb({ extensions: { X_audio: { clips: [{ uri: '//example.org/a' }] } } }) })), /points to another file/],
+    ['part that is no model', await zipOf(full({}, { 'parts/gun.glb': 'x' })), /parts\/gun\.glb/],
+    ['not a picture', await zipOf(full({}, { 'tokens/truck.webp': '<svg onload="alert(1)"/>'.repeat(3) })), /not a \.webp/],
+    ['huge picture', await zipOf(full({}, { 'tokens/truck.webp': webp(9000, 4) })), /picture too large/],
+    ['mounts not an object', await zipOf(full({}, { 'mounts/truck.json': '[]' })), /must hold an object/],
+    ['wrong checksum', await zipOf({ ...sums(full()), 'models/truck.json': '{"changed":1}' }), /does not match its checksum/],
+    ['file not in the checksums', await zipOf({ ...sums(full()), 'models/new.json': '{}' }), /not in checksums\.json/],
+    ['file of the checksums missing', await zipOf(Object.fromEntries(Object.entries(sums(full())).filter(([k]) => k !== 'CREDITS.md'))), /CREDITS\.md” is missing/],
+  ];
+  for (const [what, zip, re] of bad) {
+    const r = await install(zip);
+    ok(r.status === 400 && re.test(r.body.error || ''), `refused: ${what} — ${r.status} ${r.body.error}`);
+  }
+  same(await at('alpha'), before, 'the old version is still there');
+  same([(await get('models/truck.glb')).status, fs.readdirSync(packsDir).sort(), fs.readdirSync(path.join(packsDir, 'tiny')).length], [200, ['library.json', 'tiny'], 1], 'files too, and nothing is left behind');
+  ok(!fs.existsSync(path.join(srv.runtime, 'evil.json')) && !fs.existsSync(path.join(packsDir, 'evil.json')), 'nothing written outside');
+
+  // Accepted: warnings only, a folder in the zip, data: addresses, files of the system.
+  const heavy = await install(await zipOf(full({ version: '1.1.0', licence: '' }, { 'models/truck.glb': glb({ images: [{ uri: 'data:image/png;base64,AA==' }] }, { triangles: 300001 }), 'models/spare.glb': glb(), '__MACOSX/._x': 'x' }), undefined, 'my-pack/'));
+  ok(heavy.status === 200 && heavy.body.replaced === '1.0.0', `replaced: ${JSON.stringify(heavy.body)}`);
+  same((heavy.body.pack?.warnings || []).map((w) => w.key.slice(0, 16)), ['No licence given', '“{path}” has {n}', 'Files that pack.'], 'licence, triangles and unused file: warnings');
+  const b = (await at('alpha')).packs[0];
+  ok(b.version === '1.1.0' && b.base !== base, 'new version, new addresses');
+  same([await status(base + 'models/truck.glb'), await status(b.base + 'models/truck.glb'), await status(b.base + 'models/spare.glb')], [404, 200, 404], 'old address dead, new one alive, unused file not served');
+  same(fs.readdirSync(path.join(packsDir, 'tiny')).length, 1, 'the old files are gone');
+  const again = await install(await zipOf(full({ version: '1.1.0' })));
+  ok(again.status === 200 && (await at('alpha')).packs[0].base !== b.base, 'same version, other content: new addresses all the same');
+
+  // A model-only pack: last, then first, then removed.
+  ok((await install(await zipOf(modelOnly({ id: 'mine', name: 'Mine' })))).status === 200, 'model-only pack');
+  same([(await list()).map((p) => p.id), await winner()], [['tiny', 'mine'], 'tiny'], 'a new pack goes last');
+  const ordered = await adminCall('/order', 'POST', { ids: ['mine', 'ghost'] });
+  same([ordered.body.packs.map((p) => p.id), await winner(), await winner('alpha', 'Artemis Industries Nightwing')], [['mine', 'tiny'], 'mine', 'tiny'], 'put first, it wins for its vehicle only');
+  const mine = (await at('alpha')).models.find((m) => m.pack === 'mine')!;
+  same([mine.model, mine.mounts, mine.token], ['models/truck.glb', undefined, undefined], 'nothing borrowed from the other pack');
+  ok((await install(await zipOf(full({ version: '1.2.0' })))).status === 200, 'our pack updated');
+  same([(await list()).map((p) => p.id), await winner()], [['mine', 'tiny'], 'mine'], 'updating keeps the order');
+  same([(await adminCall('/mine', 'DELETE', {})).status, (await adminCall('/ghost', 'DELETE', { confirm: 'ghost' })).status, (await adminCall('/order', 'POST', {})).status], [400, 404, 400], 'remove: confirmation needed');
+  const removed = await adminCall('/mine', 'DELETE', { confirm: 'mine' });
+  same([removed.body.packs.map((p) => p.id), await winner(), fs.existsSync(path.join(packsDir, 'mine'))], [['tiny'], 'tiny', false], 'removed: the other pack is back');
+
+  // Tables.
+  same([await winner('beta'), (await at('demo')).packs.length], ['tiny', 0], 'every table but the demo');
+  await adminCall('/tiny', 'PATCH', { tables: ['beta', 'demo', 'ghost'] });
+  same((await list())[0].tables, ['beta'], 'unknown tables and the demo are not kept in the list');
+  same([await at('alpha'), await winner('beta')], [{ packs: [], models: [] }, 'tiny'], 'a table without access gets nothing');
+  ok((await install(await zipOf(modelOnly({ id: 'open', name: 'Open' })))).status === 200, 'another pack');
+  const open = (await at('alpha')).packs;
+  const keyA = open[0].base.split('/')[4];
+  const closed = (await at('beta')).packs.find((p) => p.id === 'tiny')!.base;
+  same([open.map((p) => p.id), await status(closed.replace(closed.split('/')[4], keyA) + 'models/truck.glb')], [['open'], 404], 'the key of one pack does not open another');
+  await adminCall('/tiny', 'PATCH', { demo: true });
+  same([(await at('demo')).packs.map((p) => p.id), (await at('alpha')).packs.map((p) => p.id)], [['tiny'], ['open']], 'turned on for the demo');
+  same([(await adminCall('/tiny', 'PATCH', { tables: 'some' })).status, (await adminCall('/ghost', 'PATCH', {})).status], [400, 404], 'bad table list, unknown pack');
+  ok((await install(await zipOf(full({ version: '1.3.0' })))).status === 200, 'updated again');
+  const kept = (await list())[0];
+  same([kept.id, kept.version, kept.tables, kept.demo], ['tiny', '1.3.0', ['beta'], true], 'an update keeps the tables');
+
+  // Restart: same addresses, leftovers of an interrupted install removed, a pack without files is not listed.
+  const last = await at('beta');
+  await srv.stopAndWait({ keep: true });
+  fs.mkdirSync(path.join(packsDir, '.tmp-123', 'pack'), { recursive: true });
+  fs.mkdirSync(path.join(packsDir, 'tiny', 'v0123456789abcdef'));
+  fs.rmSync(path.join(packsDir, 'open'), { recursive: true });
+  srv = await startServer({ port: PORT, runtime: srv.runtime, env, tables: [] });
+  admin = await srv.admin();
+  same(await at('beta'), { packs: last.packs.filter((p) => p.id === 'tiny'), models: last.models.filter((m) => m.pack === 'tiny') }, 'same list and addresses after a restart');
+  same([await status(last.packs[0].base + 'models/truck.glb'), fs.existsSync(path.join(packsDir, '.tmp-123')), fs.readdirSync(path.join(packsDir, 'tiny')).length], [200, false, 1], 'files served, leftovers gone');
+  same((await list()).map((p) => [p.id, p.present]), [['tiny', true], ['open', false]], 'the admin sees which pack lost its files');
+} catch (err) {
+  failures++;
+  console.error(err);
+} finally {
+  await srv.stopAndWait();
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+
+console.log(`${passes} ok, ${failures} failed`);
+process.exit(failures ? 1 : 0);
