@@ -24,4 +24,7 @@ data/maplib/thumbs/
 data/maplib/entries/
 data/maplib/library.json*
 data/maplib-sign.key
+# 3D vehicle packs: installed from /admin, never in git
+data/vehicle-packs/
+data/vehicle-packs.key
 runtime/maplib/

@@ -29,3 +29,5 @@ data/maplib/thumbs
 data/maplib/entries
 data/maplib/library.json*
 data/maplib-sign.key
+data/vehicle-packs
+data/vehicle-packs.key

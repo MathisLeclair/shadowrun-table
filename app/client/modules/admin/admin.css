@@ -52,6 +52,13 @@
 .admin-maplib-thumb { width: 72px; }
 .admin-maplib-thumb img { width: 64px; height: 48px; object-fit: cover; border-radius: 4px; display: block; }
 
+/* « 3D vehicle packs » (VehiclePacksAdmin.tsx) */
+.admin-pack-error { color: var(--red); overflow-wrap: anywhere; }
+.admin-pack-order { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.admin-pack-warnings > summary { cursor: pointer; color: var(--amber); }
+.admin-pack-warnings ul { margin: 4px 0 0; padding-left: 18px; }
+.admin-pack-warnings li { overflow-wrap: anywhere; }
+
 /* Public demo table (login banner, picker pill) */
 .demo-banner { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--magenta); border-radius: 8px; background: color-mix(in srgb, var(--magenta) 10%, transparent); font-size: 13px; line-height: 1.4; }
 .demo-banner strong { color: var(--magenta); }

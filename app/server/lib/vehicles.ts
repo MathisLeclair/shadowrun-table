@@ -3,6 +3,7 @@
 import { appCatalog } from './chummer/data.ts';
 import { controlRigRating, controlOf, rccRating, swarmVehicle } from '../../shared/vehicles.ts';
 import type { ControllerInfo, RollerPlan, PlanLine } from '../../shared/vehicles.ts';
+import { matchVehicle } from '../../shared/vehicle-match.ts';
 import { attr, derive, skillPool, skillEn, SKILL_BY_ID } from '../../shared/sr5.ts';
 import type { ActionContext, Actor, ActorId, CatalogItem, TableState, Vehicle, VehicleStats } from '../../shared/types.ts';
 
@@ -55,14 +56,9 @@ export const catalogWeapon = ({ id }: { id: string }): CatalogItem | null => (ap
 /** Is the catalog entry of this vehicle a drone? null when the vehicle has no catalog entry. */
 export function catalogDrone(v: Vehicle): boolean | null {
   try {
-    type Entry = { id?: string; name?: string; category?: string; stats?: { drone?: boolean } };
-    const list = appCatalog('vehicles').list as Entry[];
-    const norm = (x: unknown) => String(x ?? '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').trim();
-    const last = (x: unknown) => norm(x).split(/s+/).pop() || '';
-    // By catalog id, else by name (Foundry imports without an id: same name, or same distinctive last word, « … Nightwing »).
-    const hit = (v.catalogId ? list.find((x) => x.id === v.catalogId) : null)
-      || list.find((x) => norm(x.name) === norm(v.name))
-      || (last(v.name).length >= 5 ? list.find((x) => last(x.name) === last(v.name)) : undefined);
+    type Entry = { id?: string; name?: string; nameFr?: string | null; category?: string; stats?: { drone?: boolean } };
+    // By catalog id, else by name (Foundry imports without an id): shared/vehicle-match.ts, also used for the 3D models.
+    const hit = matchVehicle(v, appCatalog('vehicles').list as Entry[])?.entry;
     if (!hit) return null;
     return !!hit.stats?.drone || /^Drones/i.test(hit.category || '');
   } catch {
