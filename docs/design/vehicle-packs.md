@@ -10,8 +10,8 @@ moving parts and weapon mounts. Without a pack the app works as before. The firs
 | 2 | core weapon mounts in the rules (useful without any 3D) | done: [modules/vehicles.md](../modules/vehicles.md#weapon-mounts) |
 | 3 | pictures: card and map | done: [modules/vehicle-packs.md](../modules/vehicle-packs.md#what-the-views-show) |
 | 4 | the 3D view | done: [modules/vehicle-packs.md](../modules/vehicle-packs.md#the-3d-window) |
-| 5 | mounts in 3D | next |
-| 6 | custom packs: tools and guide | needs 5 |
+| 5 | mounts in 3D | done: [modules/vehicle-packs.md](../modules/vehicle-packs.md#weapon-mounts-on-the-model) |
+| 6 | custom packs: tools and guide | next |
 | 7 | release | last |
 
 ## Facts that shape the work
@@ -21,10 +21,6 @@ moving parts and weapon mounts. Without a pack the app works as before. The firs
 - The core book sells two kinds of outside add-ons only: standard and heavy weapon mounts, remote or hand-fired.
 
 ## Next steps
-
-**5. Mounts in 3D.** Each installed mount gets a mount point: the first free one that fits, changeable by the owner. The
-app reads the positions written in the pack and does no fitting. If the winning pack has none, mounts work in the rules and
-are not shown. A saved point missing on a new model falls back to the first free one that fits. The gun shown is generic.
 
 **6. Custom packs.** Three more commands of `tools/vehicle-pack.ts`, Node only: `new` (starts a pack from a `.glb`), `place`
 (finds mount points on the whole vehicle; spots edited by hand are kept), `preview` (local page, saves the thumbnail and the

@@ -4,7 +4,7 @@
 .v3d-stage canvas { display: block; touch-action: none; cursor: grab; }
 .v3d-stage canvas:active { cursor: grabbing; }
 .v3d-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--dim); }
-.v3d-side { display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.v3d-side { display: flex; flex-direction: column; gap: 14px; overflow: hidden auto; padding-right: 8px; }
 .v3d-side h3 { margin: 0 0 6px; font-size: 13px; }
 .v3d-side p { margin: 0; }
 .v3d-row { display: flex; gap: 6px; }
@@ -20,7 +20,10 @@
 .v3d-any::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .v3d-any::-moz-color-swatch { border: 0; border-radius: 50%; }
 .v3d-aim { display: block; margin-top: 8px; font-size: 13px; }
-.v3d-aim input { width: 100%; }
+.v3d-aim input { width: 100%; margin-inline: 0; }
+.v3d-mount { display: grid; gap: 3px; margin-bottom: 10px; font-size: 13px; }
+.v3d-mount-head { display: flex; justify-content: space-between; align-items: start; gap: 6px; }
+.v3d-mount .input { width: 100%; min-width: 0; }
 @media (max-width: 760px) {
   .v3d { grid-template-columns: 1fr; grid-template-rows: 46vh auto; height: auto; }
   .v3d-side { overflow: visible; }

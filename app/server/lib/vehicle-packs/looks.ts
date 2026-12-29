@@ -8,6 +8,8 @@ import { modelOf } from '../../../shared/vehicle-packs.ts';
 import type { TablePacks } from '../../../shared/vehicle-packs.ts';
 import { readCabin } from '../../../shared/interiors.ts';
 import type { Cabin } from '../../../shared/interiors.ts';
+import { readPlaces } from '../../../shared/mount-places.ts';
+import type { MountPlace } from '../../../shared/mount-places.ts';
 import { vehicleOfInterior } from '../interiors.ts';
 import { onPacksChange, packJson, tablePacks } from './store.ts';
 import type { GameMap, GameView, TableState, Vehicle, VehicleLook, VehicleLooks } from '../../../shared/types.ts';
@@ -19,6 +21,8 @@ interface Found {
   token?: string;
   /** Its inside as a map, and the address of the picture. */
   cabin?: Cabin & { url: string };
+  /** Pack and path of its places for weapon mounts. */
+  mounts?: [string, string];
 }
 interface TableCache {
   packs: TablePacks;
@@ -50,9 +54,9 @@ function find(c: TableCache, v: Vehicle): Found | null {
       key: `${m.pack}/${m.id}${entry ? `/${entry}` : ''}`,
       look: {
         name: m.name, model: pack.base + m.model, ...(m.info ? { info: pack.base + m.info } : {}), ...(m.thumb ? { thumb: pack.base + m.thumb } : {}),
-        ...(entry ? { entry } : {}), ...(cabin ? { cabin: true as const } : {}), pack: pack.name, ...(pack.author ? { author: pack.author } : {}),
+        ...(m.mounts && pack.parts ? { mounts: pack.base + m.mounts, parts: pack.base + pack.parts } : {}), ...(entry ? { entry } : {}), ...(cabin ? { cabin: true as const } : {}), pack: pack.name, ...(pack.author ? { author: pack.author } : {}),
       },
-      ...(m.token ? { token: pack.base + m.token } : {}), ...(cabin ? { cabin: { ...cabin, url: pack.base + m.cabinPicture } } : {}),
+      ...(m.token ? { token: pack.base + m.token } : {}), ...(m.mounts && pack.parts ? { mounts: [m.pack, m.mounts] as [string, string] } : {}), ...(cabin ? { cabin: { ...cabin, url: pack.base + m.cabinPicture } } : {}),
     };
   }
   if (c.found.size > 5000) c.found.clear(); // renamed over and over: never grow for good
@@ -62,6 +66,12 @@ function find(c: TableCache, v: Vehicle): Found | null {
 
 /** The real cabin of a vehicle, when a pack this table may use has one. */
 export const cabinOf = (table: { id: string; demo?: boolean }, v: Vehicle): Cabin | null => find(cacheOf(table), v)?.cabin || null;
+
+/** Where the weapon mounts of a vehicle can sit on its 3D model; null when the pack that wins does not say. */
+export function placesOf(table: { id: string; demo?: boolean }, v: Vehicle): MountPlace[] | null {
+  const file = find(cacheOf(table), v)?.mounts;
+  return file ? readPlaces(packJson(...file)) : null;
+}
 
 /** Interiors made from a pack's cabin get its picture as their floor (no pack any more: drawn from their tiles). */
 function addCabins(c: TableCache, view: GameView, state: TableState): void {

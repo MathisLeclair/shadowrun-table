@@ -8,7 +8,7 @@ import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack
 import { normalizeMap, placeActorToken, putTokenNear, refreshFog } from './20-maps.ts';
 import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior } from '../lib/interiors.ts';
 import { t as tr } from '../lib/i18n.ts';
-import { cabinOf } from '../lib/vehicle-packs/looks.ts';
+import { cabinOf, placesOf } from '../lib/vehicle-packs/looks.ts';
 import type { Cabin } from '../../shared/interiors.ts';
 import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interiors.ts';
 import { recordAction } from '../lib/combat-actions.ts';
@@ -22,6 +22,7 @@ import {
   type ChaseActionId, type EwActionId, type PlanLine, type VehicleTestKind, type VehicleTestPlan,
 } from '../../shared/vehicles.ts';
 import { addFactoryMounts, freeMountsFor, mountMisfit, vehicleMounts, weaponOnMount } from '../../shared/mounts.ts';
+import { placeChoices } from '../../shared/mount-places.ts';
 import { armorTotal, attr, derive, rollDice, skillKey, skillPool } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
@@ -702,6 +703,27 @@ const mod: ServerModule = {
         else if (typeof p.paint === 'string' && /^#[0-9a-f]{6}$/i.test(p.paint)) vehicle.paint = p.paint.toLowerCase();
         else ctx.fail('Invalid color (format #rrggbb)');
         return { paint: vehicle.paint || null };
+      },
+    },
+
+    // Where a weapon mount sits on the 3D model: a place of the vehicle pack, null = the first free one (owner's player or GM).
+    // Only the look changes. { actorId, vehicleId, mountId, place: string | null }
+    'vehicle/mountPlace': {
+      role: 'any',
+      handler(ctx: ActionContext, p: { actorId?: unknown; vehicleId?: unknown; mountId?: unknown; place?: unknown } = {}) {
+        const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
+        if (!ctx.isGM && !ctx.owns(owner.id)) ctx.fail('That is not your vehicle');
+        const m = vehicleMounts(vehicle).find((x) => x.id === str(p.mountId, 60));
+        if (!m) ctx.fail('Weapon mount not found');
+        if (p.place === null || p.place === '') delete m.place;
+        else {
+          const places = placesOf(ctx.table, vehicle);
+          if (!places) ctx.fail('No 3D pack has places for the weapon mounts of {vehicle}', { vehicle: vehicle.name });
+          const to = placeChoices(vehicle.mods || [], places, m.id).find((x) => x.place.id === p.place);
+          if (!to?.part) ctx.fail('This weapon mount cannot go there');
+          m.place = to.place.id;
+        }
+        return { place: m.place || null };
       },
     },
 
