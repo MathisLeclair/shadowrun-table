@@ -8,7 +8,11 @@ import {
   vehicleDefensePlan, shiftRange, vehicleSkillId, isDrone, autosoftRating, controlRigRating, droneInitiative, NO_CONTROLLER,
   CALLED_SHOT_BY_ID, withBreakdown, vehicleDisabled, swarmVehicle, qualityLines, subtlePilotPenalty, mechanicSkillFor, repairPartsCost, extendedTest, signatureMod, rccRating,
 } from '../shared/vehicles.ts';
+import { CORE_MOUNTS, mountMisfit, vehicleMounts } from '../shared/mounts.ts';
+import fs from 'node:fs';
 import type { ActorLike, Vehicle } from '../shared/types.ts';
+
+const catalog = (name: string): unknown => { const x = JSON.parse(fs.readFileSync(new URL(`../data/catalog/${name}.json`, import.meta.url), 'utf8')); return Array.isArray(x) ? x : x.items; };
 
 let failures = 0;
 async function test(name: string, fn: () => unknown) {
@@ -272,10 +276,68 @@ try {
       if (s.attack.modifiedDv < 3) assert.equal(s.roll, null);
     }
   });
-  await test('mounted weapon: fired with Gunnery + AGI from the car token, Complex Action', async () => {
+  await test('weapon mounts: a player needs a free one that fits; remote = LOG, manual operation = AGI (SR5 p. 183, 461)', async () => {
+    const give = async (item: object) => {
+      const r = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'weapons', item });
+      await settle();
+      return typeof r === 'string' ? r : gm.state.actors.pc_jane.weapons.at(-1)!.id;
+    };
+    const car = () => gm.state.actors.pc_jane.vehicles!.find((v) => v.id === SAAB)!;
+    const rifle = await give({ name: 'Test Rifle', kind: 'ranged', skill: 'automatics', category: 'Assault Rifles', damage: '10P', ap: -1, mode: 'SA', ammo: '30(c)' });
+    const lmg = await give({ name: 'Test LMG', kind: 'ranged', skill: 'heavy_weapons', category: 'Light Machine Guns', damage: '10P', ap: -1, mode: 'FA', ammo: '100(belt)' });
+    await rejects(jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: rifle, vehicleId: SAAB }), /no weapon mount/);
+    const std = CORE_MOUNTS.standard.id;
+    await gm.send('shop/give', { actorId: 'pc_jane', ref: std, target: { itemId: SAAB } });
+    await settle();
+    const mount = car().mods!.find((m) => m.mount)!;
+    assert.deepEqual(mount.mount, { size: 'standard' });
+    await rejects(jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: lmg, vehicleId: SAAB }), /no free weapon mount/);
+    await rejects(jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: lmg, vehicleId: SAAB, mountId: mount.id }), /too big for a standard mount/);
+    assert.deepEqual(await jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: rifle, vehicleId: SAAB }), { vehicleId: SAAB, mountId: mount.id });
+    const second = await give({ name: 'Test Rifle 2', kind: 'ranged', skill: 'automatics', category: 'Assault Rifles', damage: '10P', ap: -1, mode: 'SA', ammo: '30(c)' });
+    await rejects(jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: second, vehicleId: SAAB, mountId: mount.id }), /already on that mount/);
+    // Neither grenades nor bows, as in Chummer's category lists.
+    for (const [skill, category] of [['throwing_weapons', 'Grenades'], ['archery', 'Bows']]) assert.match(mountMisfit({ mount: { size: 'heavy' } }, { name: 'x', kind: 'ranged', skill, category })!, /cannot be mounted/);
+    assert.equal(mountMisfit({ mount: { size: 'standard' } }, { name: 'x', kind: 'ranged', skill: 'archery', category: 'Crossbows' }), null);
+    const tok = gm.state.maps[mapId].tokens.find((t) => t.actorId === 'pc_anthony' && !t.vehicleId)!;
+    const fire = () => jane.send('attack/roll', { actorId: 'pc_jane', weaponId: rifle, targetTokenId: tok.id, label: 'Attack' });
+    await gm.send('weapon/reload', { actorId: 'pc_jane', weaponId: rifle, free: true }).catch(() => null);
+    assert.match((await fire()).breakdown, /LOG \d/, 'driven by hand, remote mount: Gunnery + LOG');
+    await rejects(jane.send('vehicle/configure', { actorId: 'pc_jane', vehicleId: SAAB, patch: { mount: { id: mount.id, manual: true } } }));
+    await gm.send('vehicle/configure', { actorId: 'pc_jane', vehicleId: SAAB, patch: { mount: { id: mount.id, manual: true } } });
+    const r = await fire();
+    assert.match(r.breakdown, /AGI \d/, 'manual operation: AGI');
+    assert.ok(!/LOG/.test(r.breakdown));
+    // The mount leaves: its weapon comes back in hand.
+    await gm.send('actor/removeSubItem', { actorId: 'pc_jane', list: 'vehicles', itemId: SAAB, subId: mount.id, sub: 'mods' });
+    await settle();
+    const w = gm.state.actors.pc_jane.weapons.find((x) => x.id === rifle)!;
+    assert.ok(w && !w.vehicleId && !w.mountId);
+    for (const id of [rifle, lmg, second]) await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'weapons', itemId: id });
+  });
+  await test('factory mounts: the GM adds what a model of the sheet is missing; the Duelist comes with its two swords', async () => {
+    const duelist = (catalog('vehicles') as Array<{ id: string; name: string }>).find((v) => v.name.startsWith('Ares Duelist'))!;
+    // An old save: the drone is there, without mods.
+    await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'vehicles', item: { name: 'Duelist', catalogId: duelist.id, body: 4, armor: 4, pilot: 3, sensor: 3, drone: true, handling: 3, mods: [] } });
+    await settle();
+    const drone = () => gm.state.actors.pc_jane.vehicles!.find((v) => v.catalogId === duelist.id)!;
+    const swords = () => gm.state.actors.pc_jane.weapons.filter((w) => w.vehicleId === drone()?.id);
+    assert.equal(vehicleMounts(drone()).length, 0);
+    assert.deepEqual(await gm.send('vehicle/factoryMounts', { actorId: 'pc_jane', vehicleId: drone().id }), { added: 5 });
+    await settle();
+    assert.deepEqual(vehicleMounts(drone()).map((m) => [m.included, m.mount]), [[true, { size: 'standard', only: 'Sword' }], [true, { size: 'standard', only: 'Sword' }]]);
+    assert.equal(swords().length, 2);
+    assert.deepEqual(drone().autosofts!.map((a) => [a.kind, a.rating, a.target]), [['targeting', 3, 'Sword']]);
+    await rejects(gm.send('vehicle/factoryMounts', { actorId: 'pc_jane', vehicleId: drone().id }), /no factory mount missing/);
+    await rejects(jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: swords()[0].id, vehicleId: null }), /is part of/);
+    await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'vehicles', itemId: drone().id });
+    await settle();
+    assert.ok(!gm.state.actors.pc_jane.weapons.some((w) => w.factory), 'the swords go with the drone');
+  });
+  await test('mounted weapon without a mount (GM, or an old save): fired with Gunnery + AGI from the car token, Complex Action', async () => {
     const wid = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'weapons', item: { name: 'Ares Alpha', kind: 'ranged', skill: 'automatics', category: 'Assault Rifles', damage: '11P', ap: -2, accuracy: 5, mode: 'SA/BF/FA', rc: 2, ammo: '42(c)', reach: 0 } });
     const weaponId = typeof wid === 'string' ? wid : gm.state.actors.pc_jane.weapons.find((w) => w.name === 'Ares Alpha')!.id;
-    await jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId, vehicleId: SAAB });
+    assert.deepEqual(await gm.send('vehicle/mount', { actorId: 'pc_jane', weaponId, vehicleId: SAAB }), { vehicleId: SAAB, mountId: null });
     await gm.send('weapon/reload', { actorId: 'pc_jane', weaponId, free: true }).catch(() => null);
     const anthonyTok = gm.state.maps[mapId].tokens.find((t) => t.actorId === 'pc_anthony' && !t.vehicleId)!;
     const r = await jane.send('attack/roll', { actorId: 'pc_jane', weaponId, targetTokenId: anthonyTok.id, label: 'Attack — Ares Alpha', attr: 'LOG' });

@@ -1,6 +1,6 @@
 // Upgrade previews (client mirror of the server checks in server/modules/40-shop.js — the server stays the authority):
 // weapon accessories (mounts), armor modifications (capacity), vehicle modifications (slots), lifestyle options (monthly cost).
-import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
+import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, installMount, manualChoices, mountQuote, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import { canHostWare, canHoldGear, isDeviceGear, wareCapacity } from '/shared/implants.ts';
@@ -126,11 +126,13 @@ export function upgradePreview(
   const vars = vehicleVars(target, targetCat, value ?? 0);
   const maxRating: number | null = vehicleModMaxRating(item, vars);
   const wanted = opts.rating === undefined || opts.rating === null ? item.rating?.min : Math.min(Number(opts.rating) || 1, maxRating ?? (Number(opts.rating) || 1));
-  const q = relQ({ rating: wanted, vars });
-  const fit = vehicleModFit(target, targetCat, item, q.rating, vars);
+  const raw = safeQ({ rating: wanted, vars });
+  const fit = vehicleModFit(target, targetCat, item, raw.rating, vars, { mount: opts.mount });
+  const q = upgradeAvail(raw, item, mountQuote(target, item, fit) || targetQ);
+  const mountChoices: OwnedItem[] | undefined = item.stats?.manualMount ? manualChoices(target) : undefined;
   let problem: RulesMessage = fit.problem;
   if (!problem && /VehicleCost/.test(item.costFormula || '') && value === null) problem = { key: tk('Unknown price for {weapon}: cannot price {item}'), params: { weapon: real.name, item: item.nameFr || item.name } };
-  if (!problem) target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
+  if (!problem && !installMount(target, item, fit, { id: `sim${target.mods.length}` })) target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
   // used / cap of the mod's slot pool (R5: per category on vehicles, one pool on drones; null = not limited).
   return {
     ...out,
@@ -142,6 +144,8 @@ export function upgradePreview(
     used: fit.pool ? vehicleSlotsUsed(real, fit.pool) : null,
     cap: fit.pool ? vehicleSlots(real, targetCat, fit.pool) : null,
     maxRating,
+    ...(fit.mounts ? { vehicleMounts: fit.mounts } : {}),
+    ...(mountChoices ? { mountId: fit.mountId, mountChoices } : {}),
   };
 }
 

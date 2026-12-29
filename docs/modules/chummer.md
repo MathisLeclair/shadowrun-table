@@ -22,7 +22,7 @@ xml, mugshots, diff, summary, warnings, status }] }` (`ChummerState`, `ChummerRe
   formulas, mounts; no `<bonus>`, `<spec>`). Qualities, powers, spells, vehicles, lifestyles, martial arts and
   grenades still export without a sourceid there.
 - Actor fields: `actor.chummer = { xml, fileName, importedAt, syncedAt, exportedAt?, updatedAt?, sourceHash, created,
-  appVersion, lang?, bags?, mugshots? }` (xml stripped from the GM view by `gmFilter`), `item.chummerGuid`, `actor.realName`,
+  appVersion, lang?, bags?, mounts?, mugshots? }` (xml stripped from the GM view by `gmFilter`), `item.chummerGuid`, `actor.realName`,
   `actor.metavariant`. Chummer mugshots go to the current table's uploads.
 
 ## Import, export, re-import
@@ -60,6 +60,18 @@ Chummer formulas: Rating, Capacity, Body…, `FixedValues`, `div`, `mod`, `numbe
 - `runs` (run stamps, [characters.md](characters.md#run-stamps)) and the history line `id`s are app-only: never written
   to the `.chum5`, kept by the merge (`mergeActor` starts from the current actor) and by a Foundry re-import. A run
   reward's history line still becomes exactly one `<expense>` per currency with its « Run: … » text.
+
+## Weapon mounts
+
+`<vehicle><weaponmounts>` ↔ `vehicle.mods[].mount` (`server/lib/chummer/mounts.ts`, [vehicles.md](vehicles.md#weapon-mounts)).
+- Import: the two core sizes and the included mounts of the core models; the weapon on each joins `actor.weapons` with
+  `vehicleId` + `mountId`. Rigger 5.0 mounts and their weapons are only named in the vehicle's notes and stay in the file.
+- Export: mounts are synced by guid like nested items; weapons are moved into or out of their mount node (a weapon taken off
+  before its vehicle is deleted stays in the file).
+- Re-import: `vehicleId` / `mountId` are compared as guids (each parse gives new ids), then point at the merged ids.
+- `actor.chummer.mounts`: the import read them. On characters imported before (no flag), the last-sync side is parsed without
+  mounts (`parseChum5 { mounts: false }`), so an export leaves the file's mounts alone and the next re-import adds them once
+  (a mount or weapon added by hand meanwhile takes the file's guid: `adoptMounts`).
 
 ## Migrating a Foundry PC onto its Chummer file
 

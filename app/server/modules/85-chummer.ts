@@ -144,7 +144,8 @@ function prepareUpdate(actor: Actor, rawXml: string | undefined, fileName: strin
   let base: Actor | null = null;
   if (actor.chummer?.xml) {
     try {
-      base = parseChum5(actor.chummer.xml, { keepXml: false, makeId: () => 'base', lang: parseLang }).actor as unknown as Actor;
+      let n = 0;
+      base = parseChum5(actor.chummer.xml, { keepXml: false, makeId: () => `base${n++}`, lang: parseLang, mounts: !!actor.chummer.mounts }).actor as unknown as Actor;
     } catch {
       base = null;
     }
@@ -474,6 +475,8 @@ const mod: ServerModule<HttpApp> = {
       actor.chummer = {
         ...(actor.chummer || {}), xml: stored.xml, ...(stored.urls.length ? { mugshots: stored.urls } : {}), fileName: actor.chummer?.fileName || `${fileBase}.chum5`, exportedAt: now, syncedAt: now,
         sourceHash: sha1(result.xml), created: /<created>True<\/created>/.test(result.xml), appVersion: actor.chummer?.appVersion || '5.226.0',
+        // Every weapon mount of the file is one of the sheet's: always, but for an old import whose file has mounts the sheet never read.
+        ...(!actor.chummer?.xml || actor.chummer.mounts || !actor.chummer.xml.includes('<weaponmount>') ? { mounts: true } : {}),
         bags: true, // the exported file nests bag contents the way the app holds them (lib/chummer/bags.ts)
         // A first link: later re-imports of this file write their texts in the table language.
         ...(actor.chummer ? {} : { lang: tableLang(state) }),

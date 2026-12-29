@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseXml, serializeXml, Element, el, type XmlDocument } from './xml.ts';
 import { parseChum5, APP_ATTRS, type ParsedActor } from './parse.ts';
 import { warningList } from './messages.ts';
+import { freeMovedWeapons, placeMountedWeapons, syncMounts } from './mounts.ts';
 import {
   skillsData, chummerSkillFor, metatypeData, METATYPE_EN, findDataItem, findCatalogEntry, norm, type ChummerSkillDef, type DataKind,
 } from './data.ts';
@@ -308,6 +309,7 @@ function buildVehicle(item: Vehicle, data: Element | null, guid: string, assignS
   if (!data) setMany(n, { handling: item.handling || '0', accel: item.accel || '0', speed: item.speed || '0', pilot: item.pilot || 0, body: item.body || 0, armor: item.armor || 0, sensor: item.sensor || 0, seats: item.seats || 0 });
   setMany(n, { physicalcmfilled: '0', matrixcmfilled: '0', vehiclename: data ? '' : item.name, notes: item.notes || '', mods: '', weapons: '', gears: '', locations: '', homenode: 'False', wirelesson: 'True' });
   n.child('mods')!.children = subNodes('vehicles', item, assignSub);
+  syncMounts(n, item, null, assignSub || (() => {}));
   return n;
 }
 
@@ -484,11 +486,15 @@ const SUB_SPECS: Record<string, SubSpec> = {
   lifestyles: { sub: 'qualities', container: 'lifestylequalities', node: 'lifestylequality', build: buildLifestyleQuality },
   martialArts: { sub: 'techniques', container: 'martialarttechniques', node: 'martialarttechnique', build: buildTechnique },
 };
+/** Nested items of an item, without the weapon mounts of a vehicle: they have their own nodes (mounts.ts). */
+const subsOf = (spec: SubSpec, it: object | null | undefined): AnyItem[] => {
+  const subs = (it as Record<string, unknown> | null | undefined)?.[spec.sub];
+  return (Array.isArray(subs) ? subs : []).filter((x) => !(x?.mount && typeof x.mount === 'object'));
+};
 /** New nodes for the nested items of a NEW item node (a sub-item keeps its guid, else gets one recorded with assignSub). */
 function subNodes(list: string, it: object, assignSub: AssignSub = () => {}): Element[] {
   const spec = SUB_SPECS[list];
-  const subs = (it as Record<string, unknown>)[spec.sub];
-  return (Array.isArray(subs) ? subs : []).map((x: SubItem) => {
+  return subsOf(spec, it).map((x: SubItem) => {
     const guid = x.chummerGuid || newGuid();
     if (!x.chummerGuid) assignSub(x, guid);
     return spec.build(x, guid);
@@ -503,22 +509,22 @@ const noIds = (list: Array<{ id?: string }> | null | undefined) => (list || []).
 function syncSubs(list: string, node: Element, it: AnyItem, was: AnyItem | undefined, assignSub: AssignSub): void {
   const spec = SUB_SPECS[list];
   if (!spec) return;
-  const want = Array.isArray(it[spec.sub]) ? it[spec.sub] : [];
-  const had = Array.isArray(was?.[spec.sub]) ? was[spec.sub] : [];
+  const want = subsOf(spec, it);
+  const had = subsOf(spec, was);
   if (eq(noIds(want), noIds(had))) return;
   let cont = node.child(spec.container);
   if (!cont) {
     if (!want.length) return;
     cont = node.append(el(spec.container)).child(spec.container)!;
   }
-  const byGuid = new Map(cont.all(spec.node).map((n) => [n.val('guid').trim().toLowerCase(), n]));
+  const byGuid = new Map<string, Element>(cont.all(spec.node).map((n) => [n.val('guid').trim().toLowerCase(), n]));
   const keep = new Set(want.map((x: SubItem) => x.chummerGuid).filter(Boolean));
   for (const h of had) if (h.chummerGuid && !keep.has(h.chummerGuid) && byGuid.has(h.chummerGuid)) cont.remove(byGuid.get(h.chummerGuid)!);
-  const hadBy = new Map<string, AnyItem>(had.filter((h: AnyItem) => h.chummerGuid).map((h: AnyItem) => [h.chummerGuid, h]));
+  const hadBy = new Map<string, AnyItem>(had.filter((h: AnyItem) => h.chummerGuid).map((h: AnyItem) => [h.chummerGuid!, h]));
   for (const x of want) {
     const n = x.chummerGuid && byGuid.get(x.chummerGuid);
     if (n) {
-      const h = hadBy.get(x.chummerGuid);
+      const h = hadBy.get(x.chummerGuid!);
       if (h && !eq(x.rating || 0, h.rating || 0) && n.has('rating')) n.set('rating', String(x.rating || 0));
       if (h && !eq(x.notes || '', h.notes || '') && n.has('notes') && !/^\s*\{\\rtf/.test(n.val('notes'))) n.set('notes', x.notes || '');
       continue;
@@ -769,17 +775,19 @@ export function exportChum5(actor: Actor, { now = Date.now(), mugshots = null }:
   const stored = actor.chummer?.xml;
   // The base parse writes its texts (notes, headings) in the language of the import, so only real edits differ.
   const importLang = actor.chummer?.lang || 'fr';
+  let ids = 0;
+  const baseOpts = { keepXml: false, makeId: () => `base${ids++}`, lang: importLang, mounts: !stored || !!actor.chummer?.mounts };
   let doc: XmlDocument;
   let base: ParsedActor;
   let mode: 'patch' | 'generate';
   if (stored) {
     mode = 'patch';
     doc = parseXml(stored);
-    base = parseChum5(stored, { keepXml: false, makeId: () => 'base', lang: importLang }).actor;
+    base = parseChum5(stored, baseOpts).actor;
   } else {
     mode = 'generate';
     doc = blankDocument(actor);
-    base = parseChum5(serializeXml(doc), { keepXml: false, makeId: () => 'base', lang: importLang }).actor;
+    base = parseChum5(serializeXml(doc), baseOpts).actor;
   }
   const c = doc.root;
   const created = c.val('created') === 'True';
@@ -876,6 +884,7 @@ export function exportChum5(actor: Actor, { now = Date.now(), mugshots = null }:
   }
 
   // --- item lists
+  freeMovedWeapons(c, container(c, 'weapons'), actor, idx);
   for (const [list, spec] of Object.entries(LISTS)) {
     const items: AnyItem[] = Array.isArray((actor as ListsRec)[list]) ? (actor as ListsRec)[list] : [];
     const baseItems = new Map<string, AnyItem>(((base as ListsRec)[list] || []).filter((i: AnyItem) => i.chummerGuid).map((i: AnyItem) => [i.chummerGuid, i]));
@@ -900,6 +909,7 @@ export function exportChum5(actor: Actor, { now = Date.now(), mugshots = null }:
         patchItem(list, hit.node, it, was);
         if (LOCATION_LISTS[list] && (it.location || 'on') !== (was.location || 'on')) setItemLocation(c, list, hit.node, it, actor);
         syncSubs(list, hit.node, it, was, assignSub);
+        if (list === 'vehicles') syncMounts(hit.node, it as Vehicle, was as Vehicle, assignSub);
         continue;
       }
       if (hit) continue; // present in the file but not mapped by the parser (should not happen): leave it alone
@@ -920,6 +930,8 @@ export function exportChum5(actor: Actor, { now = Date.now(), mugshots = null }:
       assign(list, it, guid);
     }
   }
+
+  placeMountedWeapons(actor, guidIndex(c), assigned);
 
   // --- bags: gear in a container linked to a gear item is a child of that gear node (and leaves it when taken out)
   placeBagContents(c, actor, assigned.gear || {});

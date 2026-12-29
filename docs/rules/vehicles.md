@@ -33,13 +33,25 @@ the vehicle branches of `server/modules/33-attacks.ts`. Feature page: [vehicles]
 
 ## Gunnery (SR5 p. 183-184)
 
-- A weapon mounted on a vehicle (`weapon.vehicleId`) always uses Gunnery: manual Gunnery + AGI [Accuracy], remote or jumped
-  in Gunnery + LOG [Accuracy] (jumped in: + control rig; remote: max Data Processing). A Complex Action in any fire mode.
+- A weapon mounted on a vehicle (`weapon.vehicleId`) always uses Gunnery: manual Gunnery + AGI [Accuracy] (+ LOG
+  when its mount has no manual operation: it is fired remotely even from the driver's seat), remote or jumped in Gunnery + LOG [Accuracy] (jumped in: + control rig; remote: max Data Processing). A Complex Action in any fire mode.
 - Passive targeting: Gunnery + LOG [Sensor].
 - Drone on autopilot: Pilot + [Weapon] Targeting autosoft [Accuracy]; without a Targeting autosoft for that weapon it cannot
   fire (p. 183). An autosoft without a target name fits any mounted weapon.
 - Only the one controlling the vehicle fires its weapons when someone else remote-controls or rigs it (control override,
   p. 265); on manual control the owner may man a mount while someone else drives.
+
+## Weapon mounts (SR5 p. 461-462)
+
+- A vehicle or drone takes unaugmented Body ÷ 3 (round down) mounts; a heavy mount counts as two. The Roto-Drone counts as
+  Body + 3 (p. 466). The mounts a model is sold with count too; the Duelist's two sword mounts are on top (p. 466). The
+  Rigger 5.0 slot pool still applies to the ones that are bought.
+- Standard (2,500¥, 8F): assault rifle or smaller. Heavy (5,000¥, 14F): any weapon. « Smaller » follows Chummer's category
+  lists: sniper rifles, machine guns, cannons, launchers and lasers need a heavy mount. One weapon per mount; melee weapons
+  only on a mount made for them, grenades and bows never. Ammunition capacity (250 / 500 rounds) is shown, not counted.
+- Manual operation (+500¥, availability +1): on vehicles only, never drones. Without it the mount is fired remotely (LOG).
+- A melee weapon on a vehicle uses the vehicle's Body as Strength (as Chummer does).
+- Not applied: the 90° arc of fire.
 
 ## Attacks against vehicles (SR5 p. 205)
 

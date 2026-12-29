@@ -15,7 +15,7 @@ Vehicles stay items of their owner's sheet (`actor.vehicles`). The SR5 rules app
 `Vehicle` (types.ts) gains: `damage` (boxes), `control` ('manual' default | 'remote' | 'rigged' | 'auto'), `driverId`
 (the actor at the controls; absent = the owner), `ar` (manual AR interface), `drone`, `skill` (vehicle skill override),
 `riggerInterface`, `autosofts: [{ id, kind, rating, target? }]`, `swarm`, `breakdowns` (called-shot effects). A weapon of the sheet with `vehicleId` is mounted on that
-vehicle. A token with `vehicleId` (and `actorId` = the owner) is the vehicle on the map. `CombatEntry.kind 'drone'`
+vehicle, on the weapon mount `mountId` (see [Weapon mounts](#weapon-mounts)). A token with `vehicleId` (and `actorId` = the owner) is the vehicle on the map. `CombatEntry.kind 'drone'`
 (`ownerId`, `vehicleId`) = a vehicle on autopilot in the initiative order. `Attack.vehicle` = an attack on a vehicle,
 `Attack.ram` = a ram, `Attack.feedback` = a rigger's biofeedback, `Attack.electric`. `RollRecord.vehicle` = the vehicle,
 test, threshold and outcome of a vehicle roll. `state.chase`: `ChaseState` (vehicles, pending tests, events). `state.rigging`: `RiggingState` (target locks, Target
@@ -32,8 +32,10 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
 - `vehicle/roll { actorId, vehicleId, test: 'control'|'perception'|'stealth'|'pilot', threshold?, terrain?, env?, offRoad?, modifier?, explode?, secret? }`
   → the roll with `roll.vehicle { threshold, success, net }`. A Vehicle Test records a Complex Action and regains control of
   an uncontrolled chase vehicle.
-- `vehicle/mount { actorId, weaponId, vehicleId | null }` (owner or GM): mount / dismount a ranged weapon.
-- `vehicle/configure { actorId, vehicleId, patch: { drone?, skill?, riggerInterface?, autosofts? } }` (GM).
+- `vehicle/mount { actorId, weaponId, vehicleId | null, mountId? }` (owner or GM): put a weapon on a mount (without `mountId`:
+  the first free one that fits) or take it off. The GM can also put a ranged weapon on a vehicle without a mount.
+- `vehicle/configure { actorId, vehicleId, patch: { drone?, skill?, riggerInterface?, autosofts?, mount?: { id, manual } } }` (GM).
+- `vehicle/factoryMounts { actorId, vehicleId }` (GM) → `{ added }`: what the model is sold with and the sheet is missing.
 - `vehicle/place { actorId, vehicleId, mapId?, x?, y? }` / `vehicle/unplace`: the vehicle's token (players: on the shown
   map, next to the driver's token; size 1 for drones, 2 for vehicles, 3 from Body 16).
 - `vehicle/ram { actorId, vehicleId, targetTokenId, metersPerTurn, running?, modifier?, explode? }` → a melee `Attack` with
@@ -54,6 +56,21 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
   `chase/remove`, `chase/round`, `chase/end`, `chase/dismiss { pendingId }`.
 - Chase (drivers): `chase/action { id, action: 'catchUp'|'breakAway'|'cutOff'|'ram'|'stunt', targetId?, threshold?, modifier?, explode? }`
   and `chase/resolve { pendingId }` for a Vehicle Test the chase gave them (follow a stunt, keep the quarry in sight, a cut-off).
+
+## Weapon mounts
+
+Pure rules in `shared/mounts.ts` ([rules](../rules/vehicles.md#weapon-mounts-sr5-p-461-462)). A mount is an entry of `vehicle.mods[]` with
+`mount: { size: 'standard' | 'heavy', manual?, only? }` (`manual`: manual operation; `only`: the one weapon a model's special
+mount holds), so the shop, resale and the GM's sub-item editing treat it like any modification. `weapon.mountId` is its id.
+- Bought in the shop: « Weapon Mount (Standard / Heavy) » (`stats.mount`) and « Manual Operation » (`stats.manualMount`), which
+  is part of one mount (`installMount`; the cart line's `mount` = the mount's id, by default the first remote one).
+- Factory mounts: `stats.mounts / weapons / autosofts` of the vehicle catalog, added as `included` by `addFactoryMounts`
+  wherever a vehicle is created (shop, creator, NPC generator, GM's catalog picker). The Ares Duelist also gets its two
+  swords (`weapon.factory`: never taken off nor sold apart) and their Targeting autosoft.
+- `releaseWeapons(actor)` runs after a vehicle or a mount left: its weapons come back in hand, factory ones disappear.
+- Weapons with a `vehicleId` and no `mountId` (saves from before mounts, or the GM's choice) keep firing with the control
+  mode's attribute; the card shows « no mount » and offers a free mount.
+- `.chum5` files: [chummer.md](chummer.md#weapon-mounts).
 
 ## Interiors
 
@@ -105,8 +122,8 @@ attack whose target token has `vehicleId` carries `vehicle`; `attack/defend` and
 
 - Players see the chase without its hidden vehicles, their pending tests and GM-only events.
 - Sheet (Vehicles tab, shown when the actor has vehicles or in edit mode): one card per vehicle, with « Interior » and who is aboard — stats with the damage modifier, clickable condition monitor, control mode /
-  driver / AR, buttons for the tests, ram (needs a target picked on the map), place / remove on the map, mounted weapons
-  (Fire / mount / dismount), autosofts (GM editor). The dialog previews the pool (driver's sheet modifiers and wounds
+  driver / AR, buttons for the tests, ram (needs a target picked on the map), place / remove on the map, weapon mounts
+  (Fire / mount / dismount, hand-fired), autosofts (GM editor). The dialog previews the pool (driver's sheet modifiers and wounds
   included), the limit and the threshold with the same `shared/vehicles.ts` plans.
 - Map: a vehicle token shows the vehicle's damage bar (amber) instead of its owner's tracks, and the « détruit » marker.
 - Initiative dock: `ChasePanel` (GM: start / environment / terrain / next turn / per-vehicle flags; drivers: chase actions,

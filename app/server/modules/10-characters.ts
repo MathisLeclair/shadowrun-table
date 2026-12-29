@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MOUNT_SIZES, addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
+import { catalogVehicle, catalogWeapon } from '../lib/vehicles.ts';
 import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey, strDamageFormula } from '../../shared/sr5.ts';
 import { uid, deepClone, nuyen as fmtNuyen } from '../../shared/util.ts';
 import {
@@ -46,7 +48,7 @@ import type {
   ActionContext, Actor, ActorId, AttrKey, Container, ContainerKind, DamageType, FireInfo, HealthStatus, I18nEntry, I18nMessage,
   I18nParams, I18nParamValue, ItemListName, LogEntry, RollModLine, RollRecord, ServerModule, SessionUser, SfxId, EmitTarget,
   TableState, GameView, InitOptions, Weapon, AmmoKind, Template, GameMap, User, BiName, Gear, ActorMatrix, SinCheckInfo, ContactRollInfo,
-  GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry, RunnerRequest,
+  GearStats, WareStats, RunStamp, RunOutcome, RunMoment, HistoryEntry, RunnerRequest, Vehicle
 } from '../../shared/types.ts';
 import { panMaster, panDevices, rollDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
 import { gearMatrixStats } from '../lib/gear-stats.ts';
@@ -388,6 +390,11 @@ function sanitizeSub(ctx: ActionContext, sub: string, x: unknown, partial = fals
   } else if (sub === 'mods') {
     if (has('capacity')) out.capacity = realNum(x.capacity, -50, 50);
     if (has('slots')) out.slots = realNum(x.slots, -50, 99);
+    if (has('mount')) {
+      // Weapon mount of a vehicle (shared/mounts.ts).
+      const m = isObj(x.mount) && MOUNT_SIZES.includes(x.mount.size) ? x.mount : null;
+      out.mount = m ? { size: m.size, ...(m.manual ? { manual: true } : {}), ...(m.only ? { only: str(m.only, 60) } : {}) } : null;
+    }
     if (has('effects')) {
       // Armor mods: { armor }; vehicle mods: { handling, speed, accel, armor, body, sensor, pilot, seats } (evaluated at the rating).
       const e = isObj(x.effects) ? x.effects : {};
@@ -1991,7 +1998,7 @@ const mod: ServerModule<ExpressApp> = {
             a.weapons.push(weaponFromStats(ctx, it.name, it.category, st.weapon, { augId: it.id }) as Weapon);
           }
         }
-        if (list === 'weapons') delete it.augId;
+        if (list === 'weapons') for (const k of ['augId', 'vehicleId', 'mountId', 'factory']) delete it[k];
         if (list === 'powers' || list === 'qualities') {
           // Attribute / initiative bonus of the catalog effects (Improved Reflexes, Lightning Reflexes…) stored on the actor, recorded on item.bonus.
           delete it.bonus;
@@ -2011,6 +2018,7 @@ const mod: ServerModule<ExpressApp> = {
         if (listed(LOCATED_LISTS, list) && it.location !== undefined) it.location = cleanLocation(ctx, a, it.location);
         loose(a)[list].push(it);
         settleItem(a, list, it, false);
+        if (list === 'vehicles' && !it.mods) addFactoryMounts(a, it as Vehicle, catalogVehicle(it as Vehicle), ctx.uid, catalogWeapon);
         if (listed(LOCATED_LISTS, list)) normalizeActor(a, uid); // ammo capacity / loaded rounds / location of the new item
         fillActorRefs(a); // 📖 source / page from the catalog when the item has none
         if (fillItemNames(a)) normalizeActor(a, uid);
@@ -2130,6 +2138,7 @@ const mod: ServerModule<ExpressApp> = {
         if (i < 0) ctx.fail('Item not found');
         arr.splice(i, 1);
         it[sub] = arr;
+        if (list === 'vehicles') releaseWeapons(a);
         if (list === 'lifestyles') settleLifestyles(a);
         return true;
       },
@@ -2150,6 +2159,7 @@ const mod: ServerModule<ExpressApp> = {
         }
         if (list === 'augmentations') detachAugmentation(a, it); // its attribute/initiative bonus and implant weapon
         if (list === 'powers' || list === 'qualities') removeBonus(a, it.bonus); // e.g. Improved Reflexes, Lightning Reflexes
+        if (list === 'vehicles') releaseWeapons(a);
         if (list === 'lifestyles') settleLifestyles(a);
         if (adjustEssence && list === 'augmentations' && it.essence) {
           a.attributes.ESS = Math.min(6, Math.round((a.attributes.ESS + Number(it.essence)) * 1000) / 1000);

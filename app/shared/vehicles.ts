@@ -3,6 +3,7 @@
 // (p. 203-205), drone initiative and autosofts (p. 269-270), rigging limits and thresholds (p. 201, 266).
 // The server (34-vehicles, 33-attacks) rolls with these plans; the sheet previews them.
 import { attr, SKILL_BY_ID } from './sr5.ts';
+import { remoteMount } from './mounts.ts';
 import type { ActorLike, Autosoft, AutosoftKind, ChaseEnvironment, ChaseRange, Vehicle, VehicleBreakdowns, VehicleControl, Weapon } from './types.ts';
 
 /** Marks a dictionary key for the i18n checker (rendered with t() by the client). */
@@ -355,7 +356,7 @@ export interface GunneryPlan {
   /** Autopilot without a Targeting autosoft for this weapon. */
   impossible?: boolean;
 }
-export function gunneryPlan(v: VehicleLike, weapon: (Pick<Weapon, 'name'> & { nameEn?: string; nameFr?: string }) | null, c: ControllerInfo, driver: ActorLike | null, { passive = false }: { passive?: boolean } = {}): GunneryPlan {
+export function gunneryPlan(v: VehicleLike, weapon: (Pick<Weapon, 'name' | 'mountId'> & { nameEn?: string; nameFr?: string }) | null, c: ControllerInfo, driver: ActorLike | null, { passive = false }: { passive?: boolean } = {}): GunneryPlan {
   const control = controlOf(v);
   const st = vehicleStats(v);
   const rigAdd = control === 'rigged' ? c.rig : 0;
@@ -368,7 +369,8 @@ export function gunneryPlan(v: VehicleLike, weapon: (Pick<Weapon, 'name'> & { na
       limitAdd: v?.swarmBonus || 0, limitMax: null, limitReplace: passive ? st.sensor : null, limitLabel: passive ? 'sensor' : 'accuracy', impossible: !soft,
     };
   }
-  const attrKey = control === 'manual' && !passive ? 'AGI' : 'LOG';
+  // Driven by hand: a hand-fired mount uses AGI, a remotely operated one LOG (shared/mounts.ts remoteMount).
+  const attrKey = control === 'manual' && !passive && !remoteMount(v, weapon) ? 'AGI' : 'LOG';
   return {
     roller: { kind: 'driver', skillId: 'gunnery', attr: attrKey }, bonus: [...riggerBonus(control, c), ...vehicleLines(v, 'other')],
     limitAdd: (passive ? 0 : rigAdd) + (v?.swarmBonus || 0), limitMax, limitReplace: sensor, limitLabel: passive ? 'sensor' : 'accuracy',

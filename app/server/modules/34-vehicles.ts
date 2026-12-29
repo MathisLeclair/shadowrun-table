@@ -10,7 +10,7 @@ import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, 
 import { t as tr } from '../lib/i18n.ts';
 import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interiors.ts';
 import { recordAction } from '../lib/combat-actions.ts';
-import { catalogDrone, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
+import { catalogDrone, catalogVehicle, catalogWeapon, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
 import { appCatalog } from '../lib/chummer/data.ts';
 import {
   CHASE_ACTIONS, CHASE_RANGES, CHASE_RANGE_LABELS, VEHICLE_CONTROLS, AUTOSOFT_KINDS, VEHICLE_SKILLS, chaseActionNeedsShort, controlLimit, controlOf, controlRigRating,
@@ -19,12 +19,13 @@ import {
   NO_CONTROLLER, qualityLines, vehicleDisabled,
   type ChaseActionId, type EwActionId, type PlanLine, type VehicleTestKind, type VehicleTestPlan,
 } from '../../shared/vehicles.ts';
+import { addFactoryMounts, freeMountsFor, mountMisfit, vehicleMounts, weaponOnMount } from '../../shared/mounts.ts';
 import { armorTotal, attr, derive, rollDice, skillKey, skillPool } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
 import type {
   ActionContext, Actor, Autosoft, ChaseEnvironment, ChasePending, ChaseRange, ChaseState, ChaseVehicle, GameMap, GameView, I18nMessage, I18nParams,
-  RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleRollInfo,
+  RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo,
 } from '../../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -436,7 +437,7 @@ type VehicleRef = { actorId?: unknown; vehicleId?: unknown };
 type ControlPayload = VehicleRef & { control?: unknown; driverId?: unknown; ar?: unknown; moving?: unknown };
 type DamagePayload = VehicleRef & { damage?: unknown };
 type RollPayload = VehicleRef & { test?: unknown; threshold?: unknown; terrain?: unknown; env?: unknown; offRoad?: unknown; modifier?: unknown; explode?: unknown; secret?: unknown; atSpeed?: unknown };
-type MountPayload = { actorId?: unknown; weaponId?: unknown; vehicleId?: unknown };
+type MountPayload = { actorId?: unknown; weaponId?: unknown; vehicleId?: unknown; mountId?: unknown };
 type ConfigurePayload = VehicleRef & { patch?: unknown };
 type PlacePayload = VehicleRef & { mapId?: unknown; x?: unknown; y?: unknown };
 type RamPayload = VehicleRef & { targetTokenId?: unknown; metersPerTurn?: unknown; running?: unknown; modifier?: unknown; explode?: unknown; mapId?: unknown };
@@ -596,7 +597,8 @@ const mod: ServerModule = {
       },
     },
 
-    // Mount a weapon of the sheet on one of its vehicles (or take it off: vehicleId null). Owner's player or GM.
+    // Mount a weapon of the sheet on a mount of one of its vehicles (mountId; without it the first free mount that fits), or
+    // take it off (vehicleId null). Owner's player or GM; the GM can also put a weapon on a vehicle without a mount.
     'vehicle/mount': {
       role: 'any',
       handler(ctx: ActionContext, p: MountPayload = {}) {
@@ -605,13 +607,46 @@ const mod: ServerModule = {
         if (!ctx.isGM && !ctx.owns(owner.id)) ctx.fail('That is not your character');
         const w = (owner.weapons || []).find((x) => x?.id === str(p.weaponId, 60));
         if (!w) ctx.fail('Weapon not found');
+        if (w.factory) ctx.fail('{weapon} is part of {vehicle}', { weapon: w.name, vehicle: vehicleOf(owner, w.vehicleId)?.name || '?' });
         if (p.vehicleId) {
           const v = vehicleOf(owner, p.vehicleId);
           if (!v) ctx.fail('Vehicle not found');
-          if (w.kind === 'melee') ctx.fail('Only a ranged weapon can be mounted');
+          let mount: VehicleMod | null = null;
+          if (p.mountId) {
+            mount = vehicleMounts(v).find((m) => m.id === str(p.mountId, 60)) || null;
+            if (!mount) ctx.fail('Weapon mount not found');
+            const on = weaponOnMount(owner.weapons, mount.id);
+            if (on && on.id !== w.id) ctx.fail('{weapon} is already on that mount', { weapon: on.name });
+            const why = mountMisfit(mount, w);
+            if (why) ctx.fail(why, { weapon: mount.mount!.only || w.name });
+          } else {
+            mount = freeMountsFor(v, owner.weapons, w)[0] || null;
+            // Without a mount: the GM's call (a homebrew vehicle, an NPC's truck).
+            if (!mount && (!ctx.isGM || w.kind === 'melee')) {
+              if (w.kind === 'melee') ctx.fail('Only a ranged weapon can be mounted');
+              ctx.fail(vehicleMounts(v).length ? '{vehicle} has no free weapon mount for {weapon}' : '{vehicle} has no weapon mount', { vehicle: v.name, weapon: w.name });
+            }
+          }
           w.vehicleId = v.id;
-        } else delete w.vehicleId;
-        return { vehicleId: w.vehicleId || null };
+          if (mount) w.mountId = mount.id;
+          else delete w.mountId;
+        } else {
+          delete w.vehicleId;
+          delete w.mountId;
+        }
+        return { vehicleId: w.vehicleId || null, mountId: w.mountId || null };
+      },
+    },
+
+    // GM: what the model is sold with (SR5 pp. 464-466: its mounts, the Duelist's swords and autosoft), on a vehicle that
+    // was on the sheet before the app had mounts. Adds only what is missing. { actorId, vehicleId } → { added }
+    'vehicle/factoryMounts': {
+      role: 'gm',
+      handler(ctx: ActionContext, p: { actorId?: unknown; vehicleId?: unknown } = {}) {
+        const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
+        const added = addFactoryMounts(owner, vehicle, catalogVehicle(vehicle), ctx.uid, catalogWeapon);
+        if (!added) ctx.fail('{vehicle} has no factory mount missing', { vehicle: vehicle.name });
+        return { added };
       },
     },
 
@@ -622,6 +657,13 @@ const mod: ServerModule = {
         if (!isObj(p.patch)) ctx.fail('Invalid change');
         const x = p.patch;
         if (x.drone !== undefined) vehicle.drone = !!x.drone;
+        // Manual operation of one mount: { mountId, manual }.
+        if (isObj(x.mount)) {
+          const m = vehicleMounts(vehicle).find((y) => y.id === str(x.mount.id, 60));
+          if (!m) ctx.fail('Weapon mount not found');
+          m.mount = { ...m.mount!, manual: !!x.mount.manual };
+          if (!m.mount.manual) delete m.mount.manual;
+        }
         if (x.skill !== undefined) {
           if (x.skill && (VEHICLE_SKILLS as readonly string[]).includes(x.skill)) vehicle.skill = x.skill;
           else delete vehicle.skill;

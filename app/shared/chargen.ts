@@ -25,6 +25,7 @@ import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillKey } f
 import { spellInfo, powerInfo } from './advancement.ts';
 import { bonusFromEffects } from './modifiers.ts';
 import { canHostWare, wareCapacity, canHoldGear, holdsDevice, isDeviceGear } from './implants.ts';
+import { addFactoryMounts } from './mounts.ts';
 import { metavariantOf } from './metavariants.ts';
 import type { MetavariantDef } from './metavariants.ts';
 import type { AttrKeyish, MetatypeDef, SkillDef } from './sr5.ts';
@@ -32,7 +33,7 @@ import type {
   Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, CatalogBonus, CatalogFile, CatalogItem,
   CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBonus,
   KnowledgeSkill, KnowledgeType, Legality, Lifestyle, MagicType, MartialArt, MartialArtCatalogTechnique, MartialArtStats, MountPoint, PriorityColumn, PriorityLetter, Quality, Skill,
-  Weapon, WareGrade, WareKind,
+  Weapon, WareGrade, WareKind, Vehicle
 } from './types.ts';
 
 // ---------------------------------------------------------------------------
@@ -1610,11 +1611,13 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
       }
     } else if (listName === 'vehicles') {
       for (let i = 0; i < qty; i++) {
-        actor.vehicles.push({
+        const v: Vehicle = {
           id: makeId('veh'), name: lname, handling: st.handling ?? 0, speed: st.speed ?? 0, accel: st.accel ?? 0, body: st.body ?? 0,
           // Vehicle armor is a number in the catalog (VehicleStats); CatStats also covers armor formulas.
           armor: (st.armor ?? 0) as number, pilot: st.pilot ?? 0, sensor: st.sensor ?? 0, seats: st.seats ?? undefined, notes: category || undefined, ...base,
-        });
+        };
+        actor.vehicles.push(v);
+        addFactoryMounts(actor, v, item as never, makeId, ({ id }) => ctx.lookup?.(id)?.item as never);
       }
     } else {
       const per = Number(st.costFor) || 1;

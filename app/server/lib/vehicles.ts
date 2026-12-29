@@ -4,7 +4,7 @@ import { appCatalog } from './chummer/data.ts';
 import { controlRigRating, controlOf, rccRating, swarmVehicle } from '../../shared/vehicles.ts';
 import type { ControllerInfo, RollerPlan, PlanLine } from '../../shared/vehicles.ts';
 import { attr, derive, skillPool, skillEn, SKILL_BY_ID } from '../../shared/sr5.ts';
-import type { ActionContext, Actor, ActorId, TableState, Vehicle } from '../../shared/types.ts';
+import type { ActionContext, Actor, ActorId, CatalogItem, TableState, Vehicle, VehicleStats } from '../../shared/types.ts';
 
 /** The vehicle `vehicleId` of `actor` (null when missing). */
 export function vehicleOf(actor: Actor | null | undefined, vehicleId: unknown): Vehicle | null {
@@ -46,6 +46,11 @@ export function controllerInfo(state: TableState, driver: Actor | null): Control
     dataProcessing: Math.max(0, Number(driver.matrix?.dataProcessing) || 0),
   };
 }
+
+/** Catalog entry of a vehicle, by id. */
+export const catalogVehicle = (v: Vehicle) => (v.catalogId ? (appCatalog('vehicles').list as Array<{ id?: string; stats?: VehicleStats }>).find((x) => x.id === v.catalogId) : null) || null;
+/** Catalog weapon (the weapons a vehicle is sold with). */
+export const catalogWeapon = ({ id }: { id: string }): CatalogItem | null => (appCatalog('weapons').list as CatalogItem[]).find((x) => x.id === id) || null;
 
 /** Is the catalog entry of this vehicle a drone? null when the vehicle has no catalog entry. */
 export function catalogDrone(v: Vehicle): boolean | null {

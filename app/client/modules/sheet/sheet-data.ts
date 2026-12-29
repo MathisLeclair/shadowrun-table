@@ -309,7 +309,7 @@ export function subFromCatalog(catalog: string, entry: CatalogEntryData, rating?
     case 'vehiclemods': {
       const slotsRaw = field(entry, 'slots');
       const slots = typeof slotsRaw === 'number' ? slotsRaw : num(evalFormula(String(slotsRaw ?? '0'), r || 1));
-      return { list: 'vehicles', sub: 'mods', item: { ...head, ...(r ? { rating: r } : {}), slots, category: entry.category || '', cost, avail: entry.avail || '' } };
+      return { list: 'vehicles', sub: 'mods', item: { ...head, ...(r ? { rating: r } : {}), slots, category: entry.category || '', cost, avail: entry.avail || '', ...(field(entry, 'mount') ? { mount: field(entry, 'mount') } : {}) } };
     }
     case 'techniques':
       return { list: 'martialArts', sub: 'techniques', item: { ...head } };

@@ -1985,5 +1985,20 @@
   "{name} heals {n} box(es) of {type}: Physical {p0} → {p}, Stun {s0} → {s}.": "{name} soigne {n} case(s) ({type}) : Physique {p0} → {p}, Étourdissant {s0} → {s}.",
   "{name} heals all their damage: Physical {p0} → {p}, Stun {s0} → {s}, Overflow {o0} → {o}.": "{name} soigne tous ses dommages : Physique {p0} → {p}, Étourdissant {s0} → {s}, Surplus {o0} → {o}.",
   "{name} edits their condition monitor: Physical {p0} → {p}, Stun {s0} → {s}, Overflow {o0} → {o}.": "{name} modifie son moniteur de condition : Physique {p0} → {p}, Étourdissant {s0} → {s}, Surplus {o0} → {o}.",
-  "No metavariant": "Pas de métavariante"
+  "No metavariant": "Pas de métavariante",
+  "Standard mount": "Monture standard",
+  "Heavy mount": "Monture lourde",
+  "Assault rifle or smaller, 250 rounds": "Fusil d’assaut ou plus petit, 250 coups",
+  "Any weapon, 500 belted rounds or Body rockets / missiles": "N’importe quelle arme, 500 coups en bande ou Structure roquettes / missiles",
+  "Special mount": "Monture spéciale",
+  "This mount only holds: {weapon}": "Cette monture n’accepte que : {weapon}",
+  "Hand-fired": "Tir manuel",
+  "Manual operation: Gunnery + AGI on a vehicle driven by hand; a remote mount uses LOG (SR5 p. 183)": "Commande manuelle : Artillerie + AGI sur un véhicule conduit à la main ; une monture à distance utilise LOG (SR5 p. 183)",
+  "Mounted without a weapon mount: it still fires as before": "Montée sans monture d’arme : elle tire toujours comme avant",
+  "no mount": "sans monture",
+  "Put it on a free mount": "La placer sur une monture libre",
+  "GM: on the first free mount that fits, else without a mount": "MJ : sur la première monture libre adaptée, sinon sans monture",
+  "+ Mount a weapon (GM)…": "+ Monter une arme (MJ)…",
+  "Weapon mounts this model is sold with (SR5 pp. 464-466), when the sheet does not have them yet": "Montures d’arme livrées avec ce modèle (SR5 p. 464-466), si la fiche ne les a pas encore",
+  "Factory mounts": "Montures d’origine"
 }

@@ -7,10 +7,11 @@
 import { METATYPES, SKILL_BY_ID, attr } from './sr5.ts';
 import { METATYPE_MIN, fill } from './chargen.ts';
 import { bonusFromEffects } from './modifiers.ts';
+import { addFactoryMounts } from './mounts.ts';
 import type { ChargenRules } from './chargen.ts';
 import type {
   ActorVision, AdeptPower, Armor, AttrKey, Attributes, Augmentation, CatalogBonus, CatalogFile, CatalogItem, CatalogWeaponProfile, Disposition, Formula,
-  Gear, I18nParams, ItemBonus, Skill, SpellStats, Template, VehicleStats, Weapon, WareGrade, WareKind,
+  Gear, I18nParams, ItemBonus, Skill, SpellStats, Template, VehicleStats, Weapon, WareGrade, WareKind, Vehicle
 } from './types.ts';
 
 // ---------------------------------------------------------------------------
@@ -772,7 +773,9 @@ function buildMetahuman(
     const item = find('vehicles', vname);
     if (!item) continue;
     const st = (item.stats || {}) as Partial<VehicleStats>;
-    tpl.vehicles.push({ id: id('v'), name: item.nameFr || item.name, handling: st.handling ?? 0, speed: st.speed ?? 0, accel: st.accel ?? 0, body: st.body ?? 0, armor: st.armor ?? 0, pilot: st.pilot ?? 0, sensor: st.sensor ?? 0, notes: item.categoryFr || item.category || '', catalogId: item.id });
+    const v = { id: id('v'), name: item.nameFr || item.name, handling: st.handling ?? 0, speed: st.speed ?? 0, accel: st.accel ?? 0, body: st.body ?? 0, armor: st.armor ?? 0, pilot: st.pilot ?? 0, sensor: st.sensor ?? 0, notes: item.categoryFr || item.category || '', catalogId: item.id } as Vehicle;
+    tpl.vehicles.push(v);
+    addFactoryMounts(tpl as { weapons?: Weapon[] }, v, item as never, id, (w) => find('weapons', w.name) as never);
   }
 
   // Knowledge

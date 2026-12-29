@@ -8,7 +8,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 
 | Book | Code | used | XML | hidden | catalog | dropped | coverage | sections (catalog/XML) |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| Shadowrun 5th Edition | SR5 |  | 1021 | 58 | 871 | 35 | 90 % | weapons 87/134, accessories 26/30, armor 12/12, armormods 32/32, gear 308/391, cyberware 78/87, bioware 23/23, vehicles 41/42, vehiclemods 2/2, qualities 92/96, spells 93/93, powers 27/28, programs 33/33, lifestyles 8/9, lifestylequalities 9/9 |
+| Shadowrun 5th Edition | SR5 |  | 1021 | 58 | 873 | 35 | 91 % | weapons 87/134, accessories 26/30, armor 12/12, armormods 32/32, gear 308/391, cyberware 78/87, bioware 23/23, vehicles 41/42, vehiclemods 4/2, qualities 92/96, spells 93/93, powers 27/28, programs 33/33, lifestyles 8/9, lifestylequalities 9/9 |
 | Run Faster | RF |  | 606 | 15 | 575 | 15 | 97 % | weapons 0/13, armor 44/44, gear 182/197, vehiclemods 1/1, qualities 289/292, lifestyles 3/3, lifestylequalities 56/56 |
 | Chrome Flesh | CF |  | 501 | 28 | 453 | 33 | 96 % | weapons 0/19, accessories 1/1, gear 90/94, cyberware 155/168, bioware 152/163, qualities 46/47, lifestylequalities 9/9 |
 | Run and Gun | RG |  | 408 | 23 | 370 | 15 | 96 % | weapons 86/110, accessories 37/41, armor 90/91, armormods 17/24, gear 81/83, qualities 16/16, martialarts 43/43 |
@@ -64,7 +64,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | Splintered State | SPS |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0803: 10 Block Tango | SRM0803 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0804: Dirty Laundry | SRM0804 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
-| **Total** | | | 5329 | 231 | 4498 | 507 | 88 % | |
+| **Total** | | | 5329 | 231 | 4500 | 507 | 88 % | |
 
 ## Per catalog file
 
@@ -76,10 +76,10 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | armormods | 58 | 19 |
 | gear | 1264 | 349 |
 | gearoptions | 21 | 6 |
-| cyberware | 283 | 102 |
+| cyberware | 283 | 104 |
 | bioware | 183 | 70 |
 | vehicles | 346 | 108 |
-| vehiclemods | 171 | 51 |
+| vehiclemods | 173 | 51 |
 | qualities | 795 | 289 |
 | spells | 358 | 89 |
 | powers | 103 | 29 |
@@ -120,4 +120,4 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 - **weapons: granted by other item** (121): Boomerang (RG), Horizon BoomerEye (RG), Urban Tribe Tomahawk (RG), Grenade: Flash-Bang (SR5), Grenade: Flash-Pak (SR5), Grenade: Fragmentation (SR5), Grenade: Gas (SR5), Grenade: High Explosive (SR5), Grenade: Paint (RG), Grenade: Paint (Radioactive Tracking Dye) (RG), Grenade: Smokebomb (HT), Grenade: Smoke (SR5), Grenade: Thermal Smoke (SR5), Grenade: Flash-Bang, Aerodynamic (SR5), Grenade: Flash-Pak, Aerodynamic (SR5), Grenade: Fragmentation, Aerodynamic (SR5), Grenade: Gas, Aerodynamic (SR5), Grenade: High Explosive, Aerodynamic (SR5), Grenade: Paint, Aerodynamic (RG), Grenade: Paint (Radioactive Tracking Dye), Aerodynamic (RG), Grenade: Smokebomb, Aerodynamic (HT), Grenade: Smoke, Aerodynamic (SR5), Grenade: Thermal Smoke, Aerodynamic (SR5), Harpoon (RG), Javelin (RG), Minigrenade: Flash-Bang (SR5), Minigrenade: Flash-Pak (SR5), Minigrenade: Fragmentation (SR5), Minigrenade: Gas (SR5), Minigrenade: High Explosive (SR5), Minigrenade: Smoke (SR5), Minigrenade: Thermal Smoke (SR5), Missile: Anti-Vehicle (SR5), Missile: Fragmentation (SR5), Missile: High Explosive (SR5), Net (RG), Rocket: Anti-Vehicle (SR5), Rocket: Fragmentation (SR5), Rocket: High Explosive (SR5), Shuriken (SR5), … (+81)
 - **weapons: source 2050** (40): 40 items (Shadowrun 2050 conversions, never sold)
 
-Not imported on purpose: vehicle weapon mounts (vehicles.xml <weaponmounts>, composite size/visibility/control options) and drug components.
+Not imported on purpose: Rigger 5.0 weapon mounts (vehicles.xml <weaponmounts>, composite size/visibility/flexibility/control options; the core ones are in vehiclemods) and drug components.

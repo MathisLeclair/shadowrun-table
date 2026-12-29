@@ -580,6 +580,9 @@ export interface ArmorMod extends ItemBase {
 export type VehicleStatKey = 'handling' | 'speed' | 'accel' | 'armor' | 'body' | 'sensor' | 'pilot' | 'seats';
 
 /** Vehicle modification (vehicles[].mods). */
+/** Core weapon mount sizes (SR5 p. 461). */
+export type MountSize = 'standard' | 'heavy';
+
 export interface VehicleMod extends ItemBase {
   rating?: number | null;
   slots: number;
@@ -590,6 +593,8 @@ export interface VehicleMod extends ItemBase {
   included?: boolean;
   /** Evaluated at the rating; never applied to the stored vehicle stats. */
   effects?: Partial<Record<VehicleStatKey, number>>;
+  /** A weapon mount (shared/mounts.ts). `manual`: can be fired by hand; `only`: the one weapon a model's special mount holds. */
+  mount?: { size: MountSize; manual?: boolean; only?: string };
   paid?: number | null;
 }
 
@@ -667,6 +672,10 @@ export interface Weapon extends ItemBase {
   natural?: NaturalAttack;
   /** Mounted on that vehicle of the same actor (`actor.vehicles[].id`): fired with Gunnery (SR5 p. 183), see shared/vehicles.ts. */
   vehicleId?: string;
+  /** The weapon mount it sits on (`vehicles[].mods[].id`). Absent on a mounted weapon: put there before the app had mounts, or by the GM. */
+  mountId?: string;
+  /** Delivered with its vehicle (the Ares Duelist's swords): never taken off nor sold apart. */
+  factory?: boolean;
 }
 
 /** Which critter power a natural attack comes from (SR5 pp. 187, 396-397). */
@@ -1356,6 +1365,8 @@ export interface ChummerLink {
   lang?: Lang;
   /** Gear with contents is a bag container (imports since 2026-11-28; older ones are migrated once at boot). */
   bags?: boolean;
+  /** Imported with its core weapon mounts and the weapons on them; absent on older imports, whose file keeps them untouched. */
+  mounts?: boolean;
   /** Upload URLs of the portraits. */
   mugshots?: string[];
 }
@@ -4150,6 +4161,10 @@ export interface VehicleStats {
   modSlots?: number;
   /** Other vehicles: extra slots per category pool. */
   slotBonus?: Partial<Record<'Powertrain' | 'Protection' | 'Weapons' | 'Body' | 'Electromagnetic' | 'Cosmetic', number>>;
+  /** What a core-book model is sold with: weapon mounts, the weapons on them, their autosofts (shared/mounts.ts). */
+  mounts?: Array<{ size: MountSize; manual?: boolean; only?: string }>;
+  weapons?: Array<{ id: string; name: string }>;
+  autosofts?: Array<Omit<Autosoft, 'id'>>;
 }
 
 export interface QualityStats {
@@ -4228,6 +4243,9 @@ export interface VehicleModStats {
   requires?: CatalogFitRule;
   forbids?: CatalogFitRule;
   targetCost?: boolean;
+  /** A weapon mount (SR5 p. 461), or the manual operation of one. */
+  mount?: { size: MountSize };
+  manualMount?: boolean;
 }
 
 export interface LifestyleQualityStats {

@@ -670,6 +670,43 @@ try {
   r = await gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: offroad.id, target: { itemId: sc.id } }] }).catch((e) => e);
   ok(/already installed|Not enough slots/.test(r?.message || ''), 'same mod twice refused');
 
+  console.log('• weapon mounts (SR5 p. 461): Body ÷ 3, manual operation, factory mounts');
+  {
+    const std = find('vehiclemods', 'Weapon Mount (Standard)');
+    const heavy = find('vehiclemods', 'Weapon Mount (Heavy)');
+    const manual = find('vehiclemods', 'Manual Operation');
+    const buyCar = async (name: string) => {
+      const it = find('vehicles', name);
+      const before = new Set(A(gm, 'pc_jane').vehicles.map((v) => v.id));
+      await gm.send('shop/give', { actorId: 'pc_jane', ref: it.id });
+      await settle();
+      return A(gm, 'pc_jane').vehicles.find((v) => !before.has(v.id))!;
+    };
+    const veh = (id: string) => A(gm, 'pc_jane').vehicles.find((v) => v.id === id)!;
+    const give = (id: string, ...refs: string[]) => gm.send('shop/give', { actorId: 'pc_jane', items: refs.map((ref) => ({ ref, target: { itemId: id } })) });
+    await rejects(give(sc.id, heavy.id), /No room for .*: 0 of 1 weapon mounts used/, 'scooter (Body 4): one mount, a heavy one counts as two');
+    const lynx = await buyCar('Steel Lynx Combat Drone (Large)'); // Body 6, one heavy factory mount
+    ok(lynx.mods?.length === 1 && lynx.mods[0].included === true && lynx.mods[0].mount?.size === 'heavy' && lynx.mods[0].cost === 0, 'Steel Lynx: sold with its heavy mount');
+    await rejects(give(lynx.id, std.id), /2 of 2 weapon mounts used/, 'the factory mount counts');
+    await rejects(give(lynx.id, manual.id), /not drones/, 'no manual operation on a drone');
+    const roto = await buyCar('MCT-Nissan Roto-drone (Medium)'); // Body 4, counts as 7 for mounts
+    await give(roto.id, std.id, std.id).then(() => ok(true, 'Roto-Drone: two mounts on Body 4')).catch((e) => ok(false, `Roto-Drone: ${e.message}`));
+    const van = await buyCar('GMC Bulldog Step-Van (Van)'); // Body 16
+    await rejects(give(van.id, manual.id), /has no weapon mount/, 'manual operation needs a mount');
+    await gm.send('actor/update', { actorId: 'pc_jane', patch: { nuyen: 100000 } });
+    const res = await gm.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: std.id, target: { itemId: van.id } }, { ref: heavy.id, target: { itemId: van.id } }, { ref: manual.id, target: { itemId: van.id } }] });
+    await settle();
+    const vm = veh(van.id).mods!.filter((m) => m.mount);
+    ok(res.total === 8000 && vm.length === 2, `standard 2,500 + heavy 5,000 + manual 500 (${res.total})`);
+    ok(vm[0].mount!.manual === true && !vm[1].mount!.manual && vm[0].cost === 3000 && vm[1].cost === 5000, 'manual operation is part of the first mount, price included');
+    await gm.send('shop/give', { actorId: 'pc_jane', ref: manual.id, target: { itemId: van.id }, mount: vm[1].id });
+    await settle();
+    ok(veh(van.id).mods!.filter((m) => m.mount?.manual).length === 2, 'manual operation on the chosen mount');
+    await rejects(give(van.id, manual.id), /already has manual operation/, 'every mount has it');
+    for (const v of [lynx, roto, van]) await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'vehicles', itemId: v.id });
+    await settle();
+  }
+
   console.log('• martial arts (karma, GM gifts — players learn them through training: tools/test-training.ts)');
   const ma = cat('martialarts').find((m) => m.name === 'Krav Maga') || cat('martialarts')[0];
   const [t1, t2] = ma.stats.techniques;
