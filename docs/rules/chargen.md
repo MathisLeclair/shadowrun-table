@@ -11,6 +11,13 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
   [availability-and-shop.md](availability-and-shop.md)); weapon accessories and armor mods are priced with their
   target's value (`WeaponCost`, `ArmorCost`, `Capacity`, « +2R » availability) and fitted with the shop rules (mount
   points incl. the weapon's included accessories, capacity, duplicates).
+- Implant subsystems (SR5 p. 451-456; Chummer `allowsubsystems`): cyberware with a bracketed capacity (`[2]`,
+  `[Rating]`) bought into a host implant (cybereyes, cyberears, cyberlimbs) uses the host's capacity and costs no
+  Essence; it takes the host's grade (price and availability). Hosts accept Eyeware → Eyeware, Earware → Earware,
+  Cyberlimb → bodyware, headware, cyberlimb accessories and enhancements… (`WARE_SUBSYSTEMS`). Bought on its own, the
+  same item costs its normal Essence. A cyberdeck or commlink implant (SR5 p. 451-452) holds the device itself, bought
+  at its own price (Chummer `<allowgear>`); the shop follows the same rules
+  ([availability-and-shop.md](availability-and-shop.md#legality-and-limits)).
 - Settings: `startingKarmaBonus` adds karma; starting nuyen is rolled at approval when asked.
 - Skill groups (SR5 p. 88-89): a group bought with group points gives its skills the group rating. Skill points cannot
   raise one of them (the group can't be broken in the skill step: « belongs to the {group} group: skill points cannot

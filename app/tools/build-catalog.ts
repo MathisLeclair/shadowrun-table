@@ -640,6 +640,10 @@ function buildWare(file: string, tag: string, kind: 'cyberware' | 'bioware'): Bu
       s.weapon = { name, ...w };
     }
     if (c.isgeneware !== undefined) s.geneware = true;
+    // Gear it holds (Chummer <allowgear>; « Custom » is Chummer's free-text gear, « Sensors » has no catalog items).
+    const gearCats = arr(c.allowgear?.gearcategory).map((g) => clean(txt(g))).filter((g) => g && g !== 'Custom');
+    const gearNames = arr(c.allowgear?.gearname).map((g) => clean(txt(g))).filter(Boolean);
+    if (gearCats.length || gearNames.length) s.allowGear = { ...(gearCats.length ? { categories: gearCats } : {}), ...(gearNames.length ? { names: gearNames } : {}) };
     it.stats = s;
     withEffects(file, it, c);
     out.push(it);

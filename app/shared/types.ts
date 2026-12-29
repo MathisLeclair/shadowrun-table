@@ -762,6 +762,8 @@ export interface Gear extends ItemBase {
   uses?: number;
   /** Chem patch / disposable syringe: the dose loaded into it (35-gear « Load », SR5 pp. 450-451). Written only by 35-gear. */
   loaded?: GearLoad;
+  /** Implant holding it (augmentation id): the cyberdeck in a cyberdeck implant, a commlink in a commlink implant, drugs in an auto-injector (SR5 p. 451-452). */
+  implantId?: string;
   /** Certified credstick: nuyen loaded on it (part of `actor.nuyen`, shared/credsticks.ts). Written only by server/lib/wallet.ts and 42-trade. */
   credit?: number;
 }
@@ -4130,6 +4132,8 @@ export interface WareStats {
   capacity?: string;
   weapon?: CatalogWeaponProfile;
   geneware?: boolean;
+  /** Gear it holds (Chummer <allowgear>): the cyberdeck in a cyberdeck implant, a commlink in a commlink implant… */
+  allowGear?: { categories?: string[]; names?: string[] };
 }
 
 export interface VehicleStats {

@@ -1,9 +1,10 @@
 // Wizard step: Équipement & cyberware (shop catalog, resources budget, availability ≤ 12, Essence, lifestyle).
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Select, NumberInput, Panel, IconButton, Toggle, SearchBox, Empty, Field, Stat, Badge } from '../../lib/ui.tsx';
-import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, type Quote } from '../shop/rules.ts';
+import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, evalFormula, type Quote } from '../shop/rules.ts';
 import { statRows } from '../shop/ItemDetail.tsx';
-import { CREATION_GRADES, CREATION_UPGRADES, LIMITS, rowId, type GearLine } from '/shared/chargen.ts';
+import { CREATION_GRADES, CREATION_UPGRADES, LIMITS, rowId, canHostWare, isWareSubsystem, wareCapacity, type GearLine } from '/shared/chargen.ts';
+import { canHoldGear, isDeviceGear } from '/shared/implants.ts';
 import { t, itemName, compare, fmtNumber } from '../../lib/i18n.ts';
 import { Budget, StepIssues, nuyen } from './common.tsx';
 import type { ArmorStats, DraftData } from '../../../shared/types.ts';
@@ -178,6 +179,11 @@ export function StepGear({ data, update, result, issues, rc }: StepProps) {
               <tbody>
                 {gearLines.map((l) => {
                   const row = l.row;
+                  // The weapon / armor / implant it goes on, named in the UI language.
+                  const targetName = (x: GearLine) => {
+                    const tl = gearLines.find((y) => y.row.id === x.target?.rowId);
+                    return tl?.item ? itemName(tl.item) : x.target?.name || '';
+                  };
                   return (
                     <tr key={row.id}>
                       <td>
@@ -188,7 +194,7 @@ export function StepGear({ data, update, result, issues, rc }: StepProps) {
                             l.quote?.grade && l.quote.grade !== 'standard' && GRADE_DEFS[l.quote.grade] ? t(GRADE_DEFS[l.quote.grade].label) : '',
                             l.essence ? t('ess. {n}', { n: fmtNumber(l.essence) }) : '',
                             l.quote ? l.quote.avail : '',
-                            l.target ? t('on {target}', { target: l.target.name }) : '',
+                            l.target ? (l.file === 'cyberware' ? t('in {target} (capacity {n})', { target: targetName(l), n: l.capacity ?? 0 }) : l.file === 'gear' ? t('in {target}', { target: targetName(l) }) : t('on {target}', { target: targetName(l) })) : '',
                             l.mount && MOUNTS[l.mount] ? t(MOUNTS[l.mount]) : '',
                           ]
                             .filter(Boolean)
@@ -198,7 +204,15 @@ export function StepGear({ data, update, result, issues, rc }: StepProps) {
                       <td>{l.file === 'cyberware' || l.file === 'bioware' || l.upgrade ? '' : <NumberInput small value={row.qty} min={1} max={99} onChange={(v) => setLine(row.id, 'qty', v)} />}</td>
                       <td className="num-cell">{l.total !== undefined ? nuyen(l.total) : '—'}</td>
                       <td>
-                        <IconButton icon="✕" title={t('Remove')} onClick={() => update((d) => (d.gear = d.gear.filter((x) => x.id !== row.id)))} />
+                        <IconButton icon="✕" title={t('Remove')} onClick={() => update((d) => {
+                          // An implant takes what it holds with it (subsystems, the deck in a cyberdeck implant…), at any depth.
+                          const gone = new Set([row.id]);
+                          if (l.file === 'cyberware') for (let more = true; more; ) {
+                            more = false;
+                            for (const x of d.gear) if (x.target && gone.has(x.target) && !gone.has(x.id)) { gone.add(x.id); more = true; }
+                          }
+                          d.gear = d.gear.filter((x) => !gone.has(x.id));
+                        })} />
                       </td>
                     </tr>
                   );
@@ -307,9 +321,21 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
   const [targetRow, setTargetRow] = useState(targets[0]?.row.id || '');
   const [mount, setMount] = useState('');
   const tl = targets.find((l) => l.row.id === targetRow) || null;
+  // Implant subsystem (cybereye enhancement…): in a host of the purchases (its capacity, no Essence) or on its own.
+  const hosts = entry.file === 'cyberware' && isWareSubsystem(item) ? lines.filter((l) => l.file === 'cyberware' && !l.target && l.quote && canHostWare(l.item, item)) : [];
+  const [hostRow, setHostRow] = useState(hosts[0]?.row.id || '');
+  const hl = hosts.find((l) => l.row.id === hostRow) || null;
+  // Gear held by an implant of the purchases (the cyberdeck in a cyberdeck implant…): one device per implant.
+  const device = entry.file === 'gear' && isDeviceGear(item);
+  const holders = entry.file === 'gear' ? lines.filter((l) => l.file === 'cyberware' && l.quote && !l.misfit && canHoldGear(l.item, item) && !(device && lines.some((x) => x.target?.rowId === l.row.id && x.file === 'gear' && isDeviceGear(x.item)))) : [];
+  const [holderRow, setHolderRow] = useState(holders[0]?.row.id || '');
+  const hd = holders.find((l) => l.row.id === holderRow) || null;
   const grades: string[] = ware ? allowedGrades(item).filter((g) => (CREATION_GRADES as string[]).includes(g)) : [];
   const [rating, setRating] = useState<number | null>(item.rating ? item.rating.min : null);
-  const [grade, setGrade] = useState<string | null>(ware ? (grades.includes('standard') ? 'standard' : grades[0] || 'standard') : null);
+  const [ownGrade, setGrade] = useState<string | null>(ware ? (grades.includes('standard') ? 'standard' : grades[0] || 'standard') : null);
+  const grade = hl ? hl.quote?.grade || 'standard' : ownGrade;
+  const hostFree = hl ? wareCapacity(evalFormula, hl.item, hl.quote?.rating) - lines.filter((l) => l.target?.rowId === hl.row.id && !l.misfit).reduce((a, l) => a + (l.capacity || 0), 0) : 0;
+  const need = hl ? wareCapacity(evalFormula, item, rating) : 0;
   const [qty, setQty] = useState(1);
   let qt: Quote | null = null;
   try {
@@ -324,7 +350,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
   const rows: Array<[string, ReactNode]> = statRows(entry.file, item, item.stats, qt);
   const mounts: string[] = up?.file === 'weapons' && Array.isArray(item.stats?.mount) ? item.stats.mount : [];
   const over = !!qt && qt.availValue > LIMITS.maxAvail;
-  const essAfter = ware && qt ? Math.round((essence - (qt.essence || 0) * qty) * 1000) / 1000 : null;
+  const essAfter = ware && qt ? Math.round((essence - (hl ? 0 : qt.essence || 0) * qty) * 1000) / 1000 : null;
   return (
     <Panel title={entry.name} actions={<IconButton icon="✕" title={t('Close')} onClick={onClose} />} className="cg-mb">
       <div className="col">
@@ -344,12 +370,30 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
               <NumberInput value={rating} min={item.rating.min} max={item.rating.max} onChange={(v) => setRating(clampRating(item, v))} />
             </Field>
           )}
-          {ware && (
+          {hosts.length > 0 && (
+            <Field label={t('Installed in')}>
+              <Select
+                value={hostRow}
+                onChange={setHostRow}
+                options={[...hosts.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.quote?.rating ? ` (${t('rtg {n}', { n: l.quote.rating })})` : '') })), { value: '', label: t('On its own (Essence)') }]}
+              />
+            </Field>
+          )}
+          {holders.length > 0 && (
+            <Field label={t('Installed in')}>
+              <Select
+                value={holderRow}
+                onChange={setHolderRow}
+                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: l.target.name })})` : '') })), { value: '', label: t('Carried (not implanted)') }]}
+              />
+            </Field>
+          )}
+          {ware && !hl && (
             <Field label={t('Grade')}>
               <Select value={grade} onChange={setGrade} options={grades.map((g) => ({ value: g, label: t(GRADE_DEFS[g].label) }))} />
             </Field>
           )}
-          {!ware && !up && (
+          {!ware && !up && !(hd && device) && (
             <Field label={t('Quantity')}>
               <NumberInput value={qty} min={1} max={99} onChange={setQty} />
             </Field>
@@ -377,10 +421,16 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
           <div className="spread row">
             <span>
               <AvailBadge avail={qt.avail} value={qt.availValue} legality={qt.legality} max={LIMITS.maxAvail} />
-              {ware && (
+              {ware && !hl && (
                 <>
                   {' '}
                   <Badge color={essAfter !== null && essAfter <= 0 ? 'red' : 'amber'}>{t('Essence −{cost} → {after}', { cost: fmtNumber(qt.essence), after: fmtNumber(essAfter) })}</Badge>
+                </>
+              )}
+              {hl && (
+                <>
+                  {' '}
+                  <Badge color={need > hostFree ? 'red' : 'cyan'}>{t('Capacity {need} ({free} free)', { need, free: Math.max(0, hostFree) })}</Badge>
                 </>
               )}
             </span>
@@ -390,16 +440,18 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
         {over && qt && <div className="cg-note err">{t('Availability {avail}: above {max}, not allowed at creation.', { avail: qt.avail, max: LIMITS.maxAvail })}</div>}
         <Button
           variant="primary"
-          disabled={!qt || over || (!!up && !tl)}
+          disabled={!qt || over || (!!up && !tl) || (!!hl && need > hostFree)}
           onClick={() =>
             onAdd({
               ref: item.id,
               file: entry.file as GearLineInput['file'],
               name: item.nameFr || item.name,
-              qty: ware || up ? 1 : qty,
+              qty: ware || up || (hd && device) ? 1 : qty,
               rating: item.rating ? rating : null,
               grade: ware ? (grade as GearLineInput['grade']) : null,
               ...(up ? { target: targetRow, ...(mount ? { mount } : {}) } : {}),
+              ...(hl ? { target: hl.row.id } : {}),
+              ...(hd ? { target: hd.row.id } : {}),
             })
           }
         >

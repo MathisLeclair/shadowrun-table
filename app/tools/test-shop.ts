@@ -614,6 +614,33 @@ try {
   await jane.send('actor/updateItem', { actorId: 'pc_jane', list: 'armor', itemId: jk.id, patch: { equipped: false } });
   await rejects(jane.send('shop/buy', { actorId: 'pc_jane', items: [{ ref: chem.id, target: { itemId: A(jane, 'pc_jane').weapons[0].id } }] }), /not found/, 'armor mod needs an armor');
 
+  console.log('• implants: subsystems in their host, a cyberdeck in a cyberarm (shared/implants.ts)');
+  {
+    const armCat = find('cyberware', 'Obvious Full Arm');
+    const deckImp = find('cyberware', 'Cyberdeck');
+    const cyberN = find('gear', 'Fuchi Cyber-N');
+    await gm.send('shop/give', { actorId: 'pc_jane', ref: armCat.id });
+    await settle();
+    let jx = A(jane, 'pc_jane');
+    const armAug = jx.augmentations.filter((x) => x.catalogId === armCat.id).pop()!;
+    const ess0 = jx.attributes.ESS;
+    await gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: deckImp.id, target: { itemId: armAug.id } }] });
+    await settle();
+    jx = A(jane, 'pc_jane');
+    const impAug = jx.augmentations.find((x) => x.catalogId === deckImp.id)!;
+    ok(impAug?.parentId === armAug.id && impAug.essence === 0 && jx.attributes.ESS === ess0, 'deck implant in the arm: subsystem, no Essence');
+    await gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: impAug.id }, setMatrix: true }] });
+    await settle();
+    jx = A(jane, 'pc_jane');
+    const dk = jx.gear.find((x) => x.catalogId === cyberN.id)!;
+    ok(dk?.implantId === impAug.id && jx.matrix?.gearId === dk.id, 'the deck is in its implant and is the Matrix device');
+    await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: impAug.id } }] }), /already holds a device/, 'one deck per implant');
+    await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: armAug.id } }] }), /cannot go into/, 'a deck needs a deck implant');
+    // Obvious Full Arm: capacity 15, the deck implant uses 4 → 11 left; three more deck implants (12) do not fit.
+    await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [0, 1, 2].map(() => ({ ref: deckImp.id, target: { itemId: armAug.id } })) }), /Not enough capacity in .*: 4 needed, 3 free/, 'capacity of the arm, cart lines counted together');
+    await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: deckImp.id, target: { itemId: impAug.id } }] }), /cannot go into/, 'a deck implant holds no subsystem');
+  }
+
   console.log('• vehicle modifications: slots, target-based prices');
   const scoot = find('vehicles', 'Dodge Scoot (Scooter)');
   const smug = find('vehiclemods', 'Smuggling Compartment');

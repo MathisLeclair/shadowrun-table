@@ -389,6 +389,66 @@ function unitTests() {
   ok(ad.skills.find((s) => s.id === 'blades')?.rating === 6, 'adept free skill at 4 + 2 points');
 }
 
+// Implant subsystems: cybereye enhancements in cybereyes (capacity, no Essence; SR5 p. 451-456)
+function subsystemTests() {
+  console.log('• implant subsystems');
+  const eyes = (rating: number) => ({ id: 'g-eyes', ref: id('cyberware', 'Cybereyes Basic System'), file: 'cyberware', qty: 1, rating, grade: 'alpha' });
+  const sub = (rowId: string, name: string, target?: string) => ({ id: rowId, ref: id('cyberware', name), file: 'cyberware', qty: 1, grade: 'standard', ...(target ? { target } : {}) });
+  const d = clone(legal);
+  d.gear = [d.gear[0], eyes(3), sub('g-sl', 'Smartlink', 'g-eyes'), sub('g-ll', 'Low-Light Vision', 'g-eyes')];
+  const r = compute(d, ctx);
+  const base = compute({ ...clone(legal), gear: [d.gear[0]] }, ctx);
+  const sl = r.gearLines.find((l) => l.row.id === 'g-sl')!;
+  ok(r.ok, `cybereyes 3 + smartlink + low-light: ${r.errors.map((e) => e.text).join(' | ')}`);
+  ok(Math.abs(base.essence - r.essence - 0.4 * 0.8) < 1e-6, `only the cybereyes cost Essence (alpha ×0.8): ${base.essence} → ${r.essence}`);
+  ok(sl.essence === 0 && sl.capacity === 3 && sl.target?.rowId === 'g-eyes' && sl.quote?.grade === 'alpha', 'subsystem: capacity 3, no Essence, host grade');
+  const { actor } = buildActor(d, ctx, {});
+  const host = actor.augmentations.find((a) => a.catalogId === id('cyberware', 'Cybereyes Basic System'))!;
+  ok(actor.augmentations.filter((a) => a.parentId === host.id && a.essence === 0).length === 2, 'built: subsystems under the cybereyes, 0 Essence');
+  ok(Math.abs(actor.attributes.ESS - r.essence) < 1e-6, 'actor Essence = compute()');
+  const full = clone(legal);
+  full.gear = [...full.gear, eyes(1), sub('g-sl', 'Smartlink', 'g-eyes'), sub('g-ll', 'Low-Light Vision', 'g-eyes')];
+  ok(hasError(full, /Not enough capacity in .*: 2 needed, 1 free/), 'cybereyes 1 (capacity 4): smartlink fits, low-light does not');
+  const ear = clone(legal);
+  ear.gear = [...ear.gear, eyes(2), sub('g-dp', 'Damper', 'g-eyes')];
+  ok(hasError(ear, /its implant is no longer in the purchases/), 'earware cannot go into cybereyes');
+  const lone = clone(legal);
+  lone.gear = [...lone.gear, sub('g-ll', 'Low-Light Vision')];
+  ok(compute(lone, ctx).gearLines.find((l) => l.row.id === 'g-ll')?.essence === 0.1, 'on its own: Essence 0.1');
+
+  // A cyberdeck in a cyberarm (SR5 p. 452-456): the deck implant in the arm's capacity, the deck in the implant, programs.
+  const arm = { id: 'g-arm', ref: id('cyberware', 'Obvious Full Arm'), file: 'cyberware', qty: 1, grade: 'standard' };
+  const deckImp = sub('g-dimp', 'Cyberdeck', 'g-arm');
+  const deck = (rowId: string, target?: string) => ({ id: rowId, ref: id('gear', 'Fuchi Cyber-N'), file: 'gear', qty: 1, ...(target ? { target } : {}) });
+  const prog = { id: 'g-prog', ref: id('programs', 'Browse'), file: 'programs', qty: 1 };
+  const dk = clone(legal);
+  dk.gear = [d.gear[0], arm, deckImp, deck('g-deck', 'g-dimp'), prog];
+  const rd = compute(dk, ctx);
+  const dl = rd.gearLines.find((l) => l.row.id === 'g-deck')!;
+  const il = rd.gearLines.find((l) => l.row.id === 'g-dimp')!;
+  ok(rd.ok, `cyberarm + cyberdeck implant + deck + program: ${rd.errors.map((e) => e.text).join(' | ')}`);
+  ok(il.essence === 0 && il.capacity === 4 && il.target?.rowId === 'g-arm', 'deck implant: in the arm, capacity 4, no Essence');
+  ok(dl.target?.rowId === 'g-dimp' && dl.essence === 0 && dl.total === 5000, 'deck: in its implant, its own price');
+  ok(Math.abs(compute({ ...clone(legal), gear: [d.gear[0]] }, ctx).essence - rd.essence - 1) < 1e-6, 'only the arm costs Essence');
+  ok(!rd.warnings.some((w) => /no device inside/.test(w.text)), 'no « empty implant » warning');
+  const ba = buildActor(dk, ctx, {}).actor;
+  const armAug = ba.augmentations.find((a) => a.catalogId === id('cyberware', 'Obvious Full Arm'))!;
+  const impAug = ba.augmentations.find((a) => a.catalogId === id('cyberware', 'Cyberdeck'))!;
+  const deckGear = ba.gear.find((g) => g.catalogId === id('gear', 'Fuchi Cyber-N'))!;
+  ok(impAug.parentId === armAug.id && impAug.essence === 0, 'built: deck implant under the arm');
+  ok(deckGear.implantId === impAug.id, 'built: the deck is in its implant (implantId)');
+  ok(ba.matrix?.gearId === deckGear.id && (ba.matrix?.programs || []).length === 1, `built: the implanted deck is the Matrix device, with the program (${JSON.stringify(ba.matrix)})`);
+  const empty = clone(legal);
+  empty.gear = [d.gear[0], arm, deckImp, deck('g-deck')];
+  ok(compute(empty, ctx).warnings.some((w) => /no device inside/.test(w.text)), 'deck implant without a deck inside: warning');
+  const two = clone(legal);
+  two.gear = [d.gear[0], arm, deckImp, deck('g-deck', 'g-dimp'), deck('g-deck2', 'g-dimp')];
+  ok(hasError(two, /already holds a device/), 'two decks in one implant: error');
+  const wrong = clone(legal);
+  wrong.gear = [d.gear[0], arm, deck('g-deck', 'g-arm')];
+  ok(hasError(wrong, /its implant is no longer in the purchases/), 'a deck straight in the arm: refused (it needs a deck implant)');
+}
+
 // Metavariants (Run Faster p. 89-104, Chummer metatypes.xml / priorities.xml)
 function metavariantTests() {
   console.log('• metavariants');
@@ -549,6 +609,7 @@ async function serverTests() {
 }
 
 unitTests();
+subsystemTests();
 metavariantTests();
 i18nTests();
 await serverTests();

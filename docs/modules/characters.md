@@ -229,6 +229,8 @@ Implant subsystems are not a nested list: they stay `augmentations[]` rows with 
 whose note starts with « Subsystem of X » / « Sous-système de X » (imports before `parentId`) to the closest implant
 named X (name, `nameEn`, `nameFr`) listed before it. The note is kept (the Foundry merge tool and the Chummer migration
 read it).
+Gear held by an implant (the cyberdeck in a cyberdeck implant, bought in the creator or the shop) keeps its `gear[]` row
+with `implantId` = the implant's id; the Gear tab shows « in {implant} » (nothing when the implant is gone).
 
 Buying, fitting and selling upgrades: [shop-upgrades.md](shop-upgrades.md). Chummer and Foundry mapping of nested
 lists: [chummer.md](chummer.md#nested-lists), [foundry.md](foundry.md#nested-lists).

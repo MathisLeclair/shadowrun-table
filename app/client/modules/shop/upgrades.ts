@@ -1,10 +1,11 @@
 // Upgrade previews (client mirror of the server checks in server/modules/40-shop.js — the server stays the authority):
 // weapon accessories (mounts), armor modifications (capacity), vehicle modifications (slots), lifestyle options (monthly cost).
-import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail } from './rules.ts';
+import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
 import { t, tk } from '../../lib/i18n.ts';
+import { canHostWare, canHoldGear, isDeviceGear, wareCapacity } from '/shared/implants.ts';
 import type { Actor, ShopSettings } from '../../../shared/types.ts';
-import type { OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
+import type { ImplantPreview, OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
 /** UPGRADE_FILES entry: the actor list it goes on and the sub-list of the target item. */
 type UpgradeSpec = { list: string; sub: string };
@@ -142,4 +143,44 @@ export function upgradePreview(
     cap: fit.pool ? vehicleSlots(real, targetCat, fit.pool) : null,
     maxRating,
   };
+}
+
+/**
+ * Cyberware / gear going into one of the actor's implants (client mirror of 40-shop implantTarget): a subsystem in its
+ * host (its capacity and grade, no Essence), a device in its housing (the cyberdeck in a cyberdeck implant, one each).
+ * sim: capacity / devices already taken by earlier cart lines (key `cap:<id>` / `dev:<id>`).
+ */
+export function implantPreview(
+  entry: ShopEntry,
+  actor: Actor | null | undefined,
+  catalog: ShopCatalog | null | undefined,
+  opts: { targetId?: string; rating?: number | null } = {},
+  sim: Map<string, OwnedItem> = new Map()
+): ImplantPreview {
+  const item = entry.item as ShopItem | undefined;
+  const augs = ((actor?.augmentations || []) as OwnedItem[]).filter(Boolean);
+  const ware = entry.file === 'cyberware';
+  if (entry.special || !item || (!ware && entry.file !== 'gear')) return { hosts: [] };
+  const hosts = augs.filter((a) => {
+    const cat = catalogItemOf(catalog, a);
+    return ware ? canHostWare(cat, item) : canHoldGear(cat, item);
+  });
+  const host = hosts.find((a) => a.id === opts.targetId);
+  if (!host) return { hosts, ...(opts.targetId ? { problem: tk('Target item not found') } : {}) };
+  if (ware) {
+    const key = `cap:${host.id}`;
+    const used = sim.has(key) ? Number(sim.get(key)!.used) || 0 : augs.filter((a) => a.parentId === host.id).reduce((n, a) => n + wareCapacity(evalFormula, catalogItemOf(catalog, a), a.rating), 0);
+    const cap = wareCapacity(evalFormula, catalogItemOf(catalog, host), host.rating);
+    const need = wareCapacity(evalFormula, item, opts.rating ?? item.rating?.min);
+    const free = Math.max(0, cap - used);
+    sim.set(key, { id: key, name: '', used: used + need } as OwnedItem);
+    return { hosts, host, need, free, ...(need > free ? { problem: { key: tk('Not enough capacity in {host}: {need} needed, {free} free.'), params: { host: host.name, need, free } } } : {}) };
+  }
+  if (isDeviceGear(item)) {
+    const key = `dev:${host.id}`;
+    const held = sim.has(key) || ((actor?.gear || []) as OwnedItem[]).some((g) => g?.implantId === host.id && isDeviceGear(catalogItemOf(catalog, g)));
+    sim.set(key, { id: key, name: '' } as OwnedItem);
+    if (held) return { hosts, host, problem: { key: tk('{host} already holds a device.'), params: { host: host.name } } };
+  }
+  return { hosts, host };
 }

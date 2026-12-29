@@ -392,6 +392,11 @@ export function GearTab({ s }: { s: SheetCtx }) {
               {' '}
               <span className="faint small">{categoryLabel(g)}</span>
               <PlaceBadge actor={actor} it={g} />
+              {(() => {
+                // Held by an implant (the cyberdeck in its cyberdeck implant…).
+                const host = g.implantId ? augs.find((a) => a.id === g.implantId) : undefined;
+                return host ? <>{' '}<span className="badge badge-cyan">{t('in {name}', { name: itemLabel(host) })}</span></> : null;
+              })()}
               {gearHasEffects(g, s.lookup) ? <ItemEffects mods={g.active ? s.mods : collectModifiers({ gear: [{ ...g, active: true }] }, s.lookup)} list="gear" itemId={g.id} /> : null}
               {own
                 ? <TextInput className="sh-inline-note" value={g.notes || ''} placeholder={t('Notes…')} onChange={(v) => upItem('gear', g.id, { notes: v })} />

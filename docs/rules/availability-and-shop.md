@@ -26,6 +26,10 @@ Text checked against the core PDF (SR5 p. 418 « Black Market Goods », « Conta
   bought (`maxAvail`, `allowRestricted`, `allowForbidden`) and when the GM approves (`approval`).
 - Upgrade catalogs give a relative availability (Chummer « +2R », `availRelative`): `upgradeAvail(q, item,
   targetQuote)` adds the target's availability and keeps the stricter legality.
+- Implants (SR5 p. 451-456; Chummer `<allowsubsystems>` / `<allowgear>`, `shared/implants.ts`): cyberware with a
+  bracketed capacity bought into an implant the character has (cybereyes, cyberears, a cyberlimb) uses its capacity,
+  takes its grade and costs no Essence; a cyberdeck / commlink implant holds one device, bought at its own price
+  ([shop-upgrades.md](../modules/shop-upgrades.md#actions)).
 - Selling pays back `sellRate` (default 50 %) of the price paid (`paid`, else `cost`); included parts are worth 0.
 
 ## Fencing (SR5 p. 418-419)

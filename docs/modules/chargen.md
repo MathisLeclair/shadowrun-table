@@ -25,6 +25,17 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   `buildActor()` gives weapons their `mounts` and included accessories (like a shop purchase), armors their
   `capacity`, then installs the upgrades (`paid`, `effects`, armor-mod `bonus`). UI: « Accessoires d’armes » /
   « Modifications d’armure » sections of the gear step, « Sur l’arme / l’armure » + mount pickers.
+- Implant subsystems (`shared/implants.ts`, shared with the shop: `WARE_SUBSYSTEMS`, `isWareHost`, `canHostWare`, `wareCapacity`): a cyberware row with
+  `target: <host implant row id>` is priced with the host's grade, costs no Essence, and fills the host's capacity
+  (error and misfit line when over capacity or when the host is gone). `buildActor()` gives the augmentation
+  `parentId` = the host's id (the sheet lists it under the host). UI: « Installé dans » picker in the item detail
+  (host or « Seul (Essence) »), capacity badge; removing a host removes its subsystems.
+- Gear in an implant (`canHoldGear`, catalog `stats.allowGear`): a gear row with `target: <implant row id>` (the
+  cyberdeck in a cyberdeck implant — itself in a cyberarm or not —, a commlink in a commlink implant, drugs in an
+  auto-injector) is priced as usual; one matrix device per implant (« {host} already holds a device. »); a cyberdeck /
+  commlink implant without one gets a warning. `buildActor()` sets `gear.implantId` (the sheet shows « in {implant} »);
+  the deck is the Matrix device as usual and programs go to `matrix.programs`. UI: « Installé dans » picker for gear
+  (implants of the purchases, or « Porté (non implanté) »); removing an implant removes what it holds, at any depth.
 - Actions: `chargen/saveDraft {draftId?, data}` → `{ draftId, check }`, `chargen/submit`, `chargen/withdraw`,
   `chargen/delete` (owner or GM); GM: `chargen/resolve {draftId, approve, note?, force?, type?}` (approve =
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,
