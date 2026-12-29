@@ -114,6 +114,9 @@ A model may bring its real inside as the vehicle's interior map ([vehicles.md](v
 - `tiles`: at most 60 x 60 of `#` wall, `W` window, `h` seat, `.` floor, `c` cargo, `D` door, `T` table, `=` low wall, space.
 - `picture`: where it goes, in squares. `seats`: the real centre of each seat, at most one square from its own. Tokens are
   drawn there, and dropping one on the seat finds its square.
+- The map cuts the picture at its edge: crop long wings and hulls to the grid and let them fade out.
+- An open boat has `=` for its sides (people see over them). A cabin closed off from the rest needs a `D` to pass.
+- Give at least the seats of the rules. An airliner's are its passengers': the crew's come on top.
 
 A new interior uses it. One made before stays as it was; the GM switches with « Use the 3D model's cabin » at the bottom of
 the interior window (`vehicle/interior { cabin: true | false }`): what was added to the map goes, the people aboard are seated
