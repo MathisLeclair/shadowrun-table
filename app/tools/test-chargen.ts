@@ -10,6 +10,7 @@ import {
   KNOWLEDGE_TYPES, TRADITIONS, ASPECTS, METATYPE_TRAITS, FORM_TARGETS,
 } from '../shared/chargen.ts';
 import type { ChargenActor, ChargenCtx } from '../shared/chargen.ts';
+import { METAVARIANTS } from '../shared/metavariants.ts';
 import { TIERS, ARCHETYPES, GRUNT_RULES } from '../shared/npcgen.ts';
 import { interpolate, stripContext } from '../client/i18n/format.ts';
 import type { TParams } from '../client/i18n/format.ts';
@@ -448,6 +449,47 @@ function subsystemTests() {
   ok(hasError(wrong, /its implant is no longer in the purchases/), 'a deck straight in the arm: refused (it needs a deck implant)');
 }
 
+// Metavariants (Run Faster p. 89-104, Chummer metatypes.xml / priorities.xml)
+function metavariantTests() {
+  console.log('• metavariants');
+  ok(normalizeDraft({ metatype: 'Elfe', metavariant: 'Nocturna' }).metavariant === 'Nocturna', 'metavariant kept');
+  ok(normalizeDraft({ metatype: 'Ork', metavariant: 'Nocturna' }).metavariant === '' && normalizeDraft({ metatype: 'Elfe', metavariant: 'Dragon' }).metavariant === '', 'metavariant of another metatype / unknown dropped');
+  ok(METAVARIANTS.every((m) => m.qualities.every((q) => INDEX.get(q.catalogId)?.item.name === q.name)), 'racial qualities are catalog qualities');
+  ok(METAVARIANTS.every((m) => hasFr(m.label) && m.qualities.every((q) => !q.choice || hasFr(q.choice))), 'metavariant names / choices translated');
+  const noc = { metatype: 'Elfe', metavariant: 'Nocturna', qualities: [] } as unknown as DraftData;
+  const lim = (k: string) => attrLimits(noc, ctx, k as 'AGI');
+  ok(lim('AGI').min === 3 && lim('AGI').max === 8 && lim('BOD').max === 5 && lim('CHA').min === 2 && lim('CHA').max === 7, 'Nocturna limits: AGI 3-8, BOD max 5, CHA 2-7');
+  // The adept elf (Metatype D) as a Nocturna: AGI +1, CHA −1 at the minimum, same points.
+  const n = clone(adept);
+  n.metavariant = 'Nocturna';
+  const r = compute(n, ctx);
+  ok(r.ok && r.final.AGI === 6 && r.final.CHA === 3 && r.budgets.specialPoints === 0 && !r.karma.parts.metavariant, `legal Nocturna: ${r.errors.map((e) => e.text).join(' | ')}`);
+  const { actor } = buildActor(n, ctx, {});
+  ok(actor.metavariant === 'Nocturna' && actor.metatype === 'Elfe' && actor.vision?.lowLight, 'actor: metavariant, low-light vision');
+  const kq = actor.qualities.find((q) => q.name === 'Keen-Eared');
+  const al = actor.qualities.find((q) => q.name === 'Allergy (Common, Mild)');
+  ok(kq?.karma === 0 && kq.catalogId === id('qualities', 'Keen-Eared') && /Racial trait \(Nocturna\)/.test(kq.notes || ''), 'racial quality from the catalog, 0 karma');
+  ok(al?.positive === false && /Sunlight/.test(al.notes || '') && actor.qualities.some((q) => q.name === 'Nocturnal') && actor.qualities.some((q) => q.name === 'Low-Light Vision'), 'negative racial qualities with their choice, vision trait');
+  ok(draftHeadline(n).text.startsWith('Nocturna') && draftHeadline(n).metavariant === 'Nocturna', 'headline');
+  // Extra karma (Wakyambi 12), karma back (Hobgoblin at C −5), availability (no troll metavariant at C).
+  const w = clone(adept);
+  w.metavariant = 'Wakyambi';
+  w.attributes = { ...w.attributes, CHA: 2, INT: 1 }; // Wakyambi CHA 1-6, INT 2-7
+  ok(compute(w, ctx).karma.parts.metavariant === 12, 'Wakyambi: +12 karma');
+  const h = clone(legal);
+  h.metavariant = 'Hobgoblin';
+  h.attributes = { ...h.attributes, BOD: 4, STR: 3 }; // Hobgoblin BOD 3-8, STR 2-7
+  const rh = compute(h, ctx);
+  ok(rh.karma.parts.metavariant === -5 && rh.karma.left === compute(legal, ctx).karma.left + 5, 'Hobgoblin at C: 5 karma back (Chummer)');
+  const g = { ...clone(legal), metatype: 'Troll', metavariant: 'Giant', priorities: { ...legal.priorities, metatype: 'C' } };
+  ok(hasError(g, /Giant is not available at Metatype priority C/), 'Giant not available at C');
+  g.priorities.metatype = 'A';
+  g.priorities.attributes = 'C';
+  const { actor: giant } = buildActor(g, ctx, {});
+  ok(giant.metavariant === 'Giant' && !giant.armor.some((a) => /Dermal armor \(troll\)/.test(a.name)) && giant.qualities.some((q) => q.name === 'Reach +1') && giant.qualities.some((q) => q.name === 'Dermal Alteration (Bark Skin)'), 'Giant: reach, bark skin, no troll dermal armor');
+  ok(attrLimits({ metatype: 'Troll', metavariant: 'Minotaur', qualities: [] } as unknown as DraftData, ctx, 'BOD').max === 11, 'Minotaur BOD max 11');
+}
+
 // Quality tags (catalog stats.tags, tools/lib/quality-tags.ts) and the books list of the qualities step
 {
   console.log('• quality tags and books');
@@ -568,6 +610,7 @@ async function serverTests() {
 
 unitTests();
 subsystemTests();
+metavariantTests();
 i18nTests();
 await serverTests();
 console.log(failures ? `\n${failures} failed, ${passes} passed` : `\nOK — ${passes} checks`);

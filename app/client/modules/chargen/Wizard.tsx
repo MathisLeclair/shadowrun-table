@@ -5,7 +5,7 @@ import { send } from '../../lib/net.ts';
 import { toast, openSheet } from '../../lib/ui-store.ts';
 import { STEPS, normalizeDraft, emptyDraft } from '/shared/chargen.ts';
 import { CHARGEN_STEP_REFS } from '/shared/bookrefs.ts';
-import { t, tn, fmtNumber, compare, metatypeLabel } from '../../lib/i18n.ts';
+import { t, tn, fmtNumber, compare, metatypeLabel, metaLabel } from '../../lib/i18n.ts';
 import { useRulesCtx, useComputed, produce, StatusBadge, timeAgo, nuyen } from './common.tsx';
 import { StepConcept, StepPriorities, StepMetatype, StepAttributes } from './steps-basics.tsx';
 import { StepMagic } from './steps-magic.tsx';
@@ -168,7 +168,7 @@ export default function Wizard({ game, draft, onExit }: WizardProps) {
             {name}
           </div>
           <div className="small muted">
-            {metatypeLabel(data.metatype)}
+            {metaLabel(data.metatype, data.metavariant)}
             {server ? (
               <>
                 {' '}

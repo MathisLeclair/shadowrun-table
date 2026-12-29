@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react';
 import { Button, Field, TextInput, Badge, Panel } from '../../lib/ui.tsx';
 import { usePortraitCrop } from '../../lib/ImageCrop.tsx';
 import { METATYPES } from '/shared/sr5.ts';
-import { t, tk, attrLabel, attrShort, metatypeLabel } from '../../lib/i18n.ts';
+import { t, tk, attrLabel, attrShort, metatypeLabel, itemName } from '../../lib/i18n.ts';
 import {
   LETTERS,
   COLUMNS,
@@ -12,6 +12,7 @@ import {
   METATYPE_IDS,
   METATYPE_MIN,
   METATYPE_TRAITS,
+  metaTraits,
   ATTRIBUTE_POINTS,
   PHYSICAL,
   MENTAL,
@@ -25,7 +26,9 @@ import {
 import { Budget, PointsKarma, StepIssues, nuyen, i18n } from './common.tsx';
 import type { AttrKey, DraftData, PriorityColumn, PriorityLetter } from '../../../shared/types.ts';
 import type { DraftUpdate, StepProps } from './types.ts';
-import { RuleRef } from '../books/BookRef.tsx';
+import { RuleRef, BookRef } from '../books/BookRef.tsx';
+import { metavariantsOf } from '/shared/metavariants.ts';
+import type { MetavariantDef } from '/shared/metavariants.ts';
 
 // ---------------------------------------------------------------------------
 // Concept
@@ -205,7 +208,7 @@ function explain(col: PriorityColumn, l: PriorityLetter): string {
 // Metatype
 // ---------------------------------------------------------------------------
 const CORE_KEYS: AttrKey[] = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'EDG'];
-export function StepMetatype({ data, update, issues }: StepProps) {
+export function StepMetatype({ data, update, issues, rc }: StepProps) {
   const row = data.priorities.metatype ? METATYPE_PRIORITY[data.priorities.metatype] : undefined;
   return (
     <div className="cg-step">
@@ -216,7 +219,17 @@ export function StepMetatype({ data, update, issues }: StepProps) {
           const avail = pts !== undefined;
           const on = data.metatype === m;
           return (
-            <div key={m} className={'cg-meta card' + (on ? ' on' : '') + (avail ? ' clickable' : ' off')} onClick={() => avail && update((d) => (d.metatype = m))}>
+            <div
+              key={m}
+              className={'cg-meta card' + (on ? ' on' : '') + (avail ? ' clickable' : ' off')}
+              onClick={() =>
+                avail &&
+                update((d) => {
+                  if (d.metatype !== m) d.metavariant = '';
+                  d.metatype = m;
+                })
+              }
+            >
               <div className="spread row">
                 <h4>{metatypeLabel(m)}</h4>
                 {avail ? <Badge color="cyan">{pts === 1 ? t('1 special point') : t('{n} special points', { n: pts })}</Badge> : <Badge>{t('Unavailable')}</Badge>}
@@ -244,8 +257,80 @@ export function StepMetatype({ data, update, issues }: StepProps) {
           );
         })}
       </div>
+      <Metavariants data={data} update={update} rc={rc} />
       <StepIssues issues={issues} />
     </div>
+  );
+}
+
+/** Metavariants of the chosen metatype (Run Faster p. 89-104, as Chummer has them): standard or one of them. */
+function Metavariants({ data, update, rc }: Pick<StepProps, 'data' | 'update' | 'rc'>) {
+  const list = metavariantsOf(data.metatype);
+  if (!list.length) return null;
+  const letter = data.priorities.metatype;
+  const row = letter ? METATYPE_PRIORITY[letter] : undefined;
+  const pick = (id: string) => update((d) => (d.metavariant = id));
+  // Quality names in the UI language (catalog nameFr), the English id until the catalog has loaded.
+  const qName = (catalogId: string, en: string) => {
+    const e = rc.ctx.lookup?.(catalogId);
+    return e ? itemName(e.item) : en;
+  };
+  const card = (mv: MetavariantDef | null) => {
+    const on = (mv?.id || '') === (data.metavariant || '');
+    const at = mv ? (letter ? mv.priority[letter as keyof MetavariantDef['priority']] : undefined) : undefined;
+    const pts = mv ? at?.[0] : row?.[data.metatype];
+    const avail = !letter || pts !== undefined;
+    const karma = at?.[1] || 0;
+    const traits = mv
+      ? [...metaTraits({ metatype: data.metatype, metavariant: mv.id }).map((x) => t(x)), ...mv.qualities.map((q) => qName(q.catalogId, q.name) + (q.level && q.level > 1 ? ` (${q.level})` : '') + (q.choice ? ` (${t(q.choice)})` : ''))]
+      : (METATYPE_TRAITS[data.metatype] as string[]).map((x) => t(x));
+    return (
+      <div key={mv?.id || ''} className={'cg-meta card' + (on ? ' on' : '') + (avail ? ' clickable' : ' off')} onClick={() => avail && pick(mv?.id || '')}>
+        <div className="spread row">
+          <h4>
+            {mv ? t(mv.label) : t('Standard {meta}', { meta: metatypeLabel(data.metatype) })} {mv && <BookRef source={mv.source} page={mv.page} />}
+          </h4>
+          <span className="row gap-s">
+            {letter && (avail ? <Badge color="cyan">{pts === 1 ? t('1 special point') : t('{n} special points', { n: pts })}</Badge> : <Badge>{t('Unavailable')}</Badge>)}
+            {karma > 0 && <Badge color="magenta">{t('+{n} karma', { n: karma })}</Badge>}
+            {karma < 0 && <Badge color="green">{t('{n} karma back', { n: -karma })}</Badge>}
+          </span>
+        </div>
+        {mv && (
+          <table className="cg-meta-attrs">
+            <tbody>
+              <tr>
+                {CORE_KEYS.map((k) => (
+                  <th key={k}>{attrShort(k)}</th>
+                ))}
+              </tr>
+              <tr>
+                {CORE_KEYS.map((k) => {
+                  const std = `${(METATYPE_MIN as Record<string, Record<string, number>>)[data.metatype][k]}–${(METATYPES as Record<string, { max: Record<string, number> }>)[data.metatype].max[k]}`;
+                  const own = `${mv.min[k as keyof MetavariantDef['min']]}–${mv.max[k as keyof MetavariantDef['max']]}`;
+                  return (
+                    <td key={k} className={own !== std ? 'cg-meta-diff' : ''}>
+                      {own}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tbody>
+          </table>
+        )}
+        <div className="small muted">{traits.join(' · ') || t('Versatile: Edge up to 7, no restrictions.')}</div>
+      </div>
+    );
+  };
+  return (
+    <>
+      <div className="section-title cg-mt">{t('Metavariant')}</div>
+      <div className="small muted">{t('Optional (Run Faster): other limits, racial qualities included at no quality karma; some cost extra karma.')}</div>
+      <div className="cg-meta-grid">
+        {card(null)}
+        {list.map((mv) => card(mv))}
+      </div>
+    </>
   );
 }
 

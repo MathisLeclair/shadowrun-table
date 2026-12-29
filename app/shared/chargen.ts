@@ -25,6 +25,8 @@ import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillKey } f
 import { spellInfo, powerInfo } from './advancement.ts';
 import { bonusFromEffects } from './modifiers.ts';
 import { canHostWare, wareCapacity, canHoldGear, holdsDevice, isDeviceGear } from './implants.ts';
+import { metavariantOf } from './metavariants.ts';
+import type { MetavariantDef } from './metavariants.ts';
 import type { AttrKeyish, MetatypeDef, SkillDef } from './sr5.ts';
 import type {
   Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, CatalogBonus, CatalogFile, CatalogItem,
@@ -310,6 +312,24 @@ export const METATYPE_TRAITS: Record<string, string[]> = {
 };
 const LIFESTYLE_MULT: Record<string, number> = { Nain: 1.2, Troll: 2 };
 
+/**
+ * Racial traits written as text qualities for this draft: the metatype's, or for a metavariant its vision, toxin
+ * resistance and the parent's reach / lifestyle traits (its other qualities come from the catalog: see toActor).
+ * Metavariants keep the parent's lifestyle cost and troll reach (Chummer bonus lifestylecost / reach).
+ */
+export function metaTraits(data: Pick<DraftData, 'metatype' | 'metavariant'>): string[] {
+  const mv = draftMetavariant(data);
+  if (!mv) return METATYPE_TRAITS[data.metatype] || [];
+  const out: string[] = [];
+  if (mv.vision.lowLight) out.push(tk('Low-Light Vision'));
+  if (mv.vision.thermo) out.push(tk('Thermographic Vision'));
+  if (mv.toxinResist) out.push(tk('Toxin and pathogen resistance (+2 dice)'));
+  if (mv.metatype === 'Troll') out.push(tk('Reach +1'));
+  if (mv.metatype === 'Nain') out.push(tk('Lifestyle +20%'));
+  if (mv.metatype === 'Troll') out.push(tk('Lifestyle +100%'));
+  return out;
+}
+
 export const ATTRIBUTE_POINTS: Record<string, number> = { A: 24, B: 20, C: 16, D: 14, E: 12 };
 export const SKILL_POINTS: Record<string, [number, number]> = { A: [46, 10], B: [36, 5], C: [28, 2], D: [22, 0], E: [18, 0] };
 export const RESOURCES: Record<string, number> = { A: 450000, B: 275000, C: 140000, D: 50000, E: 6000 };
@@ -494,6 +514,8 @@ export function normalizeDraft(raw: unknown): DraftData {
     },
     priorities: Object.fromEntries(COLUMNS.map((k) => [k, letter(p[k])])) as Record<PriorityColumn, PriorityLetter>,
     metatype: METATYPE_IDS.includes(d.metatype) ? d.metatype : 'Humain', // stored value, French for save compatibility
+    // Run Faster metavariant of that metatype (English id, shared/metavariants.ts), '' = none.
+    metavariant: metavariantOf(METATYPE_IDS.includes(d.metatype) ? d.metatype : 'Humain', d.metavariant)?.id || '',
     attributes: {},
     attrKarma: {},
     magic: {
@@ -677,12 +699,33 @@ function qualityChoice(data: DraftData, ctx: ChargenCtx, re: RegExp): string | n
   return q ? q.choice || '' : null;
 }
 
+/** The draft's metavariant (Run Faster), or null. */
+export const draftMetavariant = (data: Pick<DraftData, 'metatype' | 'metavariant'>): MetavariantDef | null => metavariantOf(data.metatype, data.metavariant);
+/** Metatype (or metavariant) minimum / natural maximum of a core attribute or Edge. */
+export function metaMin(data: Pick<DraftData, 'metatype' | 'metavariant'>, key: MetaAttrKey): number {
+  return draftMetavariant(data)?.min[key] ?? METATYPE_MIN[data.metatype || 'Humain']?.[key] ?? 1;
+}
+export function metaMax(data: Pick<DraftData, 'metatype' | 'metavariant'>, key: MetaAttrKey): number {
+  return draftMetavariant(data)?.max[key] ?? METATYPES[data.metatype || 'Humain']?.max?.[key] ?? 6;
+}
+/**
+ * Special attribute points of the draft's metatype / metavariant at its Metatype priority, and the metavariant's extra
+ * karma (Chummer priorities.xml). points undefined = not available at that priority.
+ */
+export function metaPriority(data: Pick<DraftData, 'metatype' | 'metavariant'>, letter: string): { points: number | undefined; karma: number } {
+  const mv = draftMetavariant(data);
+  if (mv) {
+    const row = mv.priority[letter as Letter];
+    return { points: row?.[0], karma: row?.[1] ?? 0 };
+  }
+  return { points: METATYPE_PRIORITY[letter]?.[data.metatype], karma: 0 };
+}
+
 /** Natural limits of an attribute for this draft: { min, max }. */
 export function attrLimits(data: DraftData, ctx: ChargenCtx, key: AttrKeyish): { min: number; max: number } {
-  const meta = data.metatype || 'Humain'; // stored metatype value (French)
   if (key === 'MAG' || key === 'RES') return { min: 0, max: 6 + (qualityChoice(data, ctx, /^Exceptional Attribute$/) === key ? 1 : 0) };
-  const min = METATYPE_MIN[meta]?.[key as MetaAttrKey] ?? 1;
-  let max = METATYPES[meta]?.max?.[key as MetaAttrKey] ?? 6;
+  const min = metaMin(data, key as MetaAttrKey);
+  let max = metaMax(data, key as MetaAttrKey);
 
   if (key === 'EDG' && hasQualityEn(data, ctx, /^Lucky$/)) max += 1;
   const exc = qualityChoice(data, ctx, /^Exceptional Attribute$/);
@@ -734,10 +777,14 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
 
   // ---- Metatype
   const metaRow = METATYPE_PRIORITY[P.metatype] || null;
+  const variant = draftMetavariant(data);
+  const metaPick = metaRow ? metaPriority(data, P.metatype) : { points: 0, karma: 0 };
   // undefined when the metatype is not available at that priority (an error below; the point checks then pass)
-  const specialPoints = (metaRow ? metaRow[data.metatype] : 0) as number;
-  if (metaRow && metaRow[data.metatype] === undefined) {
-    err('metatype', tk('{meta} is not available at Metatype priority {letter}.'), { meta: { t: data.metatype }, letter: P.metatype });
+  const specialPoints = metaPick.points as number;
+  // Extra karma of a metavariant at that priority (Run Faster; Chummer: negative = karma gained).
+  const metavariantKarma = metaRow && metaPick.points !== undefined ? metaPick.karma : 0;
+  if (metaRow && metaPick.points === undefined) {
+    err('metatype', tk('{meta} is not available at Metatype priority {letter}.'), { meta: { t: variant ? variant.label : data.metatype }, letter: P.metatype });
   }
 
   // ---- Magic
@@ -788,7 +835,7 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
   const attrPoints = ATTRIBUTE_POINTS[P.attributes] || 0;
   if (attrPointsSpent > attrPoints) err('attributes', tk('Attribute points: {spent} spent out of {total} available.'), { spent: attrPointsSpent, total: attrPoints });
   if (specialSpent > specialPoints) err('attributes', tk('Special attribute points: {spent} spent out of {total} available.'), { spent: specialSpent, total: specialPoints });
-  const atMax = CORE_ATTRS.filter((k) => attrs[k].value >= METATYPES[data.metatype].max[k as MetaAttrKey] && attrs[k].value >= attrs[k].max);
+  const atMax = CORE_ATTRS.filter((k) => attrs[k].value >= metaMax(data, k as MetaAttrKey) && attrs[k].value >= attrs[k].max);
   if (atMax.length > 1) err('attributes', tk('Only one physical or mental attribute may be at its natural maximum ({attrs}).'), { attrs: atMax.map(A) });
   if (P.attributes && attrPointsSpent < attrPoints) {
     const n = attrPoints - attrPointsSpent;
@@ -1227,6 +1274,7 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     powerPoints: mtype === 'mystic' ? data.magic.ppKarma * 5 : 0,
     contacts: contactOverflow,
     nuyen: data.karmaToNuyen,
+    metavariant: metavariantKarma,
   };
   const karmaSpent = Object.values(karmaParts).reduce((a, b) => a + b, 0);
   const karmaLeft = karmaTotal - karmaSpent;
@@ -1388,6 +1436,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     type,
     name,
     metatype: data.metatype,
+    ...(data.metavariant ? { metavariant: data.metavariant } : {}),
     concept: c.concept,
     color: c.color || (type === 'pc' ? '#3fd6d0' : '#e05c5c'),
     attributes: { BOD: f.BOD, AGI: f.AGI, REA: f.REA, STR: f.STR, WIL: f.WIL, LOG: f.LOG, INT: f.INT, CHA: f.CHA, EDG: f.EDG, ESS: 6 },
@@ -1422,7 +1471,8 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   if (c.background) actor.bio = c.background;
   if (opts.player || c.player) actor.player = (opts.player || c.player).slice(0, 80);
   if (type === 'npc') actor.npc = { professionalRating: 0, grunt: false, tactics: '', loot: '' };
-  const vis = METATYPES[data.metatype]?.vision || {};
+  const variant = draftMetavariant(data);
+  const vis = variant ? variant.vision : METATYPES[data.metatype]?.vision || {};
   actor.vision = {};
   if (vis.lowLight) actor.vision.lowLight = true;
   if (vis.thermo) actor.vision.thermo = true;
@@ -1464,7 +1514,17 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (data.magic.mentor) bits.push(tr(tk('Mentor: {name}'), { name: data.magic.mentor }));
     actor.qualities.push({ id: makeId('q'), name: mq, karma: 0, positive: true, notes: [tr(tk('Magic/Resonance priority')), ...bits].join(' — ') });
   }
-  for (const t of METATYPE_TRAITS[data.metatype] || []) actor.qualities.push({ id: makeId('q'), name: t, karma: 0, positive: true, notes: tr(tk('Racial trait ({meta})'), { meta: { t: data.metatype } }) });
+  const racial = tr(tk('Racial trait ({meta})'), { meta: { t: variant ? variant.label : data.metatype } });
+  for (const t of metaTraits(data)) actor.qualities.push({ id: makeId('q'), name: t, karma: 0, positive: true, notes: racial });
+  // Metavariant qualities (Run Faster): catalog qualities at 0 karma, with their effects.
+  for (const vq of variant?.qualities || []) {
+    const info = qualityData(ctx, { catalogId: vq.catalogId });
+    const level = vq.level || 1;
+    const row: Quality = { id: makeId('q'), name: (info?.en || vq.name) + (level > 1 ? ` (${level})` : ''), karma: 0, positive: vq.positive, catalogId: vq.catalogId, notes: [vq.choice ? tr(vq.choice) : '', racial].filter(Boolean).join(' — ') };
+    const qb = applyBonusPure(actor, bonusFromEffects(info?.item?.effects, row), level, rules);
+    if (qb) row.bonus = qb;
+    actor.qualities.push(row);
+  }
   for (const q of result.qualities) {
     const notes: string[] = [];
     if (q.choice) {
@@ -1479,7 +1539,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (qb) row.bonus = qb;
     actor.qualities.push(row);
   }
-  if (data.metatype === 'Troll') actor.armor.push({ id: makeId('arm'), name: tk('Dermal armor (troll)'), rating: 1, equipped: true, stack: true, notes: tr(tk('Racial trait')) });
+  if (data.metatype === 'Troll' && !variant) actor.armor.push({ id: makeId('arm'), name: tk('Dermal armor (troll)'), rating: 1, equipped: true, stack: true, notes: tr(tk('Racial trait')) });
 
   for (const s of result.spells) {
     const { item, catalogId, name: sname, ...rest } = s;
@@ -1660,12 +1720,12 @@ export function draftHeadline(data: unknown) {
   const d = normalizeDraft(data);
   const p = d.priorities;
   const letters = COLUMNS.map((k) => p[k] || '·').join('');
-  const bits: string[] = [d.metatype];
+  const bits: string[] = [d.metavariant || d.metatype];
   if (d.magic.type !== 'none') bits.push(MAGIC_TYPES[d.magic.type].label);
   if (d.concept.concept) bits.push(d.concept.concept);
   const own = (d.concept.alias || d.concept.name || '').trim();
   return {
     name: own || tk('Unnamed'), unnamed: !own, letters, text: bits.join(' · '),
-    metatype: d.metatype, magicType: d.magic.type, concept: d.concept.concept,
+    metatype: d.metatype, metavariant: d.metavariant, magicType: d.magic.type, concept: d.concept.concept,
   };
 }

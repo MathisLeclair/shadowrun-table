@@ -5,7 +5,7 @@ import { Panel, Stat, Markdown } from '../../lib/ui.tsx';
 import { derive } from '/shared/sr5.ts';
 import { buildActor, STEPS, COLUMNS, COLUMN_LABELS, MAGIC_TYPES } from '/shared/chargen.ts';
 import StatBlock from '../combat/StatBlock.tsx';
-import { t, tn, tk, fmtNumber, metatypeLabel, itemName, getLang } from '../../lib/i18n.ts';
+import { t, tn, tk, fmtNumber, metatypeLabel, itemName, getLang, metaLabel } from '../../lib/i18n.ts';
 import { nuyen, issueText } from './common.tsx';
 import type { Actor, DraftData, PriorityColumn } from '../../../shared/types.ts';
 import type { ChargenIssue, ChargenResult, RulesCtx } from './types.ts';
@@ -23,6 +23,7 @@ const KARMA_LABELS: Record<string, string> = {
   powerPoints: tk('Power Points'),
   contacts: tk('Contacts'),
   nuyen: tk('Converted to nuyen'),
+  metavariant: tk('Metavariant'),
 };
 
 interface ValidationReportProps {
@@ -118,7 +119,7 @@ export default function DraftSummary({ data, result, rc, onJump, showBackground 
             ))}
           </div>
           <div className="small muted" style={{ marginTop: '8px' }}>
-            {metatypeLabel(data.metatype)} · {t(MAGIC_TYPES[data.magic.type].label)}
+            {metaLabel(data.metatype, data.metavariant)} · {t(MAGIC_TYPES[data.magic.type].label)}
           </div>
         </Panel>
         <Panel title={t('Karma')}>
@@ -138,7 +139,7 @@ export default function DraftSummary({ data, result, rc, onJump, showBackground 
               .map(([k, v]) => (
                 <div key={k} className="spread row">
                   <span>{t(KARMA_LABELS[k])}</span>
-                  <span className="mono magenta">−{v}</span>
+                  {v > 0 ? <span className="mono magenta">−{v}</span> : <span className="mono green">+{-v}</span>}
                 </div>
               ))}
             <div className={'spread row cg-money-total' + (r.karma.left < 0 ? ' red' : '')}>
