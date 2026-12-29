@@ -6,7 +6,9 @@ import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { magicLoss, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
-import { upgradePreview, msgText } from './upgrades.ts';
+import { upgradePreview, implantPreview, msgText } from './upgrades.ts';
+import { isDeviceGear } from '/shared/implants.ts';
+import { itemLabel } from '../sheet/common.tsx';
 import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey, currentStore, selectedStoreId, isStreet } from './common.tsx';
 import { needsAvailTest, matchAvailTests, overpaySurcharge, applyDiscounts } from './rules.ts';
 import { liveTests, AvailCartRow, type LiveAvailTest } from './avail.tsx';
@@ -27,6 +29,7 @@ export function pricedCart(lines: CartLine[], catalog: ShopCatalog | null, game:
   const shop: Partial<ShopStore> = currentStore(game) || {};
   const isGM = game.me.role === 'gm';
   const sim = new Map<string, OwnedItem>();
+  const implantSim = new Map<string, OwnedItem>();
   return lines.map((l): PricedLine => {
     let entry: ShopEntry | null = null;
     if (l.ref.startsWith('special:')) {
@@ -41,8 +44,14 @@ export function pricedCart(lines: CartLine[], catalog: ShopCatalog | null, game:
       if (st.ok && pv.problem) st = { ok: false, reason: msgText(pv.problem), approval: false };
       return { line: l, entry, q, st, pv, total: pv.unitCost };
     }
-    const q = priceEntry(entry, { rating: l.rating, grade: l.grade, price: l.price }, shop);
-    const st = buyStatus(shop, entry, q, isGM);
+    // Into one of the actor's implants: the host's grade, no Essence (subsystem), capacity / one device each.
+    const implant = l.target?.itemId ? implantPreview(entry, actor, catalog, { targetId: l.target.itemId, rating: l.rating }, implantSim) : undefined;
+    const hostGrade = implant?.host && entry.file === 'cyberware' ? String(implant.host.grade || 'standard') : null;
+    let q = priceEntry(entry, { rating: l.rating, grade: hostGrade || l.grade, price: l.price }, shop);
+    if (implant?.host && entry.file === 'cyberware') q = { ...q, essence: 0 };
+    let st = buyStatus(shop, entry, q, isGM);
+    if (st.ok && implant?.problem) st = { ok: false, reason: msgText(implant.problem), approval: false };
+    if (implant) return { line: l, entry, q, st, implant, total: q.unitCost * l.qty };
     const stockOut = !!entry.special && entry.special.stock !== null && entry.special.stock !== undefined && entry.special.stock < l.qty;
     return { line: l, entry, q, st, stockOut, total: q.unitCost * l.qty };
   });
@@ -165,6 +174,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                         {p.pv.mount ? ` [${t(MOUNTS[p.pv.mount] || p.pv.mount)}]` : ''}
                       </span>
                     ) : null}
+                    {p.implant?.host ? <span className="cyan">{t('in {name}', { name: itemLabel(p.implant.host) })}{p.implant.need ? ` (${t('capacity {n}', { n: p.implant.need })})` : ''}</span> : null}
                     {p.pv?.monthlyDelta ? <span>{t('{delta}/month', { delta: `${p.pv.monthlyDelta > 0 ? '+' : '−'}${nuyen(Math.abs(p.pv.monthlyDelta))}` })}</span> : null}
                     {p.line.lifestyleName ? <span>« {p.line.lifestyleName} »</span> : null}
                     {p.missing && <span className="red">{t('Item removed from the catalog')}</span>}
@@ -173,7 +183,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                     {p.st?.ok && p.st.approval && <span className="amber">{t('GM approval')}</span>}
                   </div>
                 </div>
-                {p.pv ? null : p.entry?.file !== 'lifestyles' ? (
+                {p.pv || (p.implant?.host && (p.entry?.file === 'cyberware' || isDeviceGear(p.entry?.item))) ? null : p.entry?.file !== 'lifestyles' ? (
                   <NumberInput small value={p.line.qty} min={1} max={999} onChange={(v) => update(i, { qty: v })} />
                 ) : (
                   <span className="small muted">{t('{n} months', { n: p.line.qty })}</span>

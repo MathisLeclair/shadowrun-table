@@ -808,5 +808,9 @@
   "{item} is forbidden: no one will take the risk": "{item} est interdit : personne ne prendra le risque",
   "The street cannot be removed": "La rue ne peut pas être supprimée",
   "Deals belong to a shop: create or pick one": "Les offres appartiennent à une boutique : créez-en ou choisissez-en une",
-  "Bundles belong to a shop: create or pick one": "Les lots appartiennent à une boutique : créez-en ou choisissez-en une"
+  "Bundles belong to a shop: create or pick one": "Les lots appartiennent à une boutique : créez-en ou choisissez-en une",
+  "capacity {n}": "capacité {n}",
+  "Carried (not implanted)": "Porté (non implanté)",
+  "{host} already holds a device.": "{host} contient déjà un appareil.",
+  "{item} cannot go into {host}": "{item} ne peut pas aller dans {host}"
 }

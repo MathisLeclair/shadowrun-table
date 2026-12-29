@@ -14,6 +14,7 @@ import {
   AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge, applyDiscounts,
 } from '../../client/modules/shop/rules.ts';
 import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
+import { canHostWare, canHoldGear, isDeviceGear, wareCapacity } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
 import { HOME_LAYOUTS, homeLayout, homeMoveCost } from '../../shared/home.ts';
@@ -60,7 +61,7 @@ interface CartLine {
   grade?: string;
   price?: number;
   setMatrix?: boolean;
-  /** Upgrades: weapon / armor / vehicle / lifestyle id. */
+  /** Upgrades: weapon / armor / vehicle / lifestyle id. Cyberware / gear: the owned implant it goes into (shared/implants.ts). */
   target?: { itemId?: string };
   targetId?: string;
   /** Accessories. */
@@ -422,6 +423,35 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
     return line;
   }
   const ware = file === 'cyberware' || file === 'bioware';
+  const into = implantTarget(ctx, actor, file, item, raw);
+  if (into) {
+    // In an implant the character has: a subsystem takes its grade and capacity (no Essence); a device goes alone.
+    const q = quote(item, { rating: raw.rating, grade: ware ? into.host.grade || 'standard' : undefined, markup: store.markup, price: raw.price });
+    const line: OrderLine = {
+      ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: ware || isDeviceGear(item) ? 1 : qty,
+      rating: q.rating, grade: ware ? q.grade || 'standard' : null, unitCost: q.unitCost, availValue: q.availValue, legality: q.legality,
+      essence: ware ? 0 : undefined, variablePrice: item.costRange ? true : undefined, target: { list: 'augmentations', itemId: into.host.id, name: into.host.name },
+    };
+    if (ware) {
+      const need = wareCapacity(evalFormula, item, q.rating);
+      const key = `cap:${into.host.id}`;
+      if (!sim.has(key)) {
+        const used = (actor.augmentations || []).filter((a: Loose) => a?.parentId === into.host.id).reduce((n: number, a: Loose) => n + wareCapacity(evalFormula, catalogOf(a)?.item, a.rating), 0);
+        sim.set(key, { used });
+      }
+      const cap = wareCapacity(evalFormula, into.cat, into.host.rating);
+      const slot = sim.get(key)!;
+      if (slot.used + need > cap) ctx.fail('Not enough capacity in {host}: {need} needed, {free} free.', { host: into.host.name, need, free: Math.max(0, cap - slot.used) });
+      slot.used += need;
+      line.capacity = need;
+    } else if (isDeviceGear(item)) {
+      const key = `dev:${into.host.id}`;
+      const held = sim.has(key) || (actor.gear || []).some((g: Loose) => g?.implantId === into.host.id && isDeviceGear(catalogOf(g)?.item));
+      if (held) ctx.fail('{host} already holds a device.', { host: into.host.name });
+      sim.set(key, {});
+    }
+    return line;
+  }
   if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: itemName(item) });
   const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : store.markup, price: raw.price });
   const line: OrderLine = {
@@ -436,6 +466,22 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
     if (raw.primary) line.primary = true;
   }
   return line;
+}
+
+/**
+ * Implant a cyberware / gear line goes into (cart line `target.itemId` = an augmentation of the character): a subsystem in
+ * its host (cybereye enhancement in cybereyes, cyberdeck implant in a cyberarm), a device in its housing (the cyberdeck in
+ * a cyberdeck implant). null = bought on its own.
+ */
+function implantTarget(ctx: ActionContext, actor: ShopActor, file: string, item: Cat, raw: CartLine): { host: Loose; cat: Cat | null } | null {
+  if (file !== 'cyberware' && file !== 'gear') return null;
+  const id = str(raw?.target?.itemId ?? raw?.targetId, 80);
+  if (!id) return null;
+  const host: Loose | undefined = (Array.isArray(actor.augmentations) ? actor.augmentations : []).find((a: Loose) => a && a.id === id);
+  if (!host) return ctx.fail('Target item not found');
+  const cat = catalogOf(host)?.item || null;
+  if (file === 'cyberware' ? !canHostWare(cat, item) : !canHoldGear(cat, item)) ctx.fail('{item} cannot go into {host}', { item: itemName(item), host: host.name });
+  return { host, cat };
 }
 
 /** Resolve all lines of a cart (upgrade lines are checked together against the same simulated targets). */
@@ -732,15 +778,19 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
       actor.armor.push(a);
     }
   } else if (list === 'augmentations') {
+    // Subsystem of an implant the character has (its capacity, no Essence: resolveLine checked the fit).
+    const host = line.target?.list === 'augmentations' ? (actor.augmentations || []).find((a: Loose) => a?.id === line.target!.itemId) : undefined;
+    if (line.target?.list === 'augmentations' && !host) return ctx.fail('Target item not found');
     for (let i = 0; i < line.qty; i++) {
       const aug: Loose = {
         id: ctx.uid('aug'),
         name: line.name,
         kind: st.kind || (line.file === 'bioware' ? 'bioware' : 'cyberware'),
         grade: line.grade || 'standard',
-        essence: line.essence || 0,
+        essence: host ? 0 : line.essence || 0,
         ...base,
       };
+      if (host) aug.parentId = host.id;
       if (line.rating) aug.rating = line.rating;
       // Essence loss (and Magic/Resonance loss for awakened/emerged characters).
       if (aug.essence > 0) {
@@ -775,7 +825,10 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
     const units = line.qty * per;
     const unitPaid = paid !== undefined ? Math.round((paid / per) * 100) / 100 : undefined;
     const isDevice = DEVICE_GEAR.has(item.category) || line.setMatrix;
-    const same = !isDevice && actor.gear.find((g: Loose) => (line.catalogId ? g.catalogId === line.catalogId : !g.catalogId && g.name === line.name) && (g.rating ?? null) === (line.rating ?? null));
+    // Held by an implant of the character (the cyberdeck in its cyberdeck implant…).
+    const holder = line.target?.list === 'augmentations' ? (actor.augmentations || []).find((a: Loose) => a?.id === line.target!.itemId) : undefined;
+    if (line.target?.list === 'augmentations' && !holder) return ctx.fail('Target item not found');
+    const same = !isDevice && !holder && actor.gear.find((g: Loose) => !g.implantId && (line.catalogId ? g.catalogId === line.catalogId : !g.catalogId && g.name === line.name) && (g.rating ?? null) === (line.rating ?? null));
     let gearItem: Loose;
     if (same) {
       const oldQty = Number(same.qty) || 0;
@@ -787,6 +840,7 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
       gearItem = { id: ctx.uid('gear'), name: line.name, category: line.category || '', qty: units, ...base };
       if (unitPaid !== undefined) gearItem.paid = unitPaid;
       if (line.rating) gearItem.rating = line.rating;
+      if (holder) gearItem.implantId = holder.id;
       if (item.category === 'Foci') gearItem.bonded = false; // to bond with karma (47-magic / training, SR5 p. 318)
       actor.gear.push(gearItem);
     }

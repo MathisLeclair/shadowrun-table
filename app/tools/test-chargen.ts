@@ -414,6 +414,38 @@ function subsystemTests() {
   const lone = clone(legal);
   lone.gear = [...lone.gear, sub('g-ll', 'Low-Light Vision')];
   ok(compute(lone, ctx).gearLines.find((l) => l.row.id === 'g-ll')?.essence === 0.1, 'on its own: Essence 0.1');
+
+  // A cyberdeck in a cyberarm (SR5 p. 452-456): the deck implant in the arm's capacity, the deck in the implant, programs.
+  const arm = { id: 'g-arm', ref: id('cyberware', 'Obvious Full Arm'), file: 'cyberware', qty: 1, grade: 'standard' };
+  const deckImp = sub('g-dimp', 'Cyberdeck', 'g-arm');
+  const deck = (rowId: string, target?: string) => ({ id: rowId, ref: id('gear', 'Fuchi Cyber-N'), file: 'gear', qty: 1, ...(target ? { target } : {}) });
+  const prog = { id: 'g-prog', ref: id('programs', 'Browse'), file: 'programs', qty: 1 };
+  const dk = clone(legal);
+  dk.gear = [d.gear[0], arm, deckImp, deck('g-deck', 'g-dimp'), prog];
+  const rd = compute(dk, ctx);
+  const dl = rd.gearLines.find((l) => l.row.id === 'g-deck')!;
+  const il = rd.gearLines.find((l) => l.row.id === 'g-dimp')!;
+  ok(rd.ok, `cyberarm + cyberdeck implant + deck + program: ${rd.errors.map((e) => e.text).join(' | ')}`);
+  ok(il.essence === 0 && il.capacity === 4 && il.target?.rowId === 'g-arm', 'deck implant: in the arm, capacity 4, no Essence');
+  ok(dl.target?.rowId === 'g-dimp' && dl.essence === 0 && dl.total === 5000, 'deck: in its implant, its own price');
+  ok(Math.abs(compute({ ...clone(legal), gear: [d.gear[0]] }, ctx).essence - rd.essence - 1) < 1e-6, 'only the arm costs Essence');
+  ok(!rd.warnings.some((w) => /no device inside/.test(w.text)), 'no « empty implant » warning');
+  const ba = buildActor(dk, ctx, {}).actor;
+  const armAug = ba.augmentations.find((a) => a.catalogId === id('cyberware', 'Obvious Full Arm'))!;
+  const impAug = ba.augmentations.find((a) => a.catalogId === id('cyberware', 'Cyberdeck'))!;
+  const deckGear = ba.gear.find((g) => g.catalogId === id('gear', 'Fuchi Cyber-N'))!;
+  ok(impAug.parentId === armAug.id && impAug.essence === 0, 'built: deck implant under the arm');
+  ok(deckGear.implantId === impAug.id, 'built: the deck is in its implant (implantId)');
+  ok(ba.matrix?.gearId === deckGear.id && (ba.matrix?.programs || []).length === 1, `built: the implanted deck is the Matrix device, with the program (${JSON.stringify(ba.matrix)})`);
+  const empty = clone(legal);
+  empty.gear = [d.gear[0], arm, deckImp, deck('g-deck')];
+  ok(compute(empty, ctx).warnings.some((w) => /no device inside/.test(w.text)), 'deck implant without a deck inside: warning');
+  const two = clone(legal);
+  two.gear = [d.gear[0], arm, deckImp, deck('g-deck', 'g-dimp'), deck('g-deck2', 'g-dimp')];
+  ok(hasError(two, /already holds a device/), 'two decks in one implant: error');
+  const wrong = clone(legal);
+  wrong.gear = [d.gear[0], arm, deck('g-deck', 'g-arm')];
+  ok(hasError(wrong, /its implant is no longer in the purchases/), 'a deck straight in the arm: refused (it needs a deck implant)');
 }
 
 // Quality tags (catalog stats.tags, tools/lib/quality-tags.ts) and the books list of the qualities step

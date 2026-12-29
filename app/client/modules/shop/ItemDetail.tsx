@@ -6,7 +6,9 @@ import { toast } from '../../lib/ui-store.ts';
 import { t, tk, attrShort, skillLabel, fmtNumber } from '../../lib/i18n.ts';
 import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
-import { targetsFor, upgradePreview, msgText } from './upgrades.ts';
+import { targetsFor, upgradePreview, implantPreview, msgText } from './upgrades.ts';
+import { isDeviceGear } from '/shared/implants.ts';
+import { itemLabel } from '../sheet/common.tsx';
 import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
 import type { ReactNode } from 'react';
 import type { Actor, GameView, ShopStore } from '../../../shared/types.ts';
@@ -176,6 +178,10 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const [lsName, setLsName] = useState('');
   const [primary, setPrimary] = useState(false);
   const [account, setAccount] = useAccount(actor);
+  // Into one of the character's implants (a cybereye enhancement in the cybereyes, the cyberdeck in its implant…).
+  const hostsOf = implantPreview(entry, actor, catalog).hosts;
+  const autoHost = (entry.file === 'cyberware' || isDeviceGear(item)) && hostsOf[0] ? hostsOf[0].id : '';
+  const [implantId, setImplantId] = useState<string>(autoHost);
 
   useEffect(() => {
     setRating(item?.rating?.min ?? null);
@@ -186,17 +192,25 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
     setMount(presetMount ?? null);
     setLsName('');
     setPrimary(false);
+    setImplantId(autoHost);
   }, [entry.ref]);
+  useEffect(() => {
+    if (implantId && !hostsOf.some((x) => x.id === implantId)) setImplantId(autoHost);
+  }, [actor?.id, hostsOf.length]);
   // Keep a valid target when the actor or the section changes.
   useEffect(() => {
     if (upgrade && !targets.some((x) => x.id === targetId)) setTargetId(targets[0]?.id || '');
   }, [upgrade, actor?.id, targets.length, entry.file]);
 
-  const opts = { rating: rated ? rating : item?.rating?.min, grade: ware ? grade : undefined, price: item?.costRange ? price : undefined };
+  const ip = implantId ? implantPreview(entry, actor, catalog, { targetId: implantId, rating: rated ? rating : item?.rating?.min }) : null;
+  const inHost = !!ip?.host && entry.file === 'cyberware'; // subsystem: the host's grade, no Essence
+  const single = upgrade || inHost || (!!ip?.host && isDeviceGear(item));
+  const opts = { rating: rated ? rating : item?.rating?.min, grade: ware ? (inHost ? String(ip!.host!.grade || 'standard') : grade) : undefined, price: item?.costRange ? price : undefined };
   const pv = upgrade ? upgradePreview(entry, actor, catalog, shop, { targetId, mount: mount ?? undefined, rating: opts.rating }) : null;
-  const q: PriceQuote = pv ? { ...pv.q, unitCost: pv.unitCost } : priceEntry(entry, opts, shop);
+  const q0: PriceQuote = pv ? { ...pv.q, unitCost: pv.unitCost } : priceEntry(entry, opts, shop);
+  const q: PriceQuote = inHost ? { ...q0, essence: 0 } : q0;
   const status = buyStatus(shop, entry, q, isGM);
-  const total = q.unitCost * (upgrade ? 1 : qty);
+  const total = q.unitCost * (single ? 1 : qty);
   // Vehicle mods rated by the vehicle (Body / Seats): the slider stops at the target's value.
   const maxR = rated && item?.rating ? Math.max(item.rating.min, Math.min(item.rating.max, pv?.maxRating ?? item.rating.max)) : 0;
   const rows = statRows(entry.file, item, sp?.stats || item?.stats, q);
@@ -204,7 +218,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
 
   // Essence / Magic impact for 'ware.
   let essInfo: { essBefore: number; essAfter: number; cost: number; loss: number; awakened: 'MAG' | 'RES' | null; fatal: boolean } | null = null;
-  if (ware && actor) {
+  if (ware && actor && !inHost) {
     const essBefore = Number(actor.attributes?.ESS ?? 6);
     const cost = Math.round((q.essence || 0) * qty * 1000) / 1000;
     const essAfter = Math.round((essBefore - cost) * 1000) / 1000;
@@ -216,7 +230,11 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const line = (): CartLine => {
     const l: CartLine = { ref: entry.ref, qty, name: entry.name };
     if (!sp && item?.rating) l.rating = rated ? rating : item.rating.min;
-    if (!sp && ware && grade) l.grade = grade;
+    if (!sp && ware && opts.grade) l.grade = opts.grade;
+    if (ip?.host) {
+      l.target = { itemId: ip.host.id };
+      if (single) l.qty = 1;
+    }
     if (!sp && item?.costRange) l.price = price;
     if (isDevice && setMatrix) l.setMatrix = true;
     if (upgrade) {
@@ -327,7 +345,22 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
           </Field>
         )}
         {!sp && item?.rating && !rated && <div className="small muted">{t('Rating {n}', { n: item.rating.min })}</div>}
-        {grades.length > 1 && (
+        {hostsOf.length > 0 ? (
+          <Field label={t('Installed in')}>
+            <Select
+              value={implantId}
+              onChange={setImplantId}
+              options={[
+                ...hostsOf.map((x) => ({ value: x.id, label: x.rating ? `${itemLabel(x)} (${t('Rating {n}', { n: x.rating })})` : itemLabel(x) })),
+                { value: '', label: entry.file === 'cyberware' ? t('On its own (Essence)') : t('Carried (not implanted)') },
+              ]}
+            />
+          </Field>
+        ) : null}
+        {inHost && ip?.need !== undefined && (
+          <div className="small muted">{t('Capacity {need} ({free} free)', { need: fmtNumber(ip.need), free: fmtNumber(ip.free ?? 0) })}</div>
+        )}
+        {grades.length > 1 && !inHost && (
           <Field label={t('Grade')}>
             <Select
               value={grade}
@@ -393,7 +426,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
           </Field>
         )}
         {entry.file === 'lifestyles' && (actor?.lifestyles || []).length > 0 && <Toggle value={primary} onChange={setPrimary} label={t('Primary lifestyle')} />}
-        {upgrade ? null : entry.file !== 'lifestyles' ? (
+        {single ? null : entry.file !== 'lifestyles' ? (
           <Field label={t('Quantity')}>
             <NumberInput value={qty} min={1} max={sp && sp.stock !== null && sp.stock !== undefined ? Math.max(1, sp.stock) : 99} onChange={setQty} />
           </Field>
@@ -433,21 +466,22 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
       </div>
 
       {upgrade && status.ok && pv?.problem && !pv.missingTarget && <div className="shop-blocked">{msgText(pv.problem)}</div>}
+      {status.ok && ip?.problem && <div className="shop-blocked">{msgText(ip.problem)}</div>}
       {!status.ok && <div className="shop-blocked">{status.closed ? closedText(shop) : t('Unavailable: {reason}', { reason: status.reason })}</div>}
       {status.ok && status.approval && <div className="shop-approval">{t('This purchase will be submitted to the GM before delivery.')}</div>}
       {stockOut && <div className="shop-blocked">{t('Not enough stock.')}</div>}
 
       <div className="row wrap shop-detail-actions">
-        <Button variant="primary" disabled={!status.ok || stockOut || !actor || (upgrade && !!pv?.problem)} onClick={add}>
+        <Button variant="primary" disabled={!status.ok || stockOut || !actor || ((upgrade && !!pv?.problem) || !!ip?.problem)} onClick={add}>
           {t('Add to cart')}
         </Button>
         {isGM && (
           <>
-            <Button variant="accent" disabled={busy || !actor || stockOut || (upgrade && !!pv?.problem)} onClick={gmSell} title={t('Charges the PC immediately')}>
+            <Button variant="accent" disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem)} onClick={gmSell} title={t('Charges the PC immediately')}>
               {t('Sell to the PC')}
             </Button>
             {actor && total > 0 && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
-            <Button disabled={busy || !actor || stockOut || (upgrade && !!pv?.problem)} onClick={gmGive} title={t('Free, no checks')}>
+            <Button disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem)} onClick={gmGive} title={t('Free, no checks')}>
               {t('Give')}
             </Button>
             {!sp && !upgrade && entry.file !== 'lifestyles' && !isStreet(shop) && (

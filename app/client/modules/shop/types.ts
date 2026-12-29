@@ -62,7 +62,7 @@ export interface CartLine {
   grade?: string | null;
   price?: number | null;
   setMatrix?: boolean;
-  /** Upgrades: the actor's item it goes on. */
+  /** Upgrades: the actor's item it goes on. Cyberware / gear: the actor's implant it goes into (upgrades.ts implantPreview). */
   target?: { itemId: string };
   mount?: string | null;
   lifestyleName?: string;
@@ -101,6 +101,18 @@ export interface UpgradePreview {
   monthlyCost?: number;
 }
 
+/** Cyberware / gear going into one of the actor's implants (upgrades.ts implantPreview). */
+export interface ImplantPreview {
+  /** The actor's implants that can take it (a subsystem host, a deck / commlink housing…). */
+  hosts: OwnedItem[];
+  /** The picked one (absent: bought on its own). */
+  host?: OwnedItem;
+  /** Subsystems: capacity needed and left in the host. */
+  need?: number;
+  free?: number;
+  problem?: RulesMessage;
+}
+
 /** A cart line resolved against the catalog (Cart.tsx pricedCart). */
 export interface PricedLine {
   line: CartLine;
@@ -108,6 +120,7 @@ export interface PricedLine {
   q?: PriceQuote;
   st?: BuyStatus;
   pv?: UpgradePreview;
+  implant?: ImplantPreview;
   stockOut?: boolean;
   /** Ref no longer in the catalog / specials. */
   missing?: boolean;
