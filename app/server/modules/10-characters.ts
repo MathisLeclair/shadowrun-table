@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MOUNT_SIZES, addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
+import { PLACE_ID_RE } from '../../shared/mount-places.ts';
 import { catalogVehicle, catalogWeapon } from '../lib/vehicles.ts';
 import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey, strDamageFormula } from '../../shared/sr5.ts';
 import { uid, deepClone, nuyen as fmtNuyen } from '../../shared/util.ts';
@@ -390,6 +391,7 @@ function sanitizeSub(ctx: ActionContext, sub: string, x: unknown, partial = fals
   } else if (sub === 'mods') {
     if (has('capacity')) out.capacity = realNum(x.capacity, -50, 50);
     if (has('slots')) out.slots = realNum(x.slots, -50, 99);
+    if (typeof x.place === 'string' && PLACE_ID_RE.test(x.place)) out.place = x.place; // of a weapon mount, on the 3D model
     if (has('mount')) {
       // Weapon mount of a vehicle (shared/mounts.ts).
       const m = isObj(x.mount) && MOUNT_SIZES.includes(x.mount.size) ? x.mount : null;

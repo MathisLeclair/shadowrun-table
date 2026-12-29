@@ -595,6 +595,8 @@ export interface VehicleMod extends ItemBase {
   effects?: Partial<Record<VehicleStatKey, number>>;
   /** A weapon mount (shared/mounts.ts). `manual`: can be fired by hand; `only`: the one weapon a model's special mount holds. */
   mount?: { size: MountSize; manual?: boolean; only?: string };
+  /** Where its owner put it on the 3D model: a place of the vehicle pack (shared/mount-places.ts). Unset = the first free one. */
+  place?: string;
   paid?: number | null;
 }
 
@@ -4636,6 +4638,9 @@ export interface VehicleLook {
   info?: string;
   /** Picture for the vehicle card. */
   thumb?: string;
+  /** Places of its weapon mounts (.json), and the pack's add-on parts (.json, their models beside it). Both or none. */
+  mounts?: string;
+  parts?: string;
   /** Catalogue id of the vehicle: some models serve two of them. */
   entry?: string;
   /** Its inside can be the interior map (`vehicle/interior`). */

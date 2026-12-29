@@ -2,7 +2,7 @@
 // the packs are made here, a few hundred bytes each.
 // 1) names → catalogue entry / drone / model (pure).  2) tools/vehicle-pack.ts.  3) on an isolated server: install,
 // replace, refuse, order, access per table, file addresses, what the views show (card, tokens, displays), paint, remove, restart.
-// Also pure: the description file of a model, the heading of a token.
+// Also pure: the description file of a model, the heading of a token, where weapon mounts sit and how far their guns turn.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -13,10 +13,13 @@ import { client, login, settle, startServer } from './test-client.ts';
 import { matchVehicle } from '../shared/vehicle-match.ts';
 import { checkManifest, compareVersions, modelOf, packPath, resolveModels } from '../shared/vehicle-packs.ts';
 import type { PackIssue, PackManifest, TablePacks } from '../shared/vehicle-packs.ts';
-import type { Vehicle } from '../shared/types.ts';
+import type { Vehicle, VehicleMod } from '../shared/types.ts';
 import { pathHeading, turnTowards } from '../shared/heading.ts';
 import { readCabin, seatAt } from '../shared/interiors.ts';
 import { metres, readInfo } from '../client/modules/vehicle3d/info.ts';
+import { aimGun, pieces } from '../client/modules/vehicle3d/mount-layout.ts';
+import { ARC_STEPS, hiddenGuns, placeChoices, placeMounts, readParts, readPlaces } from '../shared/mount-places.ts';
+import { newMount } from '../shared/mounts.ts';
 import { writeZipFile } from '../server/lib/zip.ts';
 import type { ZipItem } from '../server/lib/zip.ts';
 
@@ -254,6 +257,70 @@ const CABIN = {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+console.log('weapon mounts on the model');
+const N = ARC_STEPS;
+/** A truck: heavy or standard on the roof, standard on the bonnet (too close to a heavy roof gun), a hatch, and its own chin gun. */
+const PLACES = {
+  slots: [
+    { id: 'roof', name: 'Roof', dir: 'up', fits: { 'mount-standard': { pos: [0, 2, 0], feet: [{ from: [0, 2, 0], to: [0, 1.9, 0], n: [0, 1, 0] }] }, 'mount-heavy': { pos: [0, 2, 0], feet: [] }, 'mount-compact': { error: 'Only for drones' } } },
+    { id: 'hood', name: 'Bonnet', dir: 'up', node: 'lid', fits: { 'mount-standard': { pos: [0, 1, 2], feet: [], clash: ['roof/mount-heavy'] }, 'mount-heavy': { error: 'Too big for this spot' } } },
+    { id: 'hatch', name: 'Roof hatch', dir: 'up', gunner: { kind: 'hatch', free: 2 }, fits: { 'mount-standard-manual': { pos: [0, 2, -1], feet: [] }, 'mount-heavy-manual': { pos: [0, 2, -1], feet: [] }, 'mount-standard': { error: 'Wrong kind of attachment point' } } },
+  ],
+};
+{
+  const places = readPlaces(PLACES)!;
+  const mod = (id: string, size: 'standard' | 'heavy', over: Json = {}): VehicleMod => ({ ...newMount(id, { size }), ...over });
+  const manual = (id: string, size: 'standard' | 'heavy') => mod(id, size, { mount: { size, manual: true } });
+  const at = (mods: VehicleMod[], p = places) => { const m = placeMounts(mods, p); return mods.map((x) => { const y = m.get(x.id); return y ? `${y.place?.id ?? '-'}/${y.part}` : null; }); };
+  same([readPlaces(null), readPlaces({}), readPlaces({ slots: [] })], [null, null, []], 'a file of places or not');
+  same(places.map((p) => [p.id, Object.keys(p.fits), p.node]), [['roof', ['mount-standard', 'mount-heavy'], undefined], ['hood', ['mount-standard'], 'lid'], ['hatch', ['mount-standard-manual', 'mount-heavy-manual'], undefined]], 'places read');
+  const odd = readPlaces({ on: 'body', slots: [null, { id: '../x', name: 'X', dir: 'up' }, { id: 'a', name: 'A', dir: 'sideways' }, { id: 'b', name: 'B', dir: 'left', fits: { 'mount-standard': { pos: [0, 'x', 0] }, 'mount-heavy': { pos: [0, 1, 0], feet: [{ from: [0, 0], to: 1 }], arc: [1, 2] }, 'mount-standard-manual': { pos: [0, 0, 0] } } }, { id: 'b', name: 'again', dir: 'up' }] })!;
+  same([odd.map((p) => p.id), odd[0].node, odd[0].fits], [['b'], 'body', { 'mount-heavy': { pos: [0, 1, 0], feet: [] } }], 'whatever is malformed is left out');
+
+  same(at([mod('a', 'standard'), mod('b', 'standard')]), ['roof/mount-standard', 'hood/mount-standard'], 'the first free places');
+  same(at([mod('a', 'standard'), mod('b', 'heavy')]), ['roof/mount-standard', null], 'they would touch: only one is shown');
+  same(at([mod('a', 'standard', { place: 'hood' }), mod('b', 'standard')]), ['hood/mount-standard', 'roof/mount-standard'], 'the saved place first');
+  same(at([mod('a', 'standard'), mod('b', 'standard', { place: 'roof' })]), ['hood/mount-standard', 'roof/mount-standard'], 'one placed automatically makes room');
+  same(at([mod('a', 'standard', { place: 'wing' })]), ['roof/mount-standard'], 'a saved place this model does not have');
+  same(at([mod('a', 'heavy', { place: 'hood' })]), ['roof/mount-heavy'], 'a saved place it does not fit on');
+  same(at([manual('a', 'heavy'), manual('b', 'standard')]), ['hatch/mount-heavy-manual', 'roof/mount-standard'], 'hand-fired: the hatch, then shown as a remote one');
+  same(at([mod('a', 'standard', { included: true }), mod('b', 'standard')]), ['-/own', 'roof/mount-standard'], 'a mount it is sold with is part of the model');
+
+  const own = readPlaces({ slots: [{ id: 'ring', name: 'Ring', dir: 'up', own: { node: ['turret'] }, fits: { 'mount-standard': { pos: [0, 1, 0] } } }, { id: 'chin', name: 'Chin', dir: 'down', own: { node: ['mg'], mounts: 2 }, fits: { 'mount-heavy': { error: 'Too big for this spot' } } }] })!;
+  const guns = (mods: VehicleMod[]) => [at(mods, own), [...hiddenGuns(own, placeMounts(mods, own).values())]];
+  same(guns([mod('a', 'standard', { included: true })]), [['ring/own'], [['turret', false], ['mg', true]]], 'its own turret; the optional gun is hidden');
+  same(guns([mod('a', 'standard')]), [['ring/mount-standard'], [['turret', true], ['mg', true]]], 'another mount instead of the turret');
+  same(guns([mod('a', 'heavy')]), [['chin/own'], [['turret', false], ['mg', false]]], 'the optional gun for a heavy mount');
+
+  const say = (mods: VehicleMod[], id: string) => placeChoices(mods, places, id).map((c) => c.part ?? c.why ?? `by ${c.by!.id}`);
+  same(say([mod('a', 'heavy')], 'a'), ['mount-heavy', 'Too big for this spot', 'Wrong kind of attachment point'], 'why not, as the pack says');
+  same(say([mod('a', 'standard'), mod('b', 'heavy', { place: 'roof' })], 'a'), ['by roof', 'by roof', 'Wrong kind of attachment point'], 'taken, or touching another');
+  same(say([mod('a', 'heavy'), mod('b', 'standard', { place: 'hood' })], 'a').slice(0, 2), ['by hood', 'Too big for this spot'], 'taken and too small: too small');
+  same(say([mod('a', 'standard', { included: true })], 'a'), [], 'no choice for a mount of the model');
+  const many = Array.from({ length: 30 }, (_, i) => mod(`m${i}`, 'standard'));
+  const t0 = performance.now();
+  same(at(many).filter(Boolean).length, 2, 'far more mounts than places');
+  ok(performance.now() - t0 < 500, 'and quickly');
+
+  // Pieces and aiming.
+  const parts = readParts({ 'mount-standard': { gun: { pivot: [0, 0.1, 0], axis: [0, 0.1, 0], yaw: [-180, 180], pitch: [-20, 45] } }, 'mount-heavy-manual': { manual: {}, gun: { pivot: [0, 0.1, 0], axis: [0, 0, 0] } }, '../x': {}, plate: 3 });
+  same([Object.keys(parts), parts['mount-standard'].gun!.yaw, parts['mount-heavy-manual'].manual, parts.plate.gun], [['mount-standard', 'mount-heavy-manual', 'plate'], [-45, 45], true, undefined], 'parts: never more than the 90° of the rules');
+  same(pieces('mount-standard', parts['mount-standard'], places[0], places[0].fits['mount-standard']).map((x) => [x.piece, x.pos]), [['base', [0, 0, 0]], ['yaw', [0, 0.1, 0]]], 'a remote mount: base and gun');
+  same(pieces('mount-heavy-manual', parts['mount-heavy-manual'], places[2], places[2].fits['mount-heavy-manual']).map((x) => x.piece), ['hatch_frame', 'hatch_shelf', 'hatch_sleeve', 'hatch_leaf', 'hatch_leaf', 'hatch_step', 'hatch_post', 'base', 'yaw'], 'a hatch with its step');
+  const arc = Array.from({ length: N }, (_, i) => (i < 9 ? null : i === 9 ? 5 : -20)); // never to the right, 5° up at least straight ahead
+  const fit = { pos: [0, 0, 0] as [number, number, number], feet: [], arc, near: { 'roof/mount-heavy': Array.from({ length: N }, () => 10) } };
+  const gun = { part: parts['mount-standard'], fit, down: false };
+  const none = new Set<string>();
+  same(aimGun(gun, 20, -10, none, false), { yaw: 20, pitch: -10 }, 'free to aim there');
+  same(aimGun(gun, 0, 0, none, false), { yaw: 0, pitch: 5 }, 'raised over its own vehicle');
+  same(aimGun(gun, -40, 0, none, false), { yaw: 0, pitch: 5 }, 'not through its own vehicle');
+  same(aimGun(gun, 90, 90, none, false), { yaw: 45, pitch: 45 }, 'the end of its arc');
+  same(aimGun(gun, 20, 0, new Set(['roof/mount-heavy']), false), { yaw: 20, pitch: 10 }, 'above the other gun');
+  same(aimGun({ ...gun, fit: { ...fit, arc: Array(N).fill(-20) }, down: true }, 20, 30, none, false), { yaw: 20, pitch: 20 }, 'hung underneath: up and down are swapped');
+  same(aimGun({ ...gun, fit: { ...fit, arc: Array(N).fill(null) } }, 20, 30, none, false), { yaw: 0, pitch: 0 }, 'nowhere to aim');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 console.log('server');
 const PORT = Number(process.env.SR_TEST_PORT) || 3990;
 const env = { SR_DEMO_TABLE: 'demo' };
@@ -481,6 +548,27 @@ try {
     const back = await inside(gm, { cabin: false });
     same([back.interior!.cabin, back.background, back.metersPerCell, back.tokens.length], [undefined, undefined, 1, 2], 'and back to the usual plan');
     await inside(gm, { cabin: true });
+
+    // Weapon mounts: where they sit on the model.
+    const mountId = await gm.send<string>('actor/addSubItem', { actorId: pc, list: 'vehicles', itemId: vid(pc, 0), sub: 'mods', item: { name: 'Heavy mount', category: 'Weapons', mount: { size: 'heavy' }, place: '<b>' } });
+    const put = (who: typeof gm, place: unknown, over: Json = {}) => who.send('vehicle/mountPlace', { actorId: pc, vehicleId: vid(pc, 0), mountId, place, ...over }).then(() => 'ok', (e: Error) => e.message);
+    const saved = async () => { await settle(); return player.state.actors[pc].vehicles![0].mods!.find((m) => m.id === mountId)!.place; };
+    same([await saved(), await put(player, 'roof')], [undefined, 'This weapon mount cannot go there'], 'a pack without places');
+    const placesFile = (await install(await zipOf(full({ version: '1.3.0' }, { 'mounts/truck.json': '{}' })))).body.error || '';
+    ok(/does not list places/.test(placesFile), `a wrong file of places is refused: ${placesFile}`);
+    same((await install(await zipOf(full({ version: '1.3.0' }, { 'mounts/truck.json': JSON.stringify(PLACES) })))).status, 200, 'a pack with places');
+    await settle();
+    const armed = player.state.vehicleLooks!.models[player.state.vehicleLooks!.vehicles[`${pc}/${vid(pc, 0)}`]];
+    ok(/\/mounts\/truck\.json$/.test(armed.mounts || '') && /\/parts\/parts\.json$/.test(armed.parts || ''), 'the view gives the addresses of its places and parts');
+    same([await status(armed.mounts!), await status(armed.parts!)], [200, 200], 'they open');
+    same([await put(player, 'roof'), await saved()], ['ok', 'roof'], 'its player chooses');
+    same([await put(player, 'hood'), await put(player, 'nope'), await put(player, { a: 1 }), await put(player, 'roof', { mountId: 'x' }), await put(player, 'roof', { actorId: npc, vehicleId: vid(npc, 0) }), await saved()],
+      ['This weapon mount cannot go there', 'This weapon mount cannot go there', 'This weapon mount cannot go there', 'Weapon mount not found', 'That is not your vehicle', 'roof'], 'refused: does not fit, unknown, somebody else’s');
+    await gm.send('vehicle/configure', { actorId: pc, vehicleId: vid(pc, 0), patch: { mount: { id: mountId, manual: true } } });
+    same(await saved(), 'roof', 'kept when the mount changes');
+    same([await put(player, null), await saved()], ['ok', undefined], 'back to automatic');
+    same((await install(await withCabin(CABIN))).status, 200, 'the pack with a cabin again');
+    await settle();
 
     // A change made in /admin reaches the open pages at once.
     await adminCall('/tiny', 'PATCH', { tables: [] });

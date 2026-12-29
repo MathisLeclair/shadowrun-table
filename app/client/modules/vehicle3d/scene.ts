@@ -11,6 +11,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { readInfo, type VehicleInfo } from './info.ts';
+import { MountView, type ShownMount } from './mount-view.ts';
+import { readParts, readPlaces, type MountPart, type MountPlace } from '../../../shared/mount-places.ts';
 import type { VehicleLook } from '../../../shared/types.ts';
 
 /** What the window's buttons show. */
@@ -23,6 +25,8 @@ export interface SceneState {
   on: Record<string, boolean>;
   engines: boolean;
   driving: boolean;
+  /** A mount hangs under the vehicle: worth a look from below. */
+  below: boolean;
 }
 /** No WebGL on this device or in this browser. */
 export class No3D extends Error {}
@@ -32,6 +36,8 @@ interface Clip {
   duration: number;
   on: boolean;
   k: number;
+  /** How far it may go (less than 1 with a gun standing on it). */
+  max: number;
 }
 interface Spinner {
   node: Object3D;
@@ -75,7 +81,9 @@ export class VehicleScene {
   dims = { length: 0, width: 0, height: 0 };
   canPaint = false;
   hasWheels = false;
-  state: SceneState = { turning: false, seat: null, on: {}, engines: false, driving: false };
+  /** Places for weapon mounts; null when the pack has none. */
+  places: MountPlace[] | null = null;
+  state: SceneState = { turning: false, seat: null, on: {}, engines: false, driving: false, below: false };
   onChange: (s: SceneState) => void = () => {};
   /** The graphics card gave up (driver reset, too many 3D pages). */
   onLost: () => void = () => {};
@@ -99,6 +107,13 @@ export class VehicleScene {
   private wheels: Array<{ node: Object3D; dir: number }> = [];
   private bulbs: Array<{ light: PointLight; power: number }> = [];
   private readonly city = new Group();
+  /** Ground and grid: hidden to look from below. */
+  private readonly ground = new Group();
+  private mounts: MountView | null = null;
+  private parts: Record<string, MountPart> = {};
+  private partsUrl = '';
+  private readonly libs = new Map<string, Promise<Group>>();
+  private readonly stop = new AbortController();
   private grid: GridHelper | null = null;
   private readonly mid = new Vector3();
   private size = 1;
@@ -140,11 +155,15 @@ export class VehicleScene {
   static async open(host: HTMLElement, look: VehicleLook, signal: AbortSignal, onProgress?: (k: number) => void): Promise<VehicleScene> {
     const s = new VehicleScene(host);
     try {
-      const [glb, info] = await Promise.all([
-        download(look.model, signal, onProgress),
-        // Without its description a model still shows: only its seats and moving parts are missing.
-        look.info ? fetch(look.info, { signal }).then((r) => (r.ok ? r.json() : null)).catch((e) => { if (signal.aborted) throw e; return null; }) : null,
-      ]);
+      const json = (url?: string): Promise<unknown> | null =>
+        (url ? fetch(url, { signal }).then((r) => (r.ok ? r.json() : null)).catch((e) => { if (signal.aborted) throw e; return null; }) : null);
+      // Without its description a model still shows: only its seats, moving parts and mounts are missing.
+      const [glb, info, mounts, parts] = await Promise.all([download(look.model, signal, onProgress), json(look.info), json(look.mounts), json(look.parts)]);
+      if (look.parts) {
+        s.places = readPlaces(mounts);
+        s.parts = readParts(parts);
+        s.partsUrl = look.parts.slice(0, look.parts.lastIndexOf('/') + 1);
+      }
       await s.build(glb, readInfo(info), look.entry);
       signal.throwIfAborted();
       return s;
@@ -194,12 +213,15 @@ export class VehicleScene {
       const action = this.mixer!.clipAction(clip);
       action.play();
       action.paused = true;
-      this.clips[id] = { action, duration: clip.duration || 0.01, on: false, k: 0 };
+      this.clips[id] = { action, duration: clip.duration || 0.01, on: false, k: 0, max: 1 };
       this.state.on[id] = false;
       return true;
     });
     this.mixer.update(0);
     this.airbags();
+    if (this.places) {
+      this.mounts = new MountView({ scene: model, nodes: this.nodes, scale: info.scale, load: this.loadPart, isPaint: (m) => PAINT_RE.test(m.name) }, this.places);
+    }
     const all = [...this.nodes.values()];
     this.spinners = info.spin.flatMap(({ node, axis, rate }) =>
       all.filter((o) => o.name.startsWith(node) && !inside(o, (n) => n.startsWith(node))).map((o) => ({ node: o, axis, rate, v: 0 })));
@@ -219,15 +241,52 @@ export class VehicleScene {
     this.renderer.setAnimationLoop(this.frame);
   }
 
-  private prepare(m: MeshStandardMaterial): void {
-    if (this.materials.has(m)) return;
-    this.materials.add(m);
-    m.aoMapIntensity = m.name.startsWith('in_') ? 0.85 : 1.15;
+  /** An add-on part of the pack, downloaded once. */
+  private readonly loadPart = (id: string): Promise<Group> => {
+    let p = this.libs.get(id);
+    if (!p) {
+      p = download(`${this.partsUrl}${id}.glb`, this.stop.signal).then((b) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b, '')).then(({ scene }) => {
+        scene.traverse((o) => {
+          if (!(o as Mesh).isMesh) return;
+          o.castShadow = o.receiveShadow = true;
+          for (const m of [(o as Mesh).material].flat() as MeshStandardMaterial[]) this.shading(m);
+        });
+        return scene;
+      });
+      p.catch(() => this.libs.delete(id)); // tried again next time
+      this.libs.set(id, p);
+    }
+    return p;
+  };
+
+  /** Show the weapon mounts. Rejects when a part cannot be downloaded (the others of before stay). */
+  async setMounts(list: ShownMount[]): Promise<void> {
+    if (!this.mounts || !this.places) return;
+    if (!(await this.mounts.show(list, this.places, this.parts)) || this.dead) return;
+    for (const [id, c] of Object.entries(this.clips)) c.max = this.mounts.stops[id] ?? 1;
+    if (!this.mounts.below && !this.ground.visible) this.outside();
+    this.changed({ below: this.mounts.below });
+  }
+
+  /** Point the guns (degrees: heading to the left, elevation up); each stops before it would hit its own vehicle. */
+  aimGuns(yaw: number, pitch: number): void {
+    this.mounts?.aim(yaw, pitch);
+    this.dirty = 2;
+  }
+
+  private shading(m: MeshStandardMaterial): void {
     // One channel is enough for the shading map: a quarter of the graphics memory.
     if (m.aoMap && m.aoMap !== m.roughnessMap && m.aoMap !== m.metalnessMap && m.aoMap.format !== RedFormat) {
       m.aoMap.format = RedFormat;
       m.aoMap.needsUpdate = true;
     }
+  }
+
+  private prepare(m: MeshStandardMaterial): void {
+    if (this.materials.has(m)) return;
+    this.materials.add(m);
+    m.aoMapIntensity = m.name.startsWith('in_') ? 0.85 : 1.15;
+    this.shading(m);
     if (/^in_(?:ui|light|holo)/.test(m.name)) m.emissiveIntensity *= 0.5;
     if (/glass/.test(m.name)) this.glass.set(m, m.opacity);
     if (PAINT_RE.test(m.name) && m.color) this.factory.set(m, m.color.clone());
@@ -254,12 +313,13 @@ export class VehicleScene {
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(this.mid.x, floor, this.mid.z);
     ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.ground.add(ground);
+    this.scene.add(this.ground);
     this.cell = S > 10 ? 2 : S > 4 ? 1 : 0.5;
     if (!wet) {
       this.grid = new GridHelper(this.cell * 40, 40, '#3b424a', '#2c3137');
       this.grid.position.y = floor + 0.003;
-      this.scene.add(this.grid);
+      this.ground.add(this.grid);
     }
     this.bulbs = this.info.lights.map(({ pos, power }) => {
       const light = new PointLight('#fff0dc', 0, Math.max(5, S * 0.8), 1.6);
@@ -316,6 +376,7 @@ export class VehicleScene {
       if (color) m.color.set(color).multiplyScalar(m.name.startsWith('paint_upper') ? 0.8 : 1);
       else m.color.copy(own);
     }
+    this.mounts?.repaint();
     this.dirty = 2;
   }
 
@@ -324,26 +385,47 @@ export class VehicleScene {
     this.changed({ turning: this.ctl.autoRotate });
   }
 
-  /** Back outside: from the front quarter, or from above. */
-  outside(top = false): void {
+  /** Back outside: from the front quarter, from above, or from below (without the ground). */
+  outside(from: 'front' | 'top' | 'below' = 'front'): void {
+    const top = from === 'top', below = from === 'below';
     const S = this.size;
-    Object.assign(this.ctl, { minDistance: S * 0.3, maxDistance: S * 4.5, enablePan: true, enableZoom: true, rotateSpeed: 1, minPolarAngle: 0, maxPolarAngle: Math.PI / 2 - 0.02 });
+    Object.assign(this.ctl, { minDistance: S * 0.3, maxDistance: S * 4.5, enablePan: true, enableZoom: true, rotateSpeed: 1, minPolarAngle: 0, maxPolarAngle: below ? Math.PI : Math.PI / 2 - 0.02 });
+    this.ground.visible = !below;
     Object.assign(this.cam, { fov: 35, near: S * 0.01, far: S * 20 });
     this.ctl.target.copy(this.mid);
     const wide = Math.max(1, 1.25 / this.cam.aspect);
     if (top) this.cam.position.set(this.mid.x, this.mid.y + (S * 2) / Math.min(1, this.cam.aspect), this.mid.z + 0.001 * S);
+    else if (below) this.cam.position.set(0.8, -0.75, 1.1).multiplyScalar(S * Math.min(2, wide)).add(this.mid);
     else this.cam.position.set(1, 0.38, 1.35).multiplyScalar(S * Math.min(2, wide)).add(this.mid);
     this.cam.updateProjectionMatrix();
     this.ctl.update();
     this.changed({ seat: null });
     this.ambience();
-    if (top) this.turn(false);
+    if (from !== 'front') this.turn(false);
+  }
+
+  /** Close to one weapon mount. */
+  lookAt(mountId: string): void {
+    const s = this.mounts?.spot(mountId);
+    if (!s) return;
+    this.outside(s.dir === 'down' ? 'below' : 'front');
+    this.turn(false);
+    const from = { up: [0.8, 0.45, 0.9], down: [0.8, -0.45, 0.9], left: [1, 0.3, 0.45], right: [-1, 0.3, 0.45], front: [0.5, 0.3, 1], back: [0.8, 0.35, 0.9] }[s.dir];
+    const d = s.size * 3.4 * Math.max(1, 1.25 / this.cam.aspect);
+    this.ctl.minDistance = Math.min(this.ctl.minDistance, d * 0.4);
+    this.cam.near = Math.min(this.cam.near, d * 0.05);
+    this.cam.updateProjectionMatrix();
+    this.ctl.target.copy(s.at);
+    this.cam.position.set(from[0], from[1], from[2]).normalize().multiplyScalar(d).add(s.at);
+    this.ctl.update();
+    this.dirty = 2;
   }
 
   sit(label: string): void {
     const s = this.info.seats.find((x) => x.label === label);
     if (!s) return;
     this.changed({ seat: label });
+    this.ground.visible = true;
     this.turn(false);
     Object.assign(this.ctl, { minDistance: 0.01, maxDistance: 0.01, enablePan: false, enableZoom: false, rotateSpeed: -0.45, minPolarAngle: 0.5, maxPolarAngle: 2.7 });
     Object.assign(this.cam, { near: 0.03, far: 150, fov: this.seatFov() });
@@ -446,7 +528,7 @@ export class VehicleScene {
     let play = false;
     for (const [id, c] of Object.entries(this.clips)) {
       if (c.on && !this.still && this.clashes(id).some((o) => o.k > 0)) continue;
-      const k = this.still ? Number(c.on) : MathUtils.clamp(c.k + (c.on ? dt : -dt) / c.duration, 0, 1);
+      const k = this.still ? Number(c.on) * c.max : MathUtils.clamp(c.k + (c.on ? dt : -dt) / c.duration, 0, c.max);
       if (k === c.k) continue;
       play = true;
       c.k = k;
@@ -469,6 +551,7 @@ export class VehicleScene {
       s.node[`rotate${s.axis}`](s.v * dt * Math.PI * 2);
       moved = true;
     }
+    if (this.mounts?.step(dt, (this.clips.gear?.k ?? 0) > 0.98, this.still)) moved = true;
     if (play) this.airbags();
     return moved || play;
   }
@@ -494,20 +577,12 @@ export class VehicleScene {
     this.ctl.dispose();
     this.mixer?.stopAllAction();
     if (this.model) this.mixer?.uncacheRoot(this.model);
-    const textures = new Set<Texture>();
-    this.scene.traverse((o) => {
-      const x = o as Mesh & DirectionalLight;
-      x.geometry?.dispose();
-      if ((x as DirectionalLight).isDirectionalLight) x.dispose();
-      for (const m of [x.material].flat().filter(Boolean) as Material[]) {
-        for (const v of Object.values(m)) if (v instanceof Texture) textures.add(v);
-        m.dispose();
-      }
-    });
-    for (const tx of textures) {
-      tx.dispose();
-      (tx.image as { close?: () => void } | null)?.close?.(); // ImageBitmap
-    }
+    this.stop.abort();
+    this.mounts?.dispose();
+    this.mounts = null;
+    free(this.scene);
+    for (const p of this.libs.values()) p.then(free, () => {});
+    this.libs.clear();
     this.scene.clear();
     this.env.dispose();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.lost);
@@ -530,4 +605,21 @@ function inside(o: Object3D, is: (name: string) => boolean): boolean {
 function visible(o: Object3D): boolean {
   for (let p: Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
   return true;
+}
+/** Geometry, materials and textures of everything under it. */
+function free(root: Object3D): void {
+  const textures = new Set<Texture>();
+  root.traverse((o) => {
+    const x = o as Mesh & DirectionalLight;
+    x.geometry?.dispose();
+    if ((x as DirectionalLight).isDirectionalLight) x.dispose();
+    for (const m of [x.material].flat().filter(Boolean) as Material[]) {
+      for (const v of Object.values(m)) if (v instanceof Texture) textures.add(v);
+      m.dispose();
+    }
+  });
+  for (const tx of textures) {
+    tx.dispose();
+    (tx.image as { close?: () => void } | null)?.close?.(); // ImageBitmap
+  }
 }

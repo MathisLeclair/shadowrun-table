@@ -2,7 +2,7 @@
 
 A pack is an optional zip of 3D models for vehicles and drones, installed by the server admin and shared by the tables
 that are allowed to use it: a picture on the vehicle card, a picture from above on the map, and a « View in 3D » window.
-Without a pack, the app works exactly the same. The plan and the next steps (mounts in 3D, tools for custom packs) are in
+Without a pack, the app works exactly the same. The plan and the next steps (tools for custom packs) are in
 [design/vehicle-packs.md](../design/vehicle-packs.md). Models are never committed to git nor put in the Docker image.
 
 | | |
@@ -37,7 +37,7 @@ Without a pack, the app works exactly the same. The plan and the next steps (mou
 - `vehicles[]`: the vehicles a model is for are catalogue ids (`catalogue`) and / or exact names of homebrew vehicles
   (`names`, case and spacing ignored); at least one. A vehicle can have one model per pack.
 - **`model` is the only required file.** `info` (size, seats, lights, moving parts), `token` (top-down picture facing
-  right), `thumb` (card picture) and `mounts` (mount points) are optional.
+  right), `thumb` (card picture) and `mounts` ([places for weapon mounts](#weapon-mounts-on-the-model)) are optional.
 - `parts` describes add-on parts; their models are the `.glb` files of the same folder, `<part>.glb`.
 - `CREDITS.md`, `README.md`, `LICENSE(.md|.txt)` may sit at the root.
 - `checksums.json` (`{ "algorithm": "sha256", "files": { path: hex } }`) is written by `build` and checked when present.
@@ -91,7 +91,7 @@ Table displays have no HTTP login, so they cannot ask for the list: the view giv
 
 `view.vehicleLooks` (`VehicleLooks` in `shared/types.ts`, built by the module's filters after those of the maps and sheets,
 never stored; absent without a pack) covers the vehicles that are in that user's view, and nothing else:
-- `vehicles['<actorId>/<vehicleId>']` → key in `models` → `{ name, model, info?, thumb?, entry?, pack, author? }`: for the
+- `vehicles['<actorId>/<vehicleId>']` → key in `models` → `{ name, model, info?, thumb?, mounts?, parts?, entry?, pack, author? }`: for the
   vehicles of the sheets in the view. Not given to table displays;
 - `tokens[tokenId]` → address of the picture from above, for every vehicle token in the view: a player gets the picture of
   an NPC's car, never its sheet. **A token with a picture of its own (`token.img`, also copied from a Foundry vehicle) keeps
@@ -124,6 +124,44 @@ again. The map keeps the squares and `interior.cabin`, never the picture's addre
 seats to each view. Without the pack the same squares are drawn the usual way. Upgrades are not drawn on a real cabin, only
 listed in the window.
 
+## Weapon mounts on the model
+
+The mounts of the rules ([vehicles.md](vehicles.md#weapon-mounts)) are shown on the 3D model where the pack says they fit. The
+app does no fitting: positions, legs, reasons and aiming limits are in the pack's files. No `mounts` file in the pack that
+wins (or no `parts`): the mounts work as before and the window says they are not shown. A pack never borrows another's.
+
+Which mount goes where: `placeMounts` in `shared/mount-places.ts` (pure; the server checks a choice with the same code).
+- A mount the vehicle is sold with (`included`, `only`) is part of the model. The others get the place saved in `mod.place`, else
+  the first free one that fits, chosen so that as many mounts as possible are shown.
+- A saved place that this model does not have, or where the mount does not fit, counts as none. It stays saved.
+- Parts tried, in order: `mount-<size>-manual` for a hand-fired one, then `mount-heavy`, or `mount-standard` and `mount-compact`
+  (small drones). A hand-fired mount without room for a gunner is shown as a remote one, and the window says so.
+- The gun is the one of the part (a rifle, a machine gun), not the exact weapon; a mount without a weapon has none.
+
+`vehicle/mountPlace { actorId, vehicleId, mountId, place: id | null }` (owner's player or GM; null = automatic). It is kept
+beside `mount`, not in it, so an update from Chummer leaves it alone.
+
+`mounts` file (metres, the model's axes; `readPlaces`; whatever is malformed is left out, a file without `slots` refuses the pack):
+
+`{ on?, slots: [{ id, name, dir, node?, gunner?, own?, boom?, out?, fits: { <part>: fit } }] }`
+- `dir`: `up`, `down` (hung underneath), `left`, `right`, `front`, `back`. `on` / `node`: the moving piece it rides on. Positions
+  are for the model at rest.
+- `gunner`: `{ kind: 'hatch', free }` or `{ kind: 'stand', floor, post, step?, back? }`. A hatch needs no hole in the model: the
+  app leaves the metal out inside its frame and gives it the paint of the roof around it.
+- `own: { node: [names], mounts? }`: a gun modelled in the vehicle. Without `mounts` it is the one it is sold with, hidden when
+  another mount takes the place. With `mounts` (1 or 2) it is an option, hidden until a mount of that size is there.
+- `fit`: `{ error: "why not" }`, or `{ pos, feet: [{ from, to, n }], skirt?, crew?, arc?, max?, air?, under?, near?, clash?, stops? }`.
+  `arc` / `max`: lowest / highest elevation for each 5° of heading from -45° to 45° (null = never). `air`: `arc` once the wheels
+  are up (animation `gear`). `under`: height above the ground of a hung gun. `near`: `arc` per `<place>/<part>` that is there too.
+  `clash`: the `<place>/<part>` it would touch. `stops`: how far a moving part still opens with it on (0 to 1).
+  For a place `down`, everything is given for the vehicle turned half a turn about its length.
+
+`parts` file: `{ <part>: { foot?, gun?: { pivot, axis, muzzle, yaw, pitch } } }` (`readParts`). Pieces the app takes from the models, by
+node name: `base` and `yaw` › `pitch` › `gun` for each mount; `foot_pad`, `foot_leg`, `foot_top` in `foot`; `hatch_*` in
+`gunner-hatch`; `post_*` in `gunner-post`; `pack_*` in `drone-pack`. How they go together: `client/modules/vehicle3d/mount-layout.ts`.
+
+Names and reasons are English text in the pack; the usual ones are translated (`place::…`, `why::…`).
+
 ## The 3D window
 
 - Nothing 3D loads before the click: `VehicleView.tsx` imports `scene.ts` (three.js, its own bundle file, a dev dependency)
@@ -133,6 +171,9 @@ listed in the window.
 - With « reduce motion » on, nothing turns by itself and parts jump to their position.
 - **Paint**: `vehicle/paint { actorId, vehicleId, paint: '#rrggbb' | null }` (owner's player or GM), kept in `vehicle.paint`.
   It colours the materials `paint` and `paint_upper` (a little darker). The card and the map keep the factory colour.
+- **Weapon mounts** (`mount-view.ts`): what is on each, its place (those where it cannot go say why), a closer look, and two
+  sliders for all the guns, each stopping before it would hit its own vehicle. « From below » appears when something hangs
+  underneath. The parts are downloaded the first time one is shown. Not drawn on the card's picture nor on the map.
 - Labels of seats and moving parts are English text in the pack. The usual ones are translated (`part::…`, `seat::…` in
   `client/i18n/fr/vehicle3d.json`); the others show as written.
 

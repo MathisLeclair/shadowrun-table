@@ -104,7 +104,7 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
         {look.thumb && <img src={look.thumb} alt="" loading="lazy" width={720} height={450} />}
         <span>{t('View in 3D')}</span>
       </button>}
-      {look && show3d && <VehicleView look={look} title={itemLabel(v)} paint={v.paint} actorId={actor.id} vehicleId={v.id} canPaint={gm || mine(game, actor.id)} onClose={() => setShow3d(false)} />}
+      {look && show3d && <VehicleView look={look} title={itemLabel(v)} actorId={actor.id} vehicle={v} weapons={actor.weapons || []} canEdit={gm || mine(game, actor.id)} onClose={() => setShow3d(false)} />}
       <div className="row spread wrap gap-s">
         <span>
           <b title={itemTitle(v)}>{itemLabel(v)}</b>{' '}<ItemRef item={v} />

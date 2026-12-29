@@ -71,6 +71,7 @@ mount holds), so the shop, resale and the GM's sub-item editing treat it like an
 - `releaseWeapons(actor)` runs after a vehicle or a mount left: its weapons come back in hand, factory ones disappear.
 - Weapons with a `vehicleId` and no `mountId` (saves from before mounts, or the GM's choice) keep firing with the control
   mode's attribute; the card shows « no mount » and offers a free mount.
+- On the 3D model: `mod.place`, set by `vehicle/mountPlace` ([vehicle-packs.md](vehicle-packs.md#weapon-mounts-on-the-model)). Looks only.
 - `.chum5` files: [chummer.md](chummer.md#weapon-mounts).
 
 ## Interiors
