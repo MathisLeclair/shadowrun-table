@@ -8,7 +8,8 @@ import { setUI, toast, useNarrow, useUI } from '../../lib/ui-store.ts';
 import { openLoot } from '../shop/loot-open.ts';
 import { derive, attr, METATYPES } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
-import { t, fmtNuyen, metatypeLabel } from '../../lib/i18n.ts';
+import { t, tIfKnown, fmtNuyen, metatypeLabel, metaLabel } from '../../lib/i18n.ts';
+import { metavariantOf, metavariantsOf } from '/shared/metavariants.ts';
 import { isGM, ownsActor, isRestricted, ownerOf, actorStatus, statusColor, statusLabel, Avatar, fmtNum, cssVars, MiniBar, damageLabel } from './common.tsx';
 import { RollDialog } from './RollDialog.tsx';
 import { SummaryTab } from './tab-summary.tsx';
@@ -87,7 +88,7 @@ function Header({ s, game }: { s: SheetCtx; game: GameView }) {
   const owner = ownerOf(game, actor.id);
   const online = owner && (game.online || []).includes(owner.id);
   const status = actorStatus(actor);
-  const meta = [metatypeLabel(actor.metatype), actor.age ? t('{age} years old', { age: actor.age }) : '', actor.gender].filter(Boolean).join(' · ');
+  const meta = [metaLabel(actor.metatype, actor.metavariant), actor.age ? t('{age} years old', { age: actor.age }) : '', actor.gender].filter(Boolean).join(' · ');
   return <header className="sh-header" data-id={String(actor.id).slice(-6).toUpperCase()} style={cssVars({ '--pc': actor.color || '#3fd6d0' })}>
     <Portrait actor={actor} canEdit={own} />
     <div className="sh-ident">
@@ -95,7 +96,20 @@ function Header({ s, game }: { s: SheetCtx; game: GameView }) {
         ? <div className="sh-ident-edit">
           <TextInput className="sh-name-input" value={actor.name} onChange={(v) => v.trim() && s.update({ name: v })} />
           <div className="row wrap">
-            <Select value={actor.metatype} options={Object.keys(METATYPES).map((m) => ({ value: m, label: metatypeLabel(m) }))} onChange={(v) => s.update({ metatype: v })} style={{ width: 'auto' }} />
+            <Select value={actor.metatype} options={Object.keys(METATYPES).map((m) => ({ value: m, label: metatypeLabel(m) }))} onChange={(v) => s.update({ metatype: v, ...(metavariantOf(v, actor.metavariant) ? {} : { metavariant: null }) })} style={{ width: 'auto' }} />
+            {(metavariantsOf(actor.metatype).length > 0 || actor.metavariant) && (
+              <Select
+                value={actor.metavariant || ''}
+                title={t('Metavariant')}
+                options={[
+                  { value: '', label: t('No metavariant') },
+                  ...(actor.metavariant && !metavariantOf(actor.metatype, actor.metavariant) ? [{ value: actor.metavariant, label: tIfKnown(actor.metavariant) }] : []),
+                  ...metavariantsOf(actor.metatype).map((mv) => ({ value: mv.id, label: t(mv.label) })),
+                ]}
+                onChange={(v) => s.update({ metavariant: v || null })}
+                style={{ width: 'auto' }}
+              />
+            )}
             <NumberInput small value={actor.age || 0} min={0} max={300} onChange={(v) => s.update({ age: v })} />
             <TextInput value={actor.gender || ''} placeholder={t('Gender')} onChange={(v) => s.update({ gender: v })} style={{ maxWidth: '110px' }} />
             <TextInput value={actor.player || ''} placeholder={t('Player (real name)')} onChange={(v) => s.update({ player: v })} style={{ maxWidth: '160px' }} />
@@ -193,7 +207,7 @@ function RestrictedView({ actor }: { actor: NpcStub | Actor }) {
     <Avatar actor={actor} size={96} />
     <div>
       <h2 className="sh-name">{actor.name}</h2>
-      <div className="sh-meta">{actor.metatype ? metatypeLabel(actor.metatype) : t('Unknown')}</div>
+      <div className="sh-meta">{actor.metatype ? metaLabel(actor.metatype, (actor as Actor).metavariant) : t('Unknown')}</div>
       <div className="row wrap" style={{ marginTop: '8px' }}><Badge color={statusColor(status)}>{statusLabel(status)}</Badge></div>
       <p className="muted small">{t('Confidential sheet — only the GM knows their abilities.')}</p>
     </div>

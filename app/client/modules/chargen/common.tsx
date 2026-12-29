@@ -2,7 +2,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Badge, NumberInput } from '../../lib/ui.tsx';
 import { useCatalog } from '../../lib/net.ts';
-import { t, tk, getLang, fmtNumber, fmtNuyen, fmtDate, metatypeLabel } from '../../lib/i18n.ts';
+import { t, tk, getLang, fmtNumber, fmtNuyen, fmtDate, metatypeLabel, metaLabel } from '../../lib/i18n.ts';
 import { compute, normalizeDraft, issuesByStep, issueText as sharedIssueText, MAGIC_TYPES } from '/shared/chargen.ts';
 import * as rules from '../shop/rules.ts';
 import { useShopCatalog, useMartialCatalog } from '../shop/common.tsx';
@@ -33,6 +33,7 @@ export interface DraftHeadline {
   text: string;
   unnamed?: boolean;
   metatype?: string;
+  metavariant?: string;
   magicType?: string;
   concept?: string;
   letters: string;
@@ -40,7 +41,7 @@ export interface DraftHeadline {
 
 /** draftHeadline() rebuilt in the UI language: { name, text }. */
 export function headlineText(h: DraftHeadline): { name: string; text: string } {
-  const bits = [metatypeLabel(h.metatype)];
+  const bits = [metaLabel(h.metatype, h.metavariant)];
   if (h.magicType && h.magicType !== 'none' && MAGIC_TYPE_DEFS[h.magicType]) bits.push(t(MAGIC_TYPE_DEFS[h.magicType].label));
   if (h.concept) bits.push(h.concept);
   return { name: h.unnamed ? t('Unnamed') : h.name, text: h.metatype ? bits.join(' · ') : h.text };

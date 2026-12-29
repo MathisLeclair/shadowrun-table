@@ -20,6 +20,22 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
   False, strict skill groups off). The « Add a skill » menu offers the group's skills (« in the {group} group »), at 0
   points.
 
+## Metavariants (Run Faster p. 89-104)
+
+`shared/metavariants.ts` (`METAVARIANTS`), from Chummer5a (`data/metatypes.xml`, `priorities.xml`): 17 metavariants of
+the five metatypes (Nartaki; Dryad, Nocturna, Wakyambi, Xapiri Thëpë; Gnome, Hanuman, Koborokuru, Menehune;
+Hobgoblin, Ogre, Oni, Satyr; Cyclops, Fomorian, Giant, Minotaur).
+- A metavariant replaces its metatype's attribute minimums / maximums (`metaMin`, `metaMax`, `attrLimits`) and its
+  special attribute points at each Metatype priority (`metaPriority`; absent = not available, « {meta} is not
+  available at Metatype priority {letter} »).
+- Some cost extra karma at creation (`compute().karma.parts.metavariant`: Wakyambi 12, Fomorian 12, Satyr 10…).
+  Chummer gives Hobgoblin −5 and Oni −4 at priority C: that karma is gained, as Chummer does.
+- Racial qualities are the metavariant's own list (not the metatype's): catalog qualities written at 0 karma with
+  their effects (`Racial trait ({meta})`, choice in the notes: Allergy (Sunlight)…; Gnome's Arcane Arrester at 2),
+  outside the 25-karma quality limit. Vision (Low-Light, Thermographic) and the dwarf toxin resistance stay text traits
+  (`metaTraits`); dwarf and troll metavariants keep the +20 % / +100 % lifestyle and trolls Reach +1 (Chummer
+  `lifestylecost`, `reach`). Troll metavariants have no Dermal Deposits, so no « Dermal armor (troll) ».
+
 ## NPCs (SR5 p. 381-385)
 
 The enemy generator (`shared/npcgen.ts`) builds deterministic tiered NPCs by Professional Rating 0–6 with the grunt

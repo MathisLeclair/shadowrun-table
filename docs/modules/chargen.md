@@ -30,6 +30,13 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,
   type, assignTo?, force?}`, `chargen/settings`. Players only receive their own drafts. Transient event
   `chargen:resolved { draftId, status, note, actorId? }` to the owner + GM.
+- Metatype step (`steps-basics.tsx` StepMetatype): the five metatypes, then « Metavariant » cards for the chosen one
+  (« Standard {meta} » + its Run Faster metavariants: special points at the Metatype priority, extra karma or karma
+  back, attribute limits with the differences in amber, racial qualities, 📖 chip). `DraftData.metavariant` (English
+  id, '' = none; dropped when it doesn't belong to the metatype) → `actor.metavariant`. Rules:
+  [rules/chargen.md](../rules/chargen.md#metavariants-run-faster-p-89-104). The sheet shows « Nocturna (Elf) »
+  (`metaLabel()` of `client/lib/i18n.ts`); the GM's edit mode has a metavariant select next to the metatype
+  (`actor/update { metavariant }`, Chummer imports keep theirs).
 - Skills step (`steps-skills.tsx` StepSkills): every allowed active skill, one lean row each, by category (collapsible,
   with the number invested; « Invested only » hides the rest). In a category, a group's skills are gathered under a
   **group header** where the group is bought (points / karma, its free Magic-priority rating as a badge; not offered
