@@ -1,17 +1,18 @@
 // Quest packs (docs/modules/quest-packs.md, server/lib/quest-pack.ts): export quests with what they need to one file,
 // import a pack (or a built-in one from data/quests/) into this table. An import never replaces anything: every act,
-// quest, handout, thread, news item, NPC, map and doc gets a fresh id, quests start « upcoming », handouts hidden.
+// quest, handout, thread, news item, NPC, map, host and doc gets a fresh id, quests start « upcoming », handouts hidden.
 import fs from 'node:fs';
 import path from 'node:path';
 import { currentTable, localFileForUrl, DATA_DIR, ROOT } from '../store.ts';
 import { errorBody } from '../lib/i18n.ts';
 import {
-  buildQuestPack, checkPack, listLibrary, libraryPack, packCounts, QUEST_LIMITS, QUEST_FILES_MAX, type LibrarySource,
+  buildQuestPack, checkPack, freshHost, listLibrary, libraryPack, packCounts, QUEST_LIMITS, QUEST_FILES_MAX, type LibrarySource,
 } from '../lib/quest-pack.ts';
 import { addStoryline, normAct, normHandout, normNews, normQuest, normThread } from './70-campaign.ts';
 import { actorFrom } from './10-characters.ts';
 import { sanitizeTemplate } from './30-combat.ts';
 import { normalizeMap } from './20-maps.ts';
+import { normalizeHost } from './45-matrix.ts';
 import type { ActionContext, Actor, GameMap, Lang, QuestPack, ServerModule, Token } from '../../shared/types.ts';
 
 /**
@@ -43,6 +44,8 @@ export interface ImportSummary {
   templates: number;
   actors: number;
   maps: string[];
+  /** Matrix host ids. */
+  hosts: string[];
   docs: string[];
   /** Imported into a new storyline (now the active one). */
   storylineId?: string;
@@ -80,6 +83,8 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
   too(pack.templates.length, L.templates, tk('This quest pack holds too many NPC templates ({n}, {max} at most)'));
   too(pack.actors.length, L.actors, tk('This quest pack holds too many NPCs ({n}, {max} at most)'));
   too(pack.maps.length, L.maps, tk('This quest pack holds too many maps ({n}, {max} at most)'));
+  const packHosts = pack.hosts || [];
+  too(packHosts.length, L.hosts, tk('This quest pack holds too many Matrix hosts ({n}, {max} at most)'));
   too(pack.docs.length, L.docs, tk('This quest pack holds too many documents ({n}, {max} at most)'));
   if (!pack.quests.length) ctx.fail('This quest pack holds no quest');
   if (pack.meta.kind === 'campaign' && opts.actId && opts.actId !== 'new') ctx.fail('A campaign keeps its own acts: import it as new acts');
@@ -88,7 +93,7 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
   const folder = pack.meta.title.slice(0, 60);
   const ids = new Map<string, string>(); // `<kind>:<old id>` → new id
   const idOf = (kind: string, old: unknown): string | undefined => ids.get(`${kind}:${String(old)}`);
-  const summary: ImportSummary = { title: pack.meta.title, acts: [], quests: [], handouts: 0, threads: 0, news: 0, templates: 0, actors: 0, maps: [], docs: [] };
+  const summary: ImportSummary = { title: pack.meta.title, acts: [], quests: [], handouts: 0, threads: 0, news: 0, templates: 0, actors: 0, maps: [], hosts: [], docs: [] };
 
   // NPC templates → bestiary (in a folder named after the pack).
   for (const raw of pack.templates) {
@@ -126,6 +131,14 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
     summary.maps.push(id);
   }
   if (!st.scene.activeMapId && summary.maps.length) st.scene.activeMapId = summary.maps[0];
+
+  // Matrix hosts: hidden and calm, linked to the imported maps and spiders.
+  for (const raw of packHosts) {
+    const id = ctx.uid('host');
+    const h = freshHost(raw, (old) => idOf('map', old), (old) => idOf('tpl', old));
+    st.matrix.hosts[id] = normalizeHost({ ...h, folder: h.folder || folder }, id);
+    summary.hosts.push(id);
+  }
 
   // Campaign docs.
   const docNames = new Map<string, string>();
@@ -218,7 +231,12 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
 
   ctx.log({
     kind: 'system', author: 'MJ', gmOnly: true,
-    i18n: { key: tk('Quest pack imported: {title} ({quests} quest(s), {npcs} NPC(s), {maps} map(s))'), params: { title: pack.meta.title, quests: summary.quests.length, npcs: summary.templates + summary.actors, maps: summary.maps.length } },
+    i18n: {
+      key: summary.hosts.length
+        ? tk('Quest pack imported: {title} ({quests} quest(s), {npcs} NPC(s), {maps} map(s), {hosts} Matrix host(s))')
+        : tk('Quest pack imported: {title} ({quests} quest(s), {npcs} NPC(s), {maps} map(s))'),
+      params: { title: pack.meta.title, quests: summary.quests.length, npcs: summary.templates + summary.actors, maps: summary.maps.length, hosts: summary.hosts.length },
+    },
   });
   return summary;
 }
@@ -291,7 +309,7 @@ const mod: ServerModule = {
       if (!p) return res.status(404).json(errorBody('Quest pack not found'));
       res.json({ ...p, files: {}, counts: packCounts(p) });
     });
-    // Export: { whole?, actIds?, questIds?, handoutIds?, threadIds?, meta? } → the pack.
+    // Export: { whole?, actIds?, questIds?, handoutIds?, threadIds?, hostIds?, meta? } → the pack.
     a.post('/api/questpacks/export', h.requireGM, (req: Req, res: Res) => {
       const t = req.srTable;
       const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Raw;
@@ -299,7 +317,7 @@ const mod: ServerModule = {
       const prefixes = [t.uploadUrl, t.assetsUrl.replace(/\/foundry$/, '')];
       const st = h.getState(req)!;
       try {
-        const sel = { whole: body.whole === true, actIds: list(body.actIds), questIds: list(body.questIds), handoutIds: list(body.handoutIds), threadIds: list(body.threadIds), meta: body.meta };
+        const sel = { whole: body.whole === true, actIds: list(body.actIds), questIds: list(body.questIds), handoutIds: list(body.handoutIds), threadIds: list(body.threadIds), hostIds: list(body.hostIds), meta: body.meta };
         const pack = buildQuestPack(st, sel, {
           docsDir: t.docsDir(), now: Date.now(), lang: st.config?.lang === 'en' ? 'en' : 'fr', campaignName: st.config?.campaignName, filePrefixes: prefixes,
           fileFor: localFileForUrl, // the request's table (scoped routes)

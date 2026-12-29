@@ -3025,6 +3025,8 @@ export interface QuestPack {
   /** NPC actors (quest NPCs, tokens of the maps). Never PCs. */
   actors: Actor[];
   maps: GameMap[];
+  /** Matrix hosts: those whose devices are linked to the maps, and the ones the GM ticked. Missing in older packs. */
+  hosts?: Host[];
   /** Campaign docs (`quest.doc`): file name + markdown. */
   docs: Array<{ name: string; text: string }>;
   files: Record<string, { name: string; data: string }>;
@@ -3051,6 +3053,7 @@ export interface QuestPackCounts {
   handouts: number;
   npcs: number;
   maps: number;
+  hosts: number;
   docs: number;
   files: number;
 }

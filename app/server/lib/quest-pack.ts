@@ -1,12 +1,12 @@
-// Quest packs (docs/modules/quest-packs.md): quests with their acts, handouts, threads, news, NPCs, maps, campaign docs
-// and the uploaded files they show, in one JSON file (`<name>.quest.json`). Export: POST /api/questpacks/export (GM).
+// Quest packs (docs/modules/quest-packs.md): quests with their acts, handouts, threads, news, NPCs, maps, Matrix hosts,
+// campaign docs and the uploaded files they show, in one JSON file (`<name>.quest.json`). Export: POST /api/questpacks/export (GM).
 // Import: the client uploads the embedded files (/api/upload), rewrites their URLs, then sends `questpack/import`; a pack
 // of the built-in library (data/quests/*.quest.json) is imported by the server itself (`questpack/importLibrary`).
 // This file: building a pack from a table, reading/checking a pack, the library. The id remapping lives in 71-questpacks.
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
-  Actor, CampaignAct, CampaignThread, GameMap, Handout, Lang, NewsItem, Quest, QuestPack, QuestPackCounts, QuestPackListing, QuestPackMeta,
+  Actor, CampaignAct, CampaignThread, GameMap, Handout, Host, Lang, NewsItem, Quest, QuestPack, QuestPackCounts, QuestPackListing, QuestPackMeta,
   TableState, Template,
 } from '../../shared/types.ts';
 
@@ -15,7 +15,7 @@ export const QUEST_VERSION = 1;
 /** Embedded files, all together (bytes before base64). */
 export const QUEST_FILES_MAX = 150 * 1024 * 1024;
 /** What one pack may hold (checked on import). */
-export const QUEST_LIMITS = { acts: 20, quests: 50, handouts: 200, threads: 100, news: 100, templates: 200, actors: 200, maps: 30, docs: 50, docBytes: 500000 };
+export const QUEST_LIMITS = { acts: 20, quests: 50, handouts: 200, threads: 100, news: 100, templates: 200, actors: 200, maps: 30, hosts: 100, docs: 50, docBytes: 500000 };
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -56,19 +56,21 @@ export function checkPack(raw: unknown): QuestPack {
     templates: list<Template>('templates'),
     actors: list<Actor>('actors'),
     maps: list<GameMap>('maps'),
+    hosts: list<Host>('hosts'),
     docs: list<{ name: string; text: string }>('docs'),
     files: isObj(raw.files) ? (raw.files as QuestPack['files']) : {},
   };
 }
 
 /** What a pack holds (library cards, import preview). */
-export function packCounts(p: Pick<QuestPack, 'acts' | 'quests' | 'handouts' | 'templates' | 'actors' | 'maps' | 'docs' | 'files'>): QuestPackCounts {
+export function packCounts(p: Pick<QuestPack, 'acts' | 'quests' | 'handouts' | 'templates' | 'actors' | 'maps' | 'hosts' | 'docs' | 'files'>): QuestPackCounts {
   return {
     acts: p.acts.length,
     quests: p.quests.length,
     handouts: p.handouts.length,
     npcs: p.templates.length + p.actors.length,
     maps: p.maps.length,
+    hosts: (p.hosts || []).length,
     docs: p.docs.length,
     files: Object.keys(p.files || {}).length,
   };
@@ -78,7 +80,7 @@ export function packCounts(p: Pick<QuestPack, 'acts' | 'quests' | 'handouts' | '
 // Export
 // ---------------------------------------------------------------------------
 export interface ExportSelection {
-  /** The whole campaign: every act, quest, handout, thread and news item (the other lists are ignored). */
+  /** The whole campaign: every act, quest, handout, thread, news item and Matrix host (the other lists are ignored). */
   whole?: boolean;
   /** Acts exported with all their quests. */
   actIds?: string[];
@@ -86,6 +88,8 @@ export interface ExportSelection {
   questIds?: string[];
   handoutIds?: string[];
   threadIds?: string[];
+  /** Matrix hosts on top of those linked to the quests' maps (always exported). */
+  hostIds?: string[];
   meta?: unknown;
 }
 export interface ExportOptions {
@@ -125,7 +129,44 @@ function portableMap(src: GameMap, keepActor: (id: string) => boolean): GameMap 
   return m;
 }
 
-/** Build the pack of the chosen quests (and the handouts / threads ticked with them). Throws { code: 'TOO_BIG' }. */
+/**
+ * A host as a pack carries it, before the runners came: hidden, calm, only its Patrol IC running, nothing damaged,
+ * nobody spotted, no data bomb left by a decker. What the GM set stays (ratings, files, devices, offline, on / off).
+ * Links that `mapId` / `templateId` don't know (map or spider not in the pack) are cut; the import passes the new ids.
+ */
+export function freshHost(src: Host, mapId: (id: string) => string | undefined, templateId: (id: string) => string | undefined): Host {
+  const h = clone(src);
+  h.alert = 'none';
+  h.visible = false;
+  h.perceivedBy = [];
+  h.spotted = [];
+  delete h.known;
+  const list = <T>(v: T[]): T[] => (Array.isArray(v) ? v.filter(isObj) : []) as T[];
+  h.ic = list(h.ic).map((ic) => ({ ...ic, active: ic.type === 'patrol', damage: 0, detected: false, crashed: false }));
+  h.files = list(h.files).map((f) => ({ ...f, bomb: f.bombBy ? 0 : f.bomb, bombBy: null, edited: false }));
+  h.devices = list(h.devices).map((d) => {
+    const map = d.link ? mapId(d.link.mapId) : undefined;
+    return { ...d, damage: 0, formatted: false, bricked: false, controlledBy: null, link: d.link && map ? { ...d.link, mapId: map } : null };
+  });
+  h.spider = (h.spider && templateId(h.spider)) || null;
+  h.spiderAlert = (h.spiderAlert && templateId(h.spiderAlert)) || null;
+  return h;
+}
+
+/** Lights and camera zones cut by a bricked / formatted device work again on the pack's maps, like the device. */
+function repairLinked(maps: GameMap[], host: Host): void {
+  for (const d of host.devices || []) {
+    if (!d.link || d.offline || (!d.bricked && !d.formatted)) continue;
+    const { mapId, kind, targetId } = d.link;
+    const map = maps.find((m) => m.id === mapId);
+    const light = kind === 'light' && map?.lights?.find((l) => l.id === targetId);
+    if (light) light.on = d.on !== false;
+    const zone = kind === 'camera' && map?.regions?.find((r) => r.id === targetId);
+    if (zone) zone.cams = d.on !== false ? 'on' : 'off';
+  }
+}
+
+/** Build the pack of the chosen quests (and the handouts / threads / hosts ticked with them). Throws { code: 'TOO_BIG' }. */
 export function buildQuestPack(state: TableState, sel: ExportSelection, opts: ExportOptions): QuestPack {
   const c = state.campaign;
   // The unit is the act: a chosen act brings all its quests; the whole campaign brings everything.
@@ -170,6 +211,15 @@ export function buildQuestPack(state: TableState, sel: ExportSelection, opts: Ex
     for (const tk of src.tokens || []) if (tk.actorId) addActor(tk.actorId);
     maps.push(portableMap(src, (aid) => actors.has(aid)));
   }
+  // Matrix hosts: linked to one of the maps (doors, lights, cameras), or ticked; their spiders come along.
+  const hostIds = new Set(sel.hostIds || []);
+  const hosts: Host[] = [];
+  for (const h of Object.values(state.matrix?.hosts || {})) {
+    if (!sel.whole && !hostIds.has(h.id) && !(h.devices || []).some((d) => d.link && mapIds.has(d.link.mapId))) continue;
+    for (const id of [h.spider, h.spiderAlert]) if (id && state.bestiary[id]) templates.set(id, clone(state.bestiary[id]));
+    repairLinked(maps, h);
+    hosts.push(freshHost(h, (id) => (mapIds.has(id) ? id : undefined), (id) => (templates.has(id) ? id : undefined)));
+  }
   // Quests only point at what the pack carries; they start over.
   for (const q of quests) {
     q.npcs = q.npcs.filter((id) => templates.has(id) || actors.has(id));
@@ -195,7 +245,7 @@ export function buildQuestPack(state: TableState, sel: ExportSelection, opts: Ex
   const pack: QuestPack = {
     format: QUEST_FORMAT, version: QUEST_VERSION, exportedAt: opts.now,
     meta: cleanMeta(sel.meta, opts.lang),
-    acts, quests, handouts, threads, news, templates: [...templates.values()], actors: [...actors.values()], maps, docs, files: {},
+    acts, quests, handouts, threads, news, templates: [...templates.values()], actors: [...actors.values()], maps, hosts, docs, files: {},
   };
   // A whole campaign, or several acts, is a campaign: it keeps its acts on import.
   pack.meta.kind = sel.whole || acts.length > 1 ? 'campaign' : 'run';
