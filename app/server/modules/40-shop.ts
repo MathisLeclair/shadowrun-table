@@ -10,10 +10,12 @@ import { nuyen, deepClone } from '../../shared/util.ts';
 import {
   SHOP_FILES, FILE_LABELS, GRADES, DEVICE_GEAR, UPGRADE_FILES, quote, targetList, parseAvailString, itemName,
   evalFormula, magicLoss, allowedGrades, fold, accessoryFit, accessoryMoveProblem, MOUNT_LABELS, accessoryEffects, armorCapacity, armorModFit, vehicleVars,
-  vehicleModFit, vehicleModEffects, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
+  vehicleModFit, installMount, mountQuote, vehicleModEffects, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
   AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge, applyDiscounts,
 } from '../../client/modules/shop/rules.ts';
 import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
+import { addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
+import { catalogWeapon } from '../lib/vehicles.ts';
 import { canHostWare, canHoldGear, isDeviceGear, wareCapacity } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
@@ -34,7 +36,7 @@ import { thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines, isUnarmed } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
-  ShopOrder, ShopSpecial, ShopState, ShopSettings, ShopStore, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount, ShopTrade, ShopBundle, ShopBundleItem,
+  ShopOrder, ShopSpecial, ShopState, ShopSettings, ShopStore, TableState, UserId, Lifestyle, FenceBuyer, FenceDeal, FenceItem, FenceMethod, FenceStatus, SaleApproval, ShopDiscount, ShopTrade, ShopBundle, ShopBundleItem, Vehicle
 } from '../../shared/types.ts';
 
 /** Catalog entries, owned items and their sub-items are read generically here (fields differ per catalog file / actor list). */
@@ -369,9 +371,15 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   if (/VehicleCost/.test(item.costFormula || '') && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
   const max = vehicleModMaxRating(item, vars);
   const wanted = raw.rating === undefined || raw.rating === null ? item.rating?.min : Math.min(int(raw.rating, 1), max ?? int(raw.rating, 1));
-  const q = priced({ rating: wanted, markup: store.markup, vars });
-  const fit = vehicleModFit(t.target, t.cat, item, q.rating, vars);
+  const raw0 = quote(item, { rating: wanted, markup: store.markup, vars });
+  const fit = vehicleModFit(t.target, t.cat, item, raw0.rating, vars, { mount: str(raw.mount, 60) });
   if (fit.problem) failWith(ctx, fit.problem);
+  const q = upgradeAvail(raw0, item, mountQuote(t.target, item, fit) || targetQ);
+  if (item.stats?.mount || item.stats?.manualMount) {
+    const mount = fit.mountId; // a mount added by an earlier line of the cart has a planned id: the install picks a real one
+    installMount(t.target, item, fit, { id: ctx.uid('sim') });
+    return { ...out, q, unitCost: q.unitCost, slots: fit.need, ...(mount ? { mount } : {}) };
+  }
   t.target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
   return { ...out, q, unitCost: q.unitCost, slots: fit.need, effects: vehicleModEffects(item, q.rating, vars) };
 }
@@ -725,8 +733,9 @@ function installUpgrade(ctx: ActionContext, actor: ShopActor, line: OrderLine, {
     target.mods.push(m);
   } else {
     const vars = vehicleVars(target, cat, baseValue(target) ?? 0);
-    const fit = vehicleModFit(target, cat, item, line.rating, vars);
+    const fit = vehicleModFit(target, cat, item, line.rating, vars, { mount: line.mount });
     if (fit.problem) failWith(ctx, fit.problem);
+    if (installMount(target, item, fit, { id: ctx.uid('mod'), cost: line.price ?? line.unitCost ?? undefined, ...extra })) return [];
     const m: Loose = { id: ctx.uid('mod'), catalogId: item.id, name: item.name, slots: fit.need, category: item.category || '', cost: line.price ?? line.unitCost, avail: item.avail || '', ...extra };
     if (item.nameFr) m.nameFr = item.nameFr;
     if (line.rating) m.rating = line.rating;
@@ -814,10 +823,12 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
     }
   } else if (list === 'vehicles') {
     for (let i = 0; i < line.qty; i++) {
-      actor.vehicles.push({
+      const v: Loose = {
         id: ctx.uid('veh'), name: line.name, handling: st.handling ?? 0, speed: st.speed ?? 0, accel: st.accel ?? 0, body: st.body ?? 0,
         armor: st.armor ?? 0, pilot: st.pilot ?? 0, sensor: st.sensor ?? 0, seats: st.seats ?? undefined, notes: line.category || undefined, ...base,
-      });
+      };
+      actor.vehicles.push(v);
+      addFactoryMounts(actor as Actor, v as Vehicle, { stats: st }, ctx.uid, catalogWeapon);
     }
   } else {
     // Gear (stackable). Ammunition and similar are sold per pack of `costFor` units.
@@ -982,6 +993,9 @@ function findSub(ctx: ActionContext, it: Loose, list: string, subId: unknown): L
 }
 
 /** Take a sold line (an item, part of a gear stack, or an installed part) out of the actor's inventory. Returns the item. */
+/** Name of the vehicle a weapon is on (« Built-in part of … »). */
+const vehicleName = (actor: ShopActor, id: unknown): string => (actor.vehicles || []).find((v: Loose) => v?.id === id)?.name || '?';
+
 function removeSoldLine(ctx: ActionContext, actor: ShopActor, line: OrderLine): Loose {
   const it = findOwned(ctx, actor, line.list, line.itemId);
   const list = line.list as string;
@@ -989,8 +1003,10 @@ function removeSoldLine(ctx: ActionContext, actor: ShopActor, line: OrderLine): 
     const s = findSub(ctx, it, list, line.subId);
     if (s.included) ctx.fail('Built-in part of {item}: it goes with it', { item: it.name });
     it[SUB_OF[list]] = it[SUB_OF[list]].filter((x: Loose) => x.id !== s.id);
+    if (list === 'vehicles') releaseWeapons(actor as Actor);
   } else {
     if (list === 'weapons' && it.augId) ctx.fail('Weapon built into an implant: sell the implant itself');
+    if (list === 'weapons' && it.factory) ctx.fail('Built-in part of {item}: it goes with it', { item: vehicleName(actor, it.vehicleId) });
     if (list === 'gear') {
       const have = Math.max(0, Number(it.qty ?? 1) || 0);
       if (have < 1) ctx.fail('No copy of {item} left to sell', { item: it.name });
@@ -999,6 +1015,7 @@ function removeSoldLine(ctx: ActionContext, actor: ShopActor, line: OrderLine): 
       else actor.gear = actor.gear.filter((g: Loose) => g.id !== it.id);
     } else {
       actor[list] = actor[list].filter((x: Loose) => x.id !== it.id);
+      if (list === 'vehicles') releaseWeapons(actor as Actor);
     }
     if (list === 'augmentations') {
       removeBonus(actor as Actor, it.bonus);
@@ -1865,6 +1882,7 @@ const mod: ServerModule = {
           value = subValue(s) || null;
         } else {
           if (list === 'weapons' && it.augId) ctx.fail('Weapon built into an implant: sell the implant itself');
+          if (list === 'weapons' && it.factory) ctx.fail('Built-in part of {item}: it goes with it', { item: vehicleName(actor, it.vehicleId) });
           // Hot goods (corp-issued, serial-tagged loot) are fenced, never resold over the counter.
           if (it.loot?.hot && !ctx.isGM) ctx.fail('{item} is hot: only a fence will take it', { item: it.name });
           const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
@@ -1920,6 +1938,7 @@ const mod: ServerModule = {
           if (s.included) ctx.fail('Only the GM can remove this option');
         }
         it[sub] = it[sub].filter((x: Loose) => x.id !== subId);
+        if (list === 'vehicles') releaseWeapons(actor as Actor);
         if (list === 'lifestyles') settleLifestyles(actor);
         const params = { actor: actor.name, item: s.nameFr || s.name, target: it.name };
         history(actor, tk('Option removed: {item} ({target})'), params, 0);

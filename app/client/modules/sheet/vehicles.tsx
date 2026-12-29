@@ -17,6 +17,7 @@ import {
 import { Overlay, DiceFaces, RollBadges, itemLabel, itemTitle } from './common.tsx';
 import { useModifiers, poolModsOf, sourceName } from './modifiers-ui.tsx';
 import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
+import { MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
 import { fireOptions, usesAmmo } from './inventory.ts';
 import { fireSelectOptions } from './weapon-ui.tsx';
 import { attackMap, targetCandidates } from '../combat/attack-common.ts';
@@ -81,8 +82,6 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
   const dmgMod = vehicleDamageMod(v);
   const drone = isDrone(v);
   const token = vehicleTokenOn(game, actor.id, v.id);
-  const mounted = (actor.weapons || []).filter((w) => w.vehicleId === v.id);
-  const mountable = (actor.weapons || []).filter((w) => !w.vehicleId && w.kind !== 'melee' && !w.natural);
   const chase = game.chase?.active ? game.chase.vehicles.find((x) => x.actorId === actor.id && x.vehicleId === v.id) : null;
   const target = ui.targetTokenId && token ? (attackMap(game)?.tokens || []).find((x) => x.id === ui.targetTokenId) : null;
   // Who can be put at the controls: the owner, the user's own runners (the GM: every PC and NPC).
@@ -155,15 +154,7 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
           ? <Button small variant="ghost" onClick={() => act('vehicle/unplace', { actorId: actor.id, vehicleId: v.id })}>{t('Remove from the map')}</Button>
           : <Button small variant="ghost" onClick={() => act('vehicle/place', { actorId: actor.id, vehicleId: v.id })} title={t('Put the vehicle on the shown map, next to its driver')}>⌖ {t('Put on the map')}</Button>}
       </div>}
-      {(mounted.length > 0 || (canAct && mountable.length > 0)) && <div className="sh-veh-weapons">
-        {mounted.map((w) => <div className="row wrap gap-s" key={w.id}>
-          <span className="grow"><b>{itemLabel(w)}</b> <span className="faint small">{w.damage} · {t('AP')} {w.ap} · {w.mode}{usesAmmo(w) ? ` · ${Number(w.ammoLoaded ?? 0)}/${w.ammoMax ?? ''}` : ''}</span></span>
-          {canAct && !destroyed && <Button small onClick={() => setDialog({ mode: 'fire', weaponId: w.id })}>🎯 {t('Fire')}</Button>}
-          {(gm || s.own) && <Button small variant="ghost" onClick={() => act('vehicle/mount', { actorId: actor.id, weaponId: w.id, vehicleId: null })} title={t('Take it off the vehicle')}>✕</Button>}
-        </div>)}
-        {(gm || s.own) && mountable.length > 0 && <Select value="" onChange={(id) => id && act('vehicle/mount', { actorId: actor.id, weaponId: id, vehicleId: v.id })}
-          options={[{ value: '', label: t('+ Mount a weapon…') }, ...mountable.map((w) => ({ value: w.id, label: itemLabel(w) }))]} />}
-      </div>}
+      <VehicleWeapons s={s} v={v} canAct={canAct && !destroyed} onFire={(weaponId) => setDialog({ mode: 'fire', weaponId })} />
       {(gm || s.own) && !destroyed && (dmg > 0 || Object.values(v.breakdowns || {}).some(Boolean)) && <div className="row gap-s">
         <Button small variant="ghost" onClick={() => setExtra('repair')} title={t('Repair (Rigger 5.0 p. 29)')}>🔧 {t('Repair')}</Button>
       </div>}
@@ -174,7 +165,61 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
   </div>;
 }
 
-/** GM: drone flag, vehicle skill, rigger interface, autosofts. */
+/**
+ * Weapon mounts (SR5 p. 461) with the weapon on each, then the weapons mounted without one (from before the app had mounts,
+ * or by the GM): they still fire, and can move to a free mount.
+ */
+function VehicleWeapons({ s, v, canAct, onFire }: { s: SheetCtx; v: Vehicle; canAct: boolean; onFire: (weaponId: string) => void }) {
+  const { actor, gm } = s;
+  const edit = gm || !!s.own;
+  const weapons = actor.weapons || [];
+  const mounts = vehicleMounts(v);
+  const loose = weapons.filter((w) => w.vehicleId === v.id && !mountOf(v, w));
+  const inHand = edit ? weapons.filter((w) => !w.vehicleId && !w.natural && !w.augId && w.kind !== 'melee') : [];
+  if (!mounts.length && !loose.length && !(gm && inHand.length)) return null;
+  const mount = (weaponId: string, vehicleId: string | null, mountId?: string) => weaponId && act('vehicle/mount', { actorId: actor.id, weaponId, vehicleId, ...(mountId ? { mountId } : {}) });
+  const row = (w: Weapon) => <>
+    <span className="grow"><b>{itemLabel(w)}</b> <span className="faint small">{w.damage} · {t('AP')} {w.ap}{w.mode ? ` · ${w.mode}` : ''}{usesAmmo(w) ? ` · ${Number(w.ammoLoaded ?? 0)}/${w.ammoMax ?? ''}` : ''}</span></span>
+    {canAct && <Button small onClick={() => onFire(w.id)}>{w.kind === 'melee' ? `⚔ ${t('Attack')}` : `🎯 ${t('Fire')}`}</Button>}
+    {edit && !w.factory && <Button small variant="ghost" onClick={() => mount(w.id, null)} title={t('Take it off the vehicle')}>✕</Button>}
+  </>;
+  return <div className="sh-veh-weapons">
+    {mounts.map((m) => {
+      const w = weaponOnMount(weapons, m.id);
+      const mt = m.mount!;
+      const fits = w ? [] : inHand.filter((x) => !mountMisfit(m, x));
+      const label = mt.only ? t('Special mount') : t(MOUNT_SIZE_LABELS[mt.size]);
+      return <div className="sh-veh-mount" key={m.id}>
+        <div className="row wrap gap-s small">
+          <span className="faint" title={mt.only ? t('This mount only holds: {weapon}', { weapon: mt.only }) : t(MOUNT_HOLDS[mt.size])}>{label}</span>
+          {m.included && <span className="badge">{t('Built-in')}</span>}
+          {gm && !mt.only && !isDrone(v)
+            ? <Toggle value={!!mt.manual} onChange={(on) => act('vehicle/configure', { actorId: actor.id, vehicleId: v.id, patch: { mount: { id: m.id, manual: on } } })} label={t('Hand-fired')} title={t('Manual operation: Gunnery + AGI on a vehicle driven by hand; a remote mount uses LOG (SR5 p. 183)')} />
+            : mt.manual && <span className="badge badge-cyan" title={t('Manual operation: Gunnery + AGI on a vehicle driven by hand; a remote mount uses LOG (SR5 p. 183)')}>{t('Hand-fired')}</span>}
+        </div>
+        <div className="row wrap gap-s">
+          {w ? row(w) : fits.length > 0
+            ? <Select value="" onChange={(id) => mount(id, v.id, m.id)} options={[{ value: '', label: t('+ Mount a weapon…') }, ...fits.map((x) => ({ value: x.id, label: itemLabel(x) }))]} />
+            : <span className="faint small">{t('Empty')}</span>}
+        </div>
+      </div>;
+    })}
+    {loose.map((w) => {
+      const free = edit ? freeMountsFor(v, weapons, w)[0] : undefined;
+      return <div className="sh-veh-mount" key={w.id}>
+        <div className="row wrap gap-s small">
+          <span className="badge badge-amber" title={t('Mounted without a weapon mount: it still fires as before')}>{t('no mount')}</span>
+          {free && <Button small variant="ghost" onClick={() => mount(w.id, v.id, free.id)}>{t('Put it on a free mount')}</Button>}
+        </div>
+        <div className="row wrap gap-s">{row(w)}</div>
+      </div>;
+    })}
+    {gm && inHand.length > 0 && <Select value="" onChange={(id) => mount(id, v.id)} title={t('GM: on the first free mount that fits, else without a mount')}
+      options={[{ value: '', label: t('+ Mount a weapon (GM)…') }, ...inHand.map((w) => ({ value: w.id, label: itemLabel(w) }))]} />}
+  </div>;
+}
+
+/** GM: drone flag, vehicle skill, rigger interface, autosofts, factory mounts. */
 function VehicleConfig({ actor, v }: { actor: Actor; v: Vehicle }) {
   const [kind, setKind] = useState<AutosoftKind>('maneuvering');
   const [rating, setRating] = useState(3);
@@ -186,6 +231,7 @@ function VehicleConfig({ actor, v }: { actor: Actor; v: Vehicle }) {
       <Toggle value={isDrone(v)} onChange={(on) => patch({ drone: on })} label={t('Drone')} />
       <Toggle value={!!v.riggerInterface || isDrone(v)} onChange={(on) => patch({ riggerInterface: on })} label={t('Rigger interface')} />
       <Select value={v.skill || ''} onChange={(sk) => patch({ skill: sk || null })} options={[{ value: '', label: t('Skill: {skill} (guessed)', { skill: t(skillKey(vehicleSkillId({ ...v, skill: undefined }))) }) }, ...VEHICLE_SKILLS.map((id) => ({ value: id, label: t(skillKey(id)) }))]} />
+      <Button small variant="ghost" onClick={() => act('vehicle/factoryMounts', { actorId: actor.id, vehicleId: v.id })} title={t('Weapon mounts this model is sold with (SR5 pp. 464-466), when the sheet does not have them yet')}>+ {t('Factory mounts')}</Button>
     </div>
     {softs.map((a) => <div className="row gap-s small" key={a.id}>
       <span className="grow">{t(AUTOSOFT_LABELS[a.kind])} {a.rating}{a.target ? ` (${a.target})` : ''}</span>

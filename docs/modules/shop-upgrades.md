@@ -29,7 +29,9 @@ Pilot Sensor Seats Armor`; `stats.targetCost: true` flags them.
 - `vehiclemods` (vehicles.xml `<mods>`): `stats { slots: n | formula, ratingVar?: 'Body'|'Seats'|'qty' (max rating from
   the vehicle), bonus?, requires?/forbids? (same shape as accessories) }`. Vehicles gain `stats.modSlots` (drones: extra
   slots, one pool = Body + modSlots) and `stats.slotBonus { Powertrain|Protection|Weapons|Body|Electromagnetic|Cosmetic:
-  n }` (`<xxxmodslots>`: other vehicles have one pool per category = Body + slotBonus[category], R5).
+  n }` (`<xxxmodslots>`: other vehicles have one pool per category = Body + slotBonus[category], R5). The two core weapon
+  mounts are added to this file (`stats.mount { size }`; Manual Operation: `stats.manualMount`), and the core vehicles sold
+  with mounts have `stats.mounts / weapons / autosofts` ([vehicles.md](vehicles.md#weapon-mounts)).
 - `lifestylequalities` (lifestyles.xml `<qualities>`: SR5 + Run Faster Garage, Workshop, DocWagon, Extra Secure…):
   `cost` (¥/month, may be < 0), `stats { multiplier? (%; baseOnly: Chummer <multiplierbaseonly>, % of the base only),
   lp, allowed?: [base lifestyles], multiple?, selectText?, comforts?, security?, neighborhood?, forbids?: [option names]
@@ -59,6 +61,7 @@ accessories; requires/forbids; no duplicate), `upgradeAvail(q, item, targetQuote
 cat, pool) / vehicleSlotsUsed(vehicle, pool) / vehicleModFit` (`vehicle.slots` overrides; drones and vehicles without
 catalog entry: one pool 'all' = Body + modSlots; other vehicles: the mod's category pool `VEHICLE_SLOT_CATEGORIES` =
 Body + slotBonus[category]; « All », « Model-Specific » and drone-attribute categories take no pool → not limited),
+`installMount / mountQuote / manualChoices` (weapon mounts: Body ÷ 3 on top of the pool, several per vehicle),
 `vehicleModEffects`, `upgradeFields(file, entry, parent, { rating, parentCat, parentValue })` (sheet editor),
 `lowersRent(q)`, `MARTIAL_KARMA`, `martialKarma(style, known, n)`. Lifestyle helpers: [lifestyles.md](lifestyles.md#state).
 

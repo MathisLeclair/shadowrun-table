@@ -27,6 +27,7 @@ import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } fro
 import { aboardOf, occupantsOf, vehicleMoving } from '../lib/interiors.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
 import type { PlanLine } from '../../shared/vehicles.ts';
+import { vehicleStrength } from '../../shared/mounts.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal, RollPayload } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, Affliction, AfflictionKind, AttrKey, Attack, AttacksState, AttackTurnRecord, Blast, BlastHit, BiName, DamageType, GameMap, GameView, Hold, Opening,
@@ -764,7 +765,9 @@ function resolveGrapple(ctx: ActionContext, atk: Attack, target: Actor): void {
 
 /** Damage Value and type of a weapon (or a launcher's ammunition profile) for this actor: { dv: number|null, type }. */
 function weaponDamage(actor: Actor, w: Loose | null): { dv: number | null; type: DamageType } {
-  const p = parseDamage(w?.damage, actor);
+  // A melee weapon on a vehicle hits with the vehicle's Body for Strength (shared/mounts.ts).
+  const v = w?.vehicleId ? vehicleOf(actor, w.vehicleId) : null;
+  const p = parseDamage(w?.damage, v ? ({ attributes: { STR: vehicleStrength(v) } } as unknown as Actor) : actor);
   return { dv: Number.isFinite(p.value) ? p.value : null, type: p.type as DamageType };
 }
 const apOf = (w: { ap?: unknown } | null | undefined): number => {

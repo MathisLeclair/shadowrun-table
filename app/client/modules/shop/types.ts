@@ -90,6 +90,10 @@ export interface UpgradePreview {
   /** Accessories: chosen mount and the free mount points. */
   mount?: string | null;
   mounts?: string[];
+  /** Weapon mounts of a vehicle: used and allowed by « Body ÷ 3 »; manual operation: the mount it goes on and the other choices. */
+  vehicleMounts?: { need: number; used: number; cap: number };
+  mountId?: string;
+  mountChoices?: OwnedItem[];
   /** Armor mods: capacity; vehicle mods: slots of the pool. */
   need?: number;
   used?: number | null;

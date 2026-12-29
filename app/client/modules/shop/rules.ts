@@ -1,10 +1,11 @@
 // Shop rules shared by the server (price authority, server/modules/40-shop.js) and the browser (previews).
-// Pure ES module: no DOM, no Node APIs, no imports — keep it that way so both sides can load it.
+// Pure ES module: no DOM, no Node APIs, imports from shared/ only — keep it that way so both sides can load it.
 //
 // i18n: labels below are French dictionary keys (marked with tk() for tools/i18n-check.ts, English in
 // French in client/i18n/fr/shop.json). Render them with t(label) on the client; never translate at module level.
 const tk = (s: string): string => s;
-import type { Legality, WareGrade } from '../../../shared/types.ts';
+import { CORE_MOUNTS, mountLimit, mountsUsed, newMount, vehicleMounts } from '../../../shared/mounts.ts';
+import type { Legality, MountSize, WareGrade } from '../../../shared/types.ts';
 
 /**
  * Catalog items (data/catalog/*.json: stats vary by catalog file) and owned items / stubs (weapon, armor, vehicle: stored items,
@@ -591,6 +592,45 @@ export function vehicleModMaxRating(modItem: Loose, vars?: FormulaVars | null): 
   if (v === 'Body' || v === 'Seats') return Math.max(1, n0(vars?.[v]));
   return modItem?.rating?.max ?? null;
 }
+/** vehicleModFit(): mounts = weapon mounts of the rule « Body ÷ 3 »; mountId = the mount a manual operation goes on. */
+export interface VehicleFit {
+  need: number;
+  used: number;
+  cap: number | null;
+  pool: string | null;
+  problem: FitProblem | null;
+  mounts?: { need: number; used: number; cap: number };
+  mountId?: string;
+}
+/** Mounts a manual operation can go on: not hand-fired yet, not a model's special mount. */
+export const manualChoices = (vehicle: Loose): Loose[] => vehicleMounts(vehicle).filter((m) => !m.mount!.manual && !m.mount!.only);
+
+/**
+ * Put a mount or a manual operation (catalog item, checked by vehicleModFit) on a vehicle → true when it was one of them.
+ * Manual operation is part of its mount: its price adds to the mount's (resale), and they come off together.
+ */
+export function installMount(vehicle: Loose, modItem: Loose, fit: VehicleFit, { id, cost, paid }: { id: string; cost?: number; paid?: number }): boolean {
+  const st = modItem?.stats || {};
+  if (st.mount) {
+    vehicle.mods.push({ ...newMount(id, { size: st.mount.size }), ...(cost !== undefined ? { cost } : {}), ...(paid !== undefined ? { paid } : {}) });
+    return true;
+  }
+  if (!st.manualMount) return false;
+  const m = vehicle.mods.find((x: Loose) => x.id === fit.mountId);
+  if (!m) return true;
+  m.mount = { ...m.mount, manual: true };
+  if (cost !== undefined && !m.included) m.cost = n0(m.cost) + cost;
+  if (paid !== undefined && m.paid !== undefined && m.paid !== null) m.paid = n0(m.paid) + paid;
+  return true;
+}
+/** The two core mounts have an availability of their own; « +1 » of the manual operation adds to it (null: another mod). */
+export function mountQuote(vehicle: Loose, modItem: Loose, fit: VehicleFit): { availValue: number; legality: string } | null {
+  if (!modItem?.stats?.manualMount) return null;
+  const size = (vehicle?.mods || []).find((x: Loose) => x.id === fit.mountId)?.mount?.size as MountSize | undefined;
+  const a = /^(\d+)([RF]?)$/.exec(CORE_MOUNTS[size || 'standard'].avail)!;
+  return { availValue: Number(a[1]), legality: a[2] };
+}
+
 /**
  * Can this vehicle mod (catalog item) go on this vehicle? → { need, used, cap, pool, problem }: cap / used of the mod's
  * slot pool (vehicleSlotPool); a mod without a pool (null: « All », « Model-Specific »… on a vehicle) is not limited.
@@ -600,8 +640,9 @@ export function vehicleModFit(
   vehicleCat: Loose,
   modItem: Loose,
   rating: number | null | undefined,
-  vars?: FormulaVars | null
-): { need: number; used: number; cap: number | null; pool: string | null; problem: FitProblem | null } {
+  vars?: FormulaVars | null,
+  { mount }: { mount?: string | null } = {}
+): VehicleFit {
   const pool = vehicleSlotPool(vehicle, vehicleCat, modItem?.category);
   const cap = pool ? vehicleSlots(vehicle, vehicleCat, pool) : null;
   const used = pool ? vehicleSlotsUsed(vehicle, pool) : 0;
@@ -612,6 +653,26 @@ export function vehicleModFit(
   const vCat = String(vehicleCat?.category || '').toLowerCase();
   if ((hasDetails(st.requires) && !detailsMatch(st.requires, vNames, vCat, '')) || (hasDetails(st.forbids) && detailsMatch(st.forbids, vNames, vCat, ''))) {
     return { need, used, cap, pool, problem: { key: tk('{item} does not fit on {vehicle}'), params } };
+  }
+  // Manual operation (SR5 p. 461): an option of one mount, on vehicles only.
+  if (st.manualMount) {
+    const free = manualChoices(vehicle);
+    const pick = free.find((m) => m.id === mount) || free[0];
+    const fail = (key: string): VehicleFit => ({ need, used, cap, pool, problem: { key, params } });
+    if (vehicleCat ? singleSlotPool(vehicle, vehicleCat) : vehicle?.drone) return fail(tk('Manual operation is for vehicles, not drones ({vehicle})'));
+    if (!pick) return fail(vehicleMounts(vehicle).length ? tk('Every weapon mount of {vehicle} already has manual operation') : tk('{vehicle} has no weapon mount'));
+    return { need, used, cap, pool, problem: null, mountId: pick.id };
+  }
+  // Weapon mounts: as many as wanted up to Body / 3, a heavy one counting as two.
+  if (st.mount) {
+    const units = CORE_MOUNTS[st.mount.size as MountSize].units;
+    const max = mountLimit(vehicle, vehicleCat);
+    const taken = mountsUsed(vehicle);
+    if (taken + units > max) {
+      return { need, used, cap, pool, mounts: { need: units, used: taken, cap: max }, problem: { key: tk('No room for {item} on {vehicle}: {used} of {max} weapon mounts used (Body ÷ 3, a heavy one counts as two)'), params: { ...params, used: taken, max } } };
+    }
+    const full = pool && need > 0 && used + need > (cap as number);
+    return { need, used, cap, pool, mounts: { need: units, used: taken, cap: max }, problem: full ? { key: tk('Not enough slots on {vehicle}: {need} needed, {free} free'), params: { vehicle: params.vehicle, need, free: Math.max(0, (cap as number) - used) } } : null };
   }
   if ((vehicle?.mods || []).some((m: Loose) => m.catalogId && m.catalogId === modItem?.id)) return { need, used, cap, pool, problem: { key: tk('{item} is already installed on {vehicle}'), params } };
   if (pool && need > 0 && used + need > (cap as number)) {

@@ -14,6 +14,7 @@ import type { ParsedActor } from '../server/lib/chummer/parse.ts';
 import { exportChum5 } from '../server/lib/chummer/export.ts';
 import { mergeActor, diffActors } from '../server/lib/chummer/merge.ts';
 import type { ActorDiff, DiffScalar } from '../server/lib/chummer/merge.ts';
+import { newMount, releaseWeapons, vehicleMounts } from '../shared/mounts.ts';
 import { t as tr, dictionary } from '../server/lib/i18n.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -411,6 +412,110 @@ await test('diff labels are dictionary keys', () => {
   assert.equal(tr('en', notes!.to), 'changed');
   assert.equal(tr('fr', notes!.to), 'modifiées');
 });
+
+console.log('Weapon mounts (SR5 p. 461)');
+{
+  // A synthetic file: the fixture with a van carrying a standard mount (a rifle on it) and an app-side round trip.
+  const HAR = 'e39c445a-9657-4e71-949e-a1ea093c3504';
+  const van = (): Actor['vehicles'] => [{
+    id: 'v1', name: 'GMC Bulldog (Step-Van)', handling: '3/3', speed: 3, accel: 1, body: 16, armor: 12, pilot: 1, sensor: 2,
+    mods: [newMount('m1', { size: 'standard' }), newMount('m2', { size: 'heavy', manual: true })],
+  }] as unknown as Actor['vehicles'];
+  const made = () => {
+    const a = { ...(parseChum5(src, { lang: 'en' }).actor as Actor), id: 'pc_x' } as Actor;
+    a.vehicles = van();
+    a.weapons.push({ id: 'w1', name: 'FN HAR', catalogId: HAR, category: 'Assault Rifles', kind: 'ranged', skill: 'automatics', accuracy: 5, damage: '10P', ap: -2, mode: 'SA/BF/FA', rc: 2, ammo: '35(c)', reach: 0, vehicleId: 'v1', mountId: 'm1' });
+    return a;
+  };
+  const reread = (xml: string, mounts = true) => {
+    const a = parseChum5(xml, { lang: 'en', mounts }).actor as Actor;
+    const v = a.vehicles.at(-1)!;
+    return { a, v, mounts: vehicleMounts(v), gun: a.weapons.find((w) => w.name === 'FN HAR') };
+  };
+  /** Export and keep the file, as the server does. */
+  const sync = (a: Actor): string => {
+    const r = exportChum5(a);
+    for (const [list, map] of Object.entries(r.assigned)) {
+      if (list !== 'sub') for (const it of (a as unknown as Record<string, Array<{ id: string; chummerGuid?: string }>>)[list] || []) if (map[it.id]) it.chummerGuid = map[it.id];
+    }
+    for (const v of a.vehicles) for (const m of v.mods || []) if (r.assigned.sub?.[m.id]) m.chummerGuid = r.assigned.sub[m.id];
+    a.chummer = { ...a.chummer!, xml: r.xml, mounts: true };
+    return r.xml;
+  };
+  await test('a mounted weapon is exported on its mount, and comes back on it', () => {
+    const a = made();
+    const xml = sync(a);
+    wellFormed(xml);
+    const node = parseXml(xml).root.get('vehicles')!.all('vehicle').at(-1)!;
+    const mounts = node.get('weaponmounts')!.all('weaponmount');
+    assert.deepEqual(mounts.map((m) => m.val('name')), ['Standard [SR5]', 'Heavy [SR5]']);
+    assert.equal(mounts[0].get('weapons')!.all('weapon')[0].val('name'), 'FN HAR');
+    assert.ok(!parseXml(xml).root.get('weapons')!.all('weapon').some((w) => w.val('name') === 'FN HAR'));
+    assert.ok(!node.get('mods')!.all('mod').length, 'a mount is not a <mod>');
+    const back = reread(xml);
+    assert.deepEqual(back.mounts.map((m) => m.mount), [{ size: 'standard' }, { size: 'heavy', manual: true }]);
+    assert.equal(back.gun!.vehicleId, back.v.id);
+    assert.equal(back.gun!.mountId, back.mounts[0].id);
+    assert.equal(exportChum5(a).xml, xml, 'nothing changed: same file');
+  });
+  await test('taken off, moved, vehicle deleted: the weapon is never lost', () => {
+    const a = made();
+    sync(a);
+    const gun = a.weapons.find((w) => w.id === 'w1')!;
+    gun.mountId = 'm2';
+    a.vehicles[0].mods![1].mount = { size: 'heavy' };
+    let back = reread(sync(a));
+    assert.equal(back.gun!.mountId, back.mounts[1].id);
+    assert.ok(!back.mounts[1].mount!.manual, 'manual operation removed');
+    a.vehicles = [];
+    releaseWeapons(a);
+    assert.ok(!gun.vehicleId);
+    back = reread(sync(a));
+    assert.ok(back.gun && !back.gun.vehicleId, 'back in hand');
+    assert.equal(back.a.vehicles.length, 0);
+  });
+  await test('merge: links keep the app ids; a mount deleted in Chummer frees its weapon only', () => {
+    const a = made();
+    const xml = sync(a);
+    let n = 0;
+    const base = parseChum5(xml, { keepXml: false, lang: 'en', makeId: () => `base${n++}` }).actor;
+    const same = mergeActor(a, parseChum5(xml, { lang: 'en' }).actor, base);
+    const g = same.weapons.find((w) => w.name === 'FN HAR')!;
+    assert.deepEqual([g.id, g.vehicleId, g.mountId], ['w1', 'v1', 'm1']);
+    assert.ok(diffActors(a, same).empty, JSON.stringify(diffActors(a, same)));
+    // App side: moved to the heavy mount; Chummer side: untouched → the move stays.
+    const moved = clone(a);
+    moved.weapons.find((w) => w.id === 'w1')!.mountId = 'm2';
+    assert.equal(mergeActor(moved, parseChum5(xml, { lang: 'en' }).actor, base).weapons.find((w) => w.id === 'w1')!.mountId, 'm2');
+    // Chummer side: the standard mount removed, the weapon back in <weapons>.
+    const doc = parseXml(xml);
+    const cont = doc.root.get('vehicles')!.all('vehicle').at(-1)!.get('weaponmounts')!;
+    const m0 = cont.all('weaponmount')[0];
+    doc.root.get('weapons')!.children.push(m0.get('weapons')!.all('weapon')[0]);
+    cont.remove(m0);
+    const del = mergeActor(a, parseChum5(serializeXml(doc), { lang: 'en' }).actor, base);
+    const free = del.weapons.find((w) => w.id === 'w1')!;
+    assert.ok(free && !free.vehicleId && !free.mountId);
+    assert.deepEqual(del.vehicles[0].mods!.map((m) => m.id), ['m2']);
+  });
+  await test('a character imported before mounts: the export leaves them alone, the re-import brings them in once', () => {
+    const xml = sync(made());
+    const old = { ...(parseChum5(xml, { lang: 'en', mounts: false }).actor as Actor), id: 'pc_old' } as Actor;
+    assert.ok(!old.chummer!.mounts && !old.weapons.some((w) => w.name === 'FN HAR'));
+    assert.match(old.vehicles[0].notes || '', /FN HAR/);
+    assert.equal(exportChum5(old).xml, xml);
+    // The GM had put the rifle on the van by hand meanwhile: not a second one.
+    old.weapons.push({ ...made().weapons.at(-1)!, id: 'mine', vehicleId: old.vehicles[0].id, mountId: undefined });
+    let n = 0;
+    const base = parseChum5(xml, { keepXml: false, lang: 'en', mounts: false, makeId: () => `base${n++}` }).actor;
+    const m = mergeActor(old, parseChum5(xml, { lang: 'en' }).actor, base);
+    const guns = m.weapons.filter((w) => w.name === 'FN HAR');
+    assert.deepEqual(guns.map((w) => w.id), ['mine']);
+    assert.equal(guns[0].mountId, m.vehicles[0].mods![0].id);
+    assert.equal(vehicleMounts(m.vehicles[0]).length, 2);
+    assert.ok(m.chummer!.mounts);
+  });
+}
 
 console.log('Lifestyles, accessories, armor/vehicle mods, martial arts (Shadowrun_chum5_files, historic)');
 const CHUM_DIR = path.resolve(ROOT, '..', 'Shadowrun_chum5_files');

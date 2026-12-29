@@ -10,6 +10,7 @@ import { ITEM_LISTS, SUB_LISTS } from '../../../client/modules/sheet/sheet-data.
 import { ATTR_LABELS } from '../../../shared/sr5.ts';
 import { formatSource } from '../../../client/i18n/format.ts';
 import { nuyen as fmtNuyen, uid } from '../../../shared/util.ts';
+import { releaseWeapons } from '../../../shared/mounts.ts';
 import type { Actor, I18nEntry, Skill } from '../../../shared/types.ts';
 import type { ParsedActor } from './parse.ts';
 
@@ -126,15 +127,56 @@ function mergeSkills(ours: Skill[] = [], theirs: Skill[] = [], base: Skill[] | n
   return out;
 }
 
+/** Ids of an actor's vehicles and their mounts → a reference that means the same in every parse: the guid, else the app id. */
+function mountRefs(a: FieldRec): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const v of a.vehicles || []) for (const x of [v, ...(v?.mods || [])]) if (x?.id) refs.set(x.id, x.chummerGuid || x.id);
+  return refs;
+}
+/** Mounted weapons point at their vehicle and mount by app id, new at each parse: compared as references (mountRefs). */
+function withMountRefs(a: FieldRec): FieldRec {
+  if (!(a.weapons || []).some((w: FieldRec) => w?.vehicleId)) return a;
+  const refs = mountRefs(a);
+  const ref = (id: string) => refs.get(id) || id;
+  return { ...a, weapons: a.weapons.map((w: FieldRec) => (w?.vehicleId ? { ...w, vehicleId: ref(w.vehicleId), ...(w.mountId ? { mountId: ref(w.mountId) } : {}) } : w)) };
+}
+/** Back to the merged actor's ids. */
+function resolveMountRefs(m: FieldRec): void {
+  const ids = new Map([...mountRefs(m)].map(([id, ref]) => [ref, id]));
+  m.weapons = (m.weapons || []).map((w: FieldRec) => (w?.vehicleId ? { ...w, vehicleId: ids.get(w.vehicleId) || w.vehicleId, ...(w.mountId ? { mountId: ids.get(w.mountId) || w.mountId } : {}) } : w));
+}
+/**
+ * First re-import of a character imported before mounts were read: a mount or a mounted weapon added by hand in the app
+ * meanwhile is the file's one (same vehicle, same size / same weapon), not a second one.
+ */
+function adoptMounts(current: FieldRec, theirs: FieldRec): FieldRec {
+  const out: FieldRec = { ...current, vehicles: [...(current.vehicles || [])], weapons: [...(current.weapons || [])] };
+  for (const tv of theirs.vehicles || []) {
+    const i = out.vehicles.findIndex((v: FieldRec) => v?.chummerGuid && v.chummerGuid === tv.chummerGuid);
+    if (i < 0) continue;
+    const mods: FieldRec[] = [...(out.vehicles[i].mods || [])];
+    for (const tm of (tv.mods || []).filter((x: FieldRec) => x.mount)) {
+      const k = mods.findIndex((x) => x.mount && !x.chummerGuid && x.mount.size === tm.mount.size);
+      if (k >= 0 && !mods.some((x) => x.chummerGuid === tm.chummerGuid)) mods[k] = { ...mods[k], chummerGuid: tm.chummerGuid };
+    }
+    out.vehicles[i] = { ...out.vehicles[i], mods };
+    for (const tw of (theirs.weapons || []).filter((x: FieldRec) => x.mountId && x.vehicleId === tv.id)) {
+      const k = out.weapons.findIndex((w: FieldRec) => w && !w.chummerGuid && w.vehicleId === out.vehicles[i].id && (w.catalogId ? w.catalogId === tw.catalogId : w.name === tw.name));
+      if (k >= 0) out.weapons[k] = { ...out.weapons[k], chummerGuid: tw.chummerGuid };
+    }
+  }
+  return out;
+}
+
 /**
  * Merge an uploaded file (`theirs`, a freshly parsed actor with .chummer) into the current actor.
  * `base` = parse of current.chummer.xml (or null). Returns the merged actor (a new object).
  */
 export function mergeActor(currentActor: Actor, theirsActor: ParsedActor, baseActor: ParsedActor | null, { now = Date.now(), fileName = '' }: { now?: number; fileName?: string } = {}): Actor {
   // Walked field by field (the field lists above name Actor keys): handled as records below.
-  const current = currentActor as FieldRec;
-  const theirs = theirsActor as FieldRec;
-  const base = baseActor as FieldRec | null;
+  const theirs = withMountRefs(theirsActor as FieldRec);
+  const base = baseActor && withMountRefs(baseActor as FieldRec);
+  const current = withMountRefs(currentActor.chummer?.mounts ? (currentActor as FieldRec) : adoptMounts(currentActor as FieldRec, theirsActor as FieldRec));
   const hasBase = !!base;
   const m: FieldRec = { ...current };
   for (const k of TEXT_FIELDS) {
@@ -182,6 +224,8 @@ export function mergeActor(currentActor: Actor, theirsActor: ParsedActor, baseAc
     m[l] = mergeList(current[l] || [], theirs[l] || [], base ? base[l] || [] : null, oursGuids);
   }
   if (!m.complexForms?.length) delete m.complexForms;
+  resolveMountRefs(m);
+  releaseWeapons(m as Actor); // a vehicle or a mount deleted on one side: its weapons come off
   // Containers (Chummer locations, ids chum_<guid>): the app's are kept, the file's new ones are added (items may point at them).
   const cts = Array.isArray(current.containers) ? [...current.containers] : [];
   for (const ct of Array.isArray(theirs.containers) ? theirs.containers : []) if (ct?.id && !cts.some((x) => x?.id === ct.id)) cts.push({ ...ct });

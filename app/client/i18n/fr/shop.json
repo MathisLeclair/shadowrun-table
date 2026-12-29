@@ -812,5 +812,17 @@
   "capacity {n}": "capacité {n}",
   "Carried (not implanted)": "Porté (non implanté)",
   "{host} already holds a device.": "{host} contient déjà un appareil.",
-  "{item} cannot go into {host}": "{item} ne peut pas aller dans {host}"
+  "{item} cannot go into {host}": "{item} ne peut pas aller dans {host}",
+  "Holds": "Accepte",
+  "Counts as": "Compte pour",
+  "2 weapon mounts": "2 montures d’arme",
+  "1 weapon mount": "1 monture d’arme",
+  "Arc of fire": "Arc de tir",
+  "90°, fired remotely": "90°, tir à distance",
+  "Weapon mount": "Monture d’arme",
+  "Weapon mounts: {used} / {cap} used — this one: {need}": "Montures d’arme : {used} / {cap} utilisées — celle-ci : {need}",
+  "Manual operation is for vehicles, not drones ({vehicle})": "La commande manuelle est réservée aux véhicules, pas aux drones ({vehicle})",
+  "Every weapon mount of {vehicle} already has manual operation": "Toutes les montures de {vehicle} ont déjà la commande manuelle",
+  "{vehicle} has no weapon mount": "{vehicle} n’a pas de monture d’arme",
+  "No room for {item} on {vehicle}: {used} of {max} weapon mounts used (Body ÷ 3, a heavy one counts as two)": "Pas de place pour {item} sur {vehicle} : {used} montures sur {max} utilisées (Structure ÷ 3, une lourde compte double)"
 }

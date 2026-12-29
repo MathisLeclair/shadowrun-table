@@ -659,8 +659,26 @@ const VEHICLE_SLOT_FIELDS: Array<[string, string]> = [
   ['electromagneticmodslots', 'Electromagnetic'], ['cosmeticmodslots', 'Cosmetic'],
 ];
 
+/**
+ * Weapon mounts a core-book model is sold with (SR5 pp. 464-466): the two core sizes, « hand-fired » for a manual control,
+ * `only` = the one weapon it takes (Ares Duelist), with the weapons and Targeting autosofts delivered on them.
+ * Mounts of other books use the Rigger 5.0 options, which the app does not have yet.
+ */
+function factoryMounts(v: XmlNode, weaponIds: Map<string, string>): { mounts?: object[]; weapons?: object[]; autosofts?: object[] } {
+  const mounts = arr(v.weaponmounts?.weaponmount).map((m) => lean({
+    size: txt(m.size) === 'Heavy' ? 'heavy' : 'standard', manual: /Manual/.test(txt(m.control)) || undefined, only: txt(m.allowedweapons) || undefined,
+  }));
+  if (!mounts.length) return {};
+  const weapons = arr(v.weapons?.weapon).map((w) => txt(w.name)).filter((n) => weaponIds.has(n)).map((name) => ({ id: weaponIds.get(name), name }));
+  const autosofts = weapons.length
+    ? arr(v.gears?.gear).filter((g) => /Targeting Autosoft/.test(txt(g)) && g['@select']).map((g) => ({ kind: 'targeting', rating: num(txt(g['@rating'])) || 1, target: txt(g['@select']) }))
+    : [];
+  return { mounts, weapons: weapons.length ? weapons : undefined, autosofts: autosofts.length ? autosofts : undefined };
+}
+
 function buildVehicles(): BuiltItem[] {
   const x = readXml(path.join(CHUMMER, 'vehicles.xml'));
+  const weaponIds = new Map<string, string>(arr(readXml(path.join(CHUMMER, 'weapons.xml')).weapons?.weapon).map((w) => [txt(w.name), txt(w.id)]));
   const out: BuiltItem[] = [];
   const n = (v: XmlNode) => {
     const s = txt(v);
@@ -676,6 +694,7 @@ function buildVehicles(): BuiltItem[] {
       modSlots: num(txt(v.modslots)) || undefined, // drones: extra modification slots (R5), on top of Body
       // Other vehicles (R5): one slot pool per mod category = Body + <xxxmodslots> (Krime Euskaldunak Tankette: −7).
       slotBonus: lean(Object.fromEntries(VEHICLE_SLOT_FIELDS.map(([k, c]) => [c, num(txt(v[k])) || undefined]))),
+      ...(it.source === 'SR5' ? factoryMounts(v, weaponIds) : {}),
     };
     out.push(it);
   }
@@ -687,6 +706,11 @@ function buildVehicles(): BuiltItem[] {
 // ---------------------------------------------------------------------------
 const VEHICLE_BONUS: Record<string, string> = { handling: 'handling', speed: 'speed', accel: 'accel', armor: 'armor', body: 'body', sensor: 'sensor', pilot: 'pilot', seats: 'seats' };
 const RATING_VARS: Record<string, string> = { qty: 'qty', body: 'Body', seats: 'Seats' };
+
+const CORE_MOUNTS: Record<string, { size: string; name: string; nameFr: string }> = {
+  'Standard [SR5]': { size: 'standard', name: 'Weapon Mount (Standard)', nameFr: "Monture d'arme (standard)" },
+  'Heavy [SR5]': { size: 'heavy', name: 'Weapon Mount (Heavy)', nameFr: "Monture d'arme (lourde)" },
+};
 
 function buildVehicleMods(): BuiltItem[] {
   const x = readXml(path.join(CHUMMER, 'vehicles.xml'));
@@ -720,7 +744,16 @@ function buildVehicleMods(): BuiltItem[] {
       forbids: detailsOf(m.forbidden?.vehicledetails, 'forbidden'),
       targetCost: usesTargetVars(it.costFormula) || usesTargetVars(it.availFormula) || usesTargetVars(slots) || undefined,
     };
+    if (it.source === 'SR5' && it.name === 'Manual Operation') it.stats.manualMount = true; // hand-fires one mount (shared/mounts.ts)
     out.push(it);
+  }
+  // Core weapon mounts (SR5 p. 461): the « [SR5] » sizes of Chummer's composite mounts. The Rigger 5.0 ones are left out.
+  for (const m of arr(x.weaponmounts?.weaponmount)) {
+    const known = CORE_MOUNTS[txt(m.name)];
+    if (!known || txt(m.category) !== 'Size') continue;
+    const it = base('vehiclemods', m, { ratingRaw: '0', minRaw: '1', frFile: 'vehicles' });
+    if (!it) continue;
+    out.push({ ...it, name: known.name, nameFr: known.nameFr, category: 'Weapons', categoryFr: out.find((o) => o.category === 'Weapons')?.categoryFr, stats: { slots: num(txt(m.slots)) || 0, mount: { size: known.size } } });
   }
   currentVars = [];
   return out;
@@ -1148,7 +1181,7 @@ for (const [k, list] of Object.entries(byReason).sort()) {
   const shown = /source 2050/.test(k) ? `${list.length} items (Shadowrun 2050 conversions, never sold)` : list.slice(0, 40).join(', ') + (list.length > 40 ? `, … (+${list.length - 40})` : '');
   lines.push(`- **${k}** (${list.length}): ${shown}`);
 }
-lines.push('', 'Not imported on purpose: vehicle weapon mounts (vehicles.xml <weaponmounts>, composite size/visibility/control options) and drug components.', '');
+lines.push('', 'Not imported on purpose: Rigger 5.0 weapon mounts (vehicles.xml <weaponmounts>, composite size/visibility/flexibility/control options; the core ones are in vehiclemods) and drug components.', '');
 fs.writeFileSync(path.join(OUT, 'coverage.md'), lines.join('\n'));
 console.log(`\nCoverage report: ${path.relative(ROOT, path.join(OUT, 'coverage.md'))}`);
 

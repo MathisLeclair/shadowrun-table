@@ -4,6 +4,7 @@
 import { addHistory } from '../history.ts';
 import crypto from 'node:crypto';
 import { parseXml, XmlError, type Element, type XmlDocument } from './xml.ts';
+import { coreMounts } from './mounts.ts';
 import { i18nError, errorParam, warningList } from './messages.ts';
 import { t as translate, tn as translateN, SOURCE_LANG } from '../i18n.ts';
 import { skillsData, appSkillId, metatypeData, METATYPE_FROM_EN, frenchName, frenchCategory, gradeTable, norm, appCatalog, findDataItem, type DataKind } from './data.ts';
@@ -33,6 +34,11 @@ export interface ParseOptions {
    * new import, the actor's `chummer.lang` when re-parsing for a merge or an export (same texts on both sides). Default: English.
    */
   lang?: Lang;
+  /**
+   * Read the core weapon mounts and the weapons on them (default). false: as the imports before 2026-12-29 did, for the
+   * last-sync side of a character imported then (no `chummer.mounts`): what the sheet never had is not taken for deleted.
+   */
+  mounts?: boolean;
 }
 /** parseChum5() result. */
 export interface ParseResult {
@@ -188,7 +194,7 @@ function improvementsOf(c: Element): Improvement[] {
  * Parse a .chum5 file. Returns { actor, warnings (English), warningsI18n ([{ t, params }]), info: { created, appVersion, buildMethod, mugshot } }.
  * Throws ChummerError (English message + i18nKey/i18nParams) when the file is not a Chummer character.
  */
-export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), makeId = uid, keepXml = true, lang = SOURCE_LANG }: ParseOptions = {}): ParseResult {
+export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), makeId = uid, keepXml = true, lang = SOURCE_LANG, mounts: readMounts = true }: ParseOptions = {}): ParseResult {
   const tr = (key: string, params?: I18nParams): string => translate(lang, key, params);
   const trn = (n: number, one: string, other: string): string => translateN(lang, n, one, other);
   let doc: XmlDocument;
@@ -377,8 +383,12 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
       }, w));
       continue;
     }
+    readWeapon(w);
+  }
+  function readWeapon(w: Element, mounted?: Partial<Weapon>): void {
     const wi = weaponFromNode(w, makeId);
-    placeItem(wi, w, locs);
+    if (mounted) Object.assign(wi, mounted);
+    else placeItem(wi, w, locs);
     // Chummer's <equipped> is not « ready » (Chummer marks nearly every weapon equipped): the app's ready defaults apply
     // (sheet/inventory.js normalizeInventory) and the export never writes the ready state back.
     // Hand grenades (« <ammo>1</ammo> », throwing skill) are single-use items, not one-round guns: no magazine, a unit count.
@@ -386,7 +396,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
       wi.ammo = '';
       wi.qty = Math.max(1, Math.round(gearQty(w.val('parentid')) || 1));
       a.weapons.push(wi);
-      continue;
+      return;
     }
     const clip = parseAmmo(wi.ammo).max > 0 ? activeClip(w) : null;
     if (clip) {
@@ -522,6 +532,36 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   }
   for (const g of c.get('gears')?.all('gear') || []) pushGear(g, '');
   // Loaded ammunition of the weapons (the gear of their active clip).
+  if (locs.containers.length || bags.length) a.containers = [...locs.containers, ...bags];
+
+  // Vehicles & drones
+  for (const vh of c.get('vehicles')?.all('vehicle') || []) {
+    if (!vh.val('name')) continue;
+    const mods = (vh.get('mods')?.all('mod') || []).filter((m) => m.val('name')).map((m) => vehicleModFromNode(m, vh, makeId));
+    // Core weapon mounts (mounts.ts) with their weapons, which join the sheet's; any other weapon of the vehicle is only named in its notes.
+    const id = makeId('itm');
+    const core = readMounts ? coreMounts(vh, makeId) : [];
+    const read = new Set<Element>();
+    for (const { node, mod } of core) {
+      mods.push(mod);
+      const w = (node.get('weapons')?.all('weapon') || []).find((x) => x.val('name'));
+      if (!w) continue; // one weapon per mount
+      read.add(w);
+      readWeapon(w, { vehicleId: id, mountId: mod.id, ...(mod.mount!.only ? { factory: true } : {}) });
+    }
+    const weapons: string[] = [];
+    vh.walk((n) => {
+      if (n.name === 'weapon' && n.val('name') && !read.has(n)) weapons.push(n.val('name'));
+    });
+    const note = [srcNote(vh), weapons.length ? tr(tk('Weapons: {list}'), { list: weapons.join(', ') }) : '', longText(vh.val('notes'))].filter(Boolean).join(' — ');
+    a.vehicles.push(withRef({
+      id, name: vh.val('vehiclename') || displayName('vehicles', vh), handling: vh.val('handling'), speed: vh.val('speed'), accel: vh.val('accel'),
+      body: num(vh.val('body')), armor: num(vh.val('armor')), pilot: num(vh.val('pilot')), sensor: num(vh.val('sensor')), seats: num(vh.val('seats')),
+      ...(mods.length ? { mods } : {}), ...(note ? { notes: note } : {}),
+    }, vh));
+  }
+
+  // What the weapons are loaded with (gear, mounted weapons included)
   for (const [wi, guid] of ammoRefs) {
     const g = a.gear.find((x) => x.chummerGuid === guid);
     if (g) wi.ammoKind = ammoKindOf(g) as AmmoKind | null;
@@ -529,23 +569,6 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   for (const [wi, i, guid] of slotRefs) {
     const g = a.gear.find((x) => x.chummerGuid === guid);
     if (g && wi.ammoSlots?.[i]) wi.ammoSlots[i].ammoKind = ammoKindOf(g) as AmmoKind | null;
-  }
-  if (locs.containers.length || bags.length) a.containers = [...locs.containers, ...bags];
-
-  // Vehicles & drones
-  for (const vh of c.get('vehicles')?.all('vehicle') || []) {
-    if (!vh.val('name')) continue;
-    const mods = (vh.get('mods')?.all('mod') || []).filter((m) => m.val('name')).map((m) => vehicleModFromNode(m, vh, makeId));
-    const weapons: string[] = [];
-    vh.walk((n) => {
-      if (n.name === 'weapon' && n.val('name')) weapons.push(n.val('name'));
-    });
-    const note = [srcNote(vh), weapons.length ? tr(tk('Weapons: {list}'), { list: weapons.join(', ') }) : '', longText(vh.val('notes'))].filter(Boolean).join(' — ');
-    a.vehicles.push(withRef({
-      id: makeId('itm'), name: vh.val('vehiclename') || displayName('vehicles', vh), handling: vh.val('handling'), speed: vh.val('speed'), accel: vh.val('accel'),
-      body: num(vh.val('body')), armor: num(vh.val('armor')), pilot: num(vh.val('pilot')), sensor: num(vh.val('sensor')), seats: num(vh.val('seats')),
-      ...(mods.length ? { mods } : {}), ...(note ? { notes: note } : {}),
-    }, vh));
   }
 
   // Contacts (enemies are kept, flagged in the notes)
@@ -673,7 +696,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   if (keepXml) {
     a.chummer = {
       xml: String(xml).replace(/^﻿/, ''), fileName: String(fileName || '').slice(0, 200), importedAt: now, syncedAt: now, sourceHash: sha1(xml),
-      created, appVersion: v('appversion'), lang, bags: true,
+      created, appVersion: v('appversion'), lang, bags: true, ...(readMounts ? { mounts: true } : {}),
     };
   }
   return { actor: a, warnings, warningsI18n: warn.i18n, info: { created, appVersion: v('appversion'), buildMethod: v('buildmethod'), mugshot } };

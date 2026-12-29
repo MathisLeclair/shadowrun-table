@@ -8,10 +8,11 @@ import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { targetsFor, upgradePreview, implantPreview, msgText } from './upgrades.ts';
 import { isDeviceGear } from '/shared/implants.ts';
+import { MOUNT_HOLDS, MOUNT_SIZE_LABELS } from '/shared/mounts.ts';
 import { itemLabel } from '../sheet/common.tsx';
 import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
 import type { ReactNode } from 'react';
-import type { Actor, GameView, ShopStore } from '../../../shared/types.ts';
+import type { Actor, GameView, MountSize, ShopStore } from '../../../shared/types.ts';
 import type { CartLine, LooseStats, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
 import { ItemRef } from '../books/BookRef.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
@@ -119,6 +120,11 @@ export function statRows(file: string, item: ShopItem | null | undefined, stats:
     if (s.armor) push(t('Armor'), signed(s.armor));
     for (const [k, v] of Object.entries(s.bonus || {})) push(t(BONUS_LABEL[k] || k), typeof v === 'boolean' ? t('Yes') : signed(evalAt(v, r)));
   } else if (file === 'vehiclemods') {
+    if (s.mount) {
+      push(t('Holds'), t(MOUNT_HOLDS[s.mount.size as MountSize]));
+      push(t('Counts as'), s.mount.size === 'heavy' ? t('2 weapon mounts') : t('1 weapon mount'));
+      push(t('Arc of fire'), t('90°, fired remotely'));
+    }
     push(t('Slots'), typeof s.slots === 'number' ? s.slots : t('depends on the vehicle'));
     for (const [k, v] of Object.entries(s.bonus || {})) push(t(VEHICLE_BONUS_LABEL[k] || k), typeof v === 'number' ? signed(v) : v);
     if (s.requires?.names?.length) push(t('Models'), s.requires.names.join(', '));
@@ -241,6 +247,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
       l.qty = 1;
       l.target = { itemId: targetId };
       if (entry.file === 'accessories' && pv?.mount !== undefined && pv?.mount !== null) l.mount = pv.mount;
+      if (pv?.mountId) l.mount = pv.mountId;
     }
     if (entry.file === 'lifestyles') {
       if (lsName.trim()) l.lifestyleName = lsName.trim();
@@ -407,6 +414,14 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
           <div className="small muted">
             {t('Capacity: {used} / {cap} used — this item: {need}', { used: fmtNumber(pv.used), cap: fmtNumber(pv.cap), need: fmtNumber(pv.need ?? 0) })}
           </div>
+        )}
+        {upgrade && (pv?.mountChoices?.length || 0) > 1 && (
+          <Field label={t('Weapon mount')}>
+            <Select value={pv?.mountId} onChange={setMount} options={(pv?.mountChoices || []).map((m, i) => ({ value: m.id, label: `${i + 1} · ${t(MOUNT_SIZE_LABELS[m.mount.size as MountSize])}` }))} />
+          </Field>
+        )}
+        {upgrade && pv?.vehicleMounts && (
+          <div className="small muted">{t('Weapon mounts: {used} / {cap} used — this one: {need}', { ...pv.vehicleMounts })}</div>
         )}
         {upgrade && pv?.target && entry.file === 'vehiclemods' && pv.cap !== null && pv.cap !== undefined && (
           <div className="small muted">{t('Slots: {used} / {cap} used — this item: {need}', { used: pv.used, cap: pv.cap, need: pv.need ?? 0 })}</div>

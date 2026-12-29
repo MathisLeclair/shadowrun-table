@@ -117,7 +117,7 @@ export function prepare(app: Actor, src: Source, { keepXml, now = Date.now() }: 
     mugshots.push({ b64, ext });
     return `mugshot:${mugshots.length - 1}`;
   });
-  const parsed = parseChum5(det.xml, { fileName: src.fileName, now, lang: 'fr' });
+  const parsed = parseChum5(det.xml, { fileName: src.fileName, now, lang: 'fr', mounts: false }); // mounted weapons: brought in by the next re-import
   const link = parsed.actor.chummer as ChummerLink;
   const chummer: ChummerLink = keepXml ? link : { ...link, xml: undefined };
   if (!keepXml) delete chummer.xml;
