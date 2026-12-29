@@ -26,6 +26,7 @@ import { aboardList, interiorMap, openInterior } from './interior.tsx';
 import { ItemRef, BookRef } from '../books/BookRef.tsx';
 import type { Actor, Autosoft, AutosoftKind, ChaseEnvironment, GameView, Vehicle, VehicleBreakdowns, VehicleControl, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx, ShownRoll } from './types.ts';
+import { VehicleView } from '../vehicle3d/VehicleView.tsx';
 import './vehicles.css';
 
 const act = (type: string, payload: object) => send(type, payload).catch(() => null);
@@ -72,6 +73,9 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [config, setConfig] = useState(false);
   const [extra, setExtra] = useState<ExtraDialog>(null);
+  const [show3d, setShow3d] = useState(false);
+  // Picture and 3D model, when a vehicle pack has them (view.vehicleLooks).
+  const look = game.vehicleLooks?.models[game.vehicleLooks.vehicles[`${actor.id}/${v.id}`]];
   const control = controlOf(v);
   const driver = driverOf(game, actor, v);
   const canAct = gm || mine(game, actor.id) || (!!v.driverId && mine(game, v.driverId));
@@ -96,6 +100,11 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
   // Two sides (wide card): what the vehicle is and its state on the left; controls, tests, weapons on the right.
   return <div className={'sh-card sh-card-split sh-veh' + (destroyed ? ' sh-veh-destroyed' : '')}>
     <div className="sh-card-main">
+      {look && <button type="button" className={'sh-veh-look' + (look.thumb ? '' : ' plain')} onClick={() => setShow3d(true)} title={t('View in 3D')}>
+        {look.thumb && <img src={look.thumb} alt="" loading="lazy" width={720} height={450} />}
+        <span>{t('View in 3D')}</span>
+      </button>}
+      {look && show3d && <VehicleView look={look} title={itemLabel(v)} paint={v.paint} actorId={actor.id} vehicleId={v.id} canPaint={gm || mine(game, actor.id)} onClose={() => setShow3d(false)} />}
       <div className="row spread wrap gap-s">
         <span>
           <b title={itemTitle(v)}>{itemLabel(v)}</b>{' '}<ItemRef item={v} />

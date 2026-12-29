@@ -16,3 +16,10 @@
 .sh-veh-config { padding: 8px; border: 1px dashed var(--line2); border-radius: 6px; }
 .sh-veh-grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; }
 .sh-veh-x { margin-left: 4px; padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+/* Picture of the vehicle, opens the 3D window (3D vehicle packs). */
+.sh-veh-look { position: relative; display: block; width: 100%; max-width: 300px; padding: 0; overflow: hidden; border: 1px solid var(--line2); border-radius: 6px; background: var(--panel2); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.sh-veh-look img { display: block; width: 100%; height: auto; }
+.sh-veh-look > span { position: absolute; right: 6px; bottom: 6px; padding: 2px 8px; border-radius: 4px; background: rgba(5, 7, 10, .75); }
+.sh-veh-look:hover, .sh-veh-look:focus-visible { border-color: var(--cyan); }
+.sh-veh-look.plain { width: auto; align-self: flex-start; }
+.sh-veh-look.plain > span { position: static; display: block; background: none; }

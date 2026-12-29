@@ -650,6 +650,19 @@ const mod: ServerModule = {
       },
     },
 
+    // Paint of the 3D model, seen by everyone who sees the vehicle (owner's player or GM). { actorId, vehicleId, paint: '#rrggbb' | null }
+    'vehicle/paint': {
+      role: 'any',
+      handler(ctx: ActionContext, p: { actorId?: unknown; vehicleId?: unknown; paint?: unknown } = {}) {
+        const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
+        if (!ctx.isGM && !ctx.owns(owner.id)) ctx.fail('That is not your vehicle');
+        if (p.paint === null || p.paint === '') delete vehicle.paint;
+        else if (typeof p.paint === 'string' && /^#[0-9a-f]{6}$/i.test(p.paint)) vehicle.paint = p.paint.toLowerCase();
+        else ctx.fail('Invalid color (format #rrggbb)');
+        return { paint: vehicle.paint || null };
+      },
+    },
+
     // GM: drone flag, vehicle skill, rigger interface, autosofts. { actorId, vehicleId, patch: { drone?, skill?, riggerInterface?, autosofts? } }
     'vehicle/configure': {
       handler(ctx: ActionContext, p: ConfigurePayload = {}) {

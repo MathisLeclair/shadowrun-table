@@ -481,6 +481,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const scene = useMemo<MapScene>(
     () => ({
       combatMarks,
+      vehiclePics: game.vehicleLooks?.tokens,
       map: view.map,
       actors,
       role: me.role,
@@ -503,7 +504,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       showGrid,
       barsFor: (tok, actor) => isGM || ownsToken(tok) || ((tok.disposition === 'pc' || tok.disposition === 'ally') && !!actor),
     }),
-    [view, actors, selected, turnTokenId, isGM, showWalls, showGrid, combatMarks, game.matrix?.gridDevices]
+    [view, actors, selected, turnTokenId, isGM, showWalls, showGrid, combatMarks, game.matrix?.gridDevices, game.vehicleLooks?.tokens]
   );
 
   // ---------------- server events ----------------

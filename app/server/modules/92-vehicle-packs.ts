@@ -1,18 +1,25 @@
 // 3D vehicle packs, table side (see docs/modules/vehicle-packs.md): the models a table may use, and their files.
-// Installed from /admin (server/lib/vehicle-packs/), shared by the tables that are allowed. The list is asked over HTTP,
-// not part of the view: it is the same for everyone at a table and only changes when the admin touches a pack.
+// Installed from /admin (server/lib/vehicle-packs/), shared by the tables that are allowed. The view gets the models of the
+// vehicles it holds (view.vehicleLooks); the whole list is asked over HTTP.
 import type { Express, RequestHandler } from 'express';
 import { errorBody } from '../lib/i18n.ts';
-import { cleanPacksDir, packFile, tablePacks } from '../lib/vehicle-packs/store.ts';
+import { cleanPacksDir, onPacksChange, packFile, tablePacks } from '../lib/vehicle-packs/store.ts';
+import { addVehicleLooks } from '../lib/vehicle-packs/looks.ts';
 import { packExt } from '../../shared/vehicle-packs.ts';
-import type { ServerModule } from '../../shared/types.ts';
+import type { GameView, ServerModule, SessionUser, TableState } from '../../shared/types.ts';
 
 const TYPES: Record<string, string> = { '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8' };
 
 const mod: ServerModule<Express, RequestHandler> = {
   name: 'vehicle-packs',
-  routes(app, { requireUser }) {
+  filter: (view: GameView, _user: SessionUser, state: TableState) => addVehicleLooks(view, state),
+  gmFilter: (view: GameView, _user: SessionUser, state: TableState) => addVehicleLooks(view, state),
+  routes(app, { requireUser, tableApi }) {
     cleanPacksDir({ boot: true });
+    // The new pictures reach the open pages at once.
+    onPacksChange(() => {
+      for (const t of tableApi.tables.values()) tableApi.scheduleTableBroadcast(t);
+    });
 
     app.get('/api/vehicle-packs', requireUser, (req, res) => {
       res.setHeader('Cache-Control', 'no-store');

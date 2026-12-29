@@ -7,6 +7,7 @@
 import { buildGrid, lineOfSightMask, mapLights, wallIsDoor, wallMidpoint, pointSegmentDistance } from '/shared/vision.ts';
 import { vehicleDamage, vehicleMonitor } from '/shared/vehicles.ts';
 import { derive } from '/shared/sr5.ts';
+import { pathHeading, turnTowards } from '/shared/heading.ts';
 import { t, tk, tIfKnown } from '../../lib/i18n.ts';
 import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
 import { drawDetailedMap, type CellRegion } from './tileart.ts';
@@ -141,6 +142,8 @@ export interface MapScene {
   showGrid?: boolean;
   barsFor?: (tok: Token, actor: ViewActor) => boolean;
   combatMarks?: CombatMarks | null;
+  /** Token id → top-down picture of its vehicle, facing right (view.vehicleLooks, 3D vehicle packs). */
+  vehiclePics?: Record<string, string>;
 }
 /** Transient drawing on top of the scene (editor previews, drag ghosts, path…). Cells in world units, box in screen px. */
 export interface MapOverlay {
@@ -193,6 +196,8 @@ interface TokenAnim {
   len: number;
   start: number;
   dur: number;
+  /** Vehicle tokens: the angle it stood at before this move. */
+  facing: number;
 }
 /** Cache keys of the layers below. */
 interface RendererKeys {
@@ -570,6 +575,8 @@ export class MapRenderer {
   images: Map<string, HTMLImageElement>;
   anims: Map<string, TokenAnim>;
   lastPos: Map<string, Point>;
+  /** Vehicle tokens: the angle before the current move. */
+  lastFacing: Map<string, number>;
   mapId: string | null;
   fitPending: boolean;
   /** Automatic fits (new map, first size) centre on this cell instead when it returns one (phones: your token). */
@@ -614,6 +621,7 @@ export class MapRenderer {
     this.images = new Map();
     this.anims = new Map(); // tokenId -> { pts: [[x,y]], start, dur }
     this.lastPos = new Map(); // tokenId -> {x,y}
+    this.lastFacing = new Map();
     this.mapId = null;
     this.fitPending = true;
     this.dirty = true;
@@ -755,7 +763,11 @@ export class MapRenderer {
       this.fitPending = true;
       this.anims.clear();
       this.lastPos.clear();
-      for (const t of map.tokens || []) this.lastPos.set(t.id, { x: t.x, y: t.y });
+      this.lastFacing.clear();
+      for (const t of map.tokens || []) {
+        this.lastPos.set(t.id, { x: t.x, y: t.y });
+        this.lastFacing.set(t.id, t.facing ?? 0);
+      }
       if (this.cssW > 10) this.autoFit();
     } else if (prevMap !== map) {
       this.trackMoves(map);
@@ -781,11 +793,30 @@ export class MapRenderer {
         pts.unshift([from.x, from.y]);
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-        if (len > 0.01) this.anims.set(t.id, { pts, len, start: now, dur: Math.min(1400, 70 + len * 85) });
+        if (len > 0.01) this.anims.set(t.id, { pts, len, start: now, dur: Math.min(1400, 70 + len * 85), facing: this.lastFacing.get(t.id) ?? 0 });
       }
       this.lastPos.set(t.id, { x: t.x, y: t.y });
+      this.lastFacing.set(t.id, t.facing ?? 0);
     }
-    for (const id of [...this.lastPos.keys()]) if (!seen.has(id)) this.lastPos.delete(id);
+    for (const id of [...this.lastPos.keys()]) if (!seen.has(id)) {
+      this.lastPos.delete(id);
+      this.lastFacing.delete(id);
+    }
+  }
+
+  /** Where a vehicle token points, in degrees clockwise from the right: along its path while it slides, then `facing`. */
+  tokenHeading(tok: Token, now = performance.now()): number {
+    const end = tok.facing ?? 0;
+    const a = this.anims.get(tok.id);
+    if (!a) return end;
+    const age = now - a.start;
+    const k = Math.min(1, Math.max(0, age / a.dur));
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // same easing as tokenDrawPos
+    const along = pathHeading(a.pts, e * a.len) ?? end;
+    // It turns from where it stood during the first moments, and settles on the stored angle at the end.
+    const k0 = Math.min(1, age / Math.min(220, a.dur / 2));
+    const k1 = Math.min(1, Math.max(0, (k - 0.8) / 0.2));
+    return turnTowards(turnTowards(a.facing, along, k0), end, k1);
   }
 
   tokenDrawPos(id: string, fallback: Point, now = performance.now()): Point {
@@ -2329,6 +2360,20 @@ export class MapRenderer {
     ctx.textAlign = 'left';
   }
 
+  /** Picture of a vehicle from above (facing right), turned and never cropped: it fits in the token's circle whatever the angle. */
+  drawVehiclePic(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx: number, cy: number, R: number, deg: number): void {
+    // The corners of these pictures are empty: 6 % more than the exact diagonal still stays inside.
+    const s = (R * 2 * 1.06) / Math.hypot(img.width, img.height);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = R * 0.12;
+    ctx.drawImage(img, (-img.width * s) / 2, (-img.height * s) / 2, img.width * s, img.height * s);
+    ctx.restore();
+  }
+
   drawToken(ctx: CanvasRenderingContext2D, tok: Token, pos: Point, { now, alpha = 1, ghost = false }: { now: number; alpha?: number; ghost?: boolean }): void {
     const sc = this.scene!;
     const scale = this.view.scale;
@@ -2379,17 +2424,22 @@ export class MapRenderer {
       ctx.shadowBlur = 0;
     }
     // body
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath();
-    ctx.arc(cx + R * 0.08, cy + R * 0.14, R, 0, Math.PI * 2);
-    ctx.fill();
-    const fill = tok.color || actor?.color || '#2a3340';
+    // A vehicle with a 3D model: its picture from above, whole, on a see-through disc (3D vehicle packs).
+    const pic = tok.vehicleId ? this.image(sc.vehiclePics?.[tok.id]) : null;
+    if (!pic) {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.arc(cx + R * 0.08, cy + R * 0.14, R, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const fill = pic ? 'rgba(120,134,148,0.42)' : tok.color || actor?.color || '#2a3340';
     ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.fill();
-    const img = this.image(tok.img || actor?.portrait);
-    if (img) {
+    const img = pic || this.image(tok.img || actor?.portrait);
+    if (pic) this.drawVehiclePic(ctx, pic, cx, cy, R, this.tokenHeading(tok, now));
+    else if (img) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, R * 0.92, 0, Math.PI * 2);

@@ -1,15 +1,15 @@
 # 3D vehicle packs
 
 A pack is an optional zip of 3D models for vehicles and drones, installed by the server admin and shared by the tables
-that are allowed to use it. Without a pack, the app works exactly the same. The plan and the next steps (pictures, 3D
-view, mounts in 3D, tools for custom packs) are in [design/vehicle-packs.md](../design/vehicle-packs.md): **for now packs
-can be installed and served, nothing shows them yet**. Models are never committed to git nor put in the Docker image.
+that are allowed to use it: a picture on the vehicle card, a picture from above on the map, and a « View in 3D » window.
+Without a pack, the app works exactly the same. The plan and the next steps (mounts in 3D, tools for custom packs) are in
+[design/vehicle-packs.md](../design/vehicle-packs.md). Models are never committed to git nor put in the Docker image.
 
 | | |
 |---|---|
-| shared | `shared/vehicle-packs.ts` (format types, `checkManifest`, `resolveModels`, `modelOf`), `shared/vehicle-match.ts` (`matchVehicle`: vehicle → catalogue entry) |
-| server | `server/lib/vehicle-packs/validate.ts` (checks of a folder, also used by the tool), `store.ts` (install, order, access, addresses), `admin-routes.ts`; `server/modules/92-vehicle-packs.ts` (list and files) |
-| client | `client/modules/admin/VehiclePacksAdmin.tsx` (card « 3D vehicle packs » of `/admin`) |
+| shared | `shared/vehicle-packs.ts` (format types, `checkManifest`, `resolveModels`, `modelOf`), `shared/vehicle-match.ts` (`matchVehicle`: vehicle → catalogue entry), `shared/heading.ts` (which way a vehicle token faces) |
+| server | `server/lib/vehicle-packs/validate.ts` (checks of a folder, also used by the tool), `store.ts` (install, order, access, addresses), `looks.ts` (`view.vehicleLooks`), `admin-routes.ts`; `server/modules/92-vehicle-packs.ts` (list, files, view); `vehicle/paint` in `34-vehicles.ts` |
+| client | `client/modules/admin/VehiclePacksAdmin.tsx` (card « 3D vehicle packs » of `/admin`); `client/modules/vehicle3d/`: `VehicleView.tsx` (window), `scene.ts` (three.js, loaded on demand), `info.ts` (reads a model's description); picture on the card in `sheet/vehicles.tsx`; `drawVehiclePic` in `map/renderer.ts` |
 | tool | `node tools/vehicle-pack.ts check <folder>` / `build <folder> [out.zip]` |
 | tests | `node tools/test-vehicle-packs.ts` (port 3990) |
 
@@ -85,7 +85,45 @@ has new addresses, so files are cached for good (`immutable`). `<key>` is derive
 server (`<runtime>/vehicle-packs.key`), and only given in this list. The address alone opens the file (three.js and `<img>`
 send no login): someone who keeps an address can still read that file after losing access, until the pack changes. Only
 the files the pack names are served, `nosniff`, with their own type (texts are plain text); anything wrong gives a 404.
-Table displays have no HTTP login, so they cannot ask for the list.
+Table displays have no HTTP login, so they cannot ask for the list: the view gives them what they show.
+
+## What the views show
+
+`view.vehicleLooks` (`VehicleLooks` in `shared/types.ts`, built by the module's filters after those of the maps and sheets,
+never stored; absent without a pack) covers the vehicles that are in that user's view, and nothing else:
+- `vehicles['<actorId>/<vehicleId>']` → key in `models` → `{ name, model, info?, thumb?, entry?, pack, author? }`: for the
+  vehicles of the sheets in the view. Not given to table displays;
+- `tokens[tokenId]` → address of the picture from above, for every vehicle token in the view: a player gets the picture of
+  an NPC's car, never its sheet. **A token with a picture of its own (`token.img`, also copied from a Foundry vehicle) keeps
+  it**; the owner's portrait does not count as one.
+
+The models found are remembered per table until a pack changes; any change in `/admin` is broadcast to the open tables.
+
+**Map:** the picture is drawn whole inside the token's circle, on a see-through disc; rings, bars, markers, name and size
+are those of any token. It turns to `token.facing` (degrees clockwise, 0 = right), set by the server at each move of a vehicle
+token from the last cells of its path; the browser follows the path with the same rule while the token slides.
+
+## The 3D window
+
+- Nothing 3D loads before the click: `VehicleView.tsx` imports `scene.ts` (three.js, its own bundle file, a dev dependency)
+  and fetches the model when it opens. The model's decoder needs WebAssembly: the page's policy has `'wasm-unsafe-eval'`,
+  which does not allow script `eval`.
+- One scene at a time. Closing frees geometry, textures and the WebGL context. A frame is drawn only when something moves.
+- With « reduce motion » on, nothing turns by itself and parts jump to their position.
+- **Paint**: `vehicle/paint { actorId, vehicleId, paint: '#rrggbb' | null }` (owner's player or GM), kept in `vehicle.paint`.
+  It colours the materials `paint` and `paint_upper` (a little darker). The card and the map keep the factory colour.
+- Labels of seats and moving parts are English text in the pack. The usual ones are translated (`part::…`, `seat::…` in
+  `client/i18n/fr/vehicle3d.json`); the others show as written.
+
+What the window reads in a model (all optional, whatever is malformed is left out):
+
+| | |
+|---|---|
+| materials | `paint`, `paint_upper`: repainted; names with `glass`: clearer from a seat; `in_…`: inside |
+| nodes | `wheel_<n>…`, `roll_…`: turn with « Drive » |
+| `info` file | `seats: { name: [eye, point looked at] }`, `lights: [[x, y, z, power]]` (inside, from a seat), `acts: [[animation, label, label to go back]]`, `clash: [[a, b]]` (never both on), `spin: [[node prefix, axis (z = up), turns/s]]`, `spinLabel: [start, stop]`, `aim: { node, label, range?, clip? }`, `scale` (real size of 1 unit, small drones), `sky`, `water` (height of the water), `show: { node: [catalogue ids] }` |
+
+Axes: metres, x to the left, y up, z forward.
 
 ## Which model is this vehicle?
 
