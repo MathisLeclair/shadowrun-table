@@ -8,7 +8,7 @@ import { useUI, toast } from '../../lib/ui-store.ts';
 import { t, tk, tn, attrShort, localizeNote } from '../../lib/i18n.ts';
 import { skillKey, skillPool } from '/shared/sr5.ts';
 import {
-  AUTOSOFT_KINDS, AUTOSOFT_LABELS, CHASE_RANGE_LABELS, CONTROL_LABELS, TERRAINS, VEHICLE_CONTROLS, VEHICLE_SKILLS, VEHICLE_THRESHOLDS, controlOf, controlRigRating,
+  AUTOSOFT_KINDS, AUTOSOFT_LABELS, CHASE_RANGE_LABELS, CONTROL_LABELS, TERRAINS, VEHICLE_CONTROLS, VEHICLE_SKILLS, VEHICLE_THRESHOLDS, controlOf, controlRigBoost, controlRigRating,
   gunneryPlan, hasRiggerInterface, isDrone, movementRate, previewDriverPool, ramDamage, splitStat, vehicleDamage, vehicleDamageMod, vehicleDestroyed,
   vehicleMonitor, vehicleSkillId, vehicleStats, vehicleTestPlan, type ControllerInfo, type PlanLine, type VehicleTestKind, type VehicleTestPlan,
   swarmMembers, swarmVehicle, mechanicSkillFor, REPAIR_CONDITIONS, riggerQualities, rccRating, EW_ACTIONS, EW_ACTION_DEFS, qualityLines,
@@ -46,7 +46,7 @@ function controllerOf(game: GameView, driver: Actor | null): ControllerInfo {
   if (!driver) return { rig: 0, vr: false, hot: false, dataProcessing: 0 };
   const persona = game.matrix?.personas?.[driver.id];
   const mode = persona?.online ? persona.mode : null;
-  return { rig: controlRigRating(driver), vr: mode === 'cold' || mode === 'hot', hot: mode === 'hot', dataProcessing: Number(driver.matrix?.dataProcessing) || 0 };
+  return { rig: controlRigRating(driver), rigBoost: controlRigBoost(driver), vr: mode === 'cold' || mode === 'hot', hot: mode === 'hot', dataProcessing: Number(driver.matrix?.dataProcessing) || 0 };
 }
 const vehicleTokenOn = (game: GameView, ownerId: string, vehicleId: string) => {
   const map = attackMap(game);
@@ -56,7 +56,7 @@ const lineText = (l: PlanLine, i: number): string => `${i ? (l.value >= 0 ? ' + 
 const CONTROL_HINTS: Record<VehicleControl, string> = {
   manual: tk('Physical controls (AR interface: +1 to the limits)'),
   remote: tk('Control Device through a commlink / RCC: AR +1 or VR +2 to the limits, never above its Data Processing'),
-  rigged: tk('Jumped in with a control rig: VR +2 and the rig rating to the limits, thresholds − rig rating; half the vehicle\'s damage as biofeedback'),
+  rigged: tk('Jumped in with a control rig: VR +2 and the rig rating to the limits, the rig rating in dice on Vehicle Tests, thresholds − rig rating; half the vehicle\'s damage as biofeedback'),
   auto: tk('The Pilot program drives: Pilot + autosoft, its own initiative (Pilot × 2 + 4D6)'),
 };
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import {
   vehicleStats, vehicleMonitor, vehicleDamageMod, movementRate, ramDamage, controlLimit, controlThreshold, vehicleTestPlan, gunneryPlan,
-  vehicleDefensePlan, shiftRange, vehicleSkillId, isDrone, autosoftRating, controlRigRating, droneInitiative, NO_CONTROLLER,
+  vehicleDefensePlan, shiftRange, vehicleSkillId, isDrone, autosoftRating, controlRigBoost, controlRigRating, droneInitiative, NO_CONTROLLER,
   CALLED_SHOT_BY_ID, withBreakdown, vehicleDisabled, swarmVehicle, qualityLines, subtlePilotPenalty, mechanicSkillFor, repairPartsCost, extendedTest, signatureMod, rccRating,
 } from '../shared/vehicles.ts';
 import { CORE_MOUNTS, mountMisfit, vehicleMounts } from '../shared/mounts.ts';
@@ -87,7 +87,7 @@ await test('threshold: + terrain, − control rig when jumped in (min 1)', () =>
 await test('test plans: driver skill + REA, autopilot Pilot + autosoft, jumped-in hot sim +1, stealth capped by the vehicle skill', () => {
   const p = vehicleTestPlan({ ...car, control: 'rigged' }, 'control', { rig: 2, vr: true, hot: true, dataProcessing: 6 }, rigger, { threshold: 2 });
   assert.deepEqual(p.roller, { kind: 'driver', skillId: 'pilot_ground_craft', attr: 'REA' });
-  assert.deepEqual(p.bonus, [{ label: 'hot sim', value: 1 }]);
+  assert.deepEqual(p.bonus, [{ label: 'control rig', value: 2 }, { label: 'hot sim', value: 1 }]);
   assert.equal(p.threshold, 1);
   const a = vehicleTestPlan({ ...drone, control: 'auto' }, 'control', NO_CONTROLLER, null, {});
   assert.equal(a.roller.kind, 'pilot');
@@ -97,6 +97,31 @@ await test('test plans: driver skill + REA, autopilot Pilot + autosoft, jumped-i
   const per = vehicleTestPlan({ ...drone, control: 'auto' }, 'perception', NO_CONTROLLER, null, {});
   assert.equal(per.limit, 3);
   assert.equal(per.limitLabel, 'sensor');
+});
+await test('control rig: its booster and optimization are no rig; dice on Vehicle skill tests only, jumped in only (SR5 p. 452, CF p. 147, 165)', () => {
+  const withWare = (...augmentations: unknown[]) => ({ ...rigger, augmentations }) as unknown as ActorLike;
+  const rig = { name: 'Control Rig', rating: 1 };
+  const booster = { name: 'Nanoboosteurs de console de commandes', nameEn: 'Control Rig Booster', rating: 3 };
+  const optim = { name: 'Control Rig Optimization' };
+  assert.equal(controlRigRating(withWare(rig, booster, optim)), 1);
+  assert.equal(controlRigRating(withWare(booster, optim)), 0);
+  assert.equal(controlRigRating(withWare({ name: 'Interface de rigging', rating: 2 })), 2);
+  assert.equal(controlRigRating(withWare({ ...rig, disabled: true })), 0);
+  assert.deepEqual(controlRigBoost(withWare(rig, booster, optim)), { label: 'control rig booster', value: 3 }); // they do not combine
+  assert.deepEqual(controlRigBoost(withWare(rig, optim)), { label: 'control rig optimization', value: 1 });
+  assert.equal(controlRigBoost(withWare(rig)), null);
+  assert.equal(controlRigBoost(withWare(booster, optim)), null); // nothing without a rig
+  const c = { rig: 1, rigBoost: controlRigBoost(withWare(rig, booster)), vr: true, hot: false, dataProcessing: 6 };
+  const jumped = { ...car, control: 'rigged' } as Vehicle;
+  const p = vehicleTestPlan(jumped, 'control', c, rigger, { threshold: 3 });
+  assert.deepEqual(p.bonus, [{ label: 'control rig', value: 1 }, { label: 'control rig booster', value: 3 }]);
+  assert.equal(p.limit, 7); // Handling 4 + VR 2 + rig 1: the booster gives dice only
+  assert.equal(p.threshold, 2);
+  for (const control of ['manual', 'remote', 'auto'] as const) assert.deepEqual(vehicleTestPlan({ ...car, control }, 'control', c, rigger, {}).bonus, [], control);
+  assert.deepEqual(vehicleTestPlan(jumped, 'perception', c, rigger, {}).bonus, []);
+  assert.deepEqual(vehicleTestPlan(jumped, 'stealth', c, rigger, {}).bonus, []);
+  assert.deepEqual(gunneryPlan(jumped, { name: 'Ares Alpha' }, c, rigger).bonus, []);
+  assert.deepEqual(vehicleDefensePlan(jumped, c, rigger).bonus, []);
 });
 await test('gunnery: manual AGI, jumped in LOG + rig, remote max Data Processing, drone Pilot + Targeting, passive Sensor', () => {
   const w = { name: 'Ares Alpha' };
@@ -209,6 +234,22 @@ try {
   await test('another player cannot drive Jane\'s car; Jane cannot jump in without a control rig', async () => {
     await rejects(mat.send('vehicle/roll', { actorId: 'pc_jane', vehicleId: SAAB, test: 'control' }), /not your vehicle/);
     await rejects(jane.send('vehicle/control', { actorId: 'pc_jane', vehicleId: SAAB, control: 'rigged' }), /control rig/);
+  });
+  await test('jumped in: the rig and its booster add their dice to the roll, the booster alone does not let Jane jump in', async () => {
+    const drive = () => jane.send('vehicle/roll', { actorId: 'pc_jane', vehicleId: SAAB, test: 'control', threshold: 3 });
+    const before = await drive();
+    await gm.send('vehicle/configure', { actorId: 'pc_jane', vehicleId: SAAB, patch: { riggerInterface: true } });
+    await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'augmentations', item: { name: 'Control Rig Booster', kind: 'cyberware', grade: 'standard', rating: 3, essence: 0 } });
+    await rejects(jane.send('vehicle/control', { actorId: 'pc_jane', vehicleId: SAAB, control: 'rigged' }), /control rig/);
+    await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'augmentations', item: { name: 'Control Rig', kind: 'cyberware', grade: 'standard', rating: 1, essence: 1 } });
+    await jane.send('vehicle/control', { actorId: 'pc_jane', vehicleId: SAAB, control: 'rigged' });
+    const after = await drive();
+    assert.equal(after.pool, before.pool + 4);
+    assert.match(after.breakdown, /control rig \+1.*control rig booster \+3/);
+    assert.equal(after.vehicle.threshold, 2);
+    await settle();
+    for (const a of gm.state.actors.pc_jane.augmentations!.filter((x) => /^Control Rig/.test(x.name))) await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'augmentations', itemId: a.id });
+    await jane.send('vehicle/control', { actorId: 'pc_jane', vehicleId: SAAB, control: 'manual' });
   });
   await test('autopilot: the drone rolls Pilot + autosoft, under its own name', async () => {
     await gm.send('vehicle/configure', { actorId: 'pc_jane', vehicleId: WING, patch: { autosofts: [{ kind: 'clearsight', rating: 3 }] } });

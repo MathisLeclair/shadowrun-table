@@ -22,6 +22,10 @@ the vehicle branches of `server/modules/33-attacks.ts`. Feature page: [vehicles]
   jumped in VR +2 **and** + control rig rating (both apply: p. 201 « VR +2 » and p. 266 « limits increased by the rating »).
 - Threshold: Vehicle Test Threshold Table (Easy 1 … Extreme 4+) + Terrain Modifier (open 0, light +1, restricted +2,
   tight +4); jumped in: − control rig rating, minimum 1 (p. 201).
+- Jumped in: + control rig rating in dice on Vehicle skill tests (p. 452), chase actions and ramming included; not on Gunnery,
+  sensors, Sneaking or the REA + INT defense, which use no Vehicle skill.
+- Control rig booster: + its rating in dice on the same tests; control rig optimization: +1 (Chrome Flesh p. 147, 165). Dice
+  only (no limit, no threshold), nothing without an implanted rig; they do not combine (the booster counts).
 - Jumped in with hot sim: +1 die to vehicle actions (p. 266).
 - Pilot program facing something unexpected: Pilot × 2, threshold set by the GM (p. 269).
 
