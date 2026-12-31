@@ -116,6 +116,20 @@ try {
     await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'augmentations', itemId, adjustEssence: true });
     await settle();
     assert.equal(gm.state.actors.pc_jane.attributes.ESS, 6);
+    // An implant goes with its subsystems (any depth), its Essence and theirs, and lets go of the gear it held.
+    const eyes = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'augmentations', item: { name: 'Cybereyes', kind: 'cyberware', essence: 0.2 }, adjustEssence: true });
+    const sub = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'augmentations', item: { name: 'Smartlink', kind: 'cyberware', essence: 0, parentId: eyes } });
+    await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'augmentations', item: { name: 'Clip port', kind: 'cyberware', essence: 0.1, parentId: sub }, adjustEssence: true });
+    const deck = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'gear', item: { name: 'Deck', qty: 1, implantId: eyes } });
+    await settle();
+    assert.equal(gm.state.actors.pc_jane.attributes.ESS, 5.7);
+    assert.equal(gm.state.actors.pc_jane.augmentations.find((x) => x.id === sub)?.parentId, eyes, 'parentId kept by addItem');
+    await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'augmentations', itemId: eyes, adjustEssence: true });
+    await settle();
+    assert.equal(gm.state.actors.pc_jane.augmentations.filter((x) => ['Cybereyes', 'Smartlink', 'Clip port'].includes(x.name)).length, 0, 'subsystems removed with their host');
+    assert.equal(gm.state.actors.pc_jane.attributes.ESS, 6, 'Essence of the host and its subsystems back');
+    assert.equal(gm.state.actors.pc_jane.gear.find((x) => x.id === deck)?.implantId, undefined, 'held gear let go');
+    await gm.send('actor/removeItem', { actorId: 'pc_jane', list: 'gear', itemId: deck });
     const sk = await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'skills', item: { id: 'navigation', rating: 3 } });
     assert.equal(sk, 'navigation');
     await rejects(gm.send('actor/addItem', { actorId: 'pc_jane', list: 'skills', item: { id: 'navigation', rating: 3 } }), /already/);

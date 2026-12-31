@@ -2004,5 +2004,7 @@
   "Weapon mounts this model is sold with (SR5 pp. 464-466), when the sheet does not have them yet": "Montures d’arme livrées avec ce modèle (SR5 p. 464-466), si la fiche ne les a pas encore",
   "Factory mounts": "Montures d’origine",
   "ware::included": "inclus",
-  "Comes with the implant it is in": "Fourni avec l’implant qui le contient"
+  "Comes with the implant it is in": "Fourni avec l’implant qui le contient",
+  "Remove “{name}” and its {n} subsystem(s) ({list})?": "Retirer « {name} » et ses {n} sous-système(s) ({list}) ?",
+  "Subsystem": "Sous-système"
 }
