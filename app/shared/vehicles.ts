@@ -109,17 +109,36 @@ export function autosoftRating(v: VehicleLike, kind: AutosoftKind, weapon?: Pick
   return Math.max(0, ...list.filter(fits).map((a) => Math.max(0, Math.min(12, Math.round(Number(a.rating) || 0)))));
 }
 
+const CONTROL_RIG_RE = /control\s*rig|interface\s*de\s*rigging|rig\s*de\s*contr[ôo]le|r[ée]seau\s*de\s*contr[ôo]le/i;
+// Add-ons of a control rig: they carry its name but are no rig (Chrome Flesh p. 147, 165).
+const RIG_BOOSTER_RE = /control\s*rig\s*booster|nanoboosteurs?\s*de\s*console/i;
+const RIG_OPTIMIZATION_RE = /control\s*rig\s*optimi[sz]ation|optimisation\s*du\s*c[âa]blage\s*de\s*contr[ôo]le/i;
+/** Names (both languages) of the actor's working implants with their rating (1 when it has none). */
+const workingWare = (actor: ActorLike | null | undefined): Array<{ names: string; rating: number }> =>
+  (actor?.augmentations || []).filter((a) => !!a && !a.disabled).map((a) => ({ names: `${a.name} ${a.nameEn || ''}`, rating: Math.max(1, Math.round(Number(a.rating) || 1)) }));
+/** Rating of the implanted control rig (SR5 p. 452), its add-ons left out. 0 = none. */
+const implantedRig = (actor: ActorLike | null | undefined): number =>
+  Math.max(0, ...workingWare(actor).filter((a) => CONTROL_RIG_RE.test(a.names) && !RIG_BOOSTER_RE.test(a.names) && !RIG_OPTIMIZATION_RE.test(a.names)).map((a) => a.rating));
+
 /** Control rig rating of an actor (implant rating; Mind over Machine / MMRI count as rating 1, SR5 p. 258). 0 = none. */
 export function controlRigRating(actor: ActorLike | null | undefined): number {
-  let r = 0;
-  for (const a of actor?.augmentations || []) {
-    if (!a || a.disabled || !/control\s*rig|rig\s*de\s*contr[ôo]le|r[ée]seau\s*de\s*contr[ôo]le/i.test(`${a.name} ${a.nameEn || ''}`)) continue;
-    r = Math.max(r, Math.round(Number(a.rating) || 1));
-  }
+  let r = implantedRig(actor);
   for (const q of [...(actor?.qualities || []), ...(actor?.complexForms || [])] as Array<{ name?: string } | null>) {
     if (q && /mind\s*over\s*machine|esprit.*machine|\bmmri\b/i.test(q.name || '')) r = Math.max(r, 1);
   }
   return r;
+}
+
+/**
+ * Dice an add-on of the control rig gives to Vehicle Tests while jumped in: the booster nanoware its rating, the genetech
+ * optimization 1 (Chrome Flesh p. 147, 165). Nothing without an implanted rig; the two do not combine: the best one counts.
+ */
+export function controlRigBoost(actor: ActorLike | null | undefined): PlanLine | null {
+  if (!implantedRig(actor)) return null;
+  const ware = workingWare(actor);
+  const booster = Math.max(0, ...ware.filter((a) => RIG_BOOSTER_RE.test(a.names)).map((a) => a.rating));
+  if (booster) return { label: tk('control rig booster'), value: booster };
+  return ware.some((a) => RIG_OPTIMIZATION_RE.test(a.names)) ? { label: tk('control rig optimization'), value: 1 } : null;
 }
 
 /** Movement rates (m / Combat Turn) by Speed (Movement Rates Table, SR5 p. 202): [walking, running]. */
@@ -180,6 +199,8 @@ export function droneInitiative(v: VehicleLike): { base: number; dice: number } 
 export interface ControllerInfo {
   /** Control rig rating (0 = none). */
   rig: number;
+  /** Dice of a control rig booster or optimization on Vehicle Tests (controlRigBoost). */
+  rigBoost?: PlanLine | null;
   /** Persona in VR (cold / hot sim): remote control adds +2 to the limits instead of +1; hot sim +1 die when jumped in. */
   vr: boolean;
   hot: boolean;
@@ -273,6 +294,11 @@ export function controlThreshold(base: number | null | undefined, terrain: numbe
 function riggerBonus(control: VehicleControl, c: ControllerInfo): PlanLine[] {
   return control === 'rigged' && c.hot ? [{ label: tk('hot sim'), value: 1 }] : [];
 }
+/** Dice of the control rig on Vehicle skill tests (not Gunnery, sensors or defense) while jumped in: its rating (SR5 p. 452) + its add-on. */
+function rigDice(control: VehicleControl, c: ControllerInfo): PlanLine[] {
+  if (control !== 'rigged' || !c.rig) return [];
+  return [{ label: tk('control rig'), value: c.rig }, ...(c.rigBoost?.value ? [c.rigBoost] : [])];
+}
 /** Swarm dice (Rigger 5.0 p. 31) and flat tires (−2 each on Vehicle Tests, SR5 p. 205). */
 function vehicleLines(v: VehicleLike, test: 'control' | 'other'): PlanLine[] {
   const out: PlanLine[] = [];
@@ -292,7 +318,7 @@ function pilotRoller(v: VehicleLike, kind: AutosoftKind, softLabel: string): Rol
 
 /**
  * A vehicle test of the sheet:
- * - control: Vehicle Skill + REA [Handling or Speed] (threshold + terrain), autopilot Pilot + Maneuvering (SR5 p. 199, 269);
+ * - control: Vehicle Skill + REA [Handling or Speed] (threshold + terrain), jumped in + control rig dice (p. 452), autopilot Pilot + Maneuvering (SR5 p. 199, 269);
  * - perception: Perception + INT [Sensor], autopilot Pilot + Clearsight [Sensor] (p. 184, 270);
  * - stealth: Sneaking (max the vehicle skill) + REA [Handling], jumped in Sneaking + INT, autopilot Pilot + Stealth (p. 184, 270);
  * - pilot: the Pilot program facing something new, Pilot × 2, no limit (p. 269).
@@ -320,7 +346,7 @@ export function vehicleTestPlan(v: VehicleLike, test: VehicleTestKind, c: Contro
   }
   const roller: RollerPlan = auto ? pilotRoller(v, 'maneuvering', tk('Maneuvering')) : { kind: 'driver', skillId, attr: 'REA' };
   const wheelman = !auto && riggerQualities(driver).has('steelyEyed');
-  return { roller, bonus: [...(auto ? [] : riggerBonus(control, c)), ...vehicleLines(v, 'control')], limit: lim.limit, limitLabel: lim.label, limitLines: lim.lines, ...thresholdOf(opts, opts.terrain || 0, auto ? 'auto' : control, c, wheelman) };
+  return { roller, bonus: [...(auto ? [] : [...rigDice(control, c), ...riggerBonus(control, c)]), ...vehicleLines(v, 'control')], limit: lim.limit, limitLabel: lim.label, limitLines: lim.lines, ...thresholdOf(opts, opts.terrain || 0, auto ? 'auto' : control, c, wheelman) };
 }
 function thresholdOf(opts: VehicleTestOpts, terrain: number, control: VehicleControl, c: ControllerInfo, wheelman = false): { threshold: number | null; thresholdLines: PlanLine[] } {
   const r = controlThreshold(opts.threshold, terrain, control, c, wheelman);

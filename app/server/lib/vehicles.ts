@@ -1,7 +1,7 @@
 // Server helpers for vehicles (34-vehicles, 33-attacks, 30-combat): find a vehicle and its driver, the controller's rigging
 // situation (control rig, VR / hot sim, Data Processing), the catalog's drone flag. Rules are in shared/vehicles.ts.
 import { appCatalog } from './chummer/data.ts';
-import { controlRigRating, controlOf, rccRating, swarmVehicle } from '../../shared/vehicles.ts';
+import { controlRigBoost, controlRigRating, controlOf, rccRating, swarmVehicle } from '../../shared/vehicles.ts';
 import type { ControllerInfo, RollerPlan, PlanLine } from '../../shared/vehicles.ts';
 import { matchVehicle } from '../../shared/vehicle-match.ts';
 import { attr, derive, skillPool, skillEn, SKILL_BY_ID } from '../../shared/sr5.ts';
@@ -42,6 +42,7 @@ export function controllerInfo(state: TableState, driver: Actor | null): Control
   const mode = persona?.online ? persona.mode : null;
   return {
     rig: controlRigRating(driver),
+    rigBoost: controlRigBoost(driver),
     vr: mode === 'cold' || mode === 'hot',
     hot: mode === 'hot',
     dataProcessing: Math.max(0, Number(driver.matrix?.dataProcessing) || 0),
