@@ -5,7 +5,7 @@ import { Badge, Button, IconButton, Modal, NumberInput, Select, TextInput, Toggl
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
-import { nuyen, currentStore, selectedStoreId } from './common.tsx';
+import { nuyen, currentStore, selectedStoreId, storedCatalogName } from './common.tsx';
 import { pricedCart } from './Cart.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import type { Actor, GameView, ShopBundle, ShopBundleItem } from '../../../shared/types.ts';
@@ -69,7 +69,7 @@ export function BundleCard({ game, actor, catalog, bundle, onEdit }: CardProps) 
       <ul className="shop-bundle-items small">
         {bundle.items.map((x, i) => (
           <li key={i}>
-            {x.name}
+            {storedCatalogName(x.name, catalog?.byId.get(x.ref))}
             {x.qty > 1 ? <span className="muted"> ×{x.qty}</span> : null}
             {x.rating ? <span className="muted"> {t('rtg {n}', { n: x.rating })}</span> : null}
           </li>
@@ -147,7 +147,7 @@ export function BundleEditor({ game, actor, catalog, bundle, onClose, onSaved }:
         {items.length < 2 && <div className="small amber">{t('A bundle needs at least two items.')}</div>}
         {items.map((x, i) => (
           <div key={i} className="row gap-s small">
-            <span className="grow">{x.name}</span>
+            <span className="grow">{storedCatalogName(x.name, catalog?.byId.get(x.ref))}</span>
             <NumberInput value={x.qty} min={1} max={999} onChange={(v: number) => setItems(items.map((y, j) => (j === i ? { ...y, qty: v } : y)))} />
             <IconButton icon="✕" title={t('Remove')} onClick={() => setItems(items.filter((_, j) => j !== i))} />
           </div>

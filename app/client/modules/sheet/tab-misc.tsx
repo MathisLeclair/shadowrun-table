@@ -5,7 +5,7 @@ import { send } from '../../lib/net.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
 import { rollDevices } from '/shared/matrix.ts';
 import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName, localizeNote } from '../../lib/i18n.ts';
-import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel, containerLabel } from './common.tsx';
+import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel, containerLabel, deviceLabel } from './common.tsx';
 import { containerOf, isGrenade, usesAmmo } from './inventory.ts';
 import { AmmoCell, ReadyToggle } from './weapon-ui.tsx';
 import { toast } from '../../lib/ui-store.ts';
@@ -15,7 +15,7 @@ import { collectModifiers, gearHasEffects } from '/shared/modifiers.ts';
 import { ListEditor, CatalogPicker } from './editors.tsx';
 import { SubChips, armorCapacityText, lifestyleBaseLabel, lifestyleBreakdown } from './sublists.tsx';
 import { armorMods, SUBSYSTEM_NOTE } from './sheet-data.ts';
-import { openMatrix, ProgramRef } from '../matrix/common.tsx';
+import { openMatrix, ProgramRef, programLabel } from '../matrix/common.tsx';
 import { openMagic, drainRollLabel, TraditionPicker } from '../magic/common.tsx';
 import CastModal from '../magic/CastModal.tsx';
 import { drainAttr, usesTradition } from '/shared/magic.ts';
@@ -182,7 +182,7 @@ export function MatrixTab({ s }: { s: SheetCtx }) {
       </div>
       : <div className="sh-deck">
         <div className="sh-deck-name">
-          {m.device || t('Device')}{' '}
+          {deviceLabel(actor) || t('Device')}{' '}
           <span className="badge badge-cyan">{t('Rating {n}', { n: m.rating || 0 })}</span>
           <Button small variant="primary" onClick={() => openMatrix(actor.id)} title={t('Matrix cockpit: connection, programs, agent, actions')}>
             {t('Open the Matrix')}
@@ -204,7 +204,7 @@ export function MatrixTab({ s }: { s: SheetCtx }) {
     <h4 className="section-title">{t('Programs ({n})', { n: programs.length })}</h4>
     <div className="sh-chips">
       {programs.map((p) => <span className="sh-chip" key={p}>
-        {p}
+        {programLabel(p)}
         <ProgramRef name={p} />
         {edit ? <button type="button" className="sh-chip-x" title={t('Remove')} onClick={() => setM({ programs: programs.filter((x) => x !== p) })}>
           ✕
@@ -233,7 +233,7 @@ function ComplexForms({ actor }: { actor: Actor }) {
         <thead><tr><th>{t('Complex Form')}</th><th>{t('Target')}</th><th>{t('Duration')}</th><th>{t('Fading')}</th></tr></thead>
         <tbody>
           {forms.map((f) => <tr key={f.id}>
-        <td><b>{f.name}</b>{' '}<ItemRef item={f} />{f.notes ? <div className="faint small">{localizeNote(f.notes)}</div> : null}</td>
+        <td><b title={itemTitle(f)}>{itemLabel(f)}</b>{' '}<ItemRef item={f} />{f.notes ? <div className="faint small">{localizeNote(f.notes)}</div> : null}</td>
         <td className="small">{f.target ? tIfKnown(f.target) : '—'}</td>
         <td>{f.duration || '—'}</td>
         <td className="mono">{f.fading || '—'}</td>
@@ -442,7 +442,7 @@ function LifestylesView({ game, actor, showPaid }: { game: GameView; actor: Acto
       return <div className={'sh-card sh-card-split sh-lifestyle' + (l.primary ? ' primary' : '')} key={l.id}>
         <div className="sh-card-main">
           <div className="row spread wrap sh-lifestyle-head">
-            <span className="sh-lifestyle-name"><b>{l.name || lifestyleBaseLabel(l.base)}</b>{' '}<ItemRef item={l} /></span>
+            <span className="sh-lifestyle-name"><b>{itemLabel(l) || lifestyleBaseLabel(l.base)}</b>{' '}<ItemRef item={l} /></span>
             <span className="row gap-s">
               {l.primary ? <span className="badge badge-amber">{t('primary')}</span> : null}
               <span className="badge badge-cyan">{lifestyleBaseLabel(l.base)}</span>

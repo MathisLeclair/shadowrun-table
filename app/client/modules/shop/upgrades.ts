@@ -4,6 +4,7 @@ import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, a
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import { hostProblem, lacksIncluded, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '/shared/implants.ts';
+import { biName } from '../../../shared/names.ts';
 import type { Actor, ShopSettings } from '../../../shared/types.ts';
 import type { ImplantPreview, OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
@@ -111,7 +112,7 @@ export function upgradePreview(
     const mounts: string[] = freeMounts(target, targetCat, item);
     const fit = accessoryFit(target, targetCat, item, { mount: opts.mount });
     let problem: RulesMessage = fit.problem;
-    if (!problem && item.stats?.targetCost && value === null) problem = { key: tk('Unknown price for {weapon}: cannot price {item}'), params: { weapon: real.name, item: item.nameFr || item.name } };
+    if (!problem && item.stats?.targetCost && value === null) problem = { key: tk('Unknown price for {weapon}: cannot price {item}'), params: { weapon: biName(real), item: biName(item) } };
     if (!problem) target.accessories.push({ catalogId: item.id, mount: fit.mount });
     return { ...out, q, unitCost: q.unitCost, problem, mount: fit.mount, mounts };
   }
@@ -131,7 +132,7 @@ export function upgradePreview(
   const q = upgradeAvail(raw, item, mountQuote(target, item, fit) || targetQ);
   const mountChoices: OwnedItem[] | undefined = item.stats?.manualMount ? manualChoices(target) : undefined;
   let problem: RulesMessage = fit.problem;
-  if (!problem && /VehicleCost/.test(item.costFormula || '') && value === null) problem = { key: tk('Unknown price for {weapon}: cannot price {item}'), params: { weapon: real.name, item: item.nameFr || item.name } };
+  if (!problem && /VehicleCost/.test(item.costFormula || '') && value === null) problem = { key: tk('Unknown price for {weapon}: cannot price {item}'), params: { weapon: biName(real), item: biName(item) } };
   if (!problem && !installMount(target, item, fit, { id: `sim${target.mods.length}` })) target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
   // used / cap of the mod's slot pool (R5: per category on vehicles, one pool on drones; null = not limited).
   return {
@@ -176,7 +177,7 @@ export function implantPreview(
       const key = `inc:${host.id}:${item.id}`;
       const twice = sim.has(key);
       sim.set(key, { id: key, name: '' } as OwnedItem);
-      return { hosts, host, included: true, ...(twice ? { problem: { key: tk('{item} is already included in {host}.'), params: { item: item.nameFr || item.name, host: host.name } } } : {}) };
+      return { hosts, host, included: true, ...(twice ? { problem: { key: tk('{item} is already included in {host}.'), params: { item: biName(item), host: biName(host) } } } : {}) };
     }
     // Same checks as 40-shop resolveLine: customization at purchase only, one enhancement per limb, capacity.
     if (customizes(item) && !opts.isGM) return { hosts, host, problem: tk('Customization is chosen when the limb is bought: ask the GM.') };
@@ -184,7 +185,7 @@ export function implantPreview(
       const key = `one:${host.id}:${item.id}`;
       const twice = sim.has(key) || augs.some((a) => a.parentId === host.id && catOf(a)?.id === item.id);
       sim.set(key, { id: key, name: '' } as OwnedItem);
-      if (twice) return { hosts, host, problem: { key: tk('{host} already has {item} (one per limb).'), params: { host: host.name, item: item.nameFr || item.name } } };
+      if (twice) return { hosts, host, problem: { key: tk('{host} already has {item} (one per limb).'), params: { host: biName(host), item: biName(item) } } };
     }
     const need = wareCapacity(evalFormula, item, opts.rating ?? item.rating?.min);
     const capHost = capacityHost(host, catOf(host), item, augs, catOf);
@@ -200,7 +201,7 @@ export function implantPreview(
     const key = `dev:${host.id}`;
     const held = sim.has(key) || ((actor?.gear || []) as OwnedItem[]).some((g) => g?.implantId === host.id && isDeviceGear(catalogItemOf(catalog, g)));
     sim.set(key, { id: key, name: '' } as OwnedItem);
-    if (held) return { hosts, host, problem: { key: tk('{host} already holds a device.'), params: { host: host.name } } };
+    if (held) return { hosts, host, problem: { key: tk('{host} already holds a device.'), params: { host: biName(host) } } };
   }
   return { hosts, host };
 }

@@ -15,6 +15,7 @@ import { adoptChummerBags } from '../lib/chummer/bags.ts';
 import { errorBody, formatSource, isLang } from '../lib/i18n.ts';
 import { errorParam } from '../lib/chummer/messages.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { completeItemNames } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, ChummerLink, ChummerRequest, ChummerState, GameView, I18nMessage, I18nParams, Lang, NewLogEntry, ServerModule, SessionUser,
   TableState,
@@ -156,6 +157,7 @@ function prepareUpdate(actor: Actor, rawXml: string | undefined, fileName: strin
     if (!merged.portrait) merged.portrait = det.urls[det.mainIndex] || det.urls[0];
   }
   normalizeActor(merged, uid);
+  completeItemNames(merged); // new items: names in both languages, also in the diff
   fillActorRefs(merged); // 📖 items added in the app since the last sync, items without <source> in the file
   return { merged, diff: diffActors(actor, merged), warnings: parsed.warnings, warningsI18n: parsed.warningsI18n, info: parsed.info, linked: !!base, xml: det.xml, mugshots: det.urls };
 }
@@ -357,6 +359,7 @@ const mod: ServerModule<HttpApp> = {
       if (type === 'npc') actor.color ||= '#e05c5c';
       normalizeActor(actor, uid);
       fillActorRefs(actor);
+      completeItemNames(actor);
       state.actors[id] = actor;
       addLog({ kind: 'system', author: 'MJ', i18n: { key: actor.chummer ? tk('Sheet imported: {actor} (Chummer).') : tk('Sheet imported: {actor}.'), params: { actor: actor.name } }, gmOnly: true });
       done();

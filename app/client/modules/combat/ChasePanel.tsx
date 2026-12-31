@@ -11,6 +11,7 @@ import {
 } from '/shared/vehicles.ts';
 import { BookRef } from '../books/BookRef.tsx';
 import { aboardList, interiorMap, openInterior } from '../sheet/interior.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, ChaseEnvironment, ChaseRange, ChaseVehicle, GameView, Vehicle } from '../../../shared/types.ts';
 
 const act = (type: string, payload: object = {}) => send(type, payload).catch(() => null);
@@ -146,7 +147,7 @@ function ChaseSetup({ game, onClose }: { game: GameView; onClose: () => void }) 
     </div>
     {!list.length && <div className="muted small">{t('No vehicle on any sheet.')}</div>}
     {list.map((x) => <div className="chase-setup-row" key={x.key}>
-      <span className="small"><b>{x.v.name}</b><br /><span className="faint">{x.owner.name}</span></span>
+      <span className="small"><b>{itemLabel(x.v)}</b><br /><span className="faint">{x.owner.name}</span></span>
       <Select value={roles[x.key] || ''} onChange={(r) => setRoles({ ...roles, [x.key]: r })} options={[
         { value: '', label: t('— not in it —') }, { value: 'quarry', label: t('quarry') },
         ...CHASE_RANGES.map((r) => ({ value: r, label: t('pursuer · {range}', { range: t(CHASE_RANGE_LABELS[r]) }) })),

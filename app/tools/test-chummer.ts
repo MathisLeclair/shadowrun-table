@@ -846,7 +846,7 @@ try {
     assert.equal(a.karma, karmaApp, 'reward given in the app is kept');
     assert.equal(a.nuyen, 6000 - 100);
     assert.equal(a.weapons.filter((w) => /Colt/.test(w.name)).length, 1, 'Colt replaced, not duplicated');
-    assert.equal(a.weapons.filter((w) => w.name === 'Mains nues').length, 1);
+    assert.equal(a.weapons.filter((w) => w.name === 'Unarmed' && w.nameFr === 'Mains nues').length, 1);
     assert.equal(a.chummer!.fileName, 'edit.chum5');
     assert.match(a.history[a.history.length - 1].text, /Updated from Chummer/);
     assert.ok(gm.state.log.some((e) => /updated from Chummer/.test(e.text)));

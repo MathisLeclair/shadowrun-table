@@ -134,7 +134,7 @@ try {
   ok(A(gm, 'pc_anthony').gear.find((g) => g.id === silver.id)!.credit === 8000, 'a wire from credsticks is taken off the sticks');
 
   console.log('• offer, accept: a loaded stick and a bag with its contents');
-  const bagItem = A(gm, 'pc_anthony').gear.find((g) => /Sac à dos/.test(g.name))!;
+  const bagItem = A(gm, 'pc_anthony').gear.find((g) => /Backpack/.test(g.name))!;
   const bag = A(gm, 'pc_anthony').containers!.find((c) => c.itemId === bagItem.id)!;
   ok(bag, 'Anthony has a backpack container');
   const medkit = await gm.send<string>('actor/addItem', { actorId: 'pc_anthony', list: 'gear', item: { name: 'Medkit', category: 'Medical', qty: 1, location: bag.id } });
@@ -162,7 +162,7 @@ try {
   ok(An.gear.find((g) => g.id === ammo)!.qty === 30, 'part of a stack stays');
   ok(!An.containers!.some((c) => c.id === bag.id), "the bag's place left with it");
   const jStick = J.gear.find((g) => isCredstick(g) && g.credit === 8000);
-  const jBag = J.gear.find((g) => /Sac à dos \(Bonne/.test(g.name));
+  const jBag = J.gear.find((g) => /Backpack \(Good/.test(g.name));
   const jBagC = J.containers!.find((c) => c.itemId === jBag?.id);
   const jMed = J.gear.find((g) => g.name === 'Medkit');
   ok(jStick && jBag && jBagC && jMed && jMed.location === jBagC.id, 'Jane has the stick, the bag and the medkit inside it');

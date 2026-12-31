@@ -426,7 +426,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
               <Select
                 value={holderRow}
                 onChange={setHolderRow}
-                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: l.target.name })})` : '') })), { value: '', label: t('Carried (not implanted)') }]}
+                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: ((x) => (x?.item ? itemName(x.item) : l.target!.name))(lines.find((y) => y.row.id === l.target!.rowId)) })})` : '') })), { value: '', label: t('Carried (not implanted)') }]}
               />
             </Field>
           )}
@@ -491,7 +491,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
             onAdd({
               ref: item.id,
               file: entry.file as GearLineInput['file'],
-              name: item.nameFr || item.name,
+              name: item.name,
               qty: ware || up || (hd && device) ? 1 : qty,
               rating: item.rating ? rating : null,
               grade: ware ? (grade as GearLineInput['grade']) : null,

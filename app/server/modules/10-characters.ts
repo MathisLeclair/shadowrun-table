@@ -13,6 +13,7 @@ import {
   evalFormula, slugify, METATYPE_FR, MELEE_SKILLS, SUB_LISTS, linkSubsystems,
 } from '../../client/modules/sheet/sheet-data.ts';
 import { normalizeLifestyle } from '../../shared/lifestyle.ts';
+import { biName, storedCategory, storedNames, storeEnglish } from '../../shared/names.ts';
 import { sanitizeHome } from '../../shared/home.ts';
 import { sanitizePlace } from '../../shared/city.ts';
 import { contactSheet, connectionOf, loyaltyOf, bribeCost, MAX_CONNECTION, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
@@ -30,6 +31,7 @@ import { fillActorRefs } from '../lib/bookrefs.ts';
 import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from '../lib/runner-file.ts';
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
+import { COMPLEX_FORMS, FORM_TARGETS } from '../../shared/chargen.ts';
 import { recordAction, recoilEntry } from '../lib/combat-actions.ts';
 import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, ignoresRecoil } from '../../shared/recoil.ts';
 import { splitPool, fullDefenseChoices, fullDefenseLabel, areaEffectOf, heldToxin, toxinOfGear, TOXIN_BY_ID } from '../../shared/combat.ts';
@@ -626,7 +628,7 @@ export function thrownGearToWeapons(actor: Actor | Template | Loose, makeId: (pr
     if (same) same.qty = Math.max(0, Math.round(Number(same.qty ?? 1))) + qty;
     else {
       a.weapons.push({
-        id: makeId('wpn'), name: g.name || e.name, ...(e.nameFr ? { nameFr: e.nameFr } : {}), nameEn: e.name, category: e.categoryFr || e.category || '', kind: 'ranged', skill: 'throwing_weapons',
+        id: makeId('wpn'), name: g.name || e.name, ...(e.nameFr ? { nameFr: e.nameFr } : {}), nameEn: e.name, category: '', ...storedCategory(e), kind: 'ranged', skill: 'throwing_weapons',
         accuracy: st.accuracy ?? '', damage: st.damage || '', ap: st.ap ?? 0, mode: '', rc: 0, ammo: '', reach: 0,
         catalogId: e.id, qty, equipped: true, ...(g.location !== undefined ? { location: g.location } : {}), ...(g.notes ? { notes: g.notes } : {}), ...(gas && gas !== 'cs' ? { toxinId: gas } : {}),
       });
@@ -680,49 +682,111 @@ function strengthsOf(a: Actor): number[] {
   return aug ? [nat, nat + aug] : [nat];
 }
 
+/** Same names on a row the catalogs above do not cover (weapon of an implant, lifestyle, complex form): never a catalogId. */
+function pairNames(it: Loose, e: { name?: string; nameFr?: string } | null | undefined): void {
+  if (!e?.name || !it.name || ![catNorm(e.name), catNorm(e.nameFr)].includes(catNorm(it.name))) return;
+  it.nameEn ||= e.name;
+  it.nameFr ||= e.nameFr || e.name;
+  storeEnglish(it);
+}
+/** Category of the boxes and clips the app makes (catalog « Ammunition »). */
+const AMMO_CATEGORY = storedCategory({ category: 'Ammunition', categoryFr: 'Munitions' });
+/** Complex forms of older creations kept their target in a French note. */
+const FORM_TARGET_NOTE = new RegExp(`^Cible : (${FORM_TARGETS.join('|')})$`);
+
+/** After items were delivered outside the sheet editor (creation, shop, loot, training, import): names in both languages. */
+export function completeItemNames(a: Actor | Loose): void {
+  if (fillItemNames(a as Actor)) normalizeActor(a as Actor, uid);
+}
+
+/** Names and categories of a bestiary template's items (no other change: a spawned NPC is completed by getActor). */
+export function nameTemplateItems(t: Template | Loose): void {
+  nameRows(t as Loose);
+  for (const [list, files] of Object.entries(NAME_CATALOGS)) for (const it of Array.isArray((t as Loose)[list]) ? (t as Loose)[list] : []) {
+    if (!isObj(it) || !it.name) continue;
+    // Renamed in the template editor: the old catalog names go.
+    if (it.nameEn && ![it.nameEn, it.nameFr].includes(it.name)) delete it.nameEn, delete it.nameFr;
+    if (it.categoryEn && ![it.categoryEn, it.categoryFr].includes(it.category)) delete it.categoryEn, delete it.categoryFr;
+    nameItem(list, files, it);
+  }
+}
+
+/** Lifestyles and complex forms: names in both languages, the target of older forms. */
+function nameRows(a: Loose): void {
+  for (const l of a.lifestyles || []) if (isObj(l)) pairNames(l, l.catalogId ? appCatalog('lifestyles').byId.get(String(l.catalogId).toLowerCase()) : appCatalog('lifestyles').byName.get(catNorm(l.name)));
+  for (const f of a.complexForms || []) {
+    if (!isObj(f)) continue;
+    const def = COMPLEX_FORMS.find((x) => [catNorm(x.en), catNorm(x.name)].includes(catNorm(f.name)));
+    if (def) pairNames(f, { name: def.en, nameFr: def.name });
+    const target = FORM_TARGET_NOTE.exec(String(f.notes || ''));
+    if (target && !f.target) {
+      f.target = target[1];
+      delete f.notes;
+    }
+  }
+}
+
+/** Name and category of one item in both languages, English stored (shared/names.ts). Returns its catalog entry, if any. */
+function nameItem(list: string, files: string[], it: Loose): Loose | null {
+  // Category in both languages (the stored one may be French: « Spécial », « Appareils optiques et d'imagerie »).
+  if (it.category && !it.categoryEn) {
+    const pair = categoryPair(it.category);
+    if (pair) {
+      it.categoryEn = pair.en;
+      if (!it.categoryFr) it.categoryFr = pair.fr;
+    }
+  }
+  // The app's unarmed attack (« Mains nues » on a French table, Chummer's Unarmed Attack): named in both languages.
+  if (list === 'weapons' && !it.nameEn && (isUnarmed(it) || (it.skill === 'unarmed_combat' && /^(mains nues|unarmed( attack)?)$/i.test(String(it.name).trim())))) {
+    it.nameEn = 'Unarmed';
+    if (!it.nameFr) it.nameFr = 'Mains nues';
+  }
+  let e: Loose | null = null;
+  if (it.catalogId) {
+    const id = String(it.catalogId).toLowerCase();
+    for (const f of files) if ((e = appCatalog(f).byId.get(id) || null)) break;
+  } else {
+    const k = catNorm(it.name);
+    for (const f of files) if ((e = appCatalog(f).byName.get(k) || null)) break;
+    if (e) it.catalogId = e.id;
+    else if (list === 'weapons') e = weaponGearByName().get(k) || null;
+  }
+  // The weapon of an implant (hand razors, cybergun) carries the implant's catalog id.
+  if (!e && list === 'weapons' && it.catalogId) pairNames(it, wareCatalogItem(it.catalogId));
+  if (!e) {
+    storeEnglish(it);
+    return null;
+  }
+  const names = [catNorm(e.name), catNorm(e.nameFr)];
+  if (names.includes(catNorm(it.name))) {
+    if (!it.nameFr && (e.nameFr || e.name)) it.nameFr = e.nameFr || e.name; // no French name in Chummer: same name
+    if (!it.nameEn && e.name) it.nameEn = e.name;
+  } else if (!it.nameEn) {
+    // The catalog name with a suffix of the import (the weapon a clip is for, an ammunition's category, a quality's choice).
+    const sfx = suffixedName(String(it.name), e);
+    if (sfx?.en) it.nameEn = sfx.en;
+    if (sfx?.fr && !it.nameFr) it.nameFr = sfx.fr;
+  }
+  if (e.category && !it.categoryEn && (!it.category || [catNorm(e.category), catNorm(e.categoryFr)].includes(catNorm(it.category)))) {
+    it.categoryEn = e.category;
+    if (!it.categoryFr) it.categoryFr = e.categoryFr || e.category;
+  }
+  if (!it.category || [catNorm(e.category), catNorm(e.categoryFr)].includes(catNorm(it.category))) {
+    if (!it.categoryFr && e.categoryFr) it.categoryFr = e.categoryFr;
+    if (!it.categoryEn && e.category) it.categoryEn = e.category;
+  }
+  storeEnglish(it);
+  return e;
+}
+
 function fillItemNames(a: Actor): boolean {
   let ammoChanged = thrownGearToWeapons(a);
+  nameRows(loose(a));
   for (const [list, files] of Object.entries(NAME_CATALOGS)) {
     for (const it of Array.isArray(loose(a)[list]) ? loose(a)[list] : []) {
       if (!isObj(it) || !it.name) continue;
-      // Category in both languages (the stored one may be French: « Spécial », « Appareils optiques et d'imagerie »).
-      if (it.category && !it.categoryEn) {
-        const pair = categoryPair(it.category);
-        if (pair) {
-          it.categoryEn = pair.en;
-          if (!it.categoryFr) it.categoryFr = pair.fr;
-        }
-      }
-      // The app's unarmed attack (« Mains nues » on a French table, Chummer's Unarmed Attack): named in both languages.
-      if (list === 'weapons' && !it.nameEn && (isUnarmed(it) || (it.skill === 'unarmed_combat' && /^(mains nues|unarmed( attack)?)$/i.test(String(it.name).trim())))) {
-        it.nameEn = 'Unarmed';
-        if (!it.nameFr) it.nameFr = 'Mains nues';
-      }
-      let e: Loose | null = null;
-      if (it.catalogId) {
-        const id = String(it.catalogId).toLowerCase();
-        for (const f of files) if ((e = appCatalog(f).byId.get(id) || null)) break;
-      } else {
-        const k = catNorm(it.name);
-        for (const f of files) if ((e = appCatalog(f).byName.get(k) || null)) break;
-        if (e) it.catalogId = e.id;
-        else if (list === 'weapons') e = weaponGearByName().get(k) || null;
-      }
+      const e = nameItem(list, files, it);
       if (!e) continue;
-      const names = [catNorm(e.name), catNorm(e.nameFr)];
-      if (names.includes(catNorm(it.name))) {
-        if (!it.nameFr && (e.nameFr || e.name)) it.nameFr = e.nameFr || e.name; // no French name in Chummer: same name
-        if (!it.nameEn && e.name) it.nameEn = e.name;
-      } else if (!it.nameEn) {
-        // The catalog name with a suffix of the import (the weapon a clip is for, an ammunition's category, a quality's choice).
-        const sfx = suffixedName(String(it.name), e);
-        if (sfx?.en) it.nameEn = sfx.en;
-        if (sfx?.fr && !it.nameFr) it.nameFr = sfx.fr;
-      }
-      if (e.category && !it.categoryEn && (!it.category || [catNorm(e.category), catNorm(e.categoryFr)].includes(catNorm(it.category)))) {
-        it.categoryEn = e.category;
-        if (!it.categoryFr) it.categoryFr = e.categoryFr || e.category;
-      }
       // Custom Fit (Stack) armor (Run & Gun p. 59) imported before the stack value was kept apart (Chummer « +4 », Foundry: its
       // value flagged as stacking): not a « + » accessory but an outfit, its own value (Argentum Coat 12; « +4 » alone → the
       // catalog's), the +4 as `stackRating` (shared/sr5.ts armorWorn). Idempotent.
@@ -757,10 +821,6 @@ function fillItemNames(a: Actor): boolean {
           it.activeSlot = 0;
           ammoChanged = true;
         }
-      }
-      if (!it.category || [catNorm(e.category), catNorm(e.categoryFr)].includes(catNorm(it.category))) {
-        if (!it.categoryFr && e.categoryFr) it.categoryFr = e.categoryFr;
-        if (!it.categoryEn && e.category) it.categoryEn = e.category;
       }
     }
   }
@@ -797,13 +857,8 @@ function settleItem(a: Actor, list: string, it: Loose | undefined, flagged: bool
   return 'stowed';
 }
 
-/** Name of an item in both languages, for log / error params ({ fr, en }: each viewer reads their language). */
-export const biName = (it: Loose | null | undefined): string | BiName => {
-  const fr = String(it?.nameFr || it?.name || '');
-  const en = String(it?.nameEn || it?.name || it?.nameFr || '');
-  return fr === en ? fr : { fr, en };
-};
-/** Same for a loaded ammunition descriptor ({ name: English, nameFr }). */
+export { biName };
+/** Name of a loaded ammunition descriptor ({ name: English, nameFr }) in both languages. */
 const biAmmo = (k: AmmoKind | null | undefined): string | BiName => (k ? biName({ name: k.name, nameEn: k.name, nameFr: k.nameFr }) : '—');
 export const placeName = (a: Actor, loc: unknown): string => containerOf(a, loc)?.name || '';
 
@@ -961,7 +1016,7 @@ function returnRounds(ctx: ActionContext, a: Actor, w: Loose, gear: Loose[], kin
     back.qty = qtyOf(back) + n;
     return { returned: n, dropped: 0 };
   }
-  const box: Loose = { id: ctx.uid('itm'), name: kind.nameFr || kind.name, ...(kind.nameFr ? { nameFr: kind.nameFr } : {}), nameEn: kind.name, category: 'Munitions', qty: n, location: ON_BODY };
+  const box: Loose = { id: ctx.uid('itm'), ...storedNames(kind), ...AMMO_CATEGORY, qty: n, location: ON_BODY };
   if (kind.catalogId) box.catalogId = kind.catalogId;
   if (!ammoFits(box, w)) return { returned: 0, dropped: n };
   a.gear.push(box as Gear);
@@ -1041,7 +1096,7 @@ function unloadWeapon(ctx: ActionContext, a: Actor, w: Loose) {
     if (clip) clip.qty = qtyOf(clip) + 1;
     else {
       const wn = String(w.nameEn || w.name || '').slice(0, 80);
-      clip = { id: ctx.uid('itm'), name: `Chargeur supplémentaire (${w.name})`.slice(0, 120), nameEn: `Spare Clip (${wn})`, nameFr: `Chargeur supplémentaire (${w.name})`.slice(0, 120), catalogId: SPARE_CLIP_ID, category: 'Munitions', choice: wn, qty: 1, location: ON_BODY };
+      clip = { id: ctx.uid('itm'), name: `Spare Clip (${wn})`, nameEn: `Spare Clip (${wn})`, nameFr: `Chargeur supplémentaire (${w.nameFr || w.name})`.slice(0, 120), catalogId: SPARE_CLIP_ID, ...AMMO_CATEGORY, choice: wn, qty: 1, location: ON_BODY };
       a.gear.push(clip as Gear);
     }
     clipId = clip.id;
@@ -2084,7 +2139,7 @@ const mod: ServerModule<ExpressApp> = {
         }
         if (list === 'gear' && a.type === 'pc' && clean.active !== undefined && !!clean.active !== !!before.active) {
           // Gear switched on / off: « Player » log (GM only), see server/lib/player-log.ts.
-          playerLog(ctx, a, { i18n: { key: clean.active ? tk('{name} switches {item} on.') : tk('{name} switches {item} off.'), params: { name: a.name, item: String(before.name || '') } } });
+          playerLog(ctx, a, { i18n: { key: clean.active ? tk('{name} switches {item} on.') : tk('{name} switches {item} off.'), params: { name: a.name, item: biName(before) } } });
         }
         if (BONUS_LISTS.includes(list) && BONUS_FIELDS.some((k) => clean[k] !== undefined && clean[k] !== before[k]) && !importedItem(before)) {
           // New rating / level / choice: the stored attribute / initiative bonus follows (items whose bonus the app recorded, or that had none).

@@ -2,6 +2,7 @@
 // gear, nuyen — never their implants), edits it (quantities, hot goods, catalog / custom items, nuyen), then hands it out
 // to a runner, or shares it with the party: players claim lines, the GM confirms the split. What is handed out leaves
 // the NPC, and each item keeps where it came from (`item.loot`). Fencing the loot lives in 40-shop.ts (SR5 p. 418-419).
+import { biName } from '../../shared/names.ts';
 import { deepClone, nuyen } from '../../shared/util.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
 import { settleCash } from '../lib/wallet.ts';
@@ -10,9 +11,9 @@ import { cashOnSticks, isCredstick, stickCredit } from '../../shared/credsticks.
 import { formatSource } from '../lib/i18n.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { catalogLootItems } from './40-shop.ts';
-import { thrownGearToWeapons } from './10-characters.ts';
+import { completeItemNames, thrownGearToWeapons } from './10-characters.ts';
 import type {
-  ActionContext, Actor, ActorId, I18nMessage, I18nParams, LootLine, LootList, LootPool, LootState, ServerModule, TableState, UserId,
+  ActionContext, Actor, ActorId, BiName, I18nMessage, I18nParams, LootLine, LootList, LootPool, LootState, ServerModule, TableState, UserId,
 } from '../../shared/types.ts';
 
 /** Items are copied and read field by field (weapons, armor, gear and vehicles differ). */
@@ -127,9 +128,9 @@ function takeFromSource(state: TableState, line: LootLine, n: number, now: numbe
 }
 
 /** One line as a translatable list value: « Ares Predator V », « Medkit ×2 », « 350 ¥ ». */
-function lineText(line: LootLine, n: number): string | I18nMessage {
+function lineText(line: LootLine, n: number): string | BiName | I18nMessage {
   if (line.kind === 'nuyen') return nuyen(n);
-  const name = String(line.item?.name || '?');
+  const name = biName(line.item) || '?';
   return n > 1 ? { t: '{name} ×{n}', params: { name, n } } : name;
 }
 
@@ -147,7 +148,7 @@ function handOut(ctx: ActionContext, pool: LootPool, actor: Actor, lines: LootLi
     if (!c) ctx.fail('Container not found');
     location = c!.id;
   }
-  const texts: Array<string | I18nMessage> = [];
+  const texts: Array<string | BiName | I18nMessage> = [];
   let cash = 0;
   let onSticks = 0; // balances of the credsticks taken: part of the runner's total from now on
   for (const line of lines) {
@@ -175,6 +176,7 @@ function handOut(ctx: ActionContext, pool: LootPool, actor: Actor, lines: LootLi
   if (cash) settleCash(a, cash, account, ctx.uid); // nuyen « in credsticks »: loaded onto sticks (new ones if needed)
   fillActorRefs(a); // 📖 source / page of catalog items
   thrownGearToWeapons(a, (p?: string) => ctx.uid(p)); // grenades found as gear: throwable weapons
+  completeItemNames(a);
   const params = { from: pool.name, items: texts };
   addHistory(a as Actor, { text: formatSource(tk('Loot from {from}: {items}'), params), i18n: { key: tk('Loot from {from}: {items}'), params }, ...(cash ? { nuyen: cash } : {}) }, ctx.now, { account });
   if (onSticks) addHistory(a as Actor, { text: formatSource(tk('Loaded credsticks from {from}'), { from: pool.name }), i18n: { key: tk('Loaded credsticks from {from}'), params: { from: pool.name } }, nuyen: onSticks }, ctx.now, { account: CASH });

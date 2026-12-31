@@ -201,7 +201,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const [allWeapons, setAllWeapons] = useState(false);
   const weapon = weaponId && sheet ? findWeapon(sheet, weaponId) : null; // a strike (rifle butt…) too, shared/strikes.ts
   const basePreset: RollPreset = weapon && weaponId !== initialPreset.weaponId
-    ? { ...initialPreset, weaponId: weapon.id, skillId: weapon.skill || 'exotic_weapon', label: `Attack — ${weapon.nameFr || weapon.name}` } // i18n-ignore: stored label (rollLabel, labelI18n from the server)
+    ? { ...initialPreset, weaponId: weapon.id, skillId: weapon.skill || 'exotic_weapon', label: `Attack — ${weapon.name}` } // i18n-ignore: stored label (rollLabel, labelI18n from the server)
     : initialPreset;
   // A vehicle-mounted weapon is fired with Gunnery (the server picks the attribute from the vehicle's control mode).
   const preset: RollPreset = weapon?.vehicleId ? { ...basePreset, skillId: 'gunnery' } : basePreset;

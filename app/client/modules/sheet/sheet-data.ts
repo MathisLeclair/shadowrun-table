@@ -3,6 +3,7 @@
 // Labels are English UI keys here, rendered with t(…) by the UI. Stored values (metatypes, health statuses) stay French
 // for save compatibility and are translated where they are shown.
 import { normalizeInventory } from './inventory.ts';
+import { storedCategory, storedNames } from '../../../shared/names.ts';
 import type { MakeId, RawData } from './inventory.ts';
 import type { Accessory, ActorType, Armor, ArmorMod, HealthStatus, ItemListName, SubListName, Vehicle, Weapon } from '../../../shared/types.ts';
 
@@ -202,9 +203,11 @@ const num = (v: unknown, d = 0): number => {
 export function catalogToItem(catalog: string, entry: CatalogEntryData, rating?: number | null): ItemFromCatalog | null {
   if (!entry) return null;
   const s = entry.stats || {};
-  const name = entry.nameFr || entry.name || 'Item';
+  // English is the stored text, with both languages beside it (shared/names.ts).
+  const names = storedNames({ name: entry.name || 'Item', nameFr: entry.nameFr });
+  const category = { category: '', ...storedCategory(entry) };
   const r = rating ?? (entry.rating && entry.rating.max ? entry.rating.min || 1 : undefined);
-  const base = { name, catalogId: entry.id, ...(r ? { rating: r } : {}) };
+  const base = { ...names, catalogId: entry.id, ...(r ? { rating: r } : {}) };
   switch (catalog) {
     case 'weapons': {
       const skill = s.skill && !/\s/.test(s.skill) ? s.skill : categoryToSkill(entry.category, s.useskill || s.skill);
@@ -212,7 +215,7 @@ export function catalogToItem(catalog: string, entry: CatalogEntryData, rating?:
       return {
         list: 'weapons',
         item: {
-          ...base, rating: undefined, category: entry.categoryFr || entry.category || '', kind: melee ? 'melee' : 'ranged', skill,
+          ...base, rating: undefined, ...category, kind: melee ? 'melee' : 'ranged', skill,
           accuracy: s.accuracy ?? s.acc ?? '', damage: s.damage ?? s.dv ?? '', ap: s.ap ?? 0, mode: s.mode ?? '', rc: s.rc ?? 0,
           ammo: s.ammo ?? '', reach: num(s.reach, 0),
           ...(Array.isArray(s.mounts) && s.mounts.length ? { mounts: s.mounts } : {}),
@@ -231,7 +234,7 @@ export function catalogToItem(catalog: string, entry: CatalogEntryData, rating?:
     case 'cyberware':
     case 'bioware': {
       const ess = evalFormula(entry.essence ?? s.essence ?? s.ess ?? 0, r || 1);
-      return { list: 'augmentations', item: { ...base, kind: catalog, grade: 'standard', essence: ess ?? 0, category: entry.categoryFr || entry.category || '' } };
+      return { list: 'augmentations', item: { ...base, kind: catalog, grade: 'standard', essence: ess ?? 0, ...category } };
     }
     case 'vehicles':
       return {
@@ -244,26 +247,26 @@ export function catalogToItem(catalog: string, entry: CatalogEntryData, rating?:
     case 'qualities': {
       const karma = num(s.karma ?? entry.karma ?? entry.cost, 0);
       const positive = s.positive !== undefined ? !!s.positive : !/negative|négative/i.test(entry.category || '') && karma >= 0;
-      return { list: 'qualities', item: { name, catalogId: entry.id, karma: Math.abs(karma) * (positive ? 1 : -1), positive } };
+      return { list: 'qualities', item: { ...names, catalogId: entry.id, karma: Math.abs(karma) * (positive ? 1 : -1), positive } };
     }
     case 'powers':
-      return { list: 'powers', item: { name, catalogId: entry.id, level: s.levels ? 1 : undefined, pp: num(s.points ?? s.pp ?? entry.cost, 0) } };
+      return { list: 'powers', item: { ...names, catalogId: entry.id, level: s.levels ? 1 : undefined, pp: num(s.points ?? s.pp ?? entry.cost, 0) } };
     case 'spells':
       return {
         list: 'spells',
-        item: { name, catalogId: entry.id, category: entry.categoryFr || entry.category || s.category || '', type: s.type || '', range: s.range || '', duration: s.duration || '', drain: s.drain || s.dv || '' },
+        item: { ...names, catalogId: entry.id, ...category, category: entry.category || s.category || '', type: s.type || '', range: s.range || '', duration: s.duration || '', drain: s.drain || s.dv || '' },
       };
     case 'lifestyles': {
       const b = Object.keys(LIFESTYLE_BASES).find((k) => String(entry.name || '').startsWith(k)) || entry.name || 'Medium';
       const cost = num(entry.cost, LIFESTYLE_BASES[b]?.cost || 0);
-      return { list: 'lifestyles', item: { name, base: b, catalogId: entry.id, baseCost: cost, monthsPaid: 0, qualities: [], monthlyCost: cost } };
+      return { list: 'lifestyles', item: { ...names, base: b, catalogId: entry.id, baseCost: cost, monthsPaid: 0, qualities: [], monthlyCost: cost } };
     }
     case 'martialarts': // techniques are chosen one by one (actor/addSubItem)
-      return { list: 'martialArts', item: { name, catalogId: entry.id, rating: 1, techniques: [] } };
+      return { list: 'martialArts', item: { ...names, catalogId: entry.id, rating: 1, techniques: [] } };
     default: {
       const sub = subFromCatalog(catalog, entry, r);
       if (sub) return sub;
-      return { list: 'gear', item: { ...base, category: entry.categoryFr || entry.category || '', qty: 1, ...(entry.category === 'Foci' ? { bonded: false } : {}) } };
+      return { list: 'gear', item: { ...base, ...category, qty: 1, ...(entry.category === 'Foci' ? { bonded: false } : {}) } };
     }
   }
 }

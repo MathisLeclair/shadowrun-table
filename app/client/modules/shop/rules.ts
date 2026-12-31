@@ -5,7 +5,8 @@
 // French in client/i18n/fr/shop.json). Render them with t(label) on the client; never translate at module level.
 const tk = (s: string): string => s;
 import { CORE_MOUNTS, mountLimit, mountsUsed, newMount, vehicleMounts } from '../../../shared/mounts.ts';
-import type { Legality, MountSize, WareGrade } from '../../../shared/types.ts';
+import { biName } from '../../../shared/names.ts';
+import type { BiName, Legality, MountSize, WareGrade } from '../../../shared/types.ts';
 
 /**
  * Catalog items (data/catalog/*.json: stats vary by catalog file) and owned items / stubs (weapon, armor, vehicle: stored items,
@@ -17,7 +18,7 @@ export type FormulaVars = Record<string, unknown>;
 /** A fit problem: UI key + params (render with t(problem.key, problem.params)). */
 export interface FitProblem {
   key: string;
-  params: Record<string, string | number>;
+  params: Record<string, string | number | BiName>;
 }
 /** quote(): price sheet of one unit. */
 export interface Quote {
@@ -328,9 +329,9 @@ export function parseAvailString(avail: unknown): { value: number; legality: str
   return { value: m ? Number(m[1]) : 0, legality: m && m[2] ? m[2].toUpperCase() : '' };
 }
 
-/** French display name (stored on the actor / server side). The client shows catalog items with itemName() of lib/i18n.js. */
+/** English name of a catalog item: the one stored on the actor (shared/names.ts). The client shows items with itemName() of lib/i18n.ts. */
 export function itemName(item: { nameFr?: string; name?: string } | null | undefined): string {
-  return item?.nameFr || item?.name || '?';
+  return item?.name || item?.nameFr || '?';
 }
 
 /** Lowercase, accent-free text for searching. */
@@ -420,7 +421,7 @@ function matchDetails(det: Loose, weapon: Loose, weaponCat: Loose): boolean {
  */
 export function accessoryFit(weapon: Loose, weaponCat: Loose, accItem: Loose, opts: { mount?: string | null } = {}): { mount: string | null; problem: FitProblem | null } {
   const st = accItem?.stats || {};
-  const params = { item: accItem?.nameFr || accItem?.name || '?', weapon: weapon?.name || '?' };
+  const params = { item: biName(accItem) || '?', weapon: biName(weapon) || '?' };
   if (hasDetails(st.requires) && !matchDetails(st.requires, weapon, weaponCat)) return { mount: null, problem: { key: tk('{item} does not fit on {weapon}'), params } };
   if (hasDetails(st.forbids) && matchDetails(st.forbids, weapon, weaponCat)) return { mount: null, problem: { key: tk('{item} does not fit on {weapon}'), params } };
   if ((weapon?.accessories || []).some((a: Loose) => a.catalogId && a.catalogId === accItem?.id)) return { mount: null, problem: { key: tk('{item} is already installed on {weapon}'), params } };
@@ -447,7 +448,7 @@ export function accessoryMoves(weapon: Loose, weaponCat: Loose, acc: Loose, accC
 
 /** Can this installed accessory move to `mount`? → null when OK, else a message. */
 export function accessoryMoveProblem(weapon: Loose, weaponCat: Loose, acc: Loose, accCat: Loose, mount: string): FitProblem | null {
-  const params = { item: acc?.nameFr || acc?.name || '?', weapon: weapon?.name || '?' };
+  const params = { item: biName(acc) || '?', weapon: biName(weapon) || '?' };
   if (acc?.included) return { key: tk('Built-in part of {weapon}: it cannot be moved'), params };
   if (mount === acc?.mount) return null;
   if (!accessoryMoves(weapon, weaponCat, acc, accCat).includes(mount)) return { key: tk('{item} cannot go on that mount of {weapon}'), params };
@@ -527,7 +528,7 @@ export function armorModFit(armor: Loose, armorCat: Loose, modItem: Loose, ratin
   const cap = armorCapacity(armor, armorCat);
   const need = armorModCapacity(modItem, rating, cap);
   const used = armorCapacityUsed(armor);
-  const params = { item: modItem?.nameFr || modItem?.name || '?', armor: armor?.name || '?' };
+  const params = { item: biName(modItem) || '?', armor: biName(armor) || '?' };
   if ((armor?.mods || []).some((m: Loose) => m.catalogId && m.catalogId === modItem?.id)) return { need, used, cap, problem: { key: tk('{item} is already installed on {armor}'), params } };
   if (need > 0 && used + need > cap) {
     return { need, used, cap, problem: { key: tk('Not enough capacity on {armor}: {need} needed, {free} free'), params: { armor: params.armor, need, free: Math.max(0, Math.round((cap - used) * 100) / 100) } } };
@@ -648,7 +649,7 @@ export function vehicleModFit(
   const used = pool ? vehicleSlotsUsed(vehicle, pool) : 0;
   const need = vehicleModSlots(modItem, rating, vars);
   const st = modItem?.stats || {};
-  const params = { item: modItem?.nameFr || modItem?.name || '?', vehicle: vehicle?.name || '?' };
+  const params = { item: biName(modItem) || '?', vehicle: biName(vehicle) || '?' };
   const vNames = [vehicle?.name, vehicleCat?.name, vehicleCat?.nameFr].filter(Boolean).map((x) => String(x).toLowerCase());
   const vCat = String(vehicleCat?.category || '').toLowerCase();
   if ((hasDetails(st.requires) && !detailsMatch(st.requires, vNames, vCat, '')) || (hasDetails(st.forbids) && detailsMatch(st.forbids, vNames, vCat, ''))) {

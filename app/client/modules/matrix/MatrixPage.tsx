@@ -8,6 +8,7 @@ import { attr } from '/shared/sr5.ts';
 import { isCyberdeck, deckStats, matrixInitiative, matrixMonitor, programSum, ACTIONS } from './types.ts';
 import { isGM, act, matrixActors, personaOf, MatrixLog, actionName, asdfShort, isFullActor, LadderSwitch } from './common.tsx';
 import Cockpit from './Cockpit.tsx';
+import { deviceLabel } from '../sheet/common.tsx';
 import { DeckersView, HostsView, GridView } from './GmMatrix.tsx';
 import type { Actor, GameView } from '../../../shared/types.ts';
 import './matrix.css';
@@ -55,7 +56,7 @@ function CommlinkView({ game, actor }: { game: GameView; actor: Actor }) {
   return (
     <div className="mx-commlink">
       <div className="mx-commlink-card">
-        <div className="mx-deck-name">{actor.matrix?.device || 'Commlink'}</div>
+        <div className="mx-deck-name">{deviceLabel(actor) || 'Commlink'}</div>
         <div className="small muted">
           {actor.name} · {t('rating {n}', { n: ds.deviceRating })}
         </div>

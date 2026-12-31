@@ -399,7 +399,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
                   setTargetId(v);
                   setMount(null);
                 }}
-                options={targets.map((x) => ({ value: x.id, label: x.name }))}
+                options={targets.map((x) => ({ value: x.id, label: itemLabel(x) }))}
               />
             ) : (
               <div className="muted small">{actor ? t(UPGRADE_NONE[entry.file]) : t('Pick a character first')}</div>

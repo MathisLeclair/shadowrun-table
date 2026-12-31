@@ -7,7 +7,7 @@ import { toast, setUI, useUI } from '../../lib/ui-store.ts';
 import { flashWhenReady, attrSel } from '../../lib/flash.ts';
 import { attr } from '/shared/sr5.ts';
 import { t, tn, tk, logText, attrShort, attrLabel, getLang } from '../../lib/i18n.ts';
-import { isGM, ownsActor, DiceFaces, RollBadges, fmtTime, rollLabel, rollBreakdown, skillName } from './common.tsx';
+import { isGM, ownsActor, DiceFaces, RollBadges, fmtTime, itemLabel, rollLabel, rollBreakdown, skillName } from './common.tsx';
 import { RollDialog, fireText } from './RollDialog.tsx';
 import { AvailRollLine } from '../shop/avail.tsx';
 import { SinCheckLine } from './sins.tsx';
@@ -152,7 +152,7 @@ function LogEntryView({ e, game, gm }: LogEntryProps) {
         {r.avail ? <AvailRollLine roll={r} Dice={DiceFaces} /> : null}{r.sinCheck ? <SinCheckLine roll={r} /> : null}{r.contactRoll ? <ContactRollLine roll={r} /> : null}{r.social ? <SocialLine game={game} roll={r} /> : null}{r.stealth ? <StealthLine game={game} roll={r} /> : null}
         {Array.isArray(r.mods) && r.mods.some((m) => (m.state as string) === 'applied') && <div className="ld-roll-mods">
             {r.mods.filter((m) => (m.state as string) === 'applied').map((m) => <span className="faint small" key={m.kind + m.id}>
-              {m.name}{' '}{m.value >= 0 ? '+' : '−'}{Math.abs(m.value)}{m.kind === 'limit' ? ` (${t('limit')})` : ''}{m.book ? <>{' '}<BookRef source={m.book} page={m.page} /></> : null}
+              {itemLabel(m)}{' '}{m.value >= 0 ? '+' : '−'}{Math.abs(m.value)}{m.kind === 'limit' ? ` (${t('limit')})` : ''}{m.book ? <>{' '}<BookRef source={m.book} page={m.page} /></> : null}
             </span>)}
           </div>}
       </div>

@@ -337,7 +337,7 @@ try {
   const weapon = (re: RegExp) => J().weapons.find((w) => re.test(w.nameEn || w.name))!;
 
   await test('melee damage with STR baked in (Foundry): the catalog formula back at boot, typed values kept', async () => {
-    const w = (actor: string, name: string) => (gm.state.actors[actor].weapons as Array<{ name: string; damage: string }>).find((x) => x.name === name)?.damage;
+    const w = (actor: string, name: string) => (gm.state.actors[actor].weapons as Array<{ name: string; nameFr?: string; damage: string }>).find((x) => (x.nameFr || x.name) === name)?.damage;
     assert.equal(w('pc_anthony', 'Nodachi'), '(STR+5)P', 'Nodachi 11P at STR 6');
     assert.equal(w('pc_anklay', 'Couteau'), '(STR+1)P', 'knife 11P at STR 6 + 4 augmented');
     assert.equal(w('pc_anklay', 'Crosse de fusil'), '(STR+3)S');
@@ -353,20 +353,20 @@ try {
   await test('seed: Christopher’s cybereye subsystems linked once the catalog names are filled (boot)', async () => {
     const augs = gm.state.actors.pc_christopher.augmentations;
     const eyes = augs.find((x) => x.nameEn === 'Cybereyes Basic System')!;
-    assert.deepEqual(augs.filter((x) => x.parentId === eyes.id).map((x) => x.name), ['Interface visuelle', 'Vision thermographique', 'Nyctalopie', 'Compensation anti-flash']);
+    assert.deepEqual(augs.filter((x) => x.parentId === eyes.id).map((x) => [x.name, x.nameFr]), [['Image Link', 'Interface visuelle'], ['Thermographic Vision', 'Vision thermographique'], ['Low-Light Vision', 'Nyctalopie'], ['Flare Compensation', 'Compensation anti-flash']]);
   });
   await test('catalog names in both languages, category backfill, catalogId by exact name', async () => {
     const enfield = weapon(/Enfield/);
     assert.equal(enfield.nameEn, 'Enfield AS-7');
     assert.equal(enfield.categoryEn, 'Shotguns');
     assert.equal(enfield.categoryFr, 'Fusils à pompe');
-    const apds = J().gear.find((g) => /ADPS/.test(g.name))!;
-    assert.equal(apds.nameEn, 'Ammo: APDS');
+    const apds = J().gear.find((g) => /APDS/.test(g.name))!;
+    assert.deepEqual([apds.name, apds.nameEn, apds.category, apds.categoryFr], ['Ammo: APDS', 'Ammo: APDS', 'Ammunition', 'Munitions'], 'stored in English, French beside it');
     assert.equal(apds.nameFr, 'Mun. : Balles ADPS');
     // Qualities / powers imported in French get their English catalog name too.
-    const pretty = J().qualities.find((q) => q.name === 'Époustouflant')!;
-    assert.equal(pretty.nameEn, 'Too Pretty To Hit');
-    assert.equal(J().powers.find((p) => p.name === 'Ton autoritaire')!.nameEn, 'Authoritative Tone');
+    const pretty = J().qualities.find((q) => q.nameFr === 'Époustouflant')!;
+    assert.equal(pretty.name, 'Too Pretty To Hit');
+    assert.equal(J().powers.find((p) => p.nameFr === 'Ton autoritaire')!.name, 'Authoritative Tone');
     const id =await gm.send('actor/addItem', { actorId: 'pc_bricks', list: 'weapons', item: { name: 'Ares Predator V', kind: 'ranged', skill: 'pistols', ammo: '15(c)', mode: 'SA' } });
     const custom = await gm.send('actor/addItem', { actorId: 'pc_bricks', list: 'weapons', item: { name: 'Bessie', catalogId: enfield.catalogId, kind: 'ranged', ammo: '10(c)' } });
     await settle();

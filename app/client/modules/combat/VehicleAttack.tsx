@@ -7,7 +7,7 @@ import { send } from '../../lib/net.ts';
 import { t, tn, attrShort } from '../../lib/i18n.ts';
 import { attr } from '/shared/sr5.ts';
 import { controlOf, controlRigRating, previewDriverPool, vehicleDefensePlan, vehicleStats } from '/shared/vehicles.ts';
-import { Overlay, DiceFaces, RollBadges } from '../sheet/common.tsx';
+import { Overlay, DiceFaces, RollBadges, itemLabel } from '../sheet/common.tsx';
 import { BookRef } from '../books/BookRef.tsx';
 import type { Actor, Attack, GameView, Vehicle } from '../../../shared/types.ts';
 import type { ShownRoll } from '../sheet/types.ts';
@@ -65,7 +65,7 @@ export function VehicleAttackDialog({ game, atk, onClose }: { game: GameView; at
   const dv = a.modifiedDv ?? a.dv ?? 0;
   const stunIgnored = a.type === 'S' && !a.electric;
   const step = a.status === 'defense' ? 'defend' : a.status === 'soak' ? 'soak' : 'done';
-  return <Overlay title={step === 'soak' ? t('Vehicle damage resistance — {name}', { name: v.name }) : t('Vehicle defense — {name}', { name: v.name })} onClose={onClose} width={460}>
+  return <Overlay title={step === 'soak' ? t('Vehicle damage resistance — {name}', { name: itemLabel(v) }) : t('Vehicle defense — {name}', { name: itemLabel(v) })} onClose={onClose} width={460}>
     <div className="col gap-s atk-dlg">
       <div className="atk-dlg-attack"><b>{atk.attackerName}</b> · {atk.weaponName ? (atk.weaponName.en || atk.weaponName.fr) : ''} <BookRef source="SR5" page={205} /></div>
       {step === 'defend' && <>

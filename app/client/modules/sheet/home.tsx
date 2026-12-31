@@ -8,7 +8,7 @@ import { t, fmtNuyen } from '../../lib/i18n.ts';
 import { homeLayoutsFor, homeLayout, homeMoveCost, buildHome, homeArea, homeAddons, type HomeBuild, type HomeLayout, type HomeMap } from '/shared/home.ts';
 import { drawStaticMap, type MapRenderer, type MapScene } from '../map/renderer.ts';
 import { lifestyleBaseLabel } from './sublists.tsx';
-import { fmtDate } from './common.tsx';
+import { fmtDate, itemLabel } from './common.tsx';
 import { HTR_REF, HTR_RESPONSE, homeSecurity } from '/shared/city.ts';
 import { BookRef } from '../books/BookRef.tsx';
 
@@ -187,7 +187,7 @@ export function HomeModal({ game, actor, lifestyle, canMove, onClose }: HomeProp
     onClose();
   };
 
-  const title = <>🏠 {lifestyle.name || lifestyleBaseLabel(lifestyle.base)}{' '}<span className="muted small">{lifestyleBaseLabel(lifestyle.base)}</span></>;
+  const title = <>🏠 {itemLabel(lifestyle) || lifestyleBaseLabel(lifestyle.base)}{' '}<span className="muted small">{lifestyleBaseLabel(lifestyle.base)}</span></>;
   const actions = <>
     {choosing && current && !gm && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
     {current && canMove && <Button small variant={choosing ? 'ghost' : 'default'} disabled={busy} onClick={() => setChoosing(!choosing)}>

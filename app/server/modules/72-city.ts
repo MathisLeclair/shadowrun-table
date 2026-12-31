@@ -105,7 +105,7 @@ function allPins(state: TableState): CityPin[] {
       const p = l?.place;
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       pins.push({
-        actorId: a.id, lifestyleId: l.id, actor: a.name, lifestyle: l.name, base: l.base, x: p.x, y: p.y, district: p.district ?? null,
+        actorId: a.id, lifestyleId: l.id, actor: a.name, lifestyle: l.name, ...(l.nameEn ? { lifestyleEn: l.nameEn } : {}), base: l.base, x: p.x, y: p.y, district: p.district ?? null,
         layout: l.home?.layout ?? null, own: true, guests: [...(p.guests || [])],
       });
     }

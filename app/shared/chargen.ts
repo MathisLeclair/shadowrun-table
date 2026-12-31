@@ -26,12 +26,13 @@ import { spellInfo, powerInfo } from './advancement.ts';
 import { bonusFromEffects } from './modifiers.ts';
 import { hostProblem, wareCapacity, canHoldGear, holdsDevice, isDeviceGear, hasOwnCapacity, needsParent, oncePerHost, addsToParentCapacity, addsToParentEssence, customizes, builtInSubsystems } from './implants.ts';
 import { addFactoryMounts } from './mounts.ts';
+import { storeEnglish } from './names.ts';
 import { metavariantOf } from './metavariants.ts';
 import type { MetavariantDef } from './metavariants.ts';
 import type { AttrKeyish, MetatypeDef, SkillDef } from './sr5.ts';
 import type {
-  Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, CatalogBonus, CatalogFile, CatalogItem,
-  CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBonus,
+  Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, BiName, CatalogBonus, CatalogFile, CatalogItem,
+  CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBase, ItemBonus,
   KnowledgeSkill, KnowledgeType, Legality, Lifestyle, MagicType, MartialArt, MartialArtCatalogTechnique, MartialArtStats, MountPoint, PriorityColumn, PriorityLetter, Quality, Skill,
   Weapon, WareGrade, WareKind, Vehicle, VehicleMod
 } from './types.ts';
@@ -95,7 +96,7 @@ export interface VehicleFitLike {
   used: number;
   cap: number | null;
   pool: string | null;
-  problem: { key: string; params: Record<string, string | number> } | null;
+  problem: { key: string; params: Record<string, string | number | BiName> } | null;
   mountId?: string;
 }
 /** The pure shop rules (client/modules/shop/rules.js) this file uses; every one is optional. */
@@ -1628,12 +1629,12 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   const mq = MAGIC_TYPES[m.type]?.quality;
   if (mq) {
     const bits: string[] = [];
-    if (data.magic.tradition && m.type !== 'adept') bits.push(tr(tk('Tradition: {name}'), { name: { t: data.magic.tradition } }));
-    if (m.type === 'aspected') bits.push(tr(tk('Aspect: {name}'), { name: { t: ASPECTS[aspectGroup(data.magic.aspect)] } }));
-    if (data.magic.mentor) bits.push(tr(tk('Mentor: {name}'), { name: data.magic.mentor }));
-    actor.qualities.push({ id: makeId('q'), name: mq, karma: 0, positive: true, notes: [tr(tk('Magic/Resonance priority')), ...bits].join(' — ') });
+    if (data.magic.tradition && m.type !== 'adept') bits.push(fill(tk('Tradition: {name}'), { name: { t: data.magic.tradition } }));
+    if (m.type === 'aspected') bits.push(fill(tk('Aspect: {name}'), { name: { t: ASPECTS[aspectGroup(data.magic.aspect)] } }));
+    if (data.magic.mentor) bits.push(fill(tk('Mentor: {name}'), { name: data.magic.mentor }));
+    actor.qualities.push({ id: makeId('q'), name: mq, karma: 0, positive: true, notes: [fill(tk('Magic/Resonance priority')), ...bits].join(' — ') });
   }
-  const racial = tr(tk('Racial trait ({meta})'), { meta: { t: variant ? variant.label : data.metatype } });
+  const racial = fill(tk('Racial trait ({meta})'), { meta: { t: variant ? variant.label : data.metatype } });
   for (const t of metaTraits(data)) actor.qualities.push({ id: makeId('q'), name: t, karma: 0, positive: true, notes: racial });
   // Metavariant qualities (Run Faster): catalog qualities at 0 karma, with their effects.
   for (const vq of variant?.qualities || []) {
@@ -1658,7 +1659,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (qb) row.bonus = qb;
     actor.qualities.push(row);
   }
-  if (data.metatype === 'Troll' && !variant) actor.armor.push({ id: makeId('arm'), name: tk('Dermal armor (troll)'), rating: 1, equipped: true, stack: true, notes: tr(tk('Racial trait')) });
+  if (data.metatype === 'Troll' && !variant) actor.armor.push({ id: makeId('arm'), name: tk('Dermal armor (troll)'), rating: 1, equipped: true, stack: true, notes: fill(tk('Racial trait')) });
 
   for (const s of result.spells) {
     const { item, catalogId, name: sname, ...rest } = s;
@@ -1680,7 +1681,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   }
   if (m.type === 'mystic' && data.magic.ppKarma) actor.magic = { initiation: 0, submersion: 0, metamagics: [], echoes: [], extraPP: data.magic.ppKarma };
   if (result.forms.length) {
-    actor.complexForms = result.forms.map((fm): ComplexForm => ({ id: makeId('cf'), name: fm.name, duration: fm.duration, fading: fm.fading, notes: `Cible : ${fm.target}` }));
+    actor.complexForms = result.forms.map((fm): ComplexForm => ({ id: makeId('cf'), name: fm.en, duration: fm.duration, fading: fm.fading, target: fm.target, nameEn: fm.en, nameFr: fm.name }));
   }
 
   // Gear (same item → actor mapping as the shop, server/modules/40-shop.js addLine)
@@ -1693,8 +1694,8 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (!line.quote) continue;
     const { item, file, quote: q, qty } = line as PricedLine;
     const st = stats(item);
-    const lname = line.name;
-    const category = item.categoryFr || item.category || '';
+    const lname = item.name; // English stored (nameInBothLanguages adds the French)
+    const category = item.category || '';
     const listName = rules.targetList ? rules.targetList(file, item) : file === 'weapons' ? 'weapons' : 'gear';
     const base = { catalogId: item.id, paid: q.unitCost };
     if (listName === 'upgrade') continue; // installed below, once every weapon / armor exists
@@ -1729,7 +1730,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
         actor.augmentations.push(aug);
         // What the implant comes with (the image link of cybereyes…): under it, free, no Essence.
         for (const inc of builtInSubsystems(item, (id) => ctx.lookup?.(id)?.item)) {
-          actor.augmentations.push({ id: makeId('aug'), name: inc.item.nameFr || inc.item.name, kind: 'cyberware', grade: aug.grade, essence: 0, catalogId: inc.item.id, paid: 0, parentId: aug.id, included: true, ...(inc.rating ? { rating: inc.rating } : {}) });
+          actor.augmentations.push({ id: makeId('aug'), name: inc.item.name, kind: 'cyberware', grade: aug.grade, essence: 0, catalogId: inc.item.id, paid: 0, parentId: aug.id, included: true, ...(inc.rating ? { rating: inc.rating } : {}) });
         }
       }
     } else if (listName === 'vehicles') {
@@ -1758,7 +1759,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
         const rank = (item.category === 'Cyberdecks' ? 30 : item.category === 'Rigger Command Consoles' ? 20 : 10) + (Number(evalAt(rules, st.deviceRating ?? 0, q.rating)) || 0);
         if (!device || rank > device.rank) device = { rank, gear: g, st, q };
       }
-      if (file === 'programs') (actor._programs = actor._programs || []).push(lname);
+      if (file === 'programs') (actor._programs = actor._programs || []).push(item.name);
     }
   }
   // Weapon accessories / armor mods on their weapon / armor (fit already checked by compute())
@@ -1849,7 +1850,32 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (k.notes) row.notes = k.notes;
     actor.contacts.push(row);
   }
+  nameInBothLanguages(actor, ctx);
   return { actor, result };
+}
+
+/**
+ * Catalog names and categories in both languages (itemLabel / categoryLabel): the creator's summary shows this actor without
+ * the server's fillItemNames. English is the stored text (shared/names.ts). The stored name may carry a level: « High Pain Tolerance (2) ».
+ */
+function nameInBothLanguages(actor: ChargenActor, ctx: ChargenCtx): void {
+  const lists = [actor.weapons, actor.armor, actor.augmentations, actor.gear, actor.vehicles, actor.qualities, actor.spells, actor.powers, actor.lifestyles, actor.martialArts];
+  for (const row of lists.flatMap((l) => (l || []) as ItemBase[])) {
+    const item = row.catalogId ? ctx.lookup?.(row.catalogId)?.item : null;
+    if (!item) continue;
+    const fr = item.nameFr || item.name;
+    const suffix = [fr, item.name].map((n) => (row.name.startsWith(n) ? row.name.slice(n.length) : null)).find((s) => s === '' || /^ \(\d+\)$/.test(s || ''));
+    if (suffix === undefined || suffix === null) continue;
+    row.nameEn ||= item.name + suffix;
+    row.nameFr ||= fr + suffix;
+    if (item.category) {
+      row.categoryEn ||= item.category;
+      row.categoryFr ||= item.categoryFr || item.category;
+    }
+    storeEnglish(row);
+  }
+  const deck = actor.matrix?.gearId && actor.gear.find((g) => g.id === actor.matrix!.gearId);
+  if (deck) actor.matrix!.device = deck.name;
 }
 
 /**

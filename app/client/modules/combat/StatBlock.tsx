@@ -1,13 +1,14 @@
 // SR5-style stat block for a bestiary template (or any actor-shaped object).
 import type { CSSProperties, ReactNode } from 'react';
 import { Badge, Stat, Markdown } from '../../lib/ui.tsx';
-import { t, attrShort, skillLabel, metatypeLabel, fmtNumber, getLang } from '../../lib/i18n.ts';
+import { t, attrShort, skillLabel, metatypeLabel, fmtNumber, getLang, localizeNote } from '../../lib/i18n.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
 import { safeDerive, poolFor, damageText, initials, avatarStyle, signed, npcKindLabel, dispoLabel, DISPO_BADGE, initModeLabel, type Derived } from './combat-common.tsx';
 import type { ActorLike } from './types.ts';
 import type { ActorMatrix, AttrKey, Spell } from '../../../shared/types.ts';
 import { ItemRef, SkillRef } from '../books/BookRef.tsx';
-import { itemLabel, categoryLabel } from '../sheet/common.tsx';
+import { itemLabel, categoryLabel, deviceLabel } from '../sheet/common.tsx';
+import { programLabel } from '../matrix/common.tsx';
 
 const CORE_ATTRS: AttrKey[] = ['BOD', 'AGI', 'REA', 'STR', 'WIL', 'LOG', 'INT', 'CHA', 'EDG'];
 
@@ -59,7 +60,7 @@ function AttrTable({ tpl }: { tpl: ActorLike }) {
   );
 }
 
-function MatrixLine({ m }: { m: ActorMatrix | null | undefined }) {
+function MatrixLine({ m, device }: { m: ActorMatrix | null | undefined; device: string }) {
   if (!m) return null;
   return (
     <div className="sb-sec">
@@ -67,7 +68,7 @@ function MatrixLine({ m }: { m: ActorMatrix | null | undefined }) {
       <div className="sb-chips">
         {m.device && (
           <span className="sb-chip">
-            {m.device}
+            {device}
             {m.rating ? (
               <>
                 {' '}
@@ -95,7 +96,7 @@ function MatrixLine({ m }: { m: ActorMatrix | null | undefined }) {
           <b>{m.firewall || 0}</b>
         </span>
       </div>
-      {m.programs?.length > 0 && <div className="small muted">{t('Programs: {list}', { list: m.programs.join(', ') })}</div>}
+      {m.programs?.length > 0 && <div className="small muted">{t('Programs: {list}', { list: m.programs.map(programLabel).join(', ') })}</div>}
     </div>
   );
 }
@@ -143,7 +144,7 @@ function WeaponsTable({ tpl, d }: { tpl: ActorLike; d: Derived | null }) {
               return (
                 <tr key={w.id || i}>
                   <td className="wname">
-                    <strong>{w.name}</strong> <ItemRef item={w} />
+                    <strong>{itemLabel(w)}</strong> <ItemRef item={w} />
                     {w.reach ? (
                       <>
                         {' '}
@@ -156,7 +157,7 @@ function WeaponsTable({ tpl, d }: { tpl: ActorLike; d: Derived | null }) {
                       <span className="note">
                         {skName}
                         {skName && w.notes ? ' — ' : ''}
-                        {w.notes || ''}
+                        {localizeNote(w.notes)}
                       </span>
                     )}
                   </td>
@@ -201,7 +202,7 @@ function SpellsTable({ spells }: { spells: Spell[] | null | undefined }) {
               <tr key={s.id || i}>
                 <td className="wname">
                   <strong>{itemLabel(s)}</strong> <ItemRef item={s} />
-                  {s.notes && <span className="note">{s.notes}</span>}
+                  {s.notes && <span className="note">{localizeNote(s.notes)}</span>}
                 </td>
                 <td>{categoryLabel(s)}</td>
                 <td className="mono">{s.type || ''}</td>
@@ -315,7 +316,7 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
           title={t('Armor')}
           items={armorItems}
           render={(a, i) => (
-            <span key={a.id || i} className="sb-chip" title={a.notes || ''}>
+            <span key={a.id || i} className="sb-chip" title={localizeNote(a.notes)}>
               {itemLabel(a)}
               <b>
                 {a.stack ? '+' : ''}
@@ -329,7 +330,7 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
           title={t('Augmentations')}
           items={tpl.augmentations}
           render={(x, i) => (
-            <span key={x.id || i} className="sb-chip" title={x.notes || ''}>
+            <span key={x.id || i} className="sb-chip" title={localizeNote(x.notes)}>
               {itemLabel(x)}
               {x.grade && x.grade !== 'standard' ? (
                 <>
@@ -348,13 +349,13 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
           title={t('Powers')}
           items={tpl.powers}
           render={(p, i) => (
-            <span key={p.id || i} className="sb-chip" title={p.notes || ''}>
+            <span key={p.id || i} className="sb-chip" title={localizeNote(p.notes)}>
               {itemLabel(p)}
               {p.level ? ` ${p.level}` : ''}
               {p.notes ? (
                 <>
                   {' '}
-                  <i>— {p.notes}</i>
+                  <i>— {localizeNote(p.notes)}</i>
                 </>
               ) : (
                 ''
@@ -368,12 +369,12 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
           title={t('Qualities')}
           items={tpl.qualities}
           render={(q, i) => (
-            <span key={q.id || i} className="sb-chip" title={q.notes || ''} style={{ borderColor: q.positive === false ? '#6a2c2c' : '' }}>
+            <span key={q.id || i} className="sb-chip" title={localizeNote(q.notes)} style={{ borderColor: q.positive === false ? '#6a2c2c' : '' }}>
               {itemLabel(q)}
               {q.notes ? (
                 <>
                   {' '}
-                  <i>— {q.notes}</i>
+                  <i>— {localizeNote(q.notes)}</i>
                 </>
               ) : (
                 ''
@@ -382,7 +383,7 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
             </span>
           )}
         />
-        <MatrixLine m={tpl.matrix} />
+        <MatrixLine m={tpl.matrix} device={deviceLabel(tpl)} />
         <Chips
           title={t('pl::Knowledge')}
           items={tpl.knowledge}
@@ -404,8 +405,8 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
           title={t('Gear')}
           items={tpl.gear}
           render={(g, i) => (
-            <span key={g.id || i} className="sb-chip" title={g.notes || ''}>
-              {g.name}
+            <span key={g.id || i} className="sb-chip" title={localizeNote(g.notes)}>
+              {itemLabel(g)}
               {g.qty > 1 ? (
                 <>
                   {' '}
@@ -422,8 +423,8 @@ export default function StatBlock({ t: tpl }: StatBlockProps) {
           title={t('Vehicles & drones')}
           items={tpl.vehicles}
           render={(v, i) => (
-            <span key={v.id || i} className="sb-chip" title={v.notes || ''}>
-              {v.name}{' '}
+            <span key={v.id || i} className="sb-chip" title={[v.categoryFr, v.categoryEn].includes(v.notes) ? categoryLabel(v) : localizeNote(v.notes)}>
+              {itemLabel(v)}{' '}
               <i>
                 {t('Hand {handling} · Spd {speed} · Body {body} · Arm {armor} · Pilot {pilot}', {
                   handling: v.handling ?? '—',

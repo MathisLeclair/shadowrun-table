@@ -7,7 +7,7 @@ import { parseXml, XmlError, type Element, type XmlDocument } from './xml.ts';
 import { coreMounts } from './mounts.ts';
 import { i18nError, errorParam, warningList } from './messages.ts';
 import { t as translate, tn as translateN, SOURCE_LANG } from '../i18n.ts';
-import { skillsData, appSkillId, metatypeData, METATYPE_FROM_EN, frenchName, frenchCategory, gradeTable, norm, appCatalog, findDataItem, type DataKind } from './data.ts';
+import { skillsData, appSkillId, metatypeData, METATYPE_FROM_EN, frenchName, gradeTable, norm, appCatalog, findDataItem, type DataKind } from './data.ts';
 import { SKILL_BY_ID } from '../../../shared/sr5.ts';
 import { blankActor, categoryToSkill, evalFormula, MELEE_SKILLS, LIFESTYLE_BASES } from '../../../client/modules/sheet/sheet-data.ts';
 import { monthlyCost } from '../../../shared/lifestyle.ts';
@@ -160,9 +160,8 @@ function sourceOf(node: Element): string | null {
   const s = node.val('sourceid').toLowerCase();
   return s && !/^0{8}-/.test(s) ? s : null;
 }
-function displayName(kind: DataKind, node: Element): string {
-  const fr = frenchName(kind, sourceOf(node));
-  const base = fr || node.val('name');
+function displayName(node: Element): string {
+  const base = node.val('name'); // English: the French name is added by the server (10-characters nameItem)
   const extra = node.val('extra');
   return extra ? `${base} (${extra})` : base;
 }
@@ -348,7 +347,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     const karma = Math.abs(num(q.val('bp'))) * (positive ? 1 : -1);
     const src = q.val('qualitysource');
     const note = [srcNote(q), /^Metatype/.test(src) ? tr(tk('metatype trait')) : '', longText(q.val('notes'))].filter(Boolean).join(' — ');
-    a.qualities.push(withRef({ id: makeId('itm'), name: displayName('qualities', q), karma, positive, ...(note ? { notes: note } : {}) }, q));
+    a.qualities.push(withRef({ id: makeId('itm'), name: displayName(q), karma, positive, ...(note ? { notes: note } : {}) }, q));
   }
 
   const ammoRefs: Array<[Weapon, string]> = []; // [weapon, guid of the gear loaded in its active clip]
@@ -429,7 +428,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     const mods = (ar.get('armormods')?.all('armormod') || []).filter((m) => m.val('name')).map((m) => armorModFromNode(m, capacity, makeId));
     const note = [srcNote(ar), longText(ar.val('notes'))].filter(Boolean).join(' — ');
     a.armor.push(placeItem(withRef({
-      id: makeId('itm'), name: displayName('armor', ar), rating, equipped: bool(ar.val('equipped')), ...(raw.trim().startsWith('+') ? { stack: true } : {}), ...(stackRating ? { stackRating } : {}),
+      id: makeId('itm'), name: displayName(ar), rating, equipped: bool(ar.val('equipped')), ...(raw.trim().startsWith('+') ? { stack: true } : {}), ...(stackRating ? { stackRating } : {}),
       ...(capacity ? { capacity } : {}), ...(mods.length ? { mods } : {}), ...(note ? { notes: note } : {}),
     }, ar), ar, locs));
     for (const g of ar.get('gears')?.all('gear') || []) pushGear(g, tr(tk('in {name}'), { name: ar.val('name') }));
@@ -455,7 +454,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     const note = [parentName ? tr(tk('Subsystem of {name}'), { name: parentName }) : '', side ? (side === 'Left' ? tr(tk('left side')) : side === 'Right' ? tr(tk('right side')) : tr(tk('side: {side}'), { side })) : '', srcNote(cw), longText(cw.val('notes'))].filter(Boolean).join(' — ');
     const id = makeId('itm');
     a.augmentations.push(withRef<Augmentation>({
-      id, name: displayName(kind, cw), kind, ...(parentId ? { parentId } : {}),
+      id, name: displayName(cw), kind, ...(parentId ? { parentId } : {}),
       grade: g.includes('alpha') ? 'alpha' : g.includes('beta') ? 'beta' : g.includes('delta') ? 'delta' : g.includes('used') ? 'used' : 'standard',
       ...(rating ? { rating } : {}), essence: ess, ...(note ? { notes: note } : {}),
     }, cw));
@@ -504,7 +503,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     // Ammunition: Chummer <ammoforweapontype> (file, else data) tells which weapons it feeds (client/modules/sheet/inventory.js).
     const ammoFor = /^Ammunition$/i.test(category) ? g.val('ammoforweapontype') || findDataItem('gear', { id: sourceOf(g) })?.val('ammoforweapontype') || '' : '';
     const item = withRef({
-      id: makeId('itm'), name: custom || displayName('gear', g), category: frenchCategory('gear', sourceOf(g)) || category, ...(rating ? { rating } : {}), qty: num(g.val('qty'), 1) || 1, ...(note ? { notes: note } : {}),
+      id: makeId('itm'), name: custom || displayName(g), category, ...(rating ? { rating } : {}), qty: num(g.val('qty'), 1) || 1, ...(note ? { notes: note } : {}),
       ...(loc ? { location: loc } : {}), ...(ammoFor ? { ammoFor: String(ammoFor).slice(0, 40) } : {}),
     }, g);
     a.gear.push(item);
@@ -555,7 +554,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     });
     const note = [srcNote(vh), weapons.length ? tr(tk('Weapons: {list}'), { list: weapons.join(', ') }) : '', longText(vh.val('notes'))].filter(Boolean).join(' — ');
     a.vehicles.push(withRef({
-      id, name: vh.val('vehiclename') || displayName('vehicles', vh), handling: vh.val('handling'), speed: vh.val('speed'), accel: vh.val('accel'),
+      id, name: vh.val('vehiclename') || displayName(vh), handling: vh.val('handling'), speed: vh.val('speed'), accel: vh.val('accel'),
       body: num(vh.val('body')), armor: num(vh.val('armor')), pilot: num(vh.val('pilot')), sensor: num(vh.val('sensor')), seats: num(vh.val('seats')),
       ...(mods.length ? { mods } : {}), ...(note ? { notes: note } : {}),
     }, vh));
@@ -587,7 +586,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     const ppl = num(p.val('pointsperlevel'));
     const pp = round2(Math.max(0, (levels ? ppl * (level || 1) : ppl) + num(p.val('extrapointcost')) - (bool(p.val('discounted')) ? 0.25 : 0)));
     const note = srcNote(p);
-    a.powers.push(withRef({ id: makeId('itm'), name: displayName('powers', p), ...(levels && level ? { level } : {}), pp, ...(note ? { notes: note } : {}) }, p));
+    a.powers.push(withRef({ id: makeId('itm'), name: displayName(p), ...(levels && level ? { level } : {}), pp, ...(note ? { notes: note } : {}) }, p));
   }
 
   // Spells & complex forms
@@ -595,7 +594,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     if (!s.val('name')) continue;
     const flags = [bool(s.val('alchemical')) ? tr(tk('spell::alchemical')) : '', bool(s.val('extended')) ? tr(tk('spell::extended')) : '', bool(s.val('limited')) ? tr(tk('spell::limited')) : ''].filter(Boolean);
     const note = [srcNote(s), flags.join(', ')].filter(Boolean).join(' — ');
-    a.spells.push(withRef({ id: makeId('itm'), name: displayName('spells', s), category: s.val('category'), type: s.val('type'), range: s.val('range'), duration: s.val('duration'), drain: s.val('dv'), ...(note ? { notes: note } : {}) }, s));
+    a.spells.push(withRef({ id: makeId('itm'), name: displayName(s), category: s.val('category'), type: s.val('type'), range: s.val('range'), duration: s.val('duration'), drain: s.val('dv'), ...(note ? { notes: note } : {}) }, s));
   }
   const forms = (c.get('complexforms')?.all('complexform') || []).filter((f) => f.val('name'));
   if (forms.length) a.complexForms = forms.map((f) => withRef({ id: makeId('itm'), name: f.val('name') + (f.val('extra') ? ` (${f.val('extra')})` : ''), target: f.val('target'), duration: f.val('duration'), fading: f.val('fv') }, f));
@@ -636,7 +635,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
     const head = subHead('martialarts', m, makeId);
     const notes = longText(m.val('notes'));
     a.martialArts.push({
-      id: makeId('itm'), name: head.nameFr || head.name, rating: Math.max(1, num(m.val('rating'), 1)), techniques, ...(notes ? { notes } : {}),
+      id: makeId('itm'), name: head.name, ...(head.nameFr ? { nameFr: head.nameFr } : {}), rating: Math.max(1, num(m.val('rating'), 1)), techniques, ...(notes ? { notes } : {}),
       ...(head.catalogId ? { catalogId: head.catalogId } : {}), ...(head.chummerGuid ? { chummerGuid: head.chummerGuid } : {}),
       ...(head.source ? { source: head.source, ...(head.page ? { page: head.page } : {}) } : {}),
     });
@@ -913,7 +912,7 @@ function weaponFromNode(w: Element, makeId: MakeId, where?: string): Weapon {
   const data = sourceOf(w) ? findDataItem('weapons', { id: sourceOf(w) }) : null;
   const mounts = (data?.get('accessorymounts')?.all('mount') || []).map((m) => m.text.trim()).filter(Boolean);
   return withRef<Weapon>({
-    id: makeId('itm'), name: w.val('weaponname') || displayName('weapons', w), category: frenchCategory('weapons', sourceOf(w)) || category, kind: melee ? 'melee' : 'ranged', skill,
+    id: makeId('itm'), name: w.val('weaponname') || displayName(w), category, kind: melee ? 'melee' : 'ranged', skill,
     accuracy: w.val('accuracy'), damage: w.val('damage').replace(/\{STR\}/g, 'STR'),
     ap: /^[+-]?\d+$/.test(apRaw) ? Number(apRaw) : apRaw === '-' ? 0 : apRaw, mode: mode === '0' ? '' : mode, rc: num(w.val('rc')), ammo: ammo === '0' ? '' : ammo, reach: num(w.val('reach')),
     ...(accessories.length ? { accessories } : {}), ...(mounts.length ? { mounts: mounts as MountPoint[] } : {}), ...(note ? { notes: note } : {}),

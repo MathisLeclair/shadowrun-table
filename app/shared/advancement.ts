@@ -20,8 +20,9 @@
 import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillEn, skillKey, type AttrKeyish, type SkillDef } from './sr5.ts';
 import { focusKind, focusForce, focusBondMultiplier, fociLimits } from './magic.ts';
 import { slug, uid } from './util.ts';
+import { biName } from './names.ts';
 import type {
-  ActorLike, ActorMagic, AdeptPower, AdvancementRequest, AdvancementTechnique, Attributes, AttrKey, ComplexForm, I18nEntry, I18nMessage, I18nParams,
+  ActorLike, ActorMagic, AdeptPower, AdvancementRequest, AdvancementTechnique, Attributes, AttrKey, BiName, ComplexForm, I18nEntry, I18nMessage, I18nParams,
   I18nParamValue, KnowledgeSkill, KnowledgeType, MartialArt, Quality, Skill, Spell, TrainingKind, TrainingSettings,
 } from './types.ts';
 
@@ -138,6 +139,7 @@ function render(key: string, params?: I18nParams): string {
     if (v === null || v === undefined) return '';
     if (Array.isArray(v)) return v.map(val).join(', ');
     if (typeof v === 'object') {
+      if ('en' in v) return v.en || '';
       const msg = v as Partial<I18nMessage>;
       return typeof msg.t === 'string' ? render(msg.t.includes('::') ? msg.t.slice(msg.t.indexOf('::') + 2) : msg.t, msg.params) : '';
     }
@@ -253,6 +255,11 @@ const sameName = (have: unknown, name: unknown, alt?: unknown): boolean => {
   const h = norm(String(have || '').replace(/\s*\(.*\)\s*$/, ''));
   return !!h && (h === norm(name) || (!!alt && h === norm(alt)) || norm(have) === norm(name));
 };
+/** Same for an item of the sheet: its stored name or its catalog name in either language. */
+const isNamed = (it: { name?: string; nameEn?: string; nameFr?: string }, name: unknown, alt?: unknown): boolean => [it.name, it.nameEn, it.nameFr].some((n) => !!n && sameName(n, name, alt));
+/** Name of a request in both languages: `name` (English) and `altName` (French catalog name), the « (choice) » of `name` kept. */
+const requestName = (req: Pick<AdvancementRequest, 'name' | 'altName'>): string | BiName =>
+  biName({ name: req.name, nameFr: req.altName ? req.altName + (req.altName.includes('(') ? '' : /\s*\([^()]*\)\s*$/.exec(req.name)?.[0] || '') : undefined });
 const truthy = (v: unknown): boolean => v === true || v === 'True' || v === 'true' || v === 1 || v === '1';
 const sumSteps = (from: number, to: number, f: (r: number) => number): number => {
   let s = 0;
@@ -547,7 +554,7 @@ export function groupState(actor: ActorLike | null | undefined, groupId: string)
 // ---------------------------------------------------------------------------
 
 export function catalogName(item: { name?: string; nameFr?: string } | null | undefined): string {
-  return String(item?.nameFr || item?.name || '');
+  return String(item?.name || item?.nameFr || '');
 }
 export function qualityInfo(it: object | null | undefined): { karma: number; positive: boolean } {
   const item = it as LooseItem | null | undefined;
@@ -573,7 +580,7 @@ export function spellInfo(it: object | null | undefined): AdvancementRequest['da
   const s: Record<string, unknown> = item?.stats || {};
   const str = (v: unknown) => String(v ?? '').slice(0, 40);
   return {
-    category: str(item?.categoryFr || SPELL_CATEGORIES[item?.category as string] || item?.category || s.category),
+    category: str(item?.category || item?.categoryFr || s.category),
     type: str(s.type ?? item?.type),
     range: str(s.range ?? item?.range),
     duration: str(s.duration ?? item?.duration),
@@ -598,7 +605,7 @@ export function normalizeRequest(raw: unknown): AdvancementRequest {
     target: str(r.target, 80),
     to,
     name: str(r.name, 80),
-    altName: str(r.altName, 80), // other-language name (catalog), used for duplicate checks
+    altName: str(r.altName, 80), // French catalog name: labels for French readers, duplicate checks
     spec: str(r.spec, 60),
     attr: (TRAINABLE_ATTRS as unknown[]).includes(r.attr) ? (r.attr as AttrKey) : '',
     ktype: KNOWLEDGE_TYPES[r.ktype as KnowledgeType] ? (r.ktype as KnowledgeType) : '',
@@ -638,7 +645,7 @@ function normalizeTechniques(raw: unknown): AdvancementTechnique[] {
 /** The actor's entry for a martial art style (by catalog id, else by name for entries without one). */
 export function findMartialArt(actor: ActorLike | null | undefined, catalogId: string, name?: string, altName?: string): MartialArt | null {
   const list = Array.isArray(actor?.martialArts) ? actor.martialArts : [];
-  return list.find((m) => catalogId && m.catalogId === catalogId) || (name ? list.find((m) => !m.catalogId && sameName(m.name, name, altName)) : null) || null;
+  return list.find((m) => catalogId && m.catalogId === catalogId) || (name ? list.find((m) => !m.catalogId && isNamed(m, name, altName)) : null) || null;
 }
 
 /** Keys used to detect conflicting trainings (same thing twice, or two attributes at once). */
@@ -910,12 +917,12 @@ function resolveKind(actor: ActorLike, req: AdvancementRequest, out: AdvanceQuot
       if (!name) bad(tk('Enter the quality'));
       if (!req.positive) bad(tk('Negative quality: it can only be bought off'));
       if (req.karma <= 0) bad(tk('Enter the quality\'s karma cost'));
-      if ((actor.qualities || []).some((q) => (req.catalogId && q.catalogId === req.catalogId) || sameName(q.name, name, req.altName))) bad(tk('Quality already owned'));
+      if ((actor.qualities || []).some((q) => (req.catalogId && q.catalogId === req.catalogId) || isNamed(q, name, req.altName))) bad(tk('Quality already owned'));
       req.name = name;
       costOpts.karma = req.karma;
       out.from = 0;
       out.to = 1;
-      setLabel(out, tk('Quality: {name} ({karma})'), { name, karma: req.karma });
+      setLabel(out, tk('Quality: {name} ({karma})'), { name: requestName(req), karma: req.karma });
       return;
     }
     case 'removeQuality': {
@@ -931,7 +938,7 @@ function resolveKind(actor: ActorLike, req: AdvancementRequest, out: AdvanceQuot
       costOpts.karma = k;
       out.from = 1;
       out.to = 0;
-      setLabel(out, tk('Buy off: {name} ({karma})'), { name: q.name, karma: k });
+      setLabel(out, tk('Buy off: {name} ({karma})'), { name: biName(q), karma: k });
       return;
     }
     case 'focus': {
@@ -947,33 +954,33 @@ function resolveKind(actor: ActorLike, req: AdvancementRequest, out: AdvanceQuot
       if (lim.force + force > lim.maxForce) bad(tk('The total Force of your bonded foci cannot exceed Magic × 5 ({n})'), { n: lim.maxForce });
       const k = force * focusBondMultiplier(focusKind(g));
       req.karma = k;
-      req.name = g.nameFr || g.name;
+      req.name = g.nameEn || g.name;
       costOpts.karma = k;
       out.from = 0;
       out.to = force;
-      setLabel(out, tk('Bond focus: {name} (Force {force})'), { name: g.name, force });
+      setLabel(out, tk('Bond focus: {name} (Force {force})'), { name: biName(g), force });
       return;
     }
     case 'spell': {
       if (!prof.canCast) bad(tk('Only magicians and mystic adepts learn spells'));
       const name = req.name || req.target;
       if (!name) bad(tk('Enter the spell'));
-      if ((actor.spells || []).some((s) => (req.catalogId && s.catalogId === req.catalogId) || sameName(s.name, name, req.altName))) bad(tk('Spell already known'));
+      if ((actor.spells || []).some((s) => (req.catalogId && s.catalogId === req.catalogId) || isNamed(s, name, req.altName))) bad(tk('Spell already known'));
       req.name = name;
       out.from = 0;
       out.to = 1;
-      setLabel(out, tk('Spell: {name}'), { name });
+      setLabel(out, tk('Spell: {name}'), { name: requestName(req) });
       return;
     }
     case 'complexForm': {
       if (prof.RES <= 0) bad(tk('Only technomancers learn complex forms'));
       const name = req.name || req.target;
       if (!name) bad(tk('Enter the complex form'));
-      if ((actor.complexForms || []).some((s) => norm(s.name) === norm(name))) bad(tk('Complex form already known'));
+      if ((actor.complexForms || []).some((s) => isNamed(s, name, req.altName))) bad(tk('Complex form already known'));
       req.name = name;
       out.from = 0;
       out.to = 1;
-      setLabel(out, tk('Complex form: {name}'), { name });
+      setLabel(out, tk('Complex form: {name}'), { name: requestName(req) });
       return;
     }
     case 'power': {
@@ -981,8 +988,9 @@ function resolveKind(actor: ActorLike, req: AdvancementRequest, out: AdvanceQuot
       const name = req.name || req.target;
       if (!name) bad(tk('Enter the power'));
       req.name = name;
+      const shown = requestName(req);
       if (req.pp <= 0) bad(tk('Enter the Power Point cost'));
-      const existing = (req.target && (actor.powers || []).find((p) => p.id === req.target)) || (actor.powers || []).find((p) => (req.catalogId && p.catalogId === req.catalogId) || sameName(p.name, name, req.altName));
+      const existing = (req.target && (actor.powers || []).find((p) => p.id === req.target)) || (actor.powers || []).find((p) => (req.catalogId && p.catalogId === req.catalogId) || isNamed(p, name, req.altName));
       if (existing && !req.levels) bad(tk('Power already learned'));
       const cur = existing ? Math.max(1, int(existing.level, 1)) : 0;
       if (existing) {
@@ -990,15 +998,15 @@ function resolveKind(actor: ActorLike, req: AdvancementRequest, out: AdvanceQuot
         req.name = existing.name;
       }
       if (req.levels) {
-        if (cur) setLabel(out, tk('Power: {name} {from} → {to}'), { name, from: cur, to: req.to ?? cur + 1 });
-        else setLabel(out, tk('Power: {name} {to}'), { name, to: req.to ?? cur + 1 });
+        if (cur) setLabel(out, tk('Power: {name} {from} → {to}'), { name: shown, from: cur, to: req.to ?? cur + 1 });
+        else setLabel(out, tk('Power: {name} {to}'), { name: shown, to: req.to ?? cur + 1 });
         targetTo(req, out, cur);
-        if (req.maxLevel && out.to > req.maxLevel) bad(tk('{name}: maximum level {max}'), { name, max: req.maxLevel });
-        if (out.to > prof.MAG) bad(tk('{name}: the level cannot exceed Magic ({mag})'), { name, mag: prof.MAG });
+        if (req.maxLevel && out.to > req.maxLevel) bad(tk('{name}: maximum level {max}'), { name: shown, max: req.maxLevel });
+        if (out.to > prof.MAG) bad(tk('{name}: the level cannot exceed Magic ({mag})'), { name: shown, mag: prof.MAG });
       } else {
         out.from = 0;
         out.to = 1;
-        setLabel(out, tk('Power: {name}'), { name });
+        setLabel(out, tk('Power: {name}'), { name: shown });
       }
       out.ppCost = round2(req.pp * (out.to - out.from) + (cur === 0 ? req.extraPP : 0));
       const pp = powerPoints(actor);
@@ -1061,10 +1069,11 @@ function resolveKind(actor: ActorLike, req: AdvancementRequest, out: AdvanceQuot
       costOpts.karma = req.karma || MARTIAL_RULES.styleKarma;
       out.from = knownTech.length;
       out.to = out.from + fresh.length;
-      const techniques = fresh.map((t) => t.nameFr || t.name).join(', ');
-      if (!known && !techniques) setLabel(out, tk('Martial art: {style}'), { style: req.name });
-      else if (!known) setLabel(out, tk('Martial art: {style} ({techniques})'), { style: req.name, techniques });
-      else setLabel(out, tk('Martial art techniques: {style} ({techniques})'), { style: req.name, techniques });
+      const techniques = fresh.map((t) => biName(t));
+      const style = known ? biName(known) : requestName(req);
+      if (!known && !techniques.length) setLabel(out, tk('Martial art: {style}'), { style });
+      else if (!known) setLabel(out, tk('Martial art: {style} ({techniques})'), { style, techniques });
+      else setLabel(out, tk('Martial art techniques: {style} ({techniques})'), { style, techniques });
       return;
     }
     case 'other': {
@@ -1185,7 +1194,7 @@ export function applyAdvance(actor: ActorLike | null | undefined, raw: unknown):
     case 'quality': {
       actor.qualities = Array.isArray(actor.qualities) ? actor.qualities : [];
       const name = req.name || req.target;
-      if (!actor.qualities.some((q) => sameName(q.name, name, req.altName))) {
+      if (!actor.qualities.some((q) => isNamed(q, name, req.altName))) {
         const q: Quality = { id: uid('q'), name, karma: req.karma, positive: true };
         if (req.catalogId) q.catalogId = req.catalogId;
         if (req.note) q.notes = req.note;
@@ -1207,7 +1216,7 @@ export function applyAdvance(actor: ActorLike | null | undefined, raw: unknown):
     case 'spell': {
       actor.spells = Array.isArray(actor.spells) ? actor.spells : [];
       const name = req.name || req.target;
-      if (!actor.spells.some((s) => sameName(s.name, name, req.altName))) {
+      if (!actor.spells.some((s) => isNamed(s, name, req.altName))) {
         const s: Spell = { id: uid('sp'), name, ...req.data };
         if (req.catalogId) s.catalogId = req.catalogId;
         actor.spells.push(s);
@@ -1217,7 +1226,7 @@ export function applyAdvance(actor: ActorLike | null | undefined, raw: unknown):
     case 'complexForm': {
       actor.complexForms = Array.isArray(actor.complexForms) ? actor.complexForms : [];
       const name = req.name || req.target;
-      if (!actor.complexForms.some((s) => norm(s.name) === norm(name))) {
+      if (!actor.complexForms.some((s) => isNamed(s, name, req.altName))) {
         const s: ComplexForm = { id: uid('cf'), name };
         if (req.data.duration) s.duration = req.data.duration;
         if (req.data.drain) s.fading = req.data.drain;
@@ -1229,7 +1238,7 @@ export function applyAdvance(actor: ActorLike | null | undefined, raw: unknown):
     case 'power': {
       actor.powers = Array.isArray(actor.powers) ? actor.powers : [];
       const name = req.name || req.target;
-      let p: AdeptPower | undefined = (req.target && actor.powers.find((x) => x.id === req.target)) || actor.powers.find((x) => (req.catalogId && x.catalogId === req.catalogId) || sameName(x.name, name, req.altName));
+      let p: AdeptPower | undefined = (req.target && actor.powers.find((x) => x.id === req.target)) || actor.powers.find((x) => (req.catalogId && x.catalogId === req.catalogId) || isNamed(x, name, req.altName));
       const from = p ? Math.max(1, int(p.level, 1)) : 0;
       const levels = req.levels ? Math.max(0, to - from) : p ? 0 : 1;
       const cost = round2(req.pp * levels + (p ? 0 : req.extraPP));
@@ -1273,7 +1282,7 @@ export function applyAdvance(actor: ActorLike | null | undefined, raw: unknown):
         if (m.techniques.some((k) => k.catalogId === t.id)) continue;
         m.techniques.push({ id: uid('tec'), catalogId: t.id, name: t.name, ...(t.nameFr ? { nameFr: t.nameFr } : {}) });
       }
-      return `${m.name} (${m.techniques.map((k) => k.nameFr || k.name).join(', ')})`;
+      return `${m.name} (${m.techniques.map((k) => k.name).join(', ')})`;
     }
     default:
       return req.name || req.target || '';

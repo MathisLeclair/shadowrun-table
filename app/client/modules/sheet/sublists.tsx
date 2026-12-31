@@ -6,7 +6,7 @@ import { send, loadCatalog } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t, tk, itemName, fmtNuyen, getLang, localizeNote } from '../../lib/i18n.ts';
 import { costBreakdown } from '/shared/lifestyle.ts';
-import { Overlay } from './common.tsx';
+import { Overlay, itemLabel } from './common.tsx';
 import { CatalogPicker } from './editors.tsx';
 import { SUB_LISTS, SUB_LABELS, LIFESTYLE_BASES, VEHICLE_MOD_CATEGORIES, weaponMods, armorMods, vehicleSlots, vehicleSlotsByCategory } from './sheet-data.ts';
 import { fmtNum, signed } from './common.tsx';
@@ -208,7 +208,7 @@ export function SubEditor({ actor, list, item }: { actor: Actor; list: string; i
     };
   }, [key, picker, item.catalogId, item.name]);
   return <div className="sh-subeditor">
-    <div className="sh-sub-title">{t((SUB_LABELS as Record<string, string>)[sub])} — {item.name}</div>
+    <div className="sh-sub-title">{t((SUB_LABELS as Record<string, string>)[sub])} — {itemLabel(item)}</div>
     {items.length
       ? <table className="sr sh-edit-table">
         <thead><tr>{fields.map((f) => <th key={f.k}>{t(f.label)}</th>)}<th /></tr></thead>
@@ -233,7 +233,7 @@ export function SubEditor({ actor, list, item }: { actor: Actor; list: string; i
         try {
           const subItem = await withParentValues(catalog, conv.item, entry, list, item);
           await send('actor/addSubItem', { ...base, item: subItem });
-          toast(t('{item} added to {name}', { item: itemName(conv.item), name: item.name }), 'success');
+          toast(t('{item} added to {name}', { item: itemName(conv.item), name: itemLabel(item) }), 'success');
         } catch {}
       }} />}
   </div>;

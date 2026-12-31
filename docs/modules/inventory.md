@@ -6,14 +6,17 @@ Part of the characters module. Rules in `client/modules/sheet/inventory.ts` (pur
 
 ## Names in both languages
 
-`item.nameFr` / `item.nameEn` and `categoryFr` / `categoryEn` (weapons, armor, gear, augmentations, vehicles) are filled
+The stored `name` / `category` are **English**; French is chosen when showing them. `item.nameFr` / `item.nameEn` and `categoryFr` / `categoryEn` (weapons, armor, gear, augmentations, vehicles) are filled
 by `10-characters.ts fillItemNames` (boot + every characters action, missing fields only) from the catalog entry of
 `catalogId` — names only when the stored name IS a catalog name (renamed items keep theirs), categories when the stored
 one is the catalog's or empty; an item without `catalogId` gets one by exact English / French catalog name (never
 overwritten; weapons also take names from weapon-like gear: grenades). A GM change of name / category / catalogId
 clears them. Display: `sheet/common.tsx itemLabel(item)` (FR: nameFr › name; EN: nameEn › name), `itemTitle` (stored /
 other name in the tooltip), `categoryLabel`, `modeLabel` (FR CC/SA/TR/TA, EN SS/SA/BF/FA), `damageLabel` (FR « E » =
-Stun). The stored `name` is never changed. A weapon ammo without reload type (Foundry « 14 ») takes the catalog's
+Stun). `shared/names.ts storeEnglish(item)` turns a stored French catalog name or category (older saves, Foundry imports, a
+category typed in French) into the English one, at boot and on every fill; a name or category somebody typed is never
+changed. NPC templates get the same at boot (`nameTemplateItems`). In edit fields show `itemLabel()` / `categoryLabel()`,
+not the stored text. A weapon ammo without reload type (Foundry « 14 ») takes the catalog's
 (« 14(c) ») when the capacity matches (`fillItemNames` returns true then and the caller runs `normalizeActor` again, so
 `ammoType` follows at once). A melee weapon whose damage has its owner's Strength baked in (Foundry: « 11P » for a
 (STR+5)P Nodachi at STR 6) gets the catalog formula back (`shared/sr5.ts strDamageFormula`: only when the formula gives

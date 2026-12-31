@@ -4,6 +4,7 @@
 // building's structural points — and detonates it. The blast reuses the attacks module: one soak attack per token caught
 // (Physical, AP −2, −2 / −1 per meter), vehicle tokens via addVehicleSoak, a blast marker on the map.
 // Rules: shared/demolitions.ts. Feature page: docs/modules/demolitions.md; rules: docs/rules/demolitions.md.
+import { biName } from '../../shared/names.ts';
 import { performRoll, getActor } from './10-characters.ts';
 import { pushAttack, addVehicleSoak, damageVehicle } from './33-attacks.ts';
 import { derive, rollDice, skillPool } from '../../shared/sr5.ts';
@@ -203,8 +204,8 @@ function detonate(ctx: ActionContext, c: Charge): NonNullable<Charge['result']> 
         const out = disableOutcome(boxes, at.structure);
         if (out.disabled) v.breakdowns = { ...(v.breakdowns || {}), axle: true, disabled: true };
         summary = out.disabled
-          ? { key: out.flip === 'roof' ? tk('{charge} cuts the axle of {vehicle} ({boxes} box(es)): disabled, it rolls onto its roof ({rolls} roll(s)).') : out.flip === 'side' ? tk('{charge} cuts the axle of {vehicle} ({boxes} box(es)): disabled, it flips onto its side.') : tk('{charge} cuts the axle of {vehicle} ({boxes} box(es)): disabled.'), params: { charge: c.name, vehicle: v.name, boxes, rolls: out.rolls } }
-          : { key: tk('{charge} damages the axle of {vehicle} ({boxes} box(es)) without cutting it.'), params: { charge: c.name, vehicle: v.name, boxes } };
+          ? { key: out.flip === 'roof' ? tk('{charge} cuts the axle of {vehicle} ({boxes} box(es)): disabled, it rolls onto its roof ({rolls} roll(s)).') : out.flip === 'side' ? tk('{charge} cuts the axle of {vehicle} ({boxes} box(es)): disabled, it flips onto its side.') : tk('{charge} cuts the axle of {vehicle} ({boxes} box(es)): disabled.'), params: { charge: c.name, vehicle: biName(v), boxes, rolls: out.rolls } }
+          : { key: tk('{charge} damages the axle of {vehicle} ({boxes} box(es)) without cutting it.'), params: { charge: c.name, vehicle: biName(v), boxes } };
         blastDv = dv; // the rest of the blast, around the vehicle
       } else if (target.mode === 'passengers') {
         // Passenger-compartment bomb (p. 187): the passengers first (Physical), then the vehicle, AP −2.
@@ -223,7 +224,7 @@ function detonate(ctx: ActionContext, c: Charge): NonNullable<Charge['result']> 
         }
         const atk = addVehicleSoak(ctx, { owner, vehicle: v, dv: Math.max(0, pdv - 1), ap: NEAR_AP, attacker: ctx.state.actors[c.ownerId] || null, weaponName: bi(c.name), mapId: map?.id || null, tokenId: target.tokenId, gmOnly: vHidden });
         atk.chargeId = c.id;
-        summary = { key: tk('{charge} goes off inside {vehicle}: {dv}P on the passengers, then the vehicle (subtract their soak hits).'), params: { charge: c.name, vehicle: v.name, dv: pdv } };
+        summary = { key: tk('{charge} goes off inside {vehicle}: {dv}P on the passengers, then the vehicle (subtract their soak hits).'), params: { charge: c.name, vehicle: biName(v), dv: pdv } };
         blastDv = 0;
       } else {
         // Car bomb (p. 186): destroyed outright at the threshold, the rest of the blast leaves the vehicle.
@@ -234,8 +235,8 @@ function detonate(ctx: ActionContext, c: Charge): NonNullable<Charge['result']> 
         if (out.destroyed) damageVehicle(ctx, owner, v, Math.max(0, vehicleMonitor(v) - (Number(v.damage) || 0)), { gmOnly: vHidden });
         else damageVehicle(ctx, owner, v, out.boxes, { gmOnly: vHidden });
         summary = out.destroyed
-          ? { key: tk('{charge} destroys {vehicle} (threshold {threshold}): {out}P blast around it.'), params: { charge: c.name, vehicle: v.name, threshold: threshold ?? '—', out: out.outsideDv } }
-          : { key: tk('{charge} explodes in {vehicle}: {boxes} box(es) to the vehicle, {out}P blast around it.'), params: { charge: c.name, vehicle: v.name, boxes: out.boxes, out: out.outsideDv } };
+          ? { key: tk('{charge} destroys {vehicle} (threshold {threshold}): {out}P blast around it.'), params: { charge: c.name, vehicle: biName(v), threshold: threshold ?? '—', out: out.outsideDv } }
+          : { key: tk('{charge} explodes in {vehicle}: {boxes} box(es) to the vehicle, {out}P blast around it.'), params: { charge: c.name, vehicle: biName(v), boxes: out.boxes, out: out.outsideDv } };
         blastDv = out.outsideDv;
         biggest = Math.max(dv, out.outsideDv);
       }
@@ -423,7 +424,7 @@ const actions: Record<string, ActionDef> = {
         if (!owner || !v) ctx.fail('Vehicle not found');
         const mode = (['bomb', 'axle', 'passengers'].includes(str(p.mode, 20)) ? str(p.mode, 20) : 'bomb') as 'bomb' | 'axle' | 'passengers';
         const cap = dronePayload(v);
-        if (cap !== null && kilosPerDevice(c) > cap) ctx.fail('{vehicle} can carry {n} kg of explosives at most', { vehicle: v.name, n: cap });
+        if (cap !== null && kilosPerDevice(c) > cap) ctx.fail('{vehicle} can carry {n} kg of explosives at most', { vehicle: biName(v), n: cap });
         const victims = Array.isArray(p.victims)
           ? p.victims.slice(0, 12).filter(isObj).map((o) => ({ actorId: str(o.actorId, 80), meters: dec(o.meters, 0, 20, 0) })).filter((o) => !!ctx.state.actors[o.actorId])
           : [];

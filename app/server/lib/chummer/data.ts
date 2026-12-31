@@ -487,9 +487,3 @@ export function frenchName(kind: DataKind, id: string | null | undefined): strin
   const e = id ? findCatalogEntry(kind, { id }) : null;
   return e?.nameFr || null;
 }
-
-/** French category for a Chummer GUID (app catalog), or null. */
-export function frenchCategory(kind: DataKind, id: string | null | undefined): string | null {
-  const e = id ? findCatalogEntry(kind, { id }) : null;
-  return e?.categoryFr || null;
-}

@@ -3,6 +3,7 @@
 // martial arts (GM gifts; players learn them through training, 50-training.ts).
 // State slice: state.shop (see ARCHITECTURE.md > Shop & « Upgrades »). Pricing rules are shared with the client
 // (client/modules/shop/rules.js), lifestyle costs with shared/lifestyle.js.
+import { biName, storedCategory, storedNames } from '../../shared/names.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +33,7 @@ import { isCredstick, stickCredit, fundsOf } from '../../shared/credsticks.ts';
 import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
 import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
-import { thrownGearToWeapons } from './10-characters.ts';
+import { completeItemNames, thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines, isUnarmed } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
@@ -276,13 +277,16 @@ function pushOrder(shop: ShopState, order: ShopOrder): void {
   }
 }
 
+type Named = { name?: string; nameEn?: string; nameFr?: string };
+/** Name fields of an owned item, copied on an order line. */
+const namesOf = (it: Named): { name: string } & Named => ({ name: String(it.name || ''), ...(it.nameEn ? { nameEn: it.nameEn } : {}), ...(it.nameFr ? { nameFr: it.nameFr } : {}) });
 /** One order line as a translatable value: « Name (ind. 3) [Alphaware] ×2 → Target ». */
-function lineText(l: Omit<Partial<OrderLine>, 'target'> & { target?: { name?: string } }): string | I18nMessage {
-  let v: string | I18nMessage = l.name as string;
+function lineText(l: Omit<Partial<OrderLine>, 'target'> & { target?: Named }): string | BiName | I18nMessage {
+  let v: string | BiName | I18nMessage = biName(l);
   if (l.rating) v = { t: tk('{name} (rtg {rating})'), params: { name: v, rating: l.rating } };
   if (l.grade && l.grade !== 'standard') v = { t: '{name} [{grade}]', params: { name: v, grade: GRADES[l.grade] ? { t: GRADES[l.grade].label } : l.grade } };
   if ((l.qty ?? 0) > 1) v = { t: '{name} ×{n}', params: { name: v, n: l.qty! } };
-  if (l.target?.name) v = { t: tk('{name} → {target}'), params: { name: v, target: l.target.name } };
+  if (l.target?.name) v = { t: tk('{name} → {target}'), params: { name: v, target: biName(l.target) } };
   return v;
 }
 /** Order lines as a translatable list param (rendered « a, b, c »). */
@@ -325,7 +329,7 @@ function upgradeTarget(ctx: ActionContext, actor: ShopActor, file: string, raw: 
 /** Price + fit of an upgrade line on its (simulated) target; pushes the planned sub-item on the simulated target. */
 function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: Cat, raw: CartLine, sim: Sim, store: ShopStore): Loose {
   const t = upgradeTarget(ctx, actor, file, raw, sim);
-  const out = { target: { list: t.list, itemId: t.real.id, name: t.real.name } };
+  const out = { target: { list: t.list, itemId: t.real.id, ...namesOf(t.real) } };
   if (file === 'lifestylequalities') {
     const problem = qualityProblem(t.target, item, catalogItem);
     if (problem) failWith(ctx, problem);
@@ -348,7 +352,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   const priced = (o: Loose) => upgradeAvail(quote(item, o), item, targetQ);
   if (file === 'accessories') {
     const value = baseValue(t.real);
-    if (item.stats?.targetCost && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
+    if (item.stats?.targetCost && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: biName(t.real), item: biName(item) });
     const q = priced({ rating: raw.rating, markup: store.markup, vars: { WeaponCost: value ?? 0 } });
     const fit = accessoryFit(t.target, t.cat, item, { mount: raw.mount === undefined ? undefined : str(raw.mount, 20) });
     if (fit.problem) failWith(ctx, fit.problem);
@@ -357,7 +361,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   }
   if (file === 'armormods') {
     const value = baseValue(t.real);
-    if (item.stats?.targetCost && value === null && /ArmorCost/.test(item.costFormula || '')) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
+    if (item.stats?.targetCost && value === null && /ArmorCost/.test(item.costFormula || '')) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: biName(t.real), item: biName(item) });
     const cap = armorCapacity(t.target, t.cat);
     const q = priced({ rating: raw.rating, markup: store.markup, vars: { ArmorCost: value ?? 0, Capacity: cap } });
     const fit = armorModFit(t.target, t.cat, item, q.rating);
@@ -368,7 +372,7 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   // vehiclemods
   const value = baseValue(t.real);
   const vars = vehicleVars(t.target, t.cat, value ?? 0);
-  if (/VehicleCost/.test(item.costFormula || '') && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: t.real.name, item: itemName(item) });
+  if (/VehicleCost/.test(item.costFormula || '') && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: biName(t.real), item: biName(item) });
   const max = vehicleModMaxRating(item, vars);
   const wanted = raw.rating === undefined || raw.rating === null ? item.rating?.min : Math.min(int(raw.rating, 1), max ?? int(raw.rating, 1));
   const raw0 = quote(item, { rating: wanted, markup: store.markup, vars });
@@ -411,7 +415,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
       else essence = 0;
     }
     return {
-      ref, specialId: sp.id, catalogId: cat?.item.id, file, name: sp.name, category: sp.category || cat?.item.categoryFr || cat?.item.category || '',
+      ref, specialId: sp.id, catalogId: cat?.item.id, file, name: sp.name, category: sp.category || cat?.item.category || '',
       qty, rating: sp.rating ?? null, grade: ware ? sp.grade || 'standard' : null, unitCost: Math.max(0, int(sp.cost)), availValue: av.value,
       legality: av.legality as Legality, essence, stats: sp.stats || cat?.item.stats || undefined,
     };
@@ -423,7 +427,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
   if (isUpgradeFile(file)) {
     const p = priceUpgrade(ctx, actor, file, item, raw || {}, sim, store);
     const line: OrderLine & Loose = {
-      ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: 1, rating: p.q.rating,
+      ref, catalogId: item.id, file, ...storedNames(item), ...storedCategory(item), qty: 1, rating: p.q.rating,
       unitCost: p.unitCost, availValue: p.q.availValue, legality: p.q.legality, target: p.target,
     };
     for (const k of ['mount', 'capacity', 'slots', 'effects', 'monthlyDelta', 'monthlyCost', 'lowersRent']) if (p[k] !== undefined) line[k] = p[k];
@@ -441,15 +445,15 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
     if (ware && item.availRelative) q = upgradeAvail(q, item, quote(into.cat || item, { rating: into.host.rating, grade: into.host.grade || 'standard' }));
     const essence = ware && addsToParentEssence(item) && Number(into.host.essence) > 0 ? Number(q.essence) || 0 : 0;
     const line: OrderLine = {
-      ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: ware || isDeviceGear(item) ? 1 : qty,
+      ref, catalogId: item.id, file, ...storedNames(item), ...storedCategory(item), qty: ware || isDeviceGear(item) ? 1 : qty,
       rating: q.rating, grade: ware ? q.grade || 'standard' : null, unitCost: q.unitCost, availValue: q.availValue, legality: q.legality,
-      essence: ware ? essence : undefined, variablePrice: item.costRange ? true : undefined, target: { list: 'augmentations', itemId: into.host.id, name: into.host.name },
+      essence: ware ? essence : undefined, variablePrice: item.costRange ? true : undefined, target: { list: 'augmentations', itemId: into.host.id, ...namesOf(into.host) },
     };
     if (ware) {
       // What the host should have come with: free, once.
       if (restoresIncluded(actor, into.host, into.cat, item)) {
         const key = `inc:${into.host.id}:${item.id}`;
-        if (sim.has(key)) ctx.fail('{item} is already included in {host}.', { item: itemName(item), host: into.host.name });
+        if (sim.has(key)) ctx.fail('{item} is already included in {host}.', { item: biName(item), host: biName(into.host) });
         sim.set(key, {});
         Object.assign(line, { included: true, unitCost: 0, availValue: 0, legality: '' });
       }
@@ -457,7 +461,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
       if (customizes(item) && !ctx.isGM) ctx.fail('Customization is chosen when the limb is bought: ask the GM.');
       if (oncePerHost(item)) {
         const key = `one:${into.host.id}:${item.id}`;
-        if (sim.has(key) || augs.some((a) => a?.parentId === into.host.id && catalogOf(a)?.item?.id === item.id)) ctx.fail('{host} already has {item} (one per limb).', { host: into.host.name, item: itemName(item) });
+        if (sim.has(key) || augs.some((a) => a?.parentId === into.host.id && catalogOf(a)?.item?.id === item.id)) ctx.fail('{host} already has {item} (one per limb).', { host: biName(into.host), item: biName(item) });
         sim.set(key, {});
       }
       const need = wareCapacity(evalFormula, item, q.rating);
@@ -467,24 +471,24 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
         if (!sim.has(key)) sim.set(key, { used: ownedCapacityUsed(evalFormula, capHost.id, augs, (a) => catalogOf(a)?.item) });
         const cap = wareCapacity(evalFormula, catalogOf(capHost)?.item, capHost.rating);
         const slot = sim.get(key)!;
-        if (need > 0 && slot.used + need > cap) ctx.fail('Not enough capacity in {host}: {need} needed, {free} free.', { host: capHost.name, need, free: Math.max(0, cap - slot.used) });
+        if (need > 0 && slot.used + need > cap) ctx.fail('Not enough capacity in {host}: {need} needed, {free} free.', { host: biName(capHost), need, free: Math.max(0, cap - slot.used) });
         slot.used += need;
       }
       line.capacity = need;
     } else if (isDeviceGear(item)) {
       const key = `dev:${into.host.id}`;
       const held = sim.has(key) || (actor.gear || []).some((g: Loose) => g?.implantId === into.host.id && isDeviceGear(catalogOf(g)?.item));
-      if (held) ctx.fail('{host} already holds a device.', { host: into.host.name });
+      if (held) ctx.fail('{host} already holds a device.', { host: biName(into.host) });
       sim.set(key, {});
     }
     return line;
   }
   // Limb-only parts and cybergun accessories never go alone.
-  if (file === 'cyberware' && needsParent(item)) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: itemName(item) });
-  if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: itemName(item) });
+  if (file === 'cyberware' && needsParent(item)) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: biName(item) });
+  if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: biName(item) });
   const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : store.markup, price: raw.price });
   const line: OrderLine = {
-    ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: file === 'lifestyles' ? Math.min(qty, 24) : qty,
+    ref, catalogId: item.id, file, ...storedNames(item), ...storedCategory(item), qty: file === 'lifestyles' ? Math.min(qty, 24) : qty,
     rating: q.rating, grade: ware ? q.grade || 'standard' : null,
     unitCost: q.unitCost, availValue: q.availValue, legality: q.legality, essence: ware ? q.essence ?? 0 : undefined,
     variablePrice: item.costRange ? true : undefined,
@@ -515,8 +519,8 @@ function implantTarget(ctx: ActionContext, actor: ShopActor, file: string, item:
   const cat = catalogOf(host)?.item || null;
   if (file === 'cyberware') {
     const problem = hostProblem(cat, item, restoresIncluded(actor, host, cat, item));
-    if (problem) ctx.fail(problem, { item: itemName(item), host: host.name });
-  } else if (!canHoldGear(cat, item)) ctx.fail('{item} cannot go into {host}', { item: itemName(item), host: host.name });
+    if (problem) ctx.fail(problem, { item: biName(item), host: biName(host) });
+  } else if (!canHoldGear(cat, item)) ctx.fail('{item} cannot go into {host}', { item: biName(item), host: biName(host) });
   return { host, cat };
 }
 
@@ -546,12 +550,12 @@ function checkRules(ctx: ActionContext, lines: OrderLine[], shop: ShopStore): vo
   for (const l of lines) {
     if (l.specialId) continue; // fixer deals are GM-curated
     if (shop.categories[l.file!] === false) ctx.fail('{section}: section closed for now', { section: FILE_LABELS[l.file!] ? { t: FILE_LABELS[l.file!] } : l.file! });
-    if (l.availValue! > shop.maxAvail) ctx.fail('{item}: availability {avail} above the limit ({max}) — see the GM', { item: l.name, avail: l.availValue!, max: shop.maxAvail });
+    if (l.availValue! > shop.maxAvail) ctx.fail('{item}: availability {avail} above the limit ({max}) — see the GM', { item: biName(l), avail: l.availValue!, max: shop.maxAvail });
     if (l.legality === 'F' && !shop.allowForbidden) {
-      if (isStreet(shop)) ctx.fail('{item} is forbidden: no one will take the risk', { item: l.name });
-      ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: l.name, shop: shop.name });
+      if (isStreet(shop)) ctx.fail('{item} is forbidden: no one will take the risk', { item: biName(l) });
+      ctx.fail('{item} is forbidden: {shop} won’t take the risk', { item: biName(l), shop: shop.name });
     }
-    if (l.legality === 'R' && !shop.allowRestricted) ctx.fail('{item} is restricted: no sale without a license for now', { item: l.name });
+    if (l.legality === 'R' && !shop.allowRestricted) ctx.fail('{item} is restricted: no sale without a license for now', { item: biName(l) });
   }
 }
 
@@ -631,7 +635,7 @@ function contactRoll(ctx: ActionContext, actor: ShopActor, contact: Contact, lin
   const r = rollDice(pool, { limit: c.limit });
   const label = `Availability — ${line.name} (via ${contact.name})`; // English rendering of labelI18n
   const roll: RollRecord = {
-    ...r, label, labelI18n: { key: tk('Availability — {item} (via {contact})'), params: { item: line.name, contact: contact.name } },
+    ...r, label, labelI18n: { key: tk('Availability — {item} (via {contact})'), params: { item: biName(line), contact: contact.name } },
     explode: false, edge: false, actorId: null, breakdown: parts.join(' + '), limitLabel: 'social',
     limitBreakdown: `social ${c.social} + Connection ${c.connection}`, avail: { ...avail, contact: contact.name } as AvailRollInfo,
   };
@@ -904,7 +908,7 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
         programs: Array.isArray(actor.matrix?.programs) ? actor.matrix.programs : [],
         gearId: gearItem.id,
       };
-      notes.push({ key: tk('{item} becomes the Matrix device'), params: { item: line.name } });
+      notes.push({ key: tk('{item} becomes the Matrix device'), params: { item: biName(line) } });
     }
   }
   return notes;
@@ -928,7 +932,7 @@ function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, fr
   for (const line of order.items) {
     notes.push(...addLine(ctx, actor, line, { paid: free ? undefined : (line.unitCost ?? undefined) })); // buy / give lines are always priced
     if (line.availTest?.delayHours) {
-      const p = { item: line.name, delay: durationText(line.availTest.delayHours) as I18nMessage };
+      const p = { item: biName(line), delay: durationText(line.availTest.delayHours) as I18nMessage };
       if (line.surcharge) notes.push({ key: tk('{item}: found in {delay} (overpay {cost})'), params: { ...p, cost: nuyen(line.surcharge * line.qty) } });
       else notes.push({ key: tk('{item}: found in {delay}'), params: p });
     }
@@ -939,6 +943,7 @@ function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, fr
   }
   fillActorRefs(actor); // 📖 source / page of the new items (catalog)
   thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
+  completeItemNames(actor);
   return notes;
 }
 
@@ -1012,7 +1017,7 @@ function findOwned(ctx: ActionContext, actor: ShopActor, list: unknown, itemId: 
   const it = arr.find((x) => x.id === itemId);
   if (!it) return ctx.fail('Item not found in the inventory');
   // A loaded credstick is money: it is emptied (42-trade) before it is sold.
-  if (list === 'gear' && isCredstick(it) && stickCredit(it) > 0) ctx.fail('{item} still holds {amount}: unload it first', { item: it.name, amount: nuyen(stickCredit(it)) });
+  if (list === 'gear' && isCredstick(it) && stickCredit(it) > 0) ctx.fail('{item} still holds {amount}: unload it first', { item: biName(it), amount: nuyen(stickCredit(it)) });
   return it;
 }
 
@@ -1027,14 +1032,14 @@ function findSub(ctx: ActionContext, it: Loose, list: string, subId: unknown): L
 
 /** Take a sold line (an item, part of a gear stack, or an installed part) out of the actor's inventory. Returns the item. */
 /** Name of the vehicle a weapon is on (« Built-in part of … »). */
-const vehicleName = (actor: ShopActor, id: unknown): string => (actor.vehicles || []).find((v: Loose) => v?.id === id)?.name || '?';
+const vehicleName = (actor: ShopActor, id: unknown): string | BiName => biName((actor.vehicles || []).find((v: Loose) => v?.id === id)) || '?';
 
 function removeSoldLine(ctx: ActionContext, actor: ShopActor, line: OrderLine): Loose {
   const it = findOwned(ctx, actor, line.list, line.itemId);
   const list = line.list as string;
   if (line.subId) {
     const s = findSub(ctx, it, list, line.subId);
-    if (s.included) ctx.fail('Built-in part of {item}: it goes with it', { item: it.name });
+    if (s.included) ctx.fail('Built-in part of {item}: it goes with it', { item: biName(it) });
     it[SUB_OF[list]] = it[SUB_OF[list]].filter((x: Loose) => x.id !== s.id);
     if (list === 'vehicles') releaseWeapons(actor as Actor);
   } else {
@@ -1042,8 +1047,8 @@ function removeSoldLine(ctx: ActionContext, actor: ShopActor, line: OrderLine): 
     if (list === 'weapons' && it.factory) ctx.fail('Built-in part of {item}: it goes with it', { item: vehicleName(actor, it.vehicleId) });
     if (list === 'gear') {
       const have = Math.max(0, Number(it.qty ?? 1) || 0);
-      if (have < 1) ctx.fail('No copy of {item} left to sell', { item: it.name });
-      if (line.qty > have) ctx.fail('Only {n} {item} left', { n: have, item: it.name });
+      if (have < 1) ctx.fail('No copy of {item} left to sell', { item: biName(it) });
+      if (line.qty > have) ctx.fail('Only {n} {item} left', { n: have, item: biName(it) });
       if (line.qty < have) it.qty = have - line.qty;
       else actor.gear = actor.gear.filter((g: Loose) => g.id !== it.id);
     } else {
@@ -1066,7 +1071,7 @@ function applySell(ctx: ActionContext, actor: ShopActor, order: ShopOrder): void
   const line = order.items[0];
   const it = removeSoldLine(ctx, actor, line);
   actor.nuyen = (Number(actor.nuyen) || 0) + order.total!;
-  const item = line.subId ? lineText({ name: line.name, target: { name: it.name } }) : lineText({ name: line.name, qty: line.qty });
+  const item = line.subId ? lineText({ ...namesOf(line), target: namesOf(it) }) : lineText({ ...namesOf(line), qty: line.qty });
   if (order.account && !canPayWith(actor, order.account)) order.account = defaultAccount(actor);
   settleCash(actor, order.total!, order.account || defaultAccount(actor), ctx.uid); // paid in credsticks: loaded onto them
   history(actor, tk('Resale: {item}'), { item }, order.total!, 0, order.account);
@@ -1243,12 +1248,12 @@ function tradeTakeLines(ctx: ActionContext, actor: ShopActor, raws: unknown, ski
     if (seen.has(itemId)) ctx.fail('This item is listed twice');
     seen.add(itemId);
     const it = findOwned(ctx, actor, list, itemId);
-    if (list === 'weapons' && (it.augId || it.natural || isUnarmed(it))) ctx.fail('{item} cannot be traded', { item: it.name });
+    if (list === 'weapons' && (it.augId || it.natural || isUnarmed(it))) ctx.fail('{item} cannot be traded', { item: biName(it) });
     const shop = ctx.state.shop;
     const busy = (shop.trades || []).some((d) => d.id !== skipTrade && d.actorId === actor.id && d.status === 'offered' && d.take.some((x) => x.itemId === it.id));
-    if (busy || itemBusy({ ...shop, trades: [] }, actor.id, it.id)) ctx.fail('{item} is already up for sale', { item: it.name });
+    if (busy || itemBusy({ ...shop, trades: [] }, actor.id, it.id)) ctx.fail('{item} is already up for sale', { item: biName(it) });
     const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
-    if (have < 1) ctx.fail('No copy of {item} left to sell', { item: it.name });
+    if (have < 1) ctx.fail('No copy of {item} left to sell', { item: biName(it) });
     return { list, itemId: it.id, name: it.name, qty: list === 'gear' ? clampInt(raw?.qty ?? have, 1, have, 1) : 1 } as OrderLine;
   });
 }
@@ -1257,7 +1262,7 @@ function tradeTakeLines(ctx: ActionContext, actor: ShopActor, raws: unknown, ski
 function applyTrade(ctx: ActionContext, actor: ShopActor, trade: ShopTrade, account: string): ShopOrder {
   for (const l of trade.take) {
     const it = findOwned(ctx, actor, l.list, l.itemId);
-    if (l.list === 'gear' && Math.max(0, Number(it.qty ?? 1) || 0) < l.qty) ctx.fail('Only {n} {item} left', { n: Number(it.qty ?? 1) || 0, item: it.name });
+    if (l.list === 'gear' && Math.max(0, Number(it.qty ?? 1) || 0) < l.qty) ctx.fail('Only {n} {item} left', { n: Number(it.qty ?? 1) || 0, item: biName(it) });
   }
   checkStock(ctx, trade.give);
   checkEssence(ctx, actor, trade.give);
@@ -1294,7 +1299,7 @@ function martialPlan(ctx: ActionContext, actor: ShopActor, styleId: unknown, tec
   const ids = [...new Set((Array.isArray(techniqueIds) ? techniqueIds : []).map((x) => str(x, 80)).filter(Boolean))].slice(0, 20);
   const techs = ids.map((id) => {
     const t: Loose | undefined = (style.stats?.techniques || []).find((x: Loose) => x.id === id);
-    if (!t) return ctx.fail('Unknown technique for {style}', { style: itemName(style) });
+    if (!t) return ctx.fail('Unknown technique for {style}', { style: biName(style) });
     return t;
   });
   const fresh = techs.filter((t) => !(known?.techniques || []).some((k: Loose) => k.catalogId === t.id));
@@ -1319,8 +1324,9 @@ function applyMartial(ctx: ActionContext, actor: ShopActor, plan: ReturnType<typ
     m.techniques.push(tech);
   }
   fillActorRefs(actor);
-  const names = plan.techniques.map((t) => t.nameFr || t.name).join(', ');
-  const params = { style: m.name, techniques: names || '—', karma: free ? 0 : plan.karma };
+  completeItemNames(actor);
+  const names = plan.techniques.map((t) => biName(t));
+  const params = { style: biName(m), techniques: names.length ? names : '—', karma: free ? 0 : plan.karma };
   if (!free) actor.karma = (Number(actor.karma) || 0) - plan.karma;
   history(actor, tk('Martial art: {style} ({techniques})'), params, 0, free ? 0 : -plan.karma);
   shopLog(ctx, actor.id, tk('{actor} learns {style} ({techniques}) — {karma} karma'), { actor: actor.name, ...params });
@@ -1838,7 +1844,7 @@ const mod: ServerModule = {
         checkOpen(ctx, store);
         if (!item || typeof item !== 'object' || Array.isArray(item)) ctx.fail('Missing item');
         const [line] = resolveLines(ctx, actor, [item as CartLine], store);
-        if (!availTestable({ file: line.file, special: !!line.specialId, availValue: line.availValue })) ctx.fail('{item}: no availability test needed', { item: line.name });
+        if (!availTestable({ file: line.file, special: !!line.specialId, availValue: line.availValue })) ctx.fail('{item}: no availability test needed', { item: biName(line) });
         if (!ctx.isGM) checkRules(ctx, [line], store);
         const targetId = line.target?.itemId || '';
         const tries = shop.availTests.filter((x) => x.actorId === actor.id && x.ref === line.ref && (x.targetId || '') === targetId && x.status !== 'used').length + 1;
@@ -1857,7 +1863,7 @@ const mod: ServerModule = {
           r = performRoll(
             ctx,
             { actorId: actor.id, skillId: 'negotiation', useSpec: !!useSpec, explode: !!explode, modifier, label: `Availability — ${line.name}` },
-            { bonus: overpay ? [{ label: 'overpay', value: overpay }] : [], logExtra: { labelI18n: { key: tk('Availability — {item}'), params: { item: line.name } }, avail } },
+            { bonus: overpay ? [{ label: 'overpay', value: overpay }] : [], logExtra: { labelI18n: { key: tk('Availability — {item}'), params: { item: biName(line) } }, avail } },
           );
         }
         const test: AvailTest = {
@@ -1905,19 +1911,19 @@ const mod: ServerModule = {
         const store = storeOf(ctx, storeId, actor);
         checkOpen(ctx, store);
         const it = findOwned(ctx, actor, list, itemId);
-        let name = it.name;
+        let named: Named = it;
         let value: number | null;
         let n = 1;
         if (subId) {
           const s = findSub(ctx, it, list as string, subId);
-          if (s.included) ctx.fail('Built-in part of {item}: it goes with it', { item: it.name });
-          name = s.nameFr || s.name;
+          if (s.included) ctx.fail('Built-in part of {item}: it goes with it', { item: biName(it) });
+          named = s;
           value = subValue(s) || null;
         } else {
           if (list === 'weapons' && it.augId) ctx.fail('Weapon built into an implant: sell the implant itself');
           if (list === 'weapons' && it.factory) ctx.fail('Built-in part of {item}: it goes with it', { item: vehicleName(actor, it.vehicleId) });
           // Hot goods (corp-issued, serial-tagged loot) are fenced, never resold over the counter.
-          if (it.loot?.hot && !ctx.isGM) ctx.fail('{item} is hot: only a fence will take it', { item: it.name });
+          if (it.loot?.hot && !ctx.isGM) ctx.fail('{item} is hot: only a fence will take it', { item: biName(it) });
           const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
           if (have < 1) ctx.fail('No copy left to sell');
           n = list === 'gear' ? clampInt(qty ?? have, 1, have, 1) : 1;
@@ -1925,14 +1931,14 @@ const mod: ServerModule = {
         }
         const key = String(subId || itemId);
         if (ctx.state.shop.orders.some((o) => o.status === 'pending' && o.kind === 'sell' && (o.items[0]?.subId || o.items[0]?.itemId) === key)) ctx.fail('A resale of this item is already waiting for the GM');
-        if (itemBusy(shop, actor.id, key)) ctx.fail('{item} is already up for sale', { item: name });
+        if (itemBusy(shop, actor.id, key)) ctx.fail('{item} is already up for sale', { item: biName(named) });
         let total = value === null ? null : Math.round(value * n * (Number(store.sellRate) || 0) / 100);
         if (ctx.isGM && price !== undefined && price !== null && price !== '') total = Math.max(0, int(price));
         if (ctx.isGM && total === null) ctx.fail('Unknown price: enter a resale amount');
         // unitCost null = unknown value (the GM sets the price).
-        const line = { list, itemId, name, qty: n, rating: it.rating ?? null, unitCost: value === null ? null : Math.round(value * (Number(store.sellRate) || 0) / 100) } as OrderLine;
+        const line = { list, itemId, ...namesOf(named), qty: n, rating: it.rating ?? null, unitCost: value === null ? null : Math.round(value * (Number(store.sellRate) || 0) / 100) } as OrderLine;
         if (it.loot) Object.assign(line, { lootFrom: it.loot.from, ...(it.loot.hot ? { hot: true } : {}) });
-        if (subId) Object.assign(line, { subId, target: { list, itemId, name: it.name } });
+        if (subId) Object.assign(line, { subId, target: { list, itemId, ...namesOf(it) } });
         const order: ShopOrder = {
           id: ctx.uid('ord'), ts: ctx.now, storeId: store.id, actorId: actorId as ActorId, userId: ctx.user.id, by: ctx.isGM ? 'MJ' : ctx.user.name, kind: 'sell',
           items: [line], total, status: 'pending', flags: [...(total === null ? ['price'] : []), ...(it.loot ? ['loot'] : [])], account: acc,
@@ -1973,7 +1979,7 @@ const mod: ServerModule = {
         it[sub] = it[sub].filter((x: Loose) => x.id !== subId);
         if (list === 'vehicles') releaseWeapons(actor as Actor);
         if (list === 'lifestyles') settleLifestyles(actor);
-        const params = { actor: actor.name, item: s.nameFr || s.name, target: it.name };
+        const params = { actor: actor.name, item: biName(s), target: biName(it) };
         history(actor, tk('Option removed: {item} ({target})'), params, 0);
         shopLog(ctx, actor.id, tk('{actor} removes {item} from {target}'), params);
         return { ok: true, monthlyCost: list === 'lifestyles' ? it.monthlyCost : undefined };
@@ -2212,10 +2218,10 @@ const mod: ServerModule = {
           seen.add(itemId);
           const it = findOwned(ctx, actor, list, itemId);
           if (list === 'weapons' && it.augId) ctx.fail('Weapon built into an implant: sell the implant itself');
-          if (list === 'weapons' && it.natural) ctx.fail('{item} cannot be sold', { item: it.name });
-          if (itemBusy(shop, actor.id, it.id)) ctx.fail('{item} is already up for sale', { item: it.name });
+          if (list === 'weapons' && it.natural) ctx.fail('{item} cannot be sold', { item: biName(it) });
+          if (itemBusy(shop, actor.id, it.id)) ctx.fail('{item} is already up for sale', { item: biName(it) });
           const have = list === 'gear' ? Math.max(0, int(it.qty ?? 1, 0)) : 1;
-          if (have < 1) ctx.fail('No copy of {item} left to sell', { item: it.name });
+          if (have < 1) ctx.fail('No copy of {item} left to sell', { item: biName(it) });
           const av = ownedAvail(it);
           const value = itemValue(list, it);
           return {
@@ -2350,7 +2356,7 @@ const mod: ServerModule = {
         const pct = deal.pct ?? null;
         const lines: OrderLine[] = deal.items.map((l) => {
           const it = findOwned(ctx, actor, l.list, l.itemId);
-          if (l.list === 'gear' && Math.max(0, int(it.qty ?? 1, 0)) < l.qty) ctx.fail('Only {n} {item} left', { n: int(it.qty ?? 1, 0), item: it.name });
+          if (l.list === 'gear' && Math.max(0, int(it.qty ?? 1, 0)) < l.qty) ctx.fail('Only {n} {item} left', { n: int(it.qty ?? 1, 0), item: biName(it) });
           const total = pct === null ? null : lineOffer(l, pct, deal.method);
           return {
             list: l.list, itemId: l.itemId, name: l.name, qty: l.qty, rating: it.rating ?? null, unitCost: total === null ? null : Math.round((total / l.qty) * 100) / 100,
@@ -2505,8 +2511,8 @@ const mod: ServerModule = {
           if (isUpgradeFile(entry.file) || entry.file === 'lifestyles') ctx.fail('This item cannot become a deal');
           const q = quote(entry.item, { rating: rest.rating, grade: rest.grade });
           src = {
-            name: itemName(entry.item) + (q.rating ? ` (ind. ${q.rating})` : ''),
-            category: entry.item.categoryFr || entry.item.category,
+            name: itemName(entry.item) + (q.rating ? ` (rtg ${q.rating})` : ''),
+            category: entry.item.category,
             file: entry.file,
             cost: q.unitCost,
             originalCost: q.unitCost,
@@ -2549,7 +2555,7 @@ const mod: ServerModule = {
           const special = ref.startsWith('special:') ? shop.specials.find((s) => `special:${s.id}` === ref) : null;
           const entry = special ? null : INDEX.get(ref);
           if (!special && !entry) ctx.fail('Item not in the catalog');
-          if (entry && (isUpgradeFile(entry.file) || entry.file === 'lifestyles')) ctx.fail('{item} cannot go in a bundle', { item: itemName(entry.item) });
+          if (entry && (isUpgradeFile(entry.file) || entry.file === 'lifestyles')) ctx.fail('{item} cannot go in a bundle', { item: biName(entry.item) });
           const it: ShopBundleItem = { ref, qty: clampInt(x?.qty, 1, 999, 1), name: str(x?.name, 120) || (special ? special.name : itemName(entry!.item)) };
           if (x?.rating !== undefined && x.rating !== null) it.rating = clampInt(x.rating, 1, 1000, 1);
           if (x?.grade) it.grade = str(x.grade, 20) as ShopBundleItem['grade'];

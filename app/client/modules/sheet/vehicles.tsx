@@ -14,7 +14,7 @@ import {
   swarmMembers, swarmVehicle, mechanicSkillFor, REPAIR_CONDITIONS, riggerQualities, rccRating, EW_ACTIONS, EW_ACTION_DEFS, qualityLines,
   VEHICLE_CALLED_SHOTS, CALLED_SHOT_BY_ID, vehicleDisabled, type EwActionId,
 } from '/shared/vehicles.ts';
-import { Overlay, DiceFaces, RollBadges, itemLabel, itemTitle } from './common.tsx';
+import { Overlay, DiceFaces, RollBadges, categoryLabel, itemLabel, itemTitle } from './common.tsx';
 import { useModifiers, poolModsOf, sourceName } from './modifiers-ui.tsx';
 import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
@@ -138,7 +138,7 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
         {gm && <Button small variant="ghost" onClick={() => setConfig(!config)}>{config ? t('Done') : '✎'}</Button>}
       </div>}
       {config && gm && <VehicleConfig actor={actor} v={v} />}
-      {(v.mods || []).length > 0 && <><div className="faint small">{vehicleSlotsText(v)}</div><SubChips sub="mods" items={v.mods} /></>}{v.notes && <div className="faint small">{localizeNote(v.notes)}</div>}
+      {(v.mods || []).length > 0 && <><div className="faint small">{vehicleSlotsText(v)}</div><SubChips sub="mods" items={v.mods} /></>}{v.notes && <div className="faint small">{[v.categoryFr, v.categoryEn].includes(v.notes) ? categoryLabel(v) : localizeNote(v.notes)}</div>}
     </div>
     <div className="sh-card-side">
       {canAct && <div className="row wrap gap-s sh-veh-control">
@@ -332,7 +332,7 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
       let r: ShownRoll | null;
       if (state.mode === 'fire') {
         r = await send<ShownRoll>('attack/roll', {
-          actorId: owner.id, weaponId, label: `Attack — ${weapon?.nameFr || weapon?.name || ''}`, modifier, explode: explode && canEdge, // i18n-ignore: stored label, shown with rollLabel()
+          actorId: owner.id, weaponId, label: `Attack — ${weapon?.name || ''}`, modifier, explode: explode && canEdge, // i18n-ignore: stored label, shown with rollLabel()
           ...(fireMode ? { fireMode } : {}), ...(targetId ? { targetTokenId: targetId } : {}), ...(passive ? { passive: true } : {}), ...(shot ? { calledShot: shot.id } : {}),
           ...(game.me?.role === 'gm' && attackMap(game) ? { mapId: attackMap(game)!.id } : {}),
         });
@@ -353,7 +353,7 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
   return <Overlay title={title} onClose={onClose} width={480}>
     <div className="sh-rd sh-veh-dialog">
       <div className="row wrap gap-s muted small">
-        <span>{v.name}</span><span>·</span><span>{t(CONTROL_LABELS[controlOf(v)])}{driver ? ` · ${driver.name}` : ''}</span>
+        <span>{itemLabel(v)}</span><span>·</span><span>{t(CONTROL_LABELS[controlOf(v)])}{driver ? ` · ${driver.name}` : ''}</span>
         <BookRef source="SR5" page={state.mode === 'fire' ? 183 : state.mode === 'ram' ? 203 : test === 'perception' || test === 'stealth' ? 184 : 199} />
       </div>
       {state.mode === 'test' && <div className="row wrap gap-s">
@@ -514,7 +514,7 @@ export function RepairDialog({ game, owner, v, onClose }: { game: GameView; owne
       setBusy(false);
     }
   };
-  return <Overlay title={t('Repair — {vehicle}', { vehicle: v.name })} onClose={onClose} width={460}>
+  return <Overlay title={t('Repair — {vehicle}', { vehicle: itemLabel(v) })} onClose={onClose} width={460}>
     <div className="col gap-s sh-veh-dialog">
       <div className="faint small">{t('Extended Mechanic + LOG [Mental] test: threshold = boxes to repair, one roll per 4 hours (a day when parts are short). Spare parts: 5 % of the vehicle\'s price per box.')} <BookRef source="R5" page={29} /></div>
       <div className="sh-veh-grid">
@@ -629,7 +629,7 @@ export function EwDialog({ game, rigger, v, onClose }: { game: GameView; rigger:
         <div className="grow col gap-s"><DiceFaces roll={res} /><RollBadges roll={res} />{res.net !== undefined ? <span className="small">{t('Net hits: {n}', { n: res.net })}</span> : null}</div>
       </div>}
       <div className="row spread">
-        <span className="faint small">{v.name}</span>
+        <span className="faint small">{itemLabel(v)}</span>
         <div className="row">
           <Button variant="ghost" onClick={onClose}>{t('Close')}</Button>
           <Button variant="primary" disabled={busy || !dp || sk.impossible || ((def.needsTarget === 'pilot' || def.needsTarget === 'token') && !targetId) || (def.needsTarget === 'lock' && !lockId)} onClick={go}>{t('Roll')}</Button>

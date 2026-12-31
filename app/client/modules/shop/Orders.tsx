@@ -9,6 +9,7 @@ import { durText } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
 import { FenceSummary } from './Fence.tsx';
 import { TradeOffers } from './Trades.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, GameView, OrderLine, ShopOrder } from '../../../shared/types.ts';
 
 const KIND_LABEL: Record<string, string> = { buy: tk('Purchase'), sell: tk('Resale'), give: tk('GM gift'), karma: tk('Martial art (karma)'), fence: tk('Fencing'), expense: tk('Expense'), trade: tk('Trade') };
@@ -26,8 +27,8 @@ function Lines({ order }: { order: ShopOrder }) {
       {order.items.map((l, i) => (
         <li key={i}>
           <span className="grow">
-            {l.name}
-            {l.target?.name ? <span className="cyan"> → {l.target.name}</span> : null}
+            {itemLabel(l)}
+            {l.target?.name ? <span className="cyan"> → {itemLabel(l.target)}</span> : null}
             {l.techniques?.length ? <span className="muted"> ({l.techniques.join(', ')})</span> : null}
             {l.rating ? <span className="muted"> {t('rtg {n}', { n: l.rating })}</span> : null}
             {l.grade && l.grade !== 'standard' ? <span className="muted"> {gradeLabel(l.grade)}</span> : null}
@@ -292,8 +293,8 @@ export default function Orders({ game, actor }: OrdersProps) {
                     {o.kind === 'expense'
                       ? `« ${o.reason || ''} »`
                       : o.kind === 'trade'
-                      ? t('gets {given} · hands over {taken}', { given: o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—', taken: (o.taken || []).map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—' })
-                      : o.items.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
+                      ? t('gets {given} · hands over {taken}', { given: o.items.map((l) => `${itemLabel(l)}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—', taken: (o.taken || []).map((l) => `${itemLabel(l)}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ') || '—' })
+                      : o.items.map((l) => `${itemLabel(l)}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ')}
                     {o.gmNote ? <div className="faint">« {o.gmNote} »</div> : null}
                   </td>
                   <td className={'num-cell small' + (incoming(o.kind) || (o.kind === 'trade' && Number(o.total) < 0) ? ' green' : '')}>

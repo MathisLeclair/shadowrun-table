@@ -7,6 +7,7 @@ import { t, tIfKnown, skillLabel } from '../../lib/i18n.ts';
 import { SKILLS } from '/shared/sr5.ts';
 import { SHOP_FILES, FILE_LABELS, GRADE_IDS, UPGRADE_FILES } from './rules.ts';
 import { nuyen, gradeLabel, currentStore, setStoreId, isStreet, STREET_ID } from './common.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, CatalogFile, GameView, ShopSpecial, ShopState, ShopStore } from '../../../shared/types.ts';
 import type { LooseStats } from './types.ts';
 

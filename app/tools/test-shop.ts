@@ -39,7 +39,8 @@ async function renderI18n(entries: Array<{ i18n?: I18nEntry; text?: string }>, l
 }
 // Raw catalog JSON: entries are read field by field (stats differ per catalog), hence any.
 const cat = (name: string): any[] => JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'catalog', `${name}.json`), 'utf8'));
-const itemFr = (it: { nameFr?: string; name: string }) => it.nameFr || it.name;
+/** Stored name of a catalog item: English (shared/names.ts). */
+const stored = (it: { nameFr?: string; name: string }) => it.name;
 const find = (file: string, name: string) => {
   const it = cat(file).find((x) => x.name === name);
   if (!it) throw new Error(`catalog item not found: ${file}/${name}`);
@@ -464,9 +465,11 @@ try {
   const exploit = cat('programs').find((p) => p.name === 'Exploit');
   await gm.send('shop/give', { actorId: 'pc_bricks', ref: exploit.id });
   await settle();
-  ok(A(bricks, 'pc_bricks').matrix!.programs.includes(exploit.nameFr || exploit.name), 'program added to matrix programs');
+  ok(A(bricks, 'pc_bricks').matrix!.programs.includes(exploit.name), 'program added to matrix programs');
   const low = cat('lifestyles').find((l) => l.name === 'Low');
   await gm.send('shop/give', { actorId: 'pc_jane', ref: low.id, qty: 1 });
+  await settle();
+  ok(gm.state.actors.pc_jane.lifestyles!.some((l) => l.nameEn === 'Low' && l.nameFr), 'delivered item: names in both languages at once');
   await settle();
   const jl = A(jane, 'pc_jane').lifestyles || [];
   ok(jl.length === 1 && jl[0].baseCost === 2000 && jl[0].monthlyCost === 2000 && jl[0].monthsPaid === 1 && jl[0].primary && !('lifestyle' in A(jane, 'pc_jane')), 'lifestyle set (lifestyles[0], primary)');
@@ -513,7 +516,7 @@ try {
   await gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: predator.id }, { ref: find('weapons', 'Colt America L36').id }] });
   await settle();
   const pred = A(jane, 'pc_jane').weapons.find((x) => x.catalogId === predator.id)!;
-  const colt = A(jane, 'pc_jane').weapons.find((x) => x.name === itemFr(find('weapons', 'Colt America L36')))!;
+  const colt = A(jane, 'pc_jane').weapons.find((x) => x.name === stored(find('weapons', 'Colt America L36')))!;
   ok(pred && JSON.stringify(pred.mounts) === JSON.stringify(predator.stats.mounts), 'weapon.mounts copied from the catalog');
   ok(pred.accessories?.length === 1 && pred.accessories[0].catalogId === sgInternal.id && pred.accessories[0].included && pred.accessories[0].effects?.smartgun, 'included smartgun installed');
   let nw = A(jane, 'pc_jane').nuyen;
@@ -1034,7 +1037,7 @@ try {
     const dKatana = await gm.send('shop/addDiscount', { actorId: 'pc_jane', scope: 'item', ref: katana.id, kind: 'percent', value: 10 });
     await settle();
     const D = (c: TestClient, id: string) => (c.state.shop.discounts || []).find((d) => d.id === id);
-    ok(D(jane, dJacket.id)?.itemName === itemFr(jacket) && D(jane, dCart.id)?.label === 'Cabana’s favour', 'the runner sees their deals');
+    ok(D(jane, dJacket.id)?.itemName === stored(jacket) && D(jane, dCart.id)?.label === 'Cabana’s favour', 'the runner sees their deals');
     ok(!(bricks.state.shop.discounts || []).length, 'other players do not see them');
 
     let n = A(jane, 'pc_jane').nuyen;
@@ -1079,7 +1082,7 @@ try {
     const hid = await gm.send('shop/saveBundle', { bundle: { name: 'Secret', items, price: { kind: 'percent', value: 10 }, hidden: true } });
     await settle();
     const B = (c: TestClient, id: string) => (S0(c).bundles || []).find((b) => b.id === id);
-    ok(B(gm, fixed.id)?.items[1].name === itemFr(katana) && B(gm, fixed.id)?.items[1].qty === 2, 'bundle stored with item names');
+    ok(B(gm, fixed.id)?.items[1].name === stored(katana) && B(gm, fixed.id)?.items[1].qty === 2, 'bundle stored with item names');
     ok(!!B(jane, fixed.id) && !!B(jane, pct.id) && !B(jane, hid.id), 'player sees visible bundles, not hidden ones');
     ok(!!B(bricks, fixed.id) && !B(bricks, pct.id), 'a bundle meant for one runner is hidden from the others');
     await rejects(bricks.send('shop/buyBundle', { actorId: 'pc_bricks', bundleId: pct.id }), /not found/, 'cannot buy a bundle meant for someone else');

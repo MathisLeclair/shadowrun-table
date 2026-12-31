@@ -4,6 +4,7 @@ import { Badge, type BadgeColor } from '../../lib/ui.tsx';
 import { loadCatalog } from '../../lib/net.ts';
 import { t, tk, fmtNuyen, fmtDate, itemName, getLang, compare } from '../../lib/i18n.ts';
 import { SHOP_FILES, STORE_SECTIONS, quote, parseAvailString, fold, GRADES, lowersRent } from './rules.ts';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, CatalogFile, CatalogItem, GameView, ShopSettings, ShopSpecial, ShopStore, Timestamp } from '../../../shared/types.ts';
 import type { BuyStatus, CartLine, OwnedItem, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
 
@@ -97,6 +98,16 @@ export function useMartialCatalog<T = CatalogItem>(): T[] | null {
   return data as T[] | null;
 }
 
+/** Name of a deal or a bundle item in the UI language while it is still the catalog's (either language, with or without « (rtg 3) »); a name the GM typed stays. */
+export function storedCatalogName(stored: string | undefined, base: ShopEntry | null | undefined): string {
+  const item = base?.item;
+  const name = stored || '';
+  if (!item) return name;
+  const m = /^(.*?)(?: \((?:ind\.|rtg) (\d+)\))?$/.exec(name);
+  if (!m || ![item.name, item.nameFr].includes(m[1])) return name;
+  return m[2] ? t('{name} (rtg {rating})', { name: itemName(item), rating: m[2] }) : itemName(item);
+}
+
 /** Turn a fixer special into a storefront entry (stats borrowed from its catalog item if any). */
 export function specialEntry(sp: ShopSpecial, catalog: ShopCatalog | null): ShopEntry {
   const base = sp.catalogRef ? catalog?.byId.get(sp.catalogRef) : null;
@@ -106,9 +117,9 @@ export function specialEntry(sp: ShopSpecial, catalog: ShopCatalog | null): Shop
     item: base?.item || null,
     special: sp,
     section: 'specials',
-    name: sp.name,
-    category: sp.category || base?.category || t('Deal'),
-    search: fold(`${sp.name} ${sp.category || ''} ${base?.item?.name || ''}`),
+    name: storedCatalogName(sp.name, base),
+    category: base?.item && [base.item.category, base.item.categoryFr].includes(sp.category) ? base.category : sp.category || base?.category || t('Deal'),
+    search: fold(`${sp.name} ${sp.category || ''} ${base?.item?.name || ''} ${base?.item?.nameFr || ''}`),
   };
 }
 

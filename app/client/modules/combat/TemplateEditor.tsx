@@ -8,6 +8,8 @@ import { t, tk, tIfKnown, attrLabel, attrShort, skillLabel, skillCategoryLabel, 
 import { SKILLS, SKILL_BY_ID, SKILL_CATEGORIES, METATYPES, type SkillDef } from '/shared/sr5.ts';
 import { uid, deepClone } from '/shared/util.ts';
 import { findTradition, sortTraditions, traditionFromDef, DRAIN_ATTRS, type TraditionDef } from '/shared/magic.ts';
+import { storedCategory, storedNames } from '/shared/names.ts';
+import { categoryLabel, itemLabel, type NamedItem } from '../sheet/common.tsx';
 import { useTraditionName } from '../magic/common.tsx';
 import { npcKindOptions, initModeOptions, dispoLabel, poolFor, safeDerive } from './combat-common.tsx';
 import StatBlock from './StatBlock.tsx';
@@ -101,7 +103,7 @@ function SkillSelect({ value, onChange, only }: { value: string | null | undefin
 }
 
 /** A row of an edited item list: the item lists of a template have different shapes, edited by key. */
-type EditRow = { id?: string; [key: string]: any };
+type EditRow = NamedItem & { id?: string; [key: string]: any };
 interface ColDef {
   key: string;
   label: string;
@@ -129,7 +131,9 @@ interface ListEditorProps {
  */
 function ListEditor({ items, onChange, cols, newItem, addLabel, extra }: ListEditorProps) {
   const list = items || [];
-  const update = (i: number, key: string, v: unknown) => onChange(list.map((it, j) => (j === i ? { ...it, [key]: v } : it)));
+  const update = (i: number, key: string, v: unknown) => onChange(list.map((it, j) => (j === i ? { ...it, ...(key === 'name' ? { nameEn: undefined, nameFr: undefined } : key === 'category' ? { categoryEn: undefined, categoryFr: undefined } : {}), [key]: v } : it)));
+  // Catalog names and categories are shown in the UI language; typing one drops the catalog's (looked up again on save).
+  const shown = (it: EditRow, key: string) => (key === 'name' ? itemLabel(it) : key === 'category' ? categoryLabel(it) : it[key] ?? '');
   const remove = (i: number) => onChange(list.filter((_, j) => j !== i));
   const move = (i: number, dir: number) => {
     const j = i + dir;
@@ -173,7 +177,7 @@ function ListEditor({ items, onChange, cols, newItem, addLabel, extra }: ListEdi
                       );
                     else if (c.type === 'bool') ctl = <Toggle value={!!it[c.key]} onChange={set} />;
                     else if (c.type === 'select') ctl = <Select value={it[c.key] ?? ''} options={c.options || []} onChange={set} />;
-                    else ctl = <TextInput live value={it[c.key] ?? ''} placeholder={c.placeholder || ''} onChange={set} />;
+                    else ctl = <TextInput live value={shown(it, c.key)} placeholder={c.placeholder || ''} onChange={set} />;
                     return <td key={c.key}>{ctl}</td>;
                   })}
                   <td className="row gap-s" style={{ flexWrap: 'nowrap' }}>
@@ -246,8 +250,8 @@ function weaponFromCatalog(it: LooseCatalogItem): Partial<Weapon> {
   const n = (v: unknown) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
   return {
     id: uid('w'),
-    name: itemName(it),
-    category: getLang() === 'fr' ? it.categoryFr || it.category || '' : it.category || it.categoryFr || '',
+    ...storedNames(it),
+    ...storedCategory(it),
     kind: s.type === 'melee' ? 'melee' : 'ranged',
     skill: s.skill || (s.type === 'melee' ? 'clubs' : 'pistols'),
     accuracy: n(s.accuracy),
@@ -262,7 +266,7 @@ function weaponFromCatalog(it: LooseCatalogItem): Partial<Weapon> {
 }
 function armorFromCatalog(it: LooseCatalogItem): Partial<Armor> {
   const raw = String(it.stats?.armor ?? '0');
-  return { id: uid('a'), name: itemName(it), rating: parseInt(raw.replace('+', ''), 10) || 0, stack: raw.trim().startsWith('+'), equipped: true, catalogId: it.id };
+  return { id: uid('a'), ...storedNames(it), rating: parseInt(raw.replace('+', ''), 10) || 0, stack: raw.trim().startsWith('+'), equipped: true, catalogId: it.id };
 }
 
 type TabId = 'id' | 'attr' | 'skills' | 'gear' | 'magic' | 'notes' | 'preview';

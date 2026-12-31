@@ -9,6 +9,7 @@ import { t, tk } from '../../lib/i18n.ts';
 import { nuyen, ownedValue, timeAgo, FLAG_LABEL, FLAG_COLOR, selectedStoreId } from './common.tsx';
 import { durText } from './avail.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, FenceDeal, FenceMethod, GameView } from '../../../shared/types.ts';
 import type { OwnedItem, ShopCatalog } from './types.ts';
 
@@ -120,7 +121,7 @@ function DealCard({ deal, actor, isGM }: { deal: FenceDeal; actor: Actor; isGM: 
         {deal.items.map((l) => (
           <li key={l.itemId}>
             <span className="grow">
-              {l.name}
+              {itemLabel(l)}
               {l.qty > 1 ? <span className="muted"> ×{l.qty}</span> : null}
               {l.lootFrom ? <span className="faint"> · {t('taken from {name}', { name: l.lootFrom })}</span> : null}
             </span>
@@ -235,7 +236,7 @@ export default function Fence({ game, actor, catalog, preset }: FenceProps) {
                 <label key={r.key} className={'row gap-s shop-fence-item' + (on ? ' on' : '')}>
                   <input type="checkbox" checked={on} onChange={(e) => setPicked((p) => { const n = { ...p }; if (e.target.checked) n[r.key] = 0; else delete n[r.key]; return n; })} />
                   <span className="grow">
-                    {r.it.name}
+                    {itemLabel(r.it)}
                     {r.it.loot ? <span className="faint small"> · {t('taken from {name}', { name: r.it.loot.from })}</span> : null}
                   </span>
                   {r.it.loot?.hot ? <Badge color="red">{t('hot')}</Badge> : null}

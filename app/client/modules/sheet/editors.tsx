@@ -5,7 +5,7 @@ import { send, loadCatalog } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { SKILLS } from '/shared/sr5.ts';
 import { t, tk, getLang, itemName, skillLabel, fmtNuyen, compare } from '../../lib/i18n.ts';
-import { Overlay, tRich } from './common.tsx';
+import { Overlay, categoryLabel, itemLabel, tRich } from './common.tsx';
 import { catalogToItem, LIST_LABELS, KNOWLEDGE_TYPES, SUB_LISTS, SUB_LABELS, LIFESTYLE_BASES } from './sheet-data.ts';
 import { SubEditor } from './sublists.tsx';
 import type { Actor, CatalogItem } from '../../../shared/types.ts';
@@ -114,6 +114,9 @@ function FieldInput({ f, value, onChange }: { f: FieldDef; value: any; onChange:
   return <TextInput value={value ?? ''} onChange={onChange} style={{ minWidth: (f.w || 90) + 'px' }} />;
 }
 
+/** Value of a field as the GM reads it: a catalog name / category in the UI language, a typed one as typed. */
+const shownValue = (it: AnyItem, k: string): any => (k === 'name' ? itemLabel(it) : k === 'category' ? categoryLabel(it) : it[k]);
+
 /** Inline editor for one item list (GM). */
 export function ListEditor({ actor, list, fields = LIST_FIELDS[list] }: { actor: Actor; list: string; fields?: FieldDef[] }) {
   const [picker, setPicker] = useState(false);
@@ -122,7 +125,7 @@ export function ListEditor({ actor, list, fields = LIST_FIELDS[list] }: { actor:
   const items: AnyItem[] = (actor as unknown as Record<string, AnyItem[] | undefined>)[list] || [];
   const up = (it: AnyItem, i: number, k: string, v: unknown) => send('actor/updateItem', { actorId: actor.id, list, itemId: it.id, index: i, patch: { [k]: v } }).catch(() => {});
   const remove = async (it: AnyItem, i: number) => {
-    if (!(await confirmAction(t('Remove “{name}”?', { name: it.name })))) return;
+    if (!(await confirmAction(t('Remove “{name}”?', { name: itemLabel(it) })))) return;
     const essence = list === 'augmentations' && it.essence ? await confirmAction(t('Give {n} Essence point(s) back to {name}?', { n: it.essence, name: actor.name })) : false;
     send('actor/removeItem', { actorId: actor.id, list, itemId: it.id, index: i, adjustEssence: essence }).catch(() => {});
   };
@@ -138,7 +141,7 @@ export function ListEditor({ actor, list, fields = LIST_FIELDS[list] }: { actor:
           {items.map(
             (it, i) => <Fragment key={it.id || i}>
               <tr>
-                {fields.map((f) => <td key={f.k}><FieldInput f={f} value={it[f.k]} onChange={(v) => up(it, i, f.k, v)} /></td>)}
+                {fields.map((f) => <td key={f.k}><FieldInput f={f} value={shownValue(it, f.k)} onChange={(v) => up(it, i, f.k, v)} /></td>)}
                 <td className="nowrap">
                   {sub && <Button small variant={open === it.id ? 'accent' : 'ghost'} onClick={() => setOpen(open === it.id ? null : it.id)}>
                   {t((SUB_LABELS as Record<string, string>)[sub])} ({(it[sub] || []).length})
@@ -236,12 +239,10 @@ export function CatalogPicker({ actor, list, catalogs, onClose, onPick, only }: 
     const r = e.rating && e.rating.max ? ratings[e.id] || e.rating.min || 1 : undefined;
     const conv = catalogToItem(cat, e, r) as CatalogConversion | null;
     if (!conv) return;
-    // Stored name in the GM's language (French: unchanged, nameFr).
-    if (getLang() !== 'fr' && conv.item && itemName(e)) conv.item.name = itemName(e);
     if (onPick) return onPick(conv, e);
     try {
       await send('actor/addItem', { actorId: actor.id, list: conv.list, item: conv.item, adjustEssence: conv.list === 'augmentations' && essence });
-      toast(t('{item} added to {name}', { item: conv.item.name, name: actor.name }), 'success');
+      toast(t('{item} added to {name}', { item: itemLabel(conv.item), name: actor.name }), 'success');
     } catch {}
   };
   const listLabel = (LIST_LABELS as Record<string, string>)[list] ? t((LIST_LABELS as Record<string, string>)[list]) : '';

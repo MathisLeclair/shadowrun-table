@@ -447,7 +447,7 @@ export interface ItemBase extends BookRefFields {
   catalogId?: string;
   /** Chummer GUID once synced with a .chum5 file. */
   chummerGuid?: string;
-  /** Catalog names in both languages, filled by fillItemNames (display: itemLabel). The stored `name` is never changed. */
+  /** Catalog names in both languages, filled by fillItemNames (display: itemLabel). The stored `name` is the English one, or what someone typed (shared/names.ts). */
   nameFr?: string;
   nameEn?: string;
   categoryFr?: string;
@@ -1094,6 +1094,8 @@ export interface CityPin {
   /** Runner name. */
   actor: string;
   lifestyle: string;
+  /** Catalog name in English, when the lifestyle has one. */
+  lifestyleEn?: string;
   base: LifestyleBase;
   x: number;
   y: number;
@@ -2298,8 +2300,13 @@ export interface OrderLine {
   specialId?: string;
   catalogId?: string;
   file?: CatalogFile;
+  /** English for a catalog item, with both languages beside it (itemLabel). */
   name: string;
+  nameEn?: string;
+  nameFr?: string;
   category?: string;
+  categoryEn?: string;
+  categoryFr?: string;
   qty: number;
   rating?: number | null;
   grade?: WareGrade | null;
@@ -2311,7 +2318,7 @@ export interface OrderLine {
   stats?: CatalogStats;
   variablePrice?: boolean;
   /** Upgrade target (weapon / armor / vehicle / lifestyle). */
-  target?: { list: string; itemId: string; name: string };
+  target?: { list: string; itemId: string; name: string; nameEn?: string; nameFr?: string };
   mount?: MountPoint;
   capacity?: number;
   slots?: number;
