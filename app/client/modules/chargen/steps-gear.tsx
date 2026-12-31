@@ -1,7 +1,7 @@
 // Wizard step: Équipement & cyberware (shop catalog, resources budget, availability ≤ 12, Essence, lifestyle).
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Select, NumberInput, Panel, IconButton, Toggle, SearchBox, Empty, Field, Stat, Badge } from '../../lib/ui.tsx';
-import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, evalFormula, type Quote } from '../shop/rules.ts';
+import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, evalFormula, vehicleVars, vehicleModMaxRating, type Quote } from '../shop/rules.ts';
 import { statRows } from '../shop/ItemDetail.tsx';
 import { CREATION_GRADES, CREATION_UPGRADES, LIMITS, rowId, canHostWare, isWareSubsystem, wareCapacity, type GearLine } from '/shared/chargen.ts';
 import { canHoldGear, isDeviceGear, needsParent, hasOwnCapacity } from '/shared/implants.ts';
@@ -22,7 +22,7 @@ const MOUNTS = MOUNT_LABELS as Record<string, string>;
 const UPGRADES = CREATION_UPGRADES as Record<string, { file: string; list: string; sub: string }>;
 
 // Creation sections: the shop's, with weapon accessories and armor mods (installed on a weapon / armor of the draft).
-const GEAR_SECTIONS: StoreSection[] = (STORE_SECTIONS as StoreSection[]).filter((s) => !['lifestyles', 'vehiclemods', 'martialarts'].includes(s.id));
+const GEAR_SECTIONS: StoreSection[] = (STORE_SECTIONS as StoreSection[]).filter((s) => !['lifestyles', 'martialarts'].includes(s.id));
 const PAGE = 40;
 const memo = { section: 'weapons', category: '', q: '', availOk: true };
 
@@ -48,7 +48,10 @@ export function StepGear({ data, update, result, issues, rc, isGM }: StepProps) 
         let qt: Quote | null = null;
         try {
           qt = quote(e.item, {});
-        } catch {}
+        } catch {
+          // Priced from its target (« Vehicle Cost × 0.25 »…): the catalog's sample values, as in the shop list.
+          if (CREATION_UPGRADES[e.file]) qt = { unitCost: Number(e.item.cost) || 0, availValue: Number(e.item.availValue) || 0, legality: e.item.legality || '', avail: e.item.avail || '0', rating: null, grade: null } as Quote;
+        }
         return { e, qt };
       })
       .filter((x): x is { e: ShopEntry; qt: Quote } => !!x.qt && (!availOk || x.qt.availValue <= LIMITS.maxAvail))
@@ -366,14 +369,18 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
   const hostFree = capped && hl ? wareCapacity(evalFormula, hl.item, hl.quote?.rating) - lines.filter((l) => l.target?.rowId === hl.row.id && !l.misfit).reduce((a, l) => a + (l.capacity || 0), 0) : 0;
   const need = hl ? wareCapacity(evalFormula, item, rating) : 0;
   const [qty, setQty] = useState(1);
+  // Vehicle mods: rating up to the vehicle's Body / Seats (stats.ratingVar), as in the shop.
+  const vMax = up?.file === 'vehicles' && tl?.item ? vehicleModMaxRating(item, vehicleVars({}, tl.item, tl.quote?.unitCost || 0) as never) : null;
   let qt: Quote | null = null;
   try {
     if (!up) qt = quote(item, { rating, grade: grade || undefined });
     else if (tl && tl.item && tl.quote) {
       // The target of an armor mod is an armor row.
       const tst: Partial<ArmorStats> = (tl.item.stats as ArmorStats | undefined) || {};
-      const vars = up.file === 'weapons' ? { WeaponCost: tl.quote.unitCost || 0 } : { ArmorCost: tl.quote.unitCost || 0, Capacity: armorCapacity({ capacity: tst.capacity, rating: Number(tst.armor) || 0 }, tl.item) };
-      qt = upgradeAvail(quote(item, { rating, vars }), item, tl.quote);
+      const vars = up.file === 'weapons' ? { WeaponCost: tl.quote.unitCost || 0 }
+        : up.file === 'vehicles' ? { ...vehicleVars({}, tl.item, tl.quote.unitCost || 0) }
+        : { ArmorCost: tl.quote.unitCost || 0, Capacity: armorCapacity({ capacity: tst.capacity, rating: Number(tst.armor) || 0 }, tl.item) };
+      qt = upgradeAvail(quote(item, { rating: vMax !== null && rating !== null ? Math.min(rating, vMax) : rating, vars }), item, tl.quote);
     }
   } catch {}
   const rows: Array<[string, ReactNode]> = statRows(entry.file, item, item.stats, qt);
@@ -399,7 +406,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
         <div className="row wrap">
           {item.rating && (
             <Field label={t('Rating')}>
-              <NumberInput value={rating} min={item.rating.min} max={item.rating.max} onChange={(v) => setRating(clampRating(item, v))} />
+              <NumberInput value={rating} min={item.rating.min} max={vMax ?? item.rating.max} onChange={(v) => setRating(Math.min(clampRating(item, v) ?? 0, vMax ?? Infinity))} />
             </Field>
           )}
           {hosts.length > 0 && (
@@ -434,14 +441,14 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
             </Field>
           )}
           {up && (
-            <Field label={up.file === 'weapons' ? t('On weapon') : t('On armor')}>
+            <Field label={up.file === 'weapons' ? t('On weapon') : up.file === 'vehicles' ? t('On vehicle') : t('On armor')}>
               <Select
                 value={targetRow}
                 onChange={setTargetRow}
                 options={
                   targets.length
                     ? targets.map((l) => ({ value: l.row.id, label: itemName(l.item) }))
-                    : [{ value: '', label: up.file === 'weapons' ? t('— Add a weapon first —') : t('— Add an armor first —') }]
+                    : [{ value: '', label: up.file === 'weapons' ? t('— Add a weapon first —') : up.file === 'vehicles' ? t('— Add a vehicle first —') : t('— Add an armor first —') }]
                 }
               />
             </Field>

@@ -923,5 +923,8 @@
   "GM exception": "Exception du MJ",
   "Allow this item above the creation limits (availability, grade)": "Autoriser cet objet au-delà des limites de création (disponibilité, grade)",
   "{name}: availability {avail}, GM exception.": "{name} : disponibilité {avail}, exception du MJ.",
-  "{name}: grade {grade}, GM exception.": "{name} : grade {grade}, exception du MJ."
+  "{name}: grade {grade}, GM exception.": "{name} : grade {grade}, exception du MJ.",
+  "On vehicle": "Sur le véhicule",
+  "— Add a vehicle first —": "— Ajoutez d’abord un véhicule —",
+  "{name}: choose the vehicle to install it on.": "{name} : choisissez le véhicule sur lequel l’installer."
 }

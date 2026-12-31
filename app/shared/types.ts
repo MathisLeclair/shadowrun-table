@@ -3938,7 +3938,7 @@ export type PriorityColumn = 'metatype' | 'attributes' | 'magic' | 'skills' | 'r
 export type MagicType = 'none' | 'magician' | 'mystic' | 'adept' | 'aspected' | 'technomancer';
 export type DraftStatus = 'draft' | 'pending' | 'approved' | 'rejected';
 /** Catalog files usable in the creator's gear step. */
-export type ChargenGearFile = 'weapons' | 'armor' | 'gear' | 'cyberware' | 'bioware' | 'vehicles' | 'programs' | 'accessories' | 'armormods';
+export type ChargenGearFile = 'weapons' | 'armor' | 'gear' | 'cyberware' | 'bioware' | 'vehicles' | 'programs' | 'accessories' | 'armormods' | 'vehiclemods';
 
 /** Normalized draft data (shared/chargen.js normalizeDraft). */
 export interface DraftData {

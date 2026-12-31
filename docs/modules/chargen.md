@@ -25,6 +25,13 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   `buildActor()` gives weapons their `mounts` and included accessories (like a shop purchase), armors their
   `capacity`, then installs the upgrades (`paid`, `effects`, armor-mod `bonus`). UI: « Accessoires d’armes » /
   « Modifications d’armure » sections of the gear step, « Sur l’arme / l’armure » + mount pickers.
+- Vehicle modifications (`vehiclemods`, target = a vehicle row): `compute()` fits them on a simulated vehicle with its
+  factory weapon mounts (`addFactoryMounts`) using the shop rules passed in `ctx.rules` (`vehicleVars`,
+  `vehicleModFit`: slots per category, weapon mounts « Body ÷ 3 », `vehicleModMaxRating`: Body / Seats; `mountQuote`
+  for a manual operation). The line carries `slots`; availability is relative to the vehicle (or the mount) like a shop
+  purchase, then checked against 12 (GM exception possible). `buildActor()` installs them on the built vehicle as a
+  shop delivery does (`installMount`, or a mod with `slots`, `category`, `effects`, `paid`). UI: « Modifications de
+  véhicule » section, « Sur le véhicule » picker, rating capped by the vehicle.
 - Implant subsystems (`shared/implants.ts`, shared with the shop: `hostProblem`, `canHostWare`, `wareCapacity`,
   `needsParent`, `oncePerHost`…; rules in [rules/chargen.md](../rules/chargen.md)): a cyberware row with
   `target: <host implant row id>` is priced with the host's grade, costs no Essence (but what adds to a parent that
