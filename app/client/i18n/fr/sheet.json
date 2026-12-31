@@ -2000,5 +2000,7 @@
   "GM: on the first free mount that fits, else without a mount": "MJ : sur la première monture libre adaptée, sinon sans monture",
   "+ Mount a weapon (GM)…": "+ Monter une arme (MJ)…",
   "Weapon mounts this model is sold with (SR5 pp. 464-466), when the sheet does not have them yet": "Montures d’arme livrées avec ce modèle (SR5 p. 464-466), si la fiche ne les a pas encore",
-  "Factory mounts": "Montures d’origine"
+  "Factory mounts": "Montures d’origine",
+  "ware::included": "inclus",
+  "Comes with the implant it is in": "Fourni avec l’implant qui le contient"
 }

@@ -14,11 +14,28 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
   [availability-and-shop.md](availability-and-shop.md)); weapon accessories and armor mods are priced with their
   target's value (`WeaponCost`, `ArmorCost`, `Capacity`, « +2R » availability) and fitted with the shop rules (mount
   points incl. the weapon's included accessories, capacity, duplicates).
-- Implant subsystems (SR5 p. 451-456; Chummer `allowsubsystems`): cyberware with a bracketed capacity (`[2]`,
-  `[Rating]`) bought into a host implant (cybereyes, cyberears, cyberlimbs) uses the host's capacity and costs no
-  Essence; it takes the host's grade (price and availability). Hosts accept Eyeware → Eyeware, Earware → Earware,
-  Cyberlimb → bodyware, headware, cyberlimb accessories and enhancements… (`WARE_SUBSYSTEMS`). Bought on its own, the
-  same item costs its normal Essence. A cyberdeck or commlink implant (SR5 p. 451-452) holds the device itself, bought
+- Implant subsystems (SR5 p. 451-458, Chrome Flesh p. 86-89; Chummer `cyberware.xml`, catalog `stats` from
+  `tools/build-catalog.ts`): cyberware with a bracketed capacity (`[2]`, `[Rating]`) bought into a host implant uses
+  the host's capacity and costs no Essence; it takes the host's grade (price and availability). Hosts and what they
+  take come from Chummer `<allowsubsystems>` (`stats.subsystems`): Eyeware → Eyeware, Earware → Earware, cyberlimbs →
+  bodyware, headware, cyberlimb accessories and enhancements…, cyberguns → their accessories, the auto-injector → its
+  mods. Bought on its own, the same item costs its normal Essence.
+  - Parts that only exist in another implant (`<requireparent />`: Enhanced / Customized Agility and Strength, Armor,
+    Cyber Holster, Cyberarm Slide, Large Smuggling Compartment, Ocular Drone…) or that name their parents
+    (`<required><parentdetails>`: cybergun accessories, Digigrade Legs, Bulk Modification…) are never sold alone
+    (`stats.requireParent`, `stats.parent`).
+  - One enhancement of each kind per limb (SR5 p. 456: category « Cyberlimb Enhancement »).
+  - Customization (SR5 p. 456-457): rating = the attribute, from the limb's base 3 + 1 to the metatype's natural
+    maximum; no capacity; (rating − 3) × 5,000¥ and + (rating − 3) to the limb's availability. Chosen when the limb is
+    bought: in the shop only the GM can add it to a limb the character has.
+  - « +N » availability (Bulk Modification +Rating, Digigrade Legs +4, Cyberlimb Optimization +2, customization) is
+    added to the limb's (`availRelative`): Obvious Torso (12) + Bulk Modification 1 = 13, refused at creation. Bulk
+    Modification « [-Rating] » gives capacity back.
+  - Cybergun accessories (SR5 p. 458; `<addtoparentcapacity />`, `<addtoparentess />`): their capacity adds to the
+    gun's in its host; their Essence counts only on a gun that pays Essence (a clip port on a lone cybergun: +0.1).
+  - What an implant comes with (`<subsystems>`: the image link of cybereyes SR5 p. 453, the sound link of cyberears
+    p. 454) is built with it (free, no Essence) and can't be bought into it again.
+  - Vision enhancements stay possible both in cybereyes (capacity) and alone (Essence), as in Chummer. A cyberdeck or commlink implant (SR5 p. 451-452) holds the device itself, bought
   at its own price (Chummer `<allowgear>`); the shop follows the same rules
   ([availability-and-shop.md](availability-and-shop.md#legality-and-limits)).
 - Settings: `startingKarmaBonus` adds karma; starting nuyen is rolled at approval when asked.

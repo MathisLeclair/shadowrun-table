@@ -824,5 +824,7 @@
   "Manual operation is for vehicles, not drones ({vehicle})": "La commande manuelle est réservée aux véhicules, pas aux drones ({vehicle})",
   "Every weapon mount of {vehicle} already has manual operation": "Toutes les montures de {vehicle} ont déjà la commande manuelle",
   "{vehicle} has no weapon mount": "{vehicle} n’a pas de monture d’arme",
-  "No room for {item} on {vehicle}: {used} of {max} weapon mounts used (Body ÷ 3, a heavy one counts as two)": "Pas de place pour {item} sur {vehicle} : {used} montures sur {max} utilisées (Structure ÷ 3, une lourde compte double)"
+  "No room for {item} on {vehicle}: {used} of {max} weapon mounts used (Body ÷ 3, a heavy one counts as two)": "Pas de place pour {item} sur {vehicle} : {used} montures sur {max} utilisées (Structure ÷ 3, une lourde compte double)",
+  "Customization is chosen when the limb is bought: ask the GM.": "La personnalisation se choisit à l’achat du membre : demandez au MJ.",
+  "{item} only goes into an implant: pick it in « Installed in ».": "{item} ne s’installe que dans un implant : choisissez-le dans « Installé dans »."
 }

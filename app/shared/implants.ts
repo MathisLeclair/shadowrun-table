@@ -1,44 +1,94 @@
 // Implant hosts (SR5 p. 451-456; Chummer cyberware.xml <allowsubsystems>, <allowgear>), shared by the character creator
 // (shared/chargen.ts) and the shop (server/modules/40-shop.ts, client/modules/shop):
-// - subsystems: cyberware with a bracketed capacity (« [2] », « [Rating] »: cybereye enhancements, a cyberdeck implant,
+// - subsystems (catalog stats.subsystems / requireParent / parent / includes, from Chummer): cyberware with a bracketed capacity (« [2] », « [Rating] »: cybereye enhancements, a cyberdeck implant,
 //   cyberlimb accessories…) installed in a host (cybereyes, cyberears, cyberlimbs) use its capacity and no Essence, and
 //   take its grade;
 // - gear in an implant: the cyberdeck in a cyberdeck implant, a commlink in a commlink implant, drugs in an auto-injector…
 //   (normal price, no capacity, no Essence).
 import type { CatalogItem, Formula } from './types.ts';
 
-/** Host category → categories of the subsystems it holds (Chummer <allowsubsystems>). */
-export const WARE_SUBSYSTEMS: Record<string, string[]> = {
-  Eyeware: ['Eyeware'],
-  Earware: ['Earware'],
-  Cyberlimb: ['Bodyware', 'Cosmetic Enhancement', 'Cyber Implant Weapon', 'Cyberlimb', 'Cyberlimb Accessory', 'Cyberlimb Enhancement', 'Headware', 'Nanocybernetics'],
-};
 /** Gear categories that make a matrix device (one per implant). */
 export const DEVICE_GEAR_CATEGORIES = new Set(['Commlinks', 'Cyberdecks', 'Rigger Command Consoles', 'Cyberterminals']);
 
+/** Marks a message key for the i18n check (shared code has no t()). */
+const tk = (s: string): string => s;
+
 type Eval = ((src: string, vars: Record<string, number>) => number) | undefined;
 type AllowGear = { categories?: string[]; names?: string[] };
+type ImplantStats = {
+  capacity?: Formula;
+  allowGear?: AllowGear;
+  subsystems?: string[];
+  requireParent?: boolean;
+  parent?: { names?: string[]; contains?: string[]; categories?: string[] };
+  includes?: Array<{ id?: string; name: string; rating?: number }>;
+  addToParentCapacity?: boolean;
+  addToParentEssence?: boolean;
+  customizes?: 'STR' | 'AGI';
+};
 
-const capOf = (item: CatalogItem | null | undefined): string => String((item?.stats as { capacity?: Formula } | undefined)?.capacity ?? '').trim();
-const allowGearOf = (item: CatalogItem | null | undefined): AllowGear | null => ((item?.stats as { allowGear?: AllowGear } | undefined)?.allowGear) || null;
+const st = (item: CatalogItem | null | undefined): ImplantStats => ((item?.stats as ImplantStats | undefined) || {});
+const capOf = (item: CatalogItem | null | undefined): string => String(st(item).capacity ?? '').trim();
+const allowGearOf = (item: CatalogItem | null | undefined): AllowGear | null => st(item).allowGear || null;
 
-/** Cyberware holding subsystems (cybereyes, cyberears, cyberlimbs: a capacity without brackets). */
-export const isWareHost = (item: CatalogItem | null | undefined): boolean => !!item && !!WARE_SUBSYSTEMS[item.category || ''] && capOf(item) !== '' && !capOf(item).startsWith('[');
-/** Cyberware that can go into a host's capacity (« [2] », « [Rating] »). */
-export const isWareSubsystem = (item: CatalogItem | null | undefined): boolean => capOf(item).startsWith('[');
-export const canHostWare = (host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined): boolean =>
-  isWareHost(host) && isWareSubsystem(sub) && (WARE_SUBSYSTEMS[host!.category || ''] || []).includes(sub!.category || '');
+/** Cyberware holding subsystems (Chummer <allowsubsystems>: cybereyes, cyberears, cyberlimbs, cyberguns, auto-injector). */
+export const isWareHost = (item: CatalogItem | null | undefined): boolean => !!st(item).subsystems?.length;
+/** A host with capacity of its own (cybereyes, cyberlimbs: « 15 », « Rating * 4 »); a cybergun (« [6] ») has none. */
+export const hasOwnCapacity = (item: CatalogItem | null | undefined): boolean => capOf(item) !== '' && !capOf(item).startsWith('[');
+/** Cyberware that can go into a host (« [2] », « [Rating] », or only inside an implant). */
+export const isWareSubsystem = (item: CatalogItem | null | undefined): boolean => capOf(item).startsWith('[') || needsParent(item);
+/**
+ * Only exists inside another implant (<requireparent />: cyberlimb enhancements and accessories, ocular drone…) or
+ * names its parents (<required><parentdetails>: cybergun accessories, Digigrade Legs…): never bought alone.
+ */
+export function needsParent(item: CatalogItem | null | undefined): boolean {
+  return !!st(item).requireParent || !!st(item).parent;
+}
+/** Attribute a cyberlimb customization raises (SR5 p. 456). */
+export const customizes = (item: CatalogItem | null | undefined): 'STR' | 'AGI' | undefined => st(item).customizes;
+export const addsToParentCapacity = (item: CatalogItem | null | undefined): boolean => !!st(item).addToParentCapacity;
+export const addsToParentEssence = (item: CatalogItem | null | undefined): boolean => !!st(item).addToParentEssence;
+/** Cyberlimb enhancements go once per limb (one Agility, one Strength, one Armor…: SR5 p. 456). */
+export const oncePerHost = (item: CatalogItem | null | undefined): boolean => item?.category === 'Cyberlimb Enhancement';
+/** Subsystems a host comes with (the image link of cybereyes, the sound link of cyberears), by name. */
+export const includedSubsystems = (host: CatalogItem | null | undefined): Array<{ id?: string; name: string; rating?: number }> => st(host).includes || [];
+/** Included subsystems built with the host (catalog ones that go into it: image link, sound link, a control rig's datajack). */
+export const builtInSubsystems = (host: CatalogItem | null | undefined, lookup: (id: string) => CatalogItem | null | undefined): Array<{ item: CatalogItem; rating?: number }> =>
+  includedSubsystems(host).flatMap((i) => {
+    const item = i.id ? lookup(i.id) : null;
+    return item && isWareSubsystem(item) ? [{ item, ...(i.rating ? { rating: i.rating } : {}) }] : [];
+  });
 
-/** Capacity of a host at its rating, or used by a subsystem at its rating (« [Rating] »; « [*] » = 0). */
+/**
+ * Why `sub` cannot go into `host` (a message key, params: { item, host }), or null when it fits:
+ * the host's subsystem categories (Chummer <allowsubsystems>), the parents `sub` names (<required><parentdetails>),
+ * what the host already includes.
+ */
+export function hostProblem(host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined): string | null {
+  if (!host || !sub || !isWareHost(host) || !isWareSubsystem(sub) || !st(host).subsystems!.includes(sub.category || '')) return tk('{item} cannot go into {host}');
+  const p = st(sub).parent;
+  if (p && !(p.names?.includes(host.name) || p.contains?.some((c) => host.name.includes(c)) || p.categories?.includes(host.category || ''))) return tk('{item} cannot go into {host}');
+  if (includedSubsystems(host).some((x) => x.name === sub.name)) return tk('{item} is already included in {host}.');
+  return null;
+}
+export const canHostWare = (host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined): boolean => !hostProblem(host, sub);
+
+/** Capacity of a host at its rating, or used by a subsystem at its rating (« [Rating] »; « [*] » = 0; « [-Rating] » gives capacity back). */
 export function wareCapacity(evalFormula: Eval, item: CatalogItem | null | undefined, rating?: number | null): number {
-  const c = capOf(item).replace(/^\[|\]$/g, '');
+  const raw = capOf(item);
+  const bracket = raw.startsWith('[');
+  const c = raw.replace(/^\[|\]$/g, '');
   if (!c || c === '*') return 0;
-  if (/^-?\d+(\.\d+)?$/.test(c)) return Number(c);
-  try {
-    return Math.max(0, Math.round((evalFormula?.(c, { Rating: rating ?? 1 }) ?? 0) * 100) / 100);
-  } catch {
-    return 0;
+  let v: number;
+  if (/^-?\d+(\.\d+)?$/.test(c)) v = Number(c);
+  else {
+    try {
+      v = Math.round((evalFormula?.(c, { Rating: rating ?? 1 }) ?? 0) * 100) / 100;
+    } catch {
+      v = 0;
+    }
   }
+  return bracket ? v : Math.max(0, v);
 }
 
 /** Implant that holds gear (Chummer <allowgear>), sensors aside (no catalog items). */
@@ -55,3 +105,30 @@ export function canHoldGear(host: CatalogItem | null | undefined, gear: CatalogI
 /** Implant made to hold a matrix device (cyberdeck / commlink implant): it holds one, and is empty without it. */
 export const holdsDevice = (host: CatalogItem | null | undefined): boolean => !!allowGearOf(host)?.categories?.some((c) => DEVICE_GEAR_CATEGORIES.has(c));
 export const isDeviceGear = (gear: CatalogItem | null | undefined): boolean => DEVICE_GEAR_CATEGORIES.has(gear?.category || '');
+
+/** An implant the character has (augmentation): enough for the capacity of owned hosts. */
+type OwnedWare = { id: string; parentId?: string; rating?: number | null };
+/**
+ * Capacity used in an implant the character has: its subsystems, plus what adds to theirs (a laser sight on the cybergun
+ * in a cyberarm). `catOf` = the catalog item of an augmentation.
+ */
+export function ownedCapacityUsed<T extends OwnedWare>(evalFormula: Eval, hostId: string, augs: T[], catOf: (a: T) => CatalogItem | null | undefined): number {
+  let used = 0;
+  for (const a of augs) {
+    if (a.parentId !== hostId) continue;
+    used += wareCapacity(evalFormula, catOf(a), a.rating);
+    for (const b of augs) if (b.parentId === a.id && addsToParentCapacity(catOf(b))) used += wareCapacity(evalFormula, catOf(b), b.rating);
+  }
+  return used;
+}
+
+/**
+ * The implant whose capacity a new subsystem uses: its host when it has capacity of its own (cybereyes, cyberlimb), or —
+ * cybergun accessories — the host of the cybergun. null: no capacity to check (accessory on a lone cybergun).
+ */
+export function capacityHost<T extends OwnedWare>(host: T, hostCat: CatalogItem | null | undefined, sub: CatalogItem | null | undefined, augs: T[], catOf: (a: T) => CatalogItem | null | undefined): T | null {
+  if (hasOwnCapacity(hostCat)) return host;
+  if (!addsToParentCapacity(sub) || !host.parentId) return null;
+  const grand = augs.find((a) => a.id === host.parentId);
+  return grand && hasOwnCapacity(catOf(grand)) ? grand : null;
+}
