@@ -541,6 +541,22 @@ function subsystemTests() {
   const wrong = clone(legal);
   wrong.gear = [d.gear[0], arm, deck('g-deck', 'g-arm')];
   ok(hasError(wrong, /its implant is no longer in the purchases/), 'a deck straight in the arm: refused (it needs a deck implant)');
+  // Evo Sublime (Kill Code p. 62-63): a full deck of gear.json, only inside the Cyberdeck implant.
+  const evoCat = INDEX.get(id('gear', 'Evo Sublime'))!.item;
+  const evoSt = (evoCat.stats || {}) as { implant?: boolean; attributeArray?: number[]; deviceRating?: number; programs?: number };
+  ok(evoCat.category === 'Cyberdecks' && evoSt.implant === true && evoSt.attributeArray?.join() === '7,6,5,5' && evoSt.deviceRating === 4 && evoSt.programs === 4, 'Evo Sublime: rating 4, 7/6/5/5, 4 programs, implant only');
+  const evo = (rowId: string, target?: string) => ({ id: rowId, ref: evoCat.id, file: 'gear', qty: 1, ...(target ? { target } : {}) });
+  const ev = clone(legal);
+  ev.priorities.resources = 'A';
+  ev.gear = [d.gear[0], arm, deckImp, evo('g-evo', 'g-dimp')];
+  const re = compute(ev, ctx);
+  ok(!re.errors.some((e) => /Evo Sublime/.test(e.text)) && re.gearLines.find((l) => l.row.id === 'g-evo')?.target?.rowId === 'g-dimp', `Evo Sublime in the Cyberdeck implant: ${re.errors.map((e) => e.text).join(' | ')}`);
+  const evb = buildActor(ev, ctx, {}).actor;
+  const evoGear = evb.gear.find((g) => g.catalogId === evoCat.id)!;
+  ok(!!evoGear?.implantId && evb.matrix?.gearId === evoGear.id, 'built: the Evo Sublime is the Matrix device, in its implant');
+  const alone = clone(ev);
+  alone.gear = [d.gear[0], evo('g-evo')];
+  ok(hasError(alone, /only goes into an implant/), 'Evo Sublime alone: refused (implant only)');
 }
 
 // Metavariants (Run Faster p. 89-104, Chummer metatypes.xml / priorities.xml)

@@ -4150,6 +4150,8 @@ export interface GearStats {
   dataProcessing?: number;
   firewall?: number;
   programs?: number;
+  /** Implant-only deck (Evo Sublime, KC p. 62): it goes inside the Cyberdeck headware (SR5 p. 452), never alone. */
+  implant?: boolean;
   /** Option categories it takes (Chummer <addoncategory>): 'Vision Enhancements', 'Audio Enhancements'… */
   addons?: string[];
 }

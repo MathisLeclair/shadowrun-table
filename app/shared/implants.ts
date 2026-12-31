@@ -46,6 +46,11 @@ export function needsParent(item: CatalogItem | null | undefined): boolean {
   const { requireParent, parent } = st(item);
   return !!requireParent || (!!parent && !parent.optional);
 }
+/**
+ * Gear that only exists inside an implant (catalog stats.implant: the Evo Sublime deck, Kill Code p. 62, goes into the
+ * Cyberdeck headware, SR5 p. 452): never bought or carried alone.
+ */
+export const implantOnlyGear = (item: CatalogItem | null | undefined): boolean => !!(item?.stats as { implant?: boolean } | undefined)?.implant;
 /** Attribute a cyberlimb customization raises (SR5 p. 456). */
 export const customizes = (item: CatalogItem | null | undefined): 'STR' | 'AGI' | undefined => st(item).customizes;
 export const addsToParentCapacity = (item: CatalogItem | null | undefined): boolean => !!st(item).addToParentCapacity;
