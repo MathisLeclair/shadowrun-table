@@ -10,8 +10,8 @@ import { ITEM_LISTS, SUB_LISTS } from '../../../client/modules/sheet/sheet-data.
 import { ATTR_LABELS } from '../../../shared/sr5.ts';
 import { formatSource } from '../../../client/i18n/format.ts';
 import { nuyen as fmtNuyen, uid } from '../../../shared/util.ts';
-import { releaseWeapons } from '../../../shared/mounts.ts';
-import type { Actor, I18nEntry, Skill } from '../../../shared/types.ts';
+import { MOUNTS, releaseWeapons } from '../../../shared/mounts.ts';
+import type { Actor, I18nEntry, MountSize, Skill } from '../../../shared/types.ts';
 import type { ParsedActor } from './parse.ts';
 
 /**
@@ -146,21 +146,22 @@ function resolveMountRefs(m: FieldRec): void {
   m.weapons = (m.weapons || []).map((w: FieldRec) => (w?.vehicleId ? { ...w, vehicleId: ids.get(w.vehicleId) || w.vehicleId, ...(w.mountId ? { mountId: ids.get(w.mountId) || w.mountId } : {}) } : w));
 }
 /**
- * First re-import of a character imported before mounts were read: a mount or a mounted weapon added by hand in the app
- * meanwhile is the file's one (same vehicle, same size / same weapon), not a second one.
+ * First re-import of a character imported before mounts were read (`r5`: the Rigger 5.0 ones only): a mount or a mounted
+ * weapon added by hand in the app meanwhile is the file's one (same vehicle, same size / same weapon), not a second one.
  */
-function adoptMounts(current: FieldRec, theirs: FieldRec): FieldRec {
+function adoptMounts(current: FieldRec, theirs: FieldRec, r5: boolean): FieldRec {
   const out: FieldRec = { ...current, vehicles: [...(current.vehicles || [])], weapons: [...(current.weapons || [])] };
   for (const tv of theirs.vehicles || []) {
     const i = out.vehicles.findIndex((v: FieldRec) => v?.chummerGuid && v.chummerGuid === tv.chummerGuid);
     if (i < 0) continue;
     const mods: FieldRec[] = [...(out.vehicles[i].mods || [])];
-    for (const tm of (tv.mods || []).filter((x: FieldRec) => x.mount)) {
+    const missed = (tv.mods || []).filter((x: FieldRec) => x.mount && !(r5 && MOUNTS[x.mount.size as MountSize].family === 'core'));
+    for (const tm of missed) {
       const k = mods.findIndex((x) => x.mount && !x.chummerGuid && x.mount.size === tm.mount.size);
       if (k >= 0 && !mods.some((x) => x.chummerGuid === tm.chummerGuid)) mods[k] = { ...mods[k], chummerGuid: tm.chummerGuid };
     }
     out.vehicles[i] = { ...out.vehicles[i], mods };
-    for (const tw of (theirs.weapons || []).filter((x: FieldRec) => x.mountId && x.vehicleId === tv.id)) {
+    for (const tw of (theirs.weapons || []).filter((x: FieldRec) => x.vehicleId === tv.id && missed.some((tm: FieldRec) => tm.id === x.mountId))) {
       const k = out.weapons.findIndex((w: FieldRec) => w && !w.chummerGuid && w.vehicleId === out.vehicles[i].id && (w.catalogId ? w.catalogId === tw.catalogId : w.name === tw.name));
       if (k >= 0) out.weapons[k] = { ...out.weapons[k], chummerGuid: tw.chummerGuid };
     }
@@ -176,7 +177,7 @@ export function mergeActor(currentActor: Actor, theirsActor: ParsedActor, baseAc
   // Walked field by field (the field lists above name Actor keys): handled as records below.
   const theirs = withMountRefs(theirsActor as FieldRec);
   const base = baseActor && withMountRefs(baseActor as FieldRec);
-  const current = withMountRefs(currentActor.chummer?.mounts ? (currentActor as FieldRec) : adoptMounts(currentActor as FieldRec, theirsActor as FieldRec));
+  const current = withMountRefs(currentActor.chummer?.mounts === 'all' ? (currentActor as FieldRec) : adoptMounts(currentActor as FieldRec, theirsActor as FieldRec, !!currentActor.chummer?.mounts));
   const hasBase = !!base;
   const m: FieldRec = { ...current };
   for (const k of TEXT_FIELDS) {

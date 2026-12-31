@@ -72,7 +72,7 @@ export function TradeComposer({ game, actor, catalog, lines, priced, onClose, on
       await send('shop/proposeTrade', {
         actorId: actor.id,
         storeId: selectedStoreId() || undefined,
-        give: lines.map(({ name, ...rest }) => rest),
+        give: lines.map(({ name, uid, ...rest }) => rest),
         take: picked.map(([k, qty]) => {
           const [list, itemId] = k.split(':');
           return { list, itemId, qty };

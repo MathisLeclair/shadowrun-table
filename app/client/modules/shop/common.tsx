@@ -235,7 +235,9 @@ function saveCarts() {
 }
 
 export const lineKey = (l: CartLine): string =>
-  [l.ref, l.rating ?? '', l.grade ?? '', l.price ?? '', l.setMatrix ? 1 : '', l.target?.itemId ?? '', l.mount ?? '', l.lifestyleName ?? '', l.choice ?? ''].join('|');
+  [l.ref, l.rating ?? '', l.grade ?? '', l.price ?? '', l.setMatrix ? 1 : '', l.target?.itemId ?? '', l.mount ?? '', l.lifestyleName ?? '', l.choice ?? '', l.uid ?? ''].join('|');
+/** A new CartLine.uid. */
+export const newUid = (): string => Math.random().toString(36).slice(2, 10);
 
 export function getCart(actorId: string | null | undefined): CartLine[] {
   return (actorId && carts[cartKey(actorId)]) || [];

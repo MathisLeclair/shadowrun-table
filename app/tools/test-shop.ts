@@ -760,7 +760,7 @@ try {
     await rejects(give(lynx.id, std.id), /2 of 2 weapon mounts used/, 'the factory mount counts');
     await rejects(give(lynx.id, manual.id), /not drones/, 'no manual operation on a drone');
     const roto = await buyCar('MCT-Nissan Roto-drone (Medium)'); // Body 4, counts as 7 for mounts
-    await give(roto.id, std.id, std.id).then(() => ok(true, 'Roto-Drone: two mounts on Body 4')).catch((e) => ok(false, `Roto-Drone: ${e.message}`));
+    await give(roto.id, std.id, std.id).then(() => ok(true, 'Roto-Drone: two core mounts on Body 4 (it counts as 7)')).catch((e) => ok(false, `Roto-Drone: ${e.message}`));
     const van = await buyCar('GMC Bulldog Step-Van (Van)'); // Body 16
     await rejects(give(van.id, manual.id), /has no weapon mount/, 'manual operation needs a mount');
     await gm.send('actor/update', { actorId: 'pc_jane', patch: { nuyen: 100000 } });

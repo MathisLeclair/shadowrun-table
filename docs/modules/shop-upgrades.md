@@ -27,10 +27,12 @@ Pilot Sensor Seats Armor`; `stats.targetCost: true` flags them.
 - `armormods` (armor.xml `<mods>`, « Custom Liners » kept as « Armor Liners (Rating N) »): `stats { capacity: n |
   formula (Rating, Capacity), armor?, bonus? }`. Armors keep `stats.capacity`.
 - `vehiclemods` (vehicles.xml `<mods>`): `stats { slots: n | formula, ratingVar?: 'Body'|'Seats'|'qty' (max rating from
-  the vehicle), bonus?, requires?/forbids? (same shape as accessories) }`. Vehicles gain `stats.modSlots` (drones: extra
+  the vehicle), bonus?, bonusOff? (off-road Handling / Speed), sets? (stats it replaces: « Pilot becomes N »), multiple?
+  (can be fitted several times), twice? (at most twice the model's stat), maxBody?, excludes?: [ids], requires?/forbids? (same shape as accessories) }`. Vehicles gain `stats.modSlots` (drones: extra
   slots, one pool = Body + modSlots) and `stats.slotBonus { Powertrain|Protection|Weapons|Body|Electromagnetic|Cosmetic:
-  n }` (`<xxxmodslots>`: other vehicles have one pool per category = Body + slotBonus[category], R5). The two core weapon
-  mounts are added to this file (`stats.mount { size }`; Manual Operation: `stats.manualMount`), and the core vehicles sold
+  n }` (`<xxxmodslots>`: other vehicles have one pool per category = Body + slotBonus[category], R5). The weapon
+  mounts are added to this file (`stats.mount { size }`: core, Rigger 5.0 vehicles and drones; Manual Operation:
+  `stats.manualMount`; Ammo Bin: `stats.ammoBin`), and the core vehicles sold
   with mounts have `stats.mounts / weapons / autosofts` ([vehicles.md](vehicles.md#weapon-mounts)).
 - `lifestylequalities` (lifestyles.xml `<qualities>`: SR5 + Run Faster Garage, Workshop, DocWagon, Extra Secure…):
   `cost` (¥/month, may be < 0), `stats { multiplier? (%; baseOnly: Chummer <multiplierbaseonly>, % of the base only),
@@ -67,14 +69,16 @@ accessories; requires/forbids; no duplicate), `upgradeAvail(q, item, targetQuote
 cat, pool) / vehicleSlotsUsed(vehicle, pool) / vehicleModFit` (`vehicle.slots` overrides; drones and vehicles without
 catalog entry: one pool 'all' = Body + modSlots; other vehicles: the mod's category pool `VEHICLE_SLOT_CATEGORIES` =
 Body + slotBonus[category]; « All », « Model-Specific » and drone-attribute categories take no pool → not limited),
-`installMount / mountQuote / manualChoices` (weapon mounts: Body ÷ 3 on top of the pool, several per vehicle),
+`installMount / mountQuote / manualChoices` (weapon mounts: Body ÷ 3 without Rigger 5.0, slots with it, both at
+character creation, several per vehicle), `optionsQuote` (price and availability of a mount's options), `binChoices`,
+`vehicleModStats` (effects stored on the mod),
 `vehicleModEffects`, `upgradeFields(file, entry, parent, { rating, parentCat, parentValue })` (sheet editor),
 `lowersRent(q)`, `MARTIAL_KARMA`, `martialKarma(style, known, n)`. Lifestyle helpers: [lifestyles.md](lifestyles.md#state).
 
 ## Actions
 
 - `shop/buy` / `shop/give` lines accept `target: { itemId }` (weapon / armor / vehicle / lifestyle id) for upgrade
-  catalogs and `mount` (accessories); the lines of one order are checked together (two Barrel accessories refused).
+  catalogs and `mount` (accessories: the mount point; weapon mounts: `mount`, `place`, `gun`, see [garage](garage.md#the-plan)); the lines of one order are checked together (two Barrel accessories refused).
   Prices: catalog formulas with the target's values. Lifestyle option prices and the rent rule:
   [lifestyles.md](lifestyles.md#buying-and-paying). Options that lower the rent (`lowersRent`: category 'Negative',
   negative cost or multiplier) bought by a player ALWAYS wait for the GM (whatever the approval mode; order flag

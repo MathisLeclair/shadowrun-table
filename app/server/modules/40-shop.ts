@@ -11,12 +11,15 @@ import { nuyen, deepClone } from '../../shared/util.ts';
 import {
   SHOP_FILES, FILE_LABELS, GRADES, DEVICE_GEAR, UPGRADE_FILES, quote, targetList, parseAvailString, itemName,
   evalFormula, magicLoss, allowedGrades, fold, accessoryFit, accessoryMoveProblem, MOUNT_LABELS, accessoryEffects, armorCapacity, armorModFit, vehicleVars,
-  vehicleModFit, installMount, mountQuote, vehicleModEffects, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
+  vehicleModFit, installMount, mountQuote, optionsQuote, vehicleModStats, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
   AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge, applyDiscounts,
 } from '../../client/modules/shop/rules.ts';
 import { rollDice, skillPool, derive, SKILL_BY_ID, isMagicSkill } from '../../shared/sr5.ts';
 import { softKind } from '../../shared/skillsofts.ts';
-import { addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
+import { addFactoryMounts, mountCode, mountFrom, mountMisfit, mountTraits, releaseWeapons, vehicleMounts, weaponOnMount } from '../../shared/mounts.ts';
+import { PLACE_ID_RE } from '../../shared/mount-places.ts';
+import { BOOK_NAMES, VEHICLE_BOOKS } from '../../shared/garage.ts';
+import { vehicleBooks } from '../lib/books/vehicle-books.ts';
 import { catalogWeapon } from '../lib/vehicles.ts';
 import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, implantOnlyGear, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems, lacksIncluded } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
@@ -70,8 +73,11 @@ interface CartLine {
   /** Upgrades: weapon / armor / vehicle / lifestyle id. Cyberware / gear: the owned implant it goes into (shared/implants.ts). */
   target?: { itemId?: string };
   targetId?: string;
-  /** Accessories. */
+  /** Accessories: the mount point. Vehicle mods: OrderLine.mount. */
   mount?: string;
+  /** A new weapon mount (OrderLine). */
+  place?: string;
+  gun?: string;
   /** New lifestyle (qty = months paid). */
   lifestyleName?: string;
   label?: string;
@@ -287,6 +293,7 @@ const namesOf = (it: Named): { name: string } & Named => ({ name: String(it.name
 function lineText(l: Omit<Partial<OrderLine>, 'target'> & { target?: Named }): string | BiName | I18nMessage {
   let v: string | BiName | I18nMessage = biName(l);
   if (l.rating) v = { t: tk('{name} (rtg {rating})'), params: { name: v, rating: l.rating } };
+  if (l.traits?.length) v = { t: '{name} ({options})', params: { name: v, options: l.traits.map((x) => ({ t: x })) } };
   if (l.grade && l.grade !== 'standard') v = { t: '{name} [{grade}]', params: { name: v, grade: GRADES[l.grade] ? { t: GRADES[l.grade].label } : l.grade } };
   if ((l.qty ?? 0) > 1) v = { t: '{name} ×{n}', params: { name: v, n: l.qty! } };
   if (l.target?.name) v = { t: tk('{name} → {target}'), params: { name: v, target: biName(l.target) } };
@@ -378,17 +385,30 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   if (/VehicleCost/.test(item.costFormula || '') && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: biName(t.real), item: biName(item) });
   const max = vehicleModMaxRating(item, vars);
   const wanted = raw.rating === undefined || raw.rating === null ? item.rating?.min : Math.min(int(raw.rating, 1), max ?? int(raw.rating, 1));
-  const raw0 = quote(item, { rating: wanted, markup: store.markup, vars });
-  const fit = vehicleModFit(t.target, t.cat, item, raw0.rating, vars, { mount: str(raw.mount, 60) });
+  const mountText = str(raw.mount, 60);
+  const raw0 = optionsQuote(quote(item, { rating: wanted, markup: store.markup, vars }), item, mountText, store.markup);
+  const fit = vehicleModFit(t.target, t.cat, item, raw0.rating, vars, { mount: mountText, r5: vehicleBooks(ctx.state.shop, ctx.table).includes('R5') });
   if (fit.problem) failWith(ctx, fit.problem);
   const q = upgradeAvail(raw0, item, mountQuote(t.target, item, fit) || targetQ);
-  if (item.stats?.mount || item.stats?.manualMount) {
+  if (item.stats?.mount) {
+    const planned = mountFrom(item.stats.mount.size, mountText);
+    installMount(t.target, item, fit, { id: ctx.uid('sim'), code: mountText });
+    const place = str(raw.place, 60);
+    const gun = str(raw.gun, 80);
+    const traits = mountTraits(planned);
+    return {
+      ...out, q, unitCost: q.unitCost, slots: fit.need, ...(mountCode(planned) ? { mount: mountCode(planned) } : {}), ...(traits.length ? { traits } : {}),
+      ...(PLACE_ID_RE.test(place) ? { place } : {}), ...(gun ? { gun } : {}),
+    };
+  }
+  if (item.stats?.manualMount || item.stats?.ammoBin) {
     const mount = fit.mountId; // a mount added by an earlier line of the cart has a planned id: the install picks a real one
     installMount(t.target, item, fit, { id: ctx.uid('sim') });
     return { ...out, q, unitCost: q.unitCost, slots: fit.need, ...(mount ? { mount } : {}) };
   }
-  t.target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
-  return { ...out, q, unitCost: q.unitCost, slots: fit.need, effects: vehicleModEffects(item, q.rating, vars) };
+  const stats = vehicleModStats(item, q.rating, vars);
+  t.target.mods.push({ catalogId: item.id, name: item.name, slots: fit.need, category: item.category || '', ...stats });
+  return { ...out, q, unitCost: q.unitCost, slots: fit.need, ...stats };
 }
 
 // ---------------------------------------------------------------------------
@@ -433,7 +453,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
       ref, catalogId: item.id, file, ...storedNames(item), ...storedCategory(item), qty: 1, rating: p.q.rating,
       unitCost: p.unitCost, availValue: p.q.availValue, legality: p.q.legality, target: p.target,
     };
-    for (const k of ['mount', 'capacity', 'slots', 'effects', 'monthlyDelta', 'monthlyCost', 'lowersRent']) if (p[k] !== undefined) line[k] = p[k];
+    for (const k of ['mount', 'traits', 'place', 'gun', 'capacity', 'slots', 'effects', 'effectsOff', 'sets', 'monthlyDelta', 'monthlyCost', 'lowersRent']) if (p[k] !== undefined) line[k] = p[k];
     if (file !== 'lifestylequalities') line.price = p.q.unitCost; // value of the installed part (resale)
     return line;
   }
@@ -562,6 +582,8 @@ function checkRules(ctx: ActionContext, lines: OrderLine[], shop: ShopStore): vo
   for (const l of lines) {
     if (l.specialId) continue; // fixer deals are GM-curated
     if (shop.categories[l.file!] === false) ctx.fail('{section}: section closed for now', { section: FILE_LABELS[l.file!] ? { t: FILE_LABELS[l.file!] } : l.file! });
+    const book = l.file === 'vehiclemods' ? VEHICLE_BOOKS.find((b) => b === catalogItem(l.catalogId as string)?.source) : undefined;
+    if (book && ctx.state.shop.books?.[book] === false) ctx.fail('{item}: this table does not use {book}', { item: biName(l), book: BOOK_NAMES[book] });
     if (l.availValue! > shop.maxAvail) ctx.fail('{item}: availability {avail} above the limit ({max}) — see the GM', { item: biName(l), avail: l.availValue!, max: shop.maxAvail });
     if (l.legality === 'F' && !shop.allowForbidden) {
       if (isStreet(shop)) ctx.fail('{item} is forbidden: no one will take the risk', { item: biName(l) });
@@ -777,14 +799,13 @@ function installUpgrade(ctx: ActionContext, actor: ShopActor, line: OrderLine, {
     target.mods.push(m);
   } else {
     const vars = vehicleVars(target, cat, baseValue(target) ?? 0);
-    const fit = vehicleModFit(target, cat, item, line.rating, vars, { mount: line.mount });
+    const fit = vehicleModFit(target, cat, item, line.rating, vars, { mount: line.mount, r5: vehicleBooks(ctx.state.shop, ctx.table).includes('R5') });
     if (fit.problem) failWith(ctx, fit.problem);
-    if (installMount(target, item, fit, { id: ctx.uid('mod'), cost: line.price ?? line.unitCost ?? undefined, ...extra })) return [];
+    if (installMount(target, item, fit, { id: ctx.uid('mod'), cost: line.price ?? line.unitCost ?? undefined, code: line.mount, place: line.place, ...extra })) return [];
     const m: Loose = { id: ctx.uid('mod'), catalogId: item.id, name: item.name, slots: fit.need, category: item.category || '', cost: line.price ?? line.unitCost, avail: item.avail || '', ...extra };
     if (item.nameFr) m.nameFr = item.nameFr;
     if (line.rating) m.rating = line.rating;
-    const effects = vehicleModEffects(item, line.rating, vars);
-    if (Object.keys(effects).length) m.effects = effects;
+    Object.assign(m, vehicleModStats(item, line.rating, vars));
     target.mods.push(m);
   }
   return [];
@@ -939,10 +960,23 @@ function applyExpense(ctx: ActionContext, actor: ShopActor, order: ShopOrder): v
   notifyOwners(ctx, actor.id, 'sfx', { id: 'cash' });
 }
 
+/** Put the weapon chosen in the garage on the mount just fitted: one of the runner's, or one bought in the same order. */
+function armMount(actor: ShopActor, line: OrderLine, mountId: string): void {
+  const vehicle = (actor.vehicles || []).find((v: Loose) => v?.id === line.target?.itemId);
+  const mount = vehicleMounts(vehicle).find((m) => m.id === mountId);
+  const free = (actor.weapons || []).filter((w: Loose) => w && !w.vehicleId && !w.augId && !w.factory);
+  const w = free.find((x: Loose) => x.id === line.gun) || free.filter((x: Loose) => x.catalogId === line.gun).at(-1);
+  if (!mount || !w || weaponOnMount(actor.weapons, mountId) || mountMisfit(mount, w)) return; // it can still be mounted from the sheet
+  w.vehicleId = vehicle.id;
+  w.mountId = mountId;
+}
+
 /** Put an order's lines in the actor's inventory (stock of specials, item refs, throwables). No nuyen, no history. */
 function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, free: boolean): Note[] {
   const notes: Note[] = [];
+  const arm: Array<[OrderLine, string]> = [];
   for (const line of order.items) {
+    const mounted = line.gun ? new Set<string>((actor.vehicles || []).flatMap((v: Loose) => vehicleMounts(v as Vehicle).map((m) => m.id))) : null;
     notes.push(...addLine(ctx, actor, line, { paid: free ? undefined : (line.unitCost ?? undefined) })); // buy / give lines are always priced
     if (line.availTest?.delayHours) {
       const p = { item: biName(line), delay: durationText(line.availTest.delayHours) as I18nMessage };
@@ -953,7 +987,10 @@ function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, fr
       const sp = findSpecial(ctx.state.shop, line.specialId)?.sp;
       if (sp && sp.stock !== null && sp.stock !== undefined) sp.stock = Math.max(0, Number(sp.stock) - line.qty);
     }
+    const fitted = mounted && vehicleMounts((actor.vehicles || []).find((v: Loose) => v?.id === line.target?.itemId)).find((m) => !mounted.has(m.id));
+    if (fitted) arm.push([line, fitted.id]);
   }
+  for (const [line, id] of arm) armMount(actor, line, id);
   fillActorRefs(actor); // 📖 source / page of the new items (catalog)
   thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
   completeItemNames(actor);
@@ -1737,6 +1774,10 @@ const mod: ServerModule = {
     if (!Array.isArray(shop.fences)) shop.fences = [];
     if (!Array.isArray(shop.discounts)) shop.discounts = [];
     if (!Array.isArray(shop.trades)) shop.trades = [];
+    const books = shop.books && typeof shop.books === 'object' ? shop.books : {};
+    const chosen = VEHICLE_BOOKS.filter((b) => typeof books[b] === 'boolean').map((b) => [b, books[b]]);
+    if (chosen.length) shop.books = Object.fromEntries(chosen);
+    else delete shop.books;
     // One shop at the top of state.shop (older saves) → the first shop, Cabana.
     if (!Array.isArray(shop.stores)) {
       const first: Loose = { id: SEED_STORE, name: 'Cabana', tagline: tk('Perrine Cabana, fixer — « Tell me what you need, sweetie. »') };
@@ -2480,6 +2521,26 @@ const mod: ServerModule = {
       },
     },
 
+    // GM: { book: 'R5' | 'RG' | 'SS', on: bool | null } — a book the garage uses; null: as the table's rulebook library.
+    'shop/setBook': {
+      role: 'gm',
+      handler(ctx: ActionContext, { book, on }: { book?: unknown; on?: unknown }) {
+        const code = VEHICLE_BOOKS.find((b) => b === book);
+        if (!code) return ctx.fail('Unknown book');
+        if (on !== null && typeof on !== 'boolean') return ctx.fail('Invalid change');
+        const shop = ctx.state.shop;
+        const was = vehicleBooks(shop, ctx.table).includes(code);
+        const books = { ...shop.books };
+        if (on === null) delete books[code];
+        else books[code] = on;
+        if (Object.keys(books).length) shop.books = books;
+        else delete shop.books;
+        const now = vehicleBooks(shop, ctx.table).includes(code);
+        if (now !== was) ctx.log({ kind: 'system', userId: ctx.user.id, author: 'MJ', i18n: { key: now ? tk('Garage: {book} is now used at this table') : tk('Garage: {book} is no longer used at this table'), params: { book: BOOK_NAMES[code] } } });
+        return { book: code, on: now };
+      },
+    },
+
     // GM: a new shop { name } → { id }. It starts with its deals page only (every section off) and no availability test
     // (it has the stock); the GM opens the sections it sells.
     'shop/createStore': {
@@ -2806,6 +2867,10 @@ const mod: ServerModule = {
         bundles: (st.bundles || []).filter((b) => !b.hidden && forMe(b.forActorIds)),
       }));
     delete view.shop.restored;
+    view.shop.booksOn = vehicleBooks(fullState.shop, view.config.table);
+  },
+  gmFilter(view, _user, fullState) {
+    if (view.shop) view.shop.booksOn = vehicleBooks(fullState.shop, view.config.table);
   },
 };
 

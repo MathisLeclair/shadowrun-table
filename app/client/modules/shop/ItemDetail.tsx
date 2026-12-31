@@ -6,13 +6,13 @@ import { toast } from '../../lib/ui-store.ts';
 import { t, tk, attrShort, skillLabel, fmtNumber } from '../../lib/i18n.ts';
 import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
-import { targetsFor, upgradePreview, implantPreview, implantQuote, msgText } from './upgrades.ts';
+import { targetsFor, upgradePreview, implantPreview, implantQuote, mountText, msgText, usesR5 } from './upgrades.ts';
 import { isDeviceGear, needsParent, implantOnlyGear } from '/shared/implants.ts';
 import { softKind } from '/shared/skillsofts.ts';
 import { SoftSkillPicker } from './SoftSkillPicker.tsx';
-import { MOUNT_HOLDS, MOUNT_SIZE_LABELS } from '/shared/mounts.ts';
+import { MOUNTS as WEAPON_MOUNTS, MOUNT_HOLDS, MOUNT_SIZE_LABELS } from '/shared/mounts.ts';
 import { itemLabel } from '../sheet/common.tsx';
-import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
+import { priceEntry, buyStatus, addToCart, newUid, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
 import type { ReactNode } from 'react';
 import type { Actor, GameView, MountSize, ShopStore } from '../../../shared/types.ts';
 import type { CartLine, LooseStats, PriceQuote, ShopCatalog, ShopEntry, ShopItem } from './types.ts';
@@ -124,8 +124,10 @@ export function statRows(file: string, item: ShopItem | null | undefined, stats:
   } else if (file === 'vehiclemods') {
     if (s.mount) {
       push(t('Holds'), t(MOUNT_HOLDS[s.mount.size as MountSize]));
-      push(t('Counts as'), s.mount.size === 'heavy' ? t('2 weapon mounts') : t('1 weapon mount'));
-      push(t('Arc of fire'), t('90°, fired remotely'));
+      if (WEAPON_MOUNTS[s.mount.size as MountSize].family === 'core') {
+        push(t('Counts as'), s.mount.size === 'heavy' ? t('2 weapon mounts') : t('1 weapon mount'));
+        push(t('Arc of fire'), t('90°, fired remotely'));
+      } else push(t('Options'), t('In the Garage tab: hidden, turret, hand-fired…'));
     }
     push(t('Slots'), typeof s.slots === 'number' ? s.slots : t('depends on the vehicle'));
     for (const [k, v] of Object.entries(s.bonus || {})) push(t(VEHICLE_BONUS_LABEL[k] || k), typeof v === 'number' ? signed(v) : v);
@@ -220,7 +222,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const inHost = !!ip?.host && entry.file === 'cyberware'; // subsystem: the host's grade, no Essence
   const single = upgrade || inHost || (!!ip?.host && isDeviceGear(item)) || !!soft; // one skillsoft per skill
   const opts = { rating: rated ? rating : item?.rating?.min, grade: ware ? (inHost ? String(ip!.host!.grade || 'standard') : grade) : undefined, price: item?.costRange ? price : undefined };
-  const pv = upgrade ? upgradePreview(entry, actor, catalog, shop, { targetId, mount: mount ?? undefined, rating: opts.rating }) : null;
+  const pv = upgrade ? upgradePreview(entry, actor, catalog, shop, { targetId, mount: mount ?? undefined, rating: opts.rating, r5: usesR5(game) }) : null;
   const q0: PriceQuote = pv ? { ...pv.q, unitCost: pv.unitCost } : priceEntry(entry, opts, shop);
   const q: PriceQuote = inHost ? implantQuote(q0, entry, ip, catalog) : q0;
   const status = buyStatus(shop, entry, q, isGM);
@@ -257,6 +259,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
     }
     if (upgrade) {
       l.qty = 1;
+      l.uid = newUid();
       l.target = { itemId: targetId };
       if (entry.file === 'accessories' && pv?.mount !== undefined && pv?.mount !== null) l.mount = pv.mount;
       if (pv?.mountId) l.mount = pv.mountId;
@@ -274,7 +277,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
     toast(t('{name} added to the cart', { name: entry.name }), 'success', 2000);
   };
   const strip = (l: CartLine) => {
-    const { name, ...rest } = l;
+    const { name, uid, ...rest } = l;
     return rest;
   };
   const gmSell = async () => {
@@ -429,7 +432,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
         )}
         {upgrade && (pv?.mountChoices?.length || 0) > 1 && (
           <Field label={t('Weapon mount')}>
-            <Select value={pv?.mountId} onChange={setMount} options={(pv?.mountChoices || []).map((m, i) => ({ value: m.id, label: `${i + 1} · ${t(MOUNT_SIZE_LABELS[m.mount.size as MountSize])}` }))} />
+            <Select value={pv?.mountId} onChange={setMount} options={(pv?.mountChoices || []).map((m, i) => ({ value: m.id, label: [i + 1, t(MOUNT_SIZE_LABELS[m.mount.size as MountSize]), mountText(m.mount)].filter(Boolean).join(' · ') }))} />
           </Field>
         )}
         {upgrade && pv?.vehicleMounts && (

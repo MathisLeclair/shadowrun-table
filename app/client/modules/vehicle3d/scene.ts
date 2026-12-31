@@ -12,7 +12,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { readInfo, type VehicleInfo } from './info.ts';
 import { MountView, type ShownMount } from './mount-view.ts';
-import { readParts, readPlaces, type MountPart, type MountPlace } from '../../../shared/mount-places.ts';
+import { readParts, readPlaces, type MountPart, type MountPlace, type Point } from '../../../shared/mount-places.ts';
 import type { VehicleLook } from '../../../shared/types.ts';
 
 /** What the window's buttons show. */
@@ -87,6 +87,8 @@ export class VehicleScene {
   onChange: (s: SceneState) => void = () => {};
   /** The graphics card gave up (driver reset, too many 3D pages). */
   onLost: () => void = () => {};
+  /** After each drawn frame: labels over the picture follow it. */
+  onDraw: () => void = () => {};
 
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly renderer: WebGLRenderer;
@@ -116,6 +118,7 @@ export class VehicleScene {
   private readonly stop = new AbortController();
   private grid: GridHelper | null = null;
   private readonly mid = new Vector3();
+  private readonly half = new Vector3(1, 1, 1);
   private size = 1;
   private cell = 1;
   private goal = 0;
@@ -202,6 +205,7 @@ export class VehicleScene {
     if (box.isEmpty()) box.set(new Vector3(-1, 0, -1), new Vector3(1, 1, 1));
     const size = box.getSize(new Vector3());
     box.getCenter(this.mid);
+    this.half.copy(size).multiplyScalar(0.5);
     const S = (this.size = Math.max(size.x, size.y, size.z, 0.01));
     this.dims = { length: size.z * info.scale, width: size.x * info.scale, height: size.y * info.scale };
     this.stage(box, size, S);
@@ -421,6 +425,17 @@ export class VehicleScene {
     this.dirty = 2;
   }
 
+  /**
+   * Where something is in the picture (0…1 from its left and top), for a label: a weapon mount (its id), a free place for
+   * one, or a point of the model's box (-1…1 from its middle: left, up, forward). Null: not there, or behind the camera.
+   */
+  where(what: string | MountPlace | Point): { x: number; y: number } | null {
+    const v = typeof what === 'string' ? this.mounts?.spot(what)?.at : Array.isArray(what) ? new Vector3(...what).multiply(this.half).add(this.mid) : this.mounts?.at(what);
+    if (!v) return null;
+    v.project(this.cam);
+    return v.z < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2 } : null;
+  }
+
   sit(label: string): void {
     const s = this.info.seats.find((x) => x.label === label);
     if (!s) return;
@@ -566,6 +581,7 @@ export class VehicleScene {
     if (!moved && !looked && !this.dirty) return;
     this.dirty = moved || looked ? 1 : this.dirty - 1;
     this.renderer.render(this.scene, this.cam);
+    this.onDraw();
   };
 
   /** Free everything, graphics memory included. */

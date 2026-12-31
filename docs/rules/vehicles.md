@@ -47,15 +47,27 @@ the vehicle branches of `server/modules/33-attacks.ts`. Feature page: [vehicles]
 
 ## Weapon mounts (SR5 p. 461-462)
 
-- A vehicle or drone takes unaugmented Body ÷ 3 (round down) mounts; a heavy mount counts as two. The Roto-Drone counts as
-  Body + 3 (p. 466). The mounts a model is sold with count too; the Duelist's two sword mounts are on top (p. 466). The
-  Rigger 5.0 slot pool still applies to the ones that are bought.
+- Without Rigger 5.0 at the table ([garage](../modules/garage.md#books)), a vehicle or drone takes unaugmented Body ÷ 3 (round down) mounts; a heavy mount counts as two. The Roto-Drone counts as
+  Body + 3 (p. 466). The mounts a model is sold with count too; the Duelist's two sword mounts are on top (p. 466).
+  With Rigger 5.0 its slots replace that rule (below).
 - Standard (2,500¥, 8F): assault rifle or smaller. Heavy (5,000¥, 14F): any weapon. « Smaller » follows Chummer's category
   lists: sniper rifles, machine guns, cannons, launchers and lasers need a heavy mount. One weapon per mount; melee weapons
   only on a mount made for them, grenades and bows never. Ammunition capacity (250 / 500 rounds) is shown, not counted.
 - Manual operation (+500¥, availability +1): on vehicles only, never drones. Without it the mount is fired remotely (LOG).
 - A melee weapon on a vehicle uses the vehicle's Body as Strength (as Chummer does).
 - Not applied: the 90° arc of fire.
+
+### Rigger 5.0
+
+- Slots (p. 151): a vehicle has one pool per system (Power train, Protection, Weapons, Body, Electromagnetic, Cosmetic) of its
+  Body ± the model's bonus; tires, plates and Stolen Souls parts take none. Factory mounts take no slot.
+- Vehicle mounts (p. 162-163): Light, Standard, Heavy, plus how it is seen, how it turns and how it is fired; ammo bins (p. 159)
+  add 250 rounds for 1 slot. A hand-fired one is **only** fired by hand, by someone aboard.
+- Drones (p. 122-126): everything shares one pool of Mod Points (Body, or the model's), with mounts of their own, six sizes from
+  Mini to Heavy. A stat upgrade is at most twice the model's.
+- What each size holds is the book's list, as in Chummer: a Standard vehicle mount takes no submachine gun.
+- « Sensor / Pilot becomes N » upgrades set the stat (the best of the two); they are not added to it.
+- Left out: the drones' Micro mount (one bullet or dart), the weight of drone armor, the factory mounts of Rigger 5.0 vehicles.
 
 ## Attacks against vehicles (SR5 p. 205)
 

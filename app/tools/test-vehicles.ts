@@ -8,7 +8,7 @@ import {
   vehicleDefensePlan, shiftRange, vehicleSkillId, isDrone, autosoftRating, controlRigBoost, controlRigRating, droneInitiative, NO_CONTROLLER,
   CALLED_SHOT_BY_ID, withBreakdown, vehicleDisabled, swarmVehicle, qualityLines, subtlePilotPenalty, mechanicSkillFor, repairPartsCost, extendedTest, signatureMod, rccRating,
 } from '../shared/vehicles.ts';
-import { CORE_MOUNTS, mountMisfit, vehicleMounts } from '../shared/mounts.ts';
+import { MOUNTS, mountMisfit, vehicleMounts } from '../shared/mounts.ts';
 import fs from 'node:fs';
 import type { ActorLike, Vehicle } from '../shared/types.ts';
 
@@ -327,7 +327,7 @@ try {
     const rifle = await give({ name: 'Test Rifle', kind: 'ranged', skill: 'automatics', category: 'Assault Rifles', damage: '10P', ap: -1, mode: 'SA', ammo: '30(c)' });
     const lmg = await give({ name: 'Test LMG', kind: 'ranged', skill: 'heavy_weapons', category: 'Light Machine Guns', damage: '10P', ap: -1, mode: 'FA', ammo: '100(belt)' });
     await rejects(jane.send('vehicle/mount', { actorId: 'pc_jane', weaponId: rifle, vehicleId: SAAB }), /no weapon mount/);
-    const std = CORE_MOUNTS.standard.id;
+    const std = MOUNTS.standard.id;
     await gm.send('shop/give', { actorId: 'pc_jane', ref: std, target: { itemId: SAAB } });
     await settle();
     const mount = car().mods!.find((m) => m.mount)!;

@@ -114,7 +114,7 @@ export interface ChargenRules {
   vehicleVars?: (vehicle: UpgradeSim, vehicleCat: CatalogItem, vehicleCost?: number) => Record<string, number>;
   vehicleModFit?: (vehicle: UpgradeSim, vehicleCat: CatalogItem, modItem: CatalogItem, rating: number | null | undefined, vars: Record<string, number>, opts?: { mount?: string | null }) => VehicleFitLike;
   vehicleModMaxRating?: (modItem: CatalogItem, vars: Record<string, number>) => number | null;
-  vehicleModEffects?: (modItem: CatalogItem, rating: number | null | undefined, vars: Record<string, number>) => Record<string, number>;
+  vehicleModStats?: (modItem: CatalogItem, rating: number | null | undefined, vars: Record<string, number>) => Pick<VehicleMod, 'effects' | 'effectsOff' | 'sets'>;
   mountQuote?: (vehicle: UpgradeSim, modItem: CatalogItem, fit: VehicleFitLike) => { availValue: number; legality: string } | null;
   installMount?: (vehicle: UpgradeSim, modItem: CatalogItem, fit: VehicleFitLike, opts: { id: string; cost?: number; paid?: number }) => boolean;
   DEVICE_GEAR?: Set<string>;
@@ -1792,8 +1792,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
       const m: VehicleMod = { id: makeId('mod'), catalogId: item.id, name: item.name, slots: fit.need, category: item.category || '', cost: q.unitCost, paid: q.unitCost, avail: item.avail || '' };
       if (item.nameFr) m.nameFr = item.nameFr;
       if (q.rating) m.rating = q.rating;
-      const effects = rules.vehicleModEffects ? rules.vehicleModEffects(item, q.rating, vars) : {};
-      if (Object.keys(effects).length) m.effects = effects as VehicleMod['effects'];
+      Object.assign(m, rules.vehicleModStats?.(item, q.rating, vars));
       (bv.v.mods ||= []).push(m);
       continue;
     }

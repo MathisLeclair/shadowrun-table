@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { uid, deepClone } from '../../shared/util.ts';
 import { normalizeDraft, compute, buildActor, draftHeadline, NUYEN_PARAMS } from '../../shared/chargen.ts';
 import { generateEncounter, ARCHETYPE_BY_ID, METATYPE_CHOICES, GENERATED_FOLDER } from '../../shared/npcgen.ts';
-import { quote, evalFormula, targetList, DEVICE_GEAR, accessoryFit, armorModFit, armorCapacity, upgradeAvail, accessoryEffects, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleModEffects, mountQuote, installMount } from '../../client/modules/shop/rules.ts';
+import { quote, evalFormula, targetList, DEVICE_GEAR, accessoryFit, armorModFit, armorCapacity, upgradeAvail, accessoryEffects, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleModStats, mountQuote, installMount } from '../../client/modules/shop/rules.ts';
 import { normalizeActor } from '../../client/modules/sheet/sheet-data.ts';
 import combat, { sanitizeTemplate } from './30-combat.ts';
 import { formatSource } from '../lib/i18n.ts';
@@ -66,7 +66,7 @@ function loadCatalogs() {
 }
 loadCatalogs();
 
-const RULES = { quote, evalFormula, targetList, DEVICE_GEAR, accessoryFit, armorModFit, armorCapacity, upgradeAvail, accessoryEffects, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleModEffects, mountQuote, installMount };
+const RULES = { quote, evalFormula, targetList, DEVICE_GEAR, accessoryFit, armorModFit, armorCapacity, upgradeAvail, accessoryEffects, vehicleVars, vehicleModFit, vehicleModMaxRating, vehicleModStats, mountQuote, installMount };
 function rulesCtx(state: TableState) {
   return { lookup: (id: string) => BY_ID.get(id) || null, rules: RULES, settings: state.chargen?.settings || {} };
 }

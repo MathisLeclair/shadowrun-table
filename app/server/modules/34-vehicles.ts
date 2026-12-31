@@ -17,7 +17,7 @@ import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interio
 import { recordAction } from '../lib/combat-actions.ts';
 import { chaseVehicleOf, dropChaseLocks, targetOwner, targetTokenFor } from '../lib/chase-targets.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
-import { catalogDrone, catalogVehicle, catalogWeapon, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
+import { catalogDrone, catalogVehicle, catalogWeapon, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleModItem, vehicleOf } from '../lib/vehicles.ts';
 import { appCatalog } from '../lib/chummer/data.ts';
 import {
   CHASE_ACTIONS, CHASE_RANGES, CHASE_RANGE_LABELS, VEHICLE_CONTROLS, AUTOSOFT_KINDS, VEHICLE_SKILLS, chaseActionNeedsShort, controlLimit, controlOf, controlRigRating,
@@ -26,7 +26,8 @@ import {
   NO_CONTROLLER, qualityLines, vehicleDisabled, vehicleSkillId,
   type ChaseActionId, type EwActionId, type PlanLine, type VehicleTestKind, type VehicleTestPlan,
 } from '../../shared/vehicles.ts';
-import { addFactoryMounts, freeMountsFor, mountMisfit, vehicleMounts, weaponOnMount } from '../../shared/mounts.ts';
+import { MOUNTS, addFactoryMounts, freeMountsFor, mountMisfit, vehicleMounts, weaponOnMount } from '../../shared/mounts.ts';
+import { settleModStats } from '../../client/modules/shop/rules.ts';
 import { placeChoices } from '../../shared/mount-places.ts';
 import { attackSenses } from '../../shared/combat.ts';
 import { tokenVision } from '../../shared/vision.ts';
@@ -733,7 +734,13 @@ const mod: ServerModule = {
   init(state: TableState) {
     chaseOf(state);
     riggingOf(state);
-    for (const a of Object.values(state.actors || {})) for (const v of a?.vehicles || []) if (v) settleDrone(v);
+    for (const a of Object.values(state.actors || {})) {
+      for (const v of a?.vehicles || []) {
+        if (!v) continue;
+        settleDrone(v);
+        for (const m of v.mods || []) if (m?.effects && m.catalogId) settleModStats(m, vehicleModItem(m.catalogId));
+      }
+    }
     pruneInteriors(state);
   },
 
@@ -952,6 +959,8 @@ const mod: ServerModule = {
         if (isObj(x.mount)) {
           const m = vehicleMounts(vehicle).find((y) => y.id === str(x.mount.id, 60));
           if (!m) ctx.fail('Weapon mount not found');
+          // (An option of the core mounts; on a Rigger 5.0 one it is chosen with the mount, and takes slots.)
+          if (MOUNTS[m.mount!.size].family !== 'core') ctx.fail('This mount was built that way: fit another one instead');
           m.mount = { ...m.mount!, manual: !!x.mount.manual };
           if (!m.mount.manual) delete m.mount.manual;
         }

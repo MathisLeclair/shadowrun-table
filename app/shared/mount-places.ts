@@ -2,7 +2,7 @@
 // docs/modules/vehicle-packs.md). The pack holds the positions, worked out when it was made: nothing is fitted here. Pure:
 // the server checks a chosen place with the same code the 3D window shows it with. Packs may come from strangers: whatever
 // is malformed is left out.
-import { CORE_MOUNTS } from './mounts.ts';
+import { MOUNTS } from './mounts.ts';
 import type { VehicleMod } from './types.ts';
 
 export type Point = [number, number, number];
@@ -165,13 +165,14 @@ type Mod = Pick<VehicleMod, 'id' | 'mount' | 'included' | 'place'>;
  */
 function partsOf(m: Mod): string[] {
   const { size, manual } = m.mount!;
-  const remote = size === 'heavy' ? ['mount-heavy'] : ['mount-standard', 'mount-compact'];
-  return manual ? [`mount-${size}-manual`, ...remote] : remote;
+  const heavy = !!MOUNTS[size].heavy;
+  const remote = heavy ? ['mount-heavy'] : ['mount-standard', 'mount-compact'];
+  return manual ? [`mount-${heavy ? 'heavy' : 'standard'}-manual`, ...remote] : remote;
 }
 /** How a mount fits on a place: the part, or why not. */
 function fitOn(m: Mod, p: MountPlace, others: Placed[]): { part: string } | { why: string } | { by: MountPlace } {
   // (Too small matters more than taken: freeing the place would not help.)
-  const own = p.own?.mounts === CORE_MOUNTS[m.mount!.size].units;
+  const own = p.own?.mounts === MOUNTS[m.mount!.size].units;
   if (others.some((o) => o.place === p) && (own || partsOf(m).some((x) => p.fits[x]))) return { by: p };
   if (own) return { part: OWN_PART };
   let why = '';

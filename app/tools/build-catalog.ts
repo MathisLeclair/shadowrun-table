@@ -17,7 +17,8 @@ import { effectOverride, EFFECT_OVERRIDES } from './lib/effect-overrides.ts';
 import { qualityTags, QUALITY_TAGS } from './lib/quality-tags.ts';
 import { CONDITIONS, conditionToggle } from '../shared/modifiers.ts';
 import { stripContext } from '../client/i18n/format.ts';
-import type { CatalogItem, Effect, Formula } from '../shared/types.ts';
+import { AMMO_BIN, MOUNTS, MOUNT_SIZES } from '../shared/mounts.ts';
+import type { CatalogItem, Effect, Formula, Legality } from '../shared/types.ts';
 
 /** A fast-xml-parser node of Chummer data: dynamic shape (attributes '@x', text '#text'). */
 type XmlNode = any;
@@ -212,11 +213,15 @@ function parseAvail(raw: XmlNode, rating: Rating | undefined): Pick<BuiltItem, '
   const relative = s.startsWith('+');
   if (relative) s = s.slice(1).trim();
   let legality: '' | 'R' | 'F' = '';
+  let legalities: { legalities?: Legality[] } = {};
   const fixed = s.match(/^FixedValues\((.*)\)$/i);
   if (fixed) {
     const parts = fixed[1].split(',').map((x) => x.trim());
     if (parts.some((x) => /F$/i.test(x))) legality = 'F';
     else if (parts.some((x) => /R$/i.test(x))) legality = 'R';
+    // An anti-theft system is legal at rating 1-2, restricted at 3, forbidden at 4.
+    const each = parts.map((x) => (/[RF]$/i.exec(x)?.[0].toUpperCase() || '') as Legality);
+    if (currentFile === 'vehiclemods' && each.some((x) => x !== legality)) legalities = { legalities: each };
     s = `FixedValues(${parts.map((x) => x.replace(/[RF]$/i, '')).join(',')})`;
   } else {
     const m = s.match(/^(.*?)\s*([RF])$/);
@@ -235,7 +240,8 @@ function parseAvail(raw: XmlNode, rating: Rating | undefined): Pick<BuiltItem, '
   }
   if (!formulaOk(s, rating) || (!rating && /Rating/.test(s))) return null;
   const v = Math.round(evalSample(s, rating));
-  return { avail: `${sign}${v}${legality}`, availValue: v, legality, availFormula: s, ...rel };
+  const at1 = legalities.legalities ? legalities.legalities[0] : legality;
+  return { avail: `${sign}${v}${at1}`, availValue: v, legality: at1, availFormula: s, ...legalities, ...rel };
 }
 
 function parseEssence(raw: XmlNode, rating: Rating | undefined): Formula | undefined {
@@ -715,7 +721,7 @@ const VEHICLE_SLOT_FIELDS: Array<[string, string]> = [
 /**
  * Weapon mounts a core-book model is sold with (SR5 pp. 464-466): the two core sizes, « hand-fired » for a manual control,
  * `only` = the one weapon it takes (Ares Duelist), with the weapons and Targeting autosofts delivered on them.
- * Mounts of other books use the Rigger 5.0 options, which the app does not have yet.
+ * The models of other books are sold with Rigger 5.0 mounts (shared/mounts.ts), not read here yet.
  */
 function factoryMounts(v: XmlNode, weaponIds: Map<string, string>): { mounts?: object[]; weapons?: object[]; autosofts?: object[] } {
   const mounts = arr(v.weaponmounts?.weaponmount).map((m) => lean({
@@ -744,7 +750,7 @@ function buildVehicles(): BuiltItem[] {
       handling: n(v.handling), speed: n(v.speed), accel: n(v.accel), body: n(v.body), armor: n(v.armor),
       pilot: n(v.pilot), sensor: n(v.sensor), seats: n(v.seats),
       drone: /^Drones/.test(it.category) || undefined,
-      modSlots: num(txt(v.modslots)) || undefined, // drones: extra modification slots (R5), on top of Body
+      modSlots: num(txt(v.modslots)), // drones: Mod Points instead of Body (R5 p. 122); 0 = none left
       // Other vehicles (R5): one slot pool per mod category = Body + <xxxmodslots> (Krime Euskaldunak Tankette: −7).
       slotBonus: lean(Object.fromEntries(VEHICLE_SLOT_FIELDS.map(([k, c]) => [c, num(txt(v[k])) || undefined]))),
       ...(it.source === 'SR5' ? factoryMounts(v, weaponIds) : {}),
@@ -755,15 +761,20 @@ function buildVehicles(): BuiltItem[] {
 }
 
 // ---------------------------------------------------------------------------
-// Vehicle modifications (installed on a vehicle: vehicle.mods, uses slots — R5: Body + modSlots)
+// Vehicle modifications (installed on a vehicle: vehicle.mods, uses slots, R5)
 // ---------------------------------------------------------------------------
 const VEHICLE_BONUS: Record<string, string> = { handling: 'handling', speed: 'speed', accel: 'accel', armor: 'armor', body: 'body', sensor: 'sensor', pilot: 'pilot', seats: 'seats' };
+/** Chummer's tags of the off-road values (<handling>-1</handling> <offroadhandling>+1</offroadhandling>). */
+const OFFROAD_BONUS: Record<string, string> = { offroadhandling: 'handling', offroadspeed: 'speed' };
 const RATING_VARS: Record<string, string> = { qty: 'qty', body: 'Body', seats: 'Seats' };
-
-const CORE_MOUNTS: Record<string, { size: string; name: string; nameFr: string }> = {
-  'Standard [SR5]': { size: 'standard', name: 'Weapon Mount (Standard)', nameFr: "Monture d'arme (standard)" },
-  'Heavy [SR5]': { size: 'heavy', name: 'Weapon Mount (Heavy)', nameFr: "Monture d'arme (lourde)" },
+/** Printed values Chummer has wrong (Life Support, R5 p. 164 and table p. 169: rating 2 takes 4 slots, availability 12). */
+const MOD_FIXES: Record<string, { slots?: string; avail?: string }> = {
+  'Life Support': { slots: 'FixedValues(2,4)', avail: 'FixedValues(8,12)' },
 };
+/** Mods that cannot be on the same vehicle (R5 p. 159 armor, p. 152-153 tires). */
+const EXCLUSIVE: string[][] = [['Armor (Standard)', 'Armor (Concealed)'], ['Racing Tires', 'Off-Road Tires']];
+/** Mods a vehicle can have several of (R5 p. 125, 160, 165; SS p. 177). */
+const MULTIPLE = /^(Gun Port|(Standard|Landing) Drone Rack \(|Smuggling Compartment (Shielding|\()|Special Equipment|Mechanical Arm|(Synthetic |Primitive )?Drone (Arm|Leg)$)/;
 
 function buildVehicleMods(): BuiltItem[] {
   const x = readXml(path.join(CHUMMER, 'vehicles.xml'));
@@ -773,9 +784,10 @@ function buildVehicleMods(): BuiltItem[] {
     const rRaw = txt(m.rating);
     const ratingVar = RATING_VARS[rRaw.toLowerCase()];
     const max = ratingVar ? (ratingVar === 'qty' ? 99 : 30) : num(rRaw) || 0;
-    const it = base('vehiclemods', m, { ratingRaw: String(max), minRaw: txt(m.minrating) || '1', frFile: 'vehicles' });
+    const fix = MOD_FIXES[txt(m.name)] || {};
+    const it = base('vehiclemods', m, { ratingRaw: String(max), minRaw: txt(m.minrating) || '1', frFile: 'vehicles', availRaw: fix.avail });
     if (!it) continue;
-    const slotsRaw = normFormula(txt(m.slots) || '0');
+    const slotsRaw = normFormula(fix.slots || txt(m.slots) || '0');
     let slots: Formula;
     if (isNum(slotsRaw)) slots = Number(slotsRaw);
     else if (formulaOk(slotsRaw, it.rating)) slots = slotsRaw;
@@ -783,16 +795,36 @@ function buildVehicleMods(): BuiltItem[] {
       drop('vehiclemods', 'slots formula', m);
       continue;
     }
+    // « +1 » and « -1 » add to the stat; a bare value (« Rating ») replaces it.
     const bonus: Record<string, Formula> = {};
+    const bonusOff: Record<string, Formula> = {};
+    const sets: Record<string, Formula> = {};
     for (const [k, v] of Object.entries(m.bonus || {})) {
-      if (!VEHICLE_BONUS[k]) continue;
-      const s = normFormula(txt(v)).replace(/^\+/, '');
-      if (s) bonus[VEHICLE_BONUS[k]] = isNum(s) ? Number(s) : s;
+      const key = VEHICLE_BONUS[k];
+      const off = OFFROAD_BONUS[k];
+      const raw = txt(v);
+      const s = normFormula(raw).replace(/^\+/, '');
+      if (!s || (!key && !off)) continue;
+      const f: Formula = isNum(s) ? Number(s) : s;
+      if (!/^[+-]/.test(raw)) {
+        if (key) sets[key] = f;
+      } else if (key) bonus[key] = f;
+      else bonusOff[off] = f;
     }
+    for (const [k, f] of Object.entries(bonusOff)) if (bonus[k] === f) delete bonusOff[k];
+    const needs = m.required?.vehicledetails;
+    const op = (n: XmlNode) => (n && typeof n === 'object' ? n['@operation'] : undefined);
     it.stats = {
       slots,
-      ratingVar,
+      ratingVar: /^Special Armor Modification/.test(it.name) ? 'ArmorNow' : ratingVar, // R5 p. 159: up to the vehicle's armor
       bonus,
+      bonusOff,
+      sets,
+      maxBody: op(needs?.body) === 'lessthanequals' ? num(txt(needs.body)) : undefined,
+      needsSeats: op(needs?.seats) === 'greaterthanequals' || undefined,
+      multiple: MULTIPLE.test(it.name) || undefined,
+      // Attribute of a drone (« Handling (Drone) »): at most twice the model's (R5 p. 123).
+      twice: /^(Handling|Speed|Acceleration|Armor|Sensor)$/.test(it.category) && it.rating ? Object.keys(sets)[0] : undefined,
       requires: detailsOf(m.required?.vehicledetails, 'required'),
       forbids: detailsOf(m.forbidden?.vehicledetails, 'forbidden'),
       targetCost: usesTargetVars(it.costFormula) || usesTargetVars(it.availFormula) || usesTargetVars(slots) || undefined,
@@ -800,14 +832,22 @@ function buildVehicleMods(): BuiltItem[] {
     if (it.source === 'SR5' && it.name === 'Manual Operation') it.stats.manualMount = true; // hand-fires one mount (shared/mounts.ts)
     out.push(it);
   }
-  // Core weapon mounts (SR5 p. 461): the « [SR5] » sizes of Chummer's composite mounts. The Rigger 5.0 ones are left out.
-  for (const m of arr(x.weaponmounts?.weaponmount)) {
-    const known = CORE_MOUNTS[txt(m.name)];
-    if (!known || txt(m.category) !== 'Size') continue;
-    const it = base('vehiclemods', m, { ratingRaw: '0', minRaw: '1', frFile: 'vehicles' });
-    if (!it) continue;
-    out.push({ ...it, name: known.name, nameFr: known.nameFr, category: 'Weapons', categoryFr: out.find((o) => o.category === 'Weapons')?.categoryFr, stats: { slots: num(txt(m.slots)) || 0, mount: { size: known.size } } });
+  for (const group of EXCLUSIVE) {
+    const mods = group.map((n) => out.find((o) => o.name === n)!);
+    for (const it of mods) it.stats!.excludes = mods.filter((o) => o !== it).map((o) => o.id);
   }
+  // Weapon mounts: the sizes of Chummer's composite mounts (SR5 p. 461, R5 p. 124 and 163). Their options are not items:
+  // they are in shared/mounts.ts, chosen with the mount.
+  const categoryFr = out.find((o) => o.category === 'Weapons')?.categoryFr;
+  const nodes = new Map(arr(x.weaponmounts?.weaponmount).map((m) => [txt(m.id), m]));
+  for (const size of MOUNT_SIZES) {
+    const known = MOUNTS[size];
+    const it = base('vehiclemods', nodes.get(known.id), { ratingRaw: '0', minRaw: '1', frFile: 'vehicles' });
+    if (!it || it.cost !== known.cost || it.avail !== `${known.avail}${known.legality}` || num(txt(nodes.get(known.id).slots)) !== known.slots) throw new Error(`shared/mounts.ts and Chummer differ on ${known.name}`);
+    out.push({ ...it, name: known.name, nameFr: known.nameFr, category: 'Weapons', categoryFr, stats: { slots: known.slots, mount: { size } } });
+  }
+  const bin = base('vehiclemods', arr(x.weaponmountmods?.mod).find((m) => txt(m.id) === AMMO_BIN.id), { ratingRaw: '0', minRaw: '1', frFile: 'vehicles' });
+  if (bin) out.push({ ...bin, category: 'Weapons', categoryFr, stats: { slots: AMMO_BIN.slots, ammoBin: true, multiple: true } });
   currentVars = [];
   return out;
 }
@@ -1248,7 +1288,7 @@ for (const [k, list] of Object.entries(byReason).sort()) {
   const shown = /source 2050/.test(k) ? `${list.length} items (Shadowrun 2050 conversions, never sold)` : list.slice(0, 40).join(', ') + (list.length > 40 ? `, … (+${list.length - 40})` : '');
   lines.push(`- **${k}** (${list.length}): ${shown}`);
 }
-lines.push('', 'Not imported on purpose: Rigger 5.0 weapon mounts (vehicles.xml <weaponmounts>, composite size/visibility/flexibility/control options; the core ones are in vehiclemods) and drug components.', '');
+lines.push('', 'Not imported on purpose: the options of the Rigger 5.0 weapon mounts (vehicles.xml <weaponmounts>: visibility, flexibility, control; they are in shared/mounts.ts, the sizes are in vehiclemods), the « Micro » drone mount (it holds one bullet or dart) and drug components.', '');
 fs.writeFileSync(path.join(OUT, 'coverage.md'), lines.join('\n'));
 console.log(`\nCoverage report: ${path.relative(ROOT, path.join(OUT, 'coverage.md'))}`);
 

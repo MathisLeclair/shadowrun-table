@@ -776,7 +776,7 @@ export function exportChum5(actor: Actor, { now = Date.now(), mugshots = null }:
   // The base parse writes its texts (notes, headings) in the language of the import, so only real edits differ.
   const importLang = actor.chummer?.lang || 'fr';
   let ids = 0;
-  const baseOpts = { keepXml: false, makeId: () => `base${ids++}`, lang: importLang, mounts: !stored || !!actor.chummer?.mounts };
+  const baseOpts = { keepXml: false, makeId: () => `base${ids++}`, lang: importLang, mounts: !stored || (actor.chummer?.mounts === true ? 'core' as const : !!actor.chummer?.mounts) };
   let doc: XmlDocument;
   let base: ParsedActor;
   let mode: 'patch' | 'generate';

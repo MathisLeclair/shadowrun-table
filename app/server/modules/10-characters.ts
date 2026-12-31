@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MOUNT_SIZES, addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
+import { addFactoryMounts, cleanMount, releaseWeapons } from '../../shared/mounts.ts';
 import { PLACE_ID_RE } from '../../shared/mount-places.ts';
 import { catalogVehicle, catalogWeapon } from '../lib/vehicles.ts';
 import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey, strDamageFormula, isMagicSkill } from '../../shared/sr5.ts';
@@ -397,14 +397,21 @@ function sanitizeSub(ctx: ActionContext, sub: string, x: unknown, partial = fals
     if (typeof x.place === 'string' && PLACE_ID_RE.test(x.place)) out.place = x.place; // of a weapon mount, on the 3D model
     if (has('mount')) {
       // Weapon mount of a vehicle (shared/mounts.ts).
-      const m = isObj(x.mount) && MOUNT_SIZES.includes(x.mount.size) ? x.mount : null;
-      out.mount = m ? { size: m.size, ...(m.manual ? { manual: true } : {}), ...(m.only ? { only: str(m.only, 60) } : {}) } : null;
+      out.mount = cleanMount(x.mount);
     }
     if (has('effects')) {
       // Armor mods: { armor }; vehicle mods: { handling, speed, accel, armor, body, sensor, pilot, seats } (evaluated at the rating).
       const e = isObj(x.effects) ? x.effects : {};
       out.effects = {};
       for (const k of VEHICLE_MOD_EFFECTS) if (Number(e[k])) out.effects[k] = realNum(e[k], -50, 50);
+    }
+    // Vehicle mods: the off-road values where they differ, and the stats they replace (0 counts: an immobile drone).
+    for (const [f, keys] of [['effectsOff', ['handling', 'speed']], ['sets', VEHICLE_MOD_EFFECTS]] as const) {
+      if (!has(f)) continue;
+      const e = isObj(x[f]) ? x[f] : {};
+      out[f] = {};
+      for (const k of keys) if (e[k] !== undefined && e[k] !== null && e[k] !== '' && Number.isFinite(Number(e[k]))) out[f][k] = realNum(e[k], -50, 50);
+      if (!Object.keys(out[f]).length) out[f] = null;
     }
     if (has('bonus')) {
       // Armor mods: { fire|cold|electricity|acid|falling|toxin|pathogen|radiation: n }.

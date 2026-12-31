@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { XMLValidator, XMLParser } from 'fast-xml-parser';
 import { startServer, login, client, settle } from './test-client.ts';
 import type { TestClient } from './test-client.ts';
-import type { Accessory, Actor, Gear, I18nParams, Lifestyle, Weapon } from '../shared/types.ts';
+import type { Accessory, Actor, Gear, I18nParams, Lifestyle, VehicleMount, Weapon } from '../shared/types.ts';
 import { parseXml, serializeXml, el } from '../server/lib/chummer/xml.ts';
 import { parseChum5 } from '../server/lib/chummer/parse.ts';
 import type { ParsedActor } from '../server/lib/chummer/parse.ts';
@@ -15,6 +15,7 @@ import { exportChum5 } from '../server/lib/chummer/export.ts';
 import { mergeActor, diffActors } from '../server/lib/chummer/merge.ts';
 import type { ActorDiff, DiffScalar } from '../server/lib/chummer/merge.ts';
 import { newMount, releaseWeapons, vehicleMounts } from '../shared/mounts.ts';
+import { missedMounts } from '../server/lib/chummer/mounts.ts';
 import { t as tr, dictionary } from '../server/lib/i18n.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -514,6 +515,52 @@ console.log('Weapon mounts (SR5 p. 461)');
     assert.equal(guns[0].mountId, m.vehicles[0].mods![0].id);
     assert.equal(vehicleMounts(m.vehicles[0]).length, 2);
     assert.ok(m.chummer!.mounts);
+  });
+  // Rigger 5.0: options, ammo bins, drones.
+  const R5_MOUNTS: VehicleMount[] = [
+    { size: 'r5-heavy', hide: 'concealed', turn: 'turret' }, { size: 'r5-standard', hide: 'internal', turn: 'flexible', manual: true, armored: true, bins: 2 }, { size: 'r5-light' },
+  ];
+  const madeR5 = () => {
+    const a = made();
+    a.vehicles[0].mods = R5_MOUNTS.map((m, i) => newMount(`m${i + 1}`, m));
+    a.vehicles.push({ id: 'd1', name: 'MCT-Nissan Roto-Drone', drone: true, handling: 4, speed: 4, accel: 2, body: 4, armor: 4, pilot: 3, sensor: 3, mods: [newMount('dm1', { size: 'drone-large', hide: 'popout', ammo: 'belt' })] } as unknown as Actor['vehicles'][number]);
+    return a;
+  };
+  await test('Rigger 5.0 mounts: options, ammo bins and drone mounts go out and come back', () => {
+    const a = madeR5();
+    const xml = sync(a);
+    wellFormed(xml);
+    a.chummer!.mounts = 'all';
+    const b = parseChum5(xml, { lang: 'en' }).actor as Actor;
+    const [v, d] = b.vehicles.slice(-2);
+    assert.deepEqual(vehicleMounts(v).map((m) => m.mount), R5_MOUNTS);
+    assert.deepEqual(vehicleMounts(v).map((m) => [m.slots, m.cost]), [[10, 13000], [9, 1500 + 1500 + 2000 + 1500 + 400], [1, 750]]);
+    assert.deepEqual(vehicleMounts(d).map((m) => m.mount), [{ size: 'drone-large', hide: 'popout', ammo: 'belt' }]);
+    assert.equal(b.weapons.find((w) => w.name === 'FN HAR')!.mountId, vehicleMounts(v)[0].id);
+    assert.equal(b.chummer!.mounts, 'all');
+    assert.equal(exportChum5(a).xml, xml, 'nothing changed: same file');
+    // An option changed in the app.
+    a.vehicles[0].mods![1].mount = { size: 'r5-standard', bins: 1 };
+    const again = parseChum5(sync(a), { lang: 'en' }).actor as Actor;
+    assert.deepEqual(vehicleMounts(again.vehicles.at(-2)).map((m) => m.mount), [R5_MOUNTS[0], { size: 'r5-standard', bins: 1 }, R5_MOUNTS[2]]);
+  });
+  await test('a character imported when only core mounts were read: the export keeps the others, the re-import adds them once', () => {
+    const a = madeR5();
+    a.vehicles[0].mods!.push(newMount('core', { size: 'standard' }));
+    const xml = sync(a);
+    assert.ok(missedMounts(xml));
+    const old = { ...(parseChum5(xml, { lang: 'en', mounts: 'core' }).actor as Actor), id: 'pc_old' } as Actor;
+    assert.equal(old.chummer!.mounts, true);
+    assert.deepEqual(old.vehicles.map((v) => vehicleMounts(v).length), [1, 0]);
+    assert.equal(exportChum5(old).xml, xml);
+    let n = 0;
+    const base = parseChum5(xml, { keepXml: false, lang: 'en', mounts: 'core', makeId: () => `base${n++}` }).actor;
+    const m = mergeActor(old, parseChum5(xml, { lang: 'en' }).actor, base);
+    assert.deepEqual(m.vehicles.map((v) => vehicleMounts(v).length), [4, 1]);
+    assert.equal(m.weapons.filter((w) => w.name === 'FN HAR').length, 1);
+    assert.equal(m.weapons.find((w) => w.name === 'FN HAR')!.mountId, vehicleMounts(m.vehicles[0]).find((x) => x.mount!.size === 'r5-heavy')!.id);
+    const m2 = mergeActor(m, parseChum5(xml, { lang: 'en' }).actor, parseChum5(xml, { keepXml: false, lang: 'en', makeId: () => `base${n++}` }).actor);
+    assert.deepEqual(m2.vehicles.map((v) => vehicleMounts(v).length), [4, 1], 'once');
   });
 }
 

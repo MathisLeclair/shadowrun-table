@@ -146,6 +146,14 @@ export class MountView {
     return { at: o.getWorldPosition(new Vector3()), dir: s.dir, size: s.size / this.host.scale };
   }
 
+  /** Where a free place is (the model's units, while its moving parts are at rest). */
+  at(place: MountPlace): Vector3 | null {
+    const pos = Object.values(place.fits)[0]?.pos;
+    if (!pos) return null;
+    const v = new Vector3(...pos).divideScalar(this.host.scale);
+    return place.dir === 'down' ? new Vector3(-v.x, -v.y, v.z) : v; // (see build: hung upside down)
+  }
+
   /** The window closes: nothing still on its way is added. */
   dispose(): void {
     this.job++;

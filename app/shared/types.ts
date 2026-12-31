@@ -582,8 +582,29 @@ export interface ArmorMod extends ItemBase {
 export type VehicleStatKey = 'handling' | 'speed' | 'accel' | 'armor' | 'body' | 'sensor' | 'pilot' | 'seats';
 
 /** Vehicle modification (vehicles[].mods). */
-/** Core weapon mount sizes (SR5 p. 461). */
-export type MountSize = 'standard' | 'heavy';
+/** Weapon mount sizes: core (SR5 p. 461), Rigger 5.0 vehicles (p. 163), Rigger 5.0 drones (p. 124). */
+export type MountSize =
+  | 'standard' | 'heavy'
+  | 'r5-light' | 'r5-standard' | 'r5-heavy'
+  | 'drone-mini' | 'drone-small' | 'drone-standard' | 'drone-large' | 'drone-huge' | 'drone-heavy';
+/** A weapon mount (shared/mounts.ts). The options left out are the plain ones: in plain sight, fixed, fired remotely. */
+export interface VehicleMount {
+  size: MountSize;
+  /** Can be fired by hand (core), or is only fired by hand (Rigger 5.0). */
+  manual?: boolean;
+  /** Its gunner is behind armor plates (Rigger 5.0). */
+  armored?: boolean;
+  /** The one weapon a model's special mount holds. */
+  only?: string;
+  /** Hidden until used: Rigger 5.0 vehicles « internal » / « concealed », drones « panel » / « popout ». */
+  hide?: 'internal' | 'concealed' | 'panel' | 'popout';
+  /** Rigger 5.0: how far it turns (left out: fixed). */
+  turn?: 'flexible' | 'turret';
+  /** Drones: second ammunition bin, belt feed. */
+  ammo?: 'bin' | 'belt';
+  /** Ammo bins added to it, 250 rounds each (Rigger 5.0 p. 159). */
+  bins?: number;
+}
 
 export interface VehicleMod extends ItemBase {
   rating?: number | null;
@@ -593,10 +614,13 @@ export interface VehicleMod extends ItemBase {
   cost: number;
   avail: string;
   included?: boolean;
-  /** Evaluated at the rating; never applied to the stored vehicle stats. */
+  /** Added to the vehicle's stats. Evaluated at the rating; never applied to the stored ones. */
   effects?: Partial<Record<VehicleStatKey, number>>;
-  /** A weapon mount (shared/mounts.ts). `manual`: can be fired by hand; `only`: the one weapon a model's special mount holds. */
-  mount?: { size: MountSize; manual?: boolean; only?: string };
+  /** Added off road instead of `effects` (racing tires +1 on road, −1 off road). */
+  effectsOff?: Partial<Record<'handling' | 'speed', number>>;
+  /** Replaces the stat instead of adding to it (Pilot and Sensor enhancement, Rigger 5.0 p. 167-168). */
+  sets?: Partial<Record<VehicleStatKey, number>>;
+  mount?: VehicleMount;
   /** Where its owner put it on the 3D model: a place of the vehicle pack (shared/mount-places.ts). Unset = the first free one. */
   place?: string;
   paid?: number | null;
@@ -1375,8 +1399,8 @@ export interface ChummerLink {
   lang?: Lang;
   /** Gear with contents is a bag container (imports since 2026-11-28; older ones are migrated once at boot). */
   bags?: boolean;
-  /** Imported with its core weapon mounts and the weapons on them; absent on older imports, whose file keeps them untouched. */
-  mounts?: boolean;
+  /** Weapon mounts the import read, with the weapons on them: 'all'; true: the core ones only (before 2027-01). Absent on older imports. What was not read stays in the file untouched. */
+  mounts?: true | 'all';
   /** Upload URLs of the portraits. */
   mugshots?: string[];
 }
@@ -2321,10 +2345,17 @@ export interface OrderLine {
   variablePrice?: boolean;
   /** Upgrade target (weapon / armor / vehicle / lifestyle). */
   target?: { list: string; itemId: string; name: string; nameEn?: string; nameFr?: string };
-  mount?: MountPoint;
+  /** Accessory: its mount point. Vehicle mod: the options of a new weapon mount (shared/mounts.ts mountCode), or the id of the mount it goes on. */
+  mount?: MountPoint | (string & {});
+  /** A new weapon mount: what sets it apart (UI keys), its place on the 3D model, and the weapon to put on it: an owned one (its id) or a bought one (its catalog id). */
+  traits?: string[];
+  place?: string;
+  gun?: string;
   capacity?: number;
   slots?: number;
   effects?: Partial<Record<VehicleStatKey, number>>;
+  effectsOff?: Partial<Record<'handling' | 'speed', number>>;
+  sets?: Partial<Record<VehicleStatKey, number>>;
   /** Lifestyle options: rent change. */
   monthlyDelta?: number;
   monthlyCost?: number;
@@ -2711,7 +2742,14 @@ export interface ShopState {
   discounts: ShopDiscount[];
   /** GM trade offers (players see their own runners' ones). */
   trades: ShopTrade[];
+  /** Vehicle books switched by the GM (shared/garage.ts); a book left out follows the table's rulebook library. */
+  books?: Partial<Record<VehicleBook, boolean>>;
+  /** Views only: the vehicle books that are on. */
+  booksOn?: VehicleBook[];
 }
+
+/** Books the garage can use besides the core rules: Rigger 5.0, Run & Gun, Stolen Souls. */
+export type VehicleBook = 'R5' | 'RG' | 'SS';
 
 // =====================================================================================================================
 // Training — owner: 50-training.js, rules shared/advancement.js
@@ -4210,7 +4248,7 @@ export interface VehicleStats {
   /** Other vehicles: extra slots per category pool. */
   slotBonus?: Partial<Record<'Powertrain' | 'Protection' | 'Weapons' | 'Body' | 'Electromagnetic' | 'Cosmetic', number>>;
   /** What a core-book model is sold with: weapon mounts, the weapons on them, their autosofts (shared/mounts.ts). */
-  mounts?: Array<{ size: MountSize; manual?: boolean; only?: string }>;
+  mounts?: VehicleMount[];
   weapons?: Array<{ id: string; name: string }>;
   autosofts?: Array<Omit<Autosoft, 'id'>>;
 }
@@ -4286,14 +4324,29 @@ export interface ArmorModStats {
 export interface VehicleModStats {
   slots: Formula;
   /** Max rating from the vehicle. */
-  ratingVar?: 'Body' | 'Seats' | 'qty';
+  ratingVar?: 'Body' | 'Seats' | 'ArmorNow' | 'qty';
+  /** Added to the stat (off road: `bonusOff` where it differs). */
   bonus?: Partial<Record<VehicleStatKey, Formula>>;
+  bonusOff?: Partial<Record<'handling' | 'speed', Formula>>;
+  /** Replaces the stat. */
+  sets?: Partial<Record<VehicleStatKey, Formula>>;
   requires?: CatalogFitRule;
   forbids?: CatalogFitRule;
+  /** Only on vehicles of this Body or less. */
+  maxBody?: number;
+  /** Only on vehicles with seats. */
+  needsSeats?: boolean;
+  /** Ids of the mods it cannot be combined with (bolted-on and concealed armor). */
+  excludes?: string[];
+  /** Can be fitted more than once. */
+  multiple?: boolean;
+  /** Drone upgrade: at most twice this stat of the model (Rigger 5.0 p. 123). */
+  twice?: VehicleStatKey;
   targetCost?: boolean;
-  /** A weapon mount (SR5 p. 461), or the manual operation of one. */
+  /** A weapon mount (SR5 p. 461, Rigger 5.0 p. 124 and 163), the manual operation of one, or an ammo bin for one. */
   mount?: { size: MountSize };
   manualMount?: boolean;
+  ammoBin?: boolean;
 }
 
 export interface LifestyleQualityStats {
@@ -4365,6 +4418,8 @@ export interface CatalogItem<S = CatalogStats> {
   costFormula?: string;
   /** Variable cost range [min, max]. */
   costRange?: [number, number];
+  /** Legality of each rating, where it changes with it (vehicle mods). */
+  legalities?: Legality[];
   /** '8R' (upgrade catalogs: '+2R' when availRelative). */
   avail?: string;
   availValue?: number;

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T12:54:47.658Z",
+ "generated": "2026-12-31T15:31:10.663Z",
  "source": "Chummer5.226.0",
  "files": [
   {
@@ -833,7 +833,7 @@
   {
    "name": "vehicles",
    "count": 346,
-   "bytes": 110870,
+   "bytes": 111325,
    "categories": [
     {
      "name": "Bikes",
@@ -934,8 +934,8 @@
   },
   {
    "name": "vehiclemods",
-   "count": 173,
-   "bytes": 52627,
+   "count": 183,
+   "bytes": 56656,
    "categories": [
     {
      "name": "Acceleration",
@@ -994,7 +994,7 @@
     {
      "name": "Weapons",
      "nameFr": "Armes",
-     "count": 19
+     "count": 29
     }
    ]
   },

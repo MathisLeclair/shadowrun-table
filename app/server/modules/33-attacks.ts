@@ -29,7 +29,7 @@ import { chaseTargetFor, chaseVehicleOf, chaseVehicleOfToken, rideOf, targetKey 
 import { CHASE_TARGET, chaseField, rideInChase } from '../../shared/chase.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
 import type { PlanLine } from '../../shared/vehicles.ts';
-import { vehicleStrength } from '../../shared/mounts.ts';
+import { handOnlyMount, vehicleStrength } from '../../shared/mounts.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal, RollPayload } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, Affliction, AfflictionKind, AttrKey, Attack, AttacksState, AttackTurnRecord, Blast, BlastHit, BiName, DamageType, GameMap, GameView, Hold, Opening,
@@ -1070,6 +1070,7 @@ function gunneryOptions(ctx: ActionContext, owner: Actor, weapon: Loose, passive
   const vehicle = vehicleOf(owner, weapon.vehicleId);
   if (!vehicle) ctx.fail('Vehicle not found');
   if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
+  if ((passive || controlOf(vehicle) !== 'manual') && handOnlyMount(vehicle, weapon as { mountId?: string })) ctx.fail('The mount of {weapon} is only fired by hand, by someone aboard', { weapon: biName(weapon) });
   const driver = driverOf(ctx.state, owner, vehicle);
   const c = driver ? controllerInfo(ctx.state, driver) : NO_CONTROLLER;
   const plan = gunneryPlan(effectiveVehicle(ctx.state, owner, vehicle), weapon as { name: string }, c, driver, { passive });

@@ -13,6 +13,7 @@ import Storefront from './Storefront.tsx';
 import Cart from './Cart.tsx';
 import Inventory from './Inventory.tsx';
 import Customize from './Customize.tsx';
+import Garage from './Garage.tsx';
 import Orders from './Orders.tsx';
 import { SettingsPanel, SpecialsPanel } from './GmPanels.tsx';
 import Loot from './Loot.tsx';
@@ -109,6 +110,7 @@ export default function ShopPage({ game }: GameProps) {
     ? [
         { id: 'store', label: t('Catalog') },
         { id: 'customize', label: t('Customize weapons') },
+        { id: 'garage', label: t('Garage') },
         { id: 'inventory', label: t('PC inventory') },
         { id: 'orders', label: t('Orders'), badge: pending || null },
         { id: 'loot', label: t('Loot'), badge: (game.loot?.pools || []).length || null },
@@ -119,6 +121,7 @@ export default function ShopPage({ game }: GameProps) {
     : [
         { id: 'store', label: t('Catalog') },
         { id: 'customize', label: t('Customize weapons') },
+        { id: 'garage', label: t('Garage') },
         { id: 'inventory', label: t('My inventory') },
         { id: 'orders', label: t('My orders'), badge: pending || null },
         ...((game.loot?.pools || []).length ? [{ id: 'loot', label: t('Loot'), badge: (game.loot?.pools || []).length }] : []),
@@ -201,6 +204,7 @@ export default function ShopPage({ game }: GameProps) {
       <div className="shop-body">
         {current === 'store' && <Storefront key={store.id} game={game} actor={actor} catalog={catalog} />}
         {current === 'customize' && <Customize game={game} actor={actor} catalog={catalog} />}
+        {current === 'garage' && <Garage game={game} actor={actor} catalog={catalog} />}
         {current === 'inventory' && <Inventory game={game} actor={actor} catalog={catalog} />}
         {current === 'orders' && <Orders game={game} actor={actor} />}
         {current === 'loot' && <Loot game={game} catalog={catalog} poolId={ui.lootPoolId || null} />}

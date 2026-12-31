@@ -70,9 +70,10 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
 ## Weapon mounts
 
 Pure rules in `shared/mounts.ts` ([rules](../rules/vehicles.md#weapon-mounts-sr5-p-461-462)). A mount is an entry of `vehicle.mods[]` with
-`mount: { size: 'standard' | 'heavy', manual?, only? }` (`manual`: manual operation; `only`: the one weapon a model's special
+`mount: { size, manual?, armored?, hide?, turn?, ammo?, bins?, only? }` (`size`: core 'standard' | 'heavy', else Rigger 5.0 'r5-…' or 'drone-…',
+whose options are in `MOUNT_ROWS`; `manual`: fired by hand; `only`: the one weapon a model's special
 mount holds), so the shop, resale and the GM's sub-item editing treat it like any modification. `weapon.mountId` is its id.
-- Bought in the shop: « Weapon Mount (Standard / Heavy) » (`stats.mount`) and « Manual Operation » (`stats.manualMount`), which
+- Built in the shop's [garage](garage.md), or bought in the catalog: « Weapon Mount (Standard / Heavy) » (`stats.mount`) and « Manual Operation » (`stats.manualMount`), which
   is part of one mount (`installMount`; the cart line's `mount` = the mount's id, by default the first remote one).
 - Factory mounts: `stats.mounts / weapons / autosofts` of the vehicle catalog, added as `included` by `addFactoryMounts`
   wherever a vehicle is created (shop, creator, NPC generator, GM's catalog picker). The Ares Duelist also gets its two

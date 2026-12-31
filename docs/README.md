@@ -51,6 +51,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/chase.md](modules/chase.md) | the chase screen in the Map tab: road, actions with odds, vehicle interior, shared screens |
 | [modules/vehicle-packs.md](modules/vehicle-packs.md) | 3D vehicle packs: format, checks and limits, `/admin` card, order, access per table, file addresses, which model a vehicle uses, pictures on the card and the map, weapon mounts on the model, the « View in 3D » window, `tools/vehicle-pack.ts` |
 | [modules/shop.md](modules/shop.md) | shop settings, availability tests, contact search, orders, fencing, catalog files |
+| [modules/garage.md](modules/garage.md) | shop « Garage » tab: vehicle parts and weapon mounts on the 3D model, book switches (Rigger 5.0, Run & Gun, Stolen Souls), work order |
 | [modules/loot.md](modules/loot.md) | GM loot pools from NPCs: edit, hand out, party claims, item origin |
 | [modules/trade.md](modules/trade.md) | certified credsticks (load, pay, get paid), wire transfers, giving items between characters |
 | [modules/shop-upgrades.md](modules/shop-upgrades.md) | upgrade catalogs, fitting rules (mounts, capacity, slots), upgrade / martial-art actions |
