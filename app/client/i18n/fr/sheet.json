@@ -2004,5 +2004,7 @@
   "Weapon mounts this model is sold with (SR5 pp. 464-466), when the sheet does not have them yet": "Montures d’arme livrées avec ce modèle (SR5 p. 464-466), si la fiche ne les a pas encore",
   "Factory mounts": "Montures d’origine",
   "ware::included": "inclus",
-  "Comes with the implant it is in": "Fourni avec l’implant qui le contient"
+  "Comes with the implant it is in": "Fourni avec l’implant qui le contient",
+  "{v} dice: every action aboard": "{v} dés : toutes les actions à bord",
+  "Set by the GM in a chase": "Fixé par le MJ dans une poursuite"
 }

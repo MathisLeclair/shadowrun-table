@@ -15,7 +15,10 @@ import {
   VEHICLE_CALLED_SHOTS, CALLED_SHOT_BY_ID, vehicleDisabled, type EwActionId,
 } from '/shared/vehicles.ts';
 import { Overlay, DiceFaces, RollBadges, categoryLabel, itemLabel, itemTitle } from './common.tsx';
-import { useModifiers, poolModsOf, sourceName } from './modifiers-ui.tsx';
+import { useEffectsLookup, useModifiers, poolModsOf, sourceName } from './modifiers-ui.tsx';
+import { chaseThreshold, roadLines, unstableVehicle } from '/shared/chase.ts';
+import { attackSenses } from '/shared/combat.ts';
+import { tokenVision } from '/shared/vision.ts';
 import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
 import { fireOptions, usesAmmo } from './inventory.ts';
@@ -265,11 +268,19 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
   const ui = useUI();
   const driver = driverOf(game, owner, v);
   const c = controllerOf(game, driver);
-  const chaseEnv: ChaseEnvironment = game.chase?.active ? game.chase.environment : 'handling';
+  const chase = game.chase?.active ? game.chase : null;
+  const chaseEnv: ChaseEnvironment = chase ? chase.environment : 'handling';
+  const cv = chase?.vehicles.find((x) => x.actorId === owner.id && x.vehicleId === v.id) || null;
+  const lookup = useEffectsLookup();
   const [test, setTest] = useState<VehicleTestKind>(state.mode === 'test' ? state.test : 'control');
-  const [threshold, setThreshold] = useState<number | null>(test === 'control' ? 2 : null);
-  const [terrain, setTerrain] = useState(game.chase?.active ? game.chase.terrain : 0);
-  const [env, setEnv] = useState<ChaseEnvironment>(chaseEnv);
+  const [ownThreshold, setThreshold] = useState<number | null>(test === 'control' ? (chase && cv ? chaseThreshold(chase, 'catchUp') : 2) : null);
+  const [ownTerrain, setTerrain] = useState(chase ? chase.terrain : 0);
+  const [ownEnv, setEnv] = useState<ChaseEnvironment>(chaseEnv);
+  // In a chase the GM sets the difficulty, the terrain and the environment (the server ignores a player's own).
+  const ruled = !!chase && !!cv && state.mode === 'test' && test === 'control' && game.me?.role !== 'gm';
+  const threshold = ruled ? chaseThreshold(chase, 'catchUp') : ownThreshold;
+  const terrain = ruled ? chase.terrain : ownTerrain;
+  const env = ruled ? chase.environment : ownEnv;
   const [offRoad, setOffRoad] = useState(false);
   const [modifier, setModifier] = useState(0);
   const [explode, setExplode] = useState(false);
@@ -291,7 +302,7 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
   const [walk, run] = movementRate(st.speed);
   const [meters, setMeters] = useState(walk || 10);
 
-  const driverMods = useModifiers(driver, { weaponId: state.mode === 'fire' ? weaponId : null });
+  const driverMods = useModifiers(driver, { weaponId: state.mode === 'fire' ? weaponId : null, game });
   const hasOffRoad = splitStat(v.handling)[0] !== splitStat(v.handling)[1];
   let plan: VehicleTestPlan | null = null;
   let limitText = '';
@@ -307,6 +318,12 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
     plan = vehicleTestPlan(ev, state.mode === 'ram' ? 'control' : test, c, driver, { env, offRoad, threshold: state.mode === 'ram' ? null : threshold, terrain });
     // Rigger 5.0 qualities of the driver (Speed Demon, Too Much Data…), as the server adds them.
     if (plan.roller.kind === 'driver' && (state.mode === 'ram' || test === 'control')) plan = { ...plan, bonus: [...plan.bonus, ...qualityLines(driver, v, { atSpeed: state.mode === 'ram' || atSpeed })] };
+    // The chase, as the server adds it: out of control (a driver aboard has it with their own modifiers), light and visibility.
+    if (chase && cv) {
+      const counted = plan.roller.kind === 'driver' && !!driver && !!unstableVehicle({ chase, actors: game.actors, maps: { ...game.maps, ...game.interiors } }, driver.id);
+      const road = state.mode === 'ram' || test === 'control' ? roadLines(chase, plan.roller.kind === 'driver' && driver ? attackSenses(driver, tokenVision(null, driver, lookup)) : {}) : [];
+      plan = { ...plan, bonus: [...plan.bonus, ...(cv.uncontrolled && !counted ? [{ label: 'uncontrolled', value: -2 }] : []), ...road] };
+    }
     pool = previewDriverPool(driver, plan.roller) + plan.bonus.reduce((n, l) => n + l.value, 0) + (state.mode === 'ram' && meters > walk ? -3 : 0);
     poolLines = plan.roller.kind === 'pilot' ? plan.roller.lines : [];
     limitText = plan.limit !== null ? plan.limitLines.map(lineText).join('') + (plan.limitLines.length > 1 ? ` = ${plan.limit}` : '') : t('none');
@@ -384,13 +401,13 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
       {state.mode === 'test' && test !== 'pilot' && <div className="sh-veh-grid">
         {test === 'control' && <>
           <span className="field-label">{t('Threshold')}</span>
-          <Select value={String(threshold ?? '')} onChange={(x) => setThreshold(x === '' ? null : Number(x))} options={[{ value: '', label: t('— none —') }, ...VEHICLE_THRESHOLDS.map((x) => ({ value: String(x.value), label: `${t(x.label)} (${x.value})` })), { value: '5', label: '5' }, { value: '6', label: '6' }]} />
+          <Select disabled={ruled} title={ruled ? t('Set by the GM in a chase') : undefined} value={String(threshold ?? '')} onChange={(x) => setThreshold(x === '' ? null : Number(x))} options={[{ value: '', label: t('— none —') }, ...VEHICLE_THRESHOLDS.map((x) => ({ value: String(x.value), label: `${t(x.label)} (${x.value})` })), { value: '5', label: '5' }, { value: '6', label: '6' }]} />
           <span className="field-label">{t('Terrain')}</span>
-          <Select value={String(terrain)} onChange={(x) => setTerrain(Number(x))} options={TERRAINS.map((x) => ({ value: String(x.value), label: `${t(x.label)} (+${x.value})` }))} title={t(TERRAINS.find((x) => x.value === terrain)?.hint || '')} />
+          <Select disabled={ruled} value={String(terrain)} onChange={(x) => setTerrain(Number(x))} options={TERRAINS.map((x) => ({ value: String(x.value), label: `${t(x.label)} (+${x.value})` }))} title={t(TERRAINS.find((x) => x.value === terrain)?.hint || '')} />
         </>}
         {test !== 'perception' && <>
           <span className="field-label">{t('Limit')}</span>
-          <Select value={env} onChange={(x) => setEnv(x as ChaseEnvironment)} options={[{ value: 'handling', label: t('Handling') }, { value: 'speed', label: t('Speed') }]} />
+          <Select disabled={ruled} value={env} onChange={(x) => setEnv(x as ChaseEnvironment)} options={[{ value: 'handling', label: t('Handling') }, { value: 'speed', label: t('Speed') }]} />
         </>}
         {hasOffRoad && test !== 'perception' && <><span /><Toggle value={offRoad} onChange={setOffRoad} label={t('Off-road')} /></>}
         {test === 'control' && driver && riggerQualities(driver).has('speedDemon') && <><span /><Toggle value={atSpeed} onChange={setAtSpeed} label={t('Moving fast (Speed Demon)')} /></>}

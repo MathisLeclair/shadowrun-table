@@ -35,7 +35,7 @@ export default function StealthModal({ game, mapId, tokenId, onClose }: Props) {
   const [busy, setBusy] = useState(false);
 
   const prev = previewPool(actor, { skillId: 'sneaking' }, { useSpec });
-  const mods = useModifiers(actor);
+  const mods = useModifiers(actor, { game });
   const dm = useMemo(() => (actor ? derivedWithModifiers(actor, mods) : null), [actor, mods]);
   const rctx = actor ? rollContext(actor, { skillId: 'sneaking' }) : {};
   const opts = { conditions: [...toggles], ignore: [...ignored], isGM: gm };
