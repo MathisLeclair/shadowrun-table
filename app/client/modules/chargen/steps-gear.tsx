@@ -26,7 +26,7 @@ const GEAR_SECTIONS: StoreSection[] = (STORE_SECTIONS as StoreSection[]).filter(
 const PAGE = 40;
 const memo = { section: 'weapons', category: '', q: '', availOk: true };
 
-export function StepGear({ data, update, result, issues, rc }: StepProps) {
+export function StepGear({ data, update, result, issues, rc, isGM }: StepProps) {
   const r = result;
   const shop = rc.shop;
   const [section, setSection] = useState(memo.section);
@@ -172,7 +172,7 @@ export function StepGear({ data, update, result, issues, rc }: StepProps) {
         </div>
         <div className="cg-gear-side">
           {sel && selEntry && (
-            <GearDetail key={sel} entry={selEntry} essence={r.essence} lines={gearLines} onClose={() => setSel(null)} onAdd={(line) => update((d) => d.gear.push({ id: rowId('g'), ...line }))} />
+            <GearDetail key={sel} entry={selEntry} essence={r.essence} lines={gearLines} isGM={!!isGM} onClose={() => setSel(null)} onAdd={(line) => update((d) => d.gear.push({ id: rowId('g'), ...line }))} />
           )}
           <Panel title={t('Purchases ({n})', { n: data.gear.length })} pad={false}>
             <table className="sr cg-cart">
@@ -184,10 +184,33 @@ export function StepGear({ data, update, result, issues, rc }: StepProps) {
                     const tl = gearLines.find((y) => y.row.id === x.target?.rowId);
                     return tl?.item ? itemName(tl.item) : x.target?.name || '';
                   };
+                  // Above the creation limits (availability, grade): the GM can make an exception for this row.
+                  const offLimits = !!l.quote && (l.quote.availValue > LIMITS.maxAvail || (!!l.quote.grade && (l.file === 'cyberware' || l.file === 'bioware') && !(CREATION_GRADES as string[]).includes(l.quote.grade)));
                   return (
                     <tr key={row.id}>
                       <td>
                         <strong>{l.item ? itemName(l.item) : l.name}</strong> <ItemRef item={l.item} />
+                        {offLimits && (isGM ? (
+                          <>
+                            {' '}
+                            <Toggle
+                              value={!!row.gmAllowed}
+                              onChange={(v) => update((d) => {
+                                const x = d.gear.find((y) => y.id === row.id);
+                                if (!x) return;
+                                if (v) x.gmAllowed = true;
+                                else delete x.gmAllowed;
+                              })}
+                              label={t('GM exception')}
+                              title={t('Allow this item above the creation limits (availability, grade)')}
+                            />
+                          </>
+                        ) : row.gmAllowed ? (
+                          <>
+                            {' '}
+                            <Badge color="cyan">{t('GM exception')}</Badge>
+                          </>
+                        ) : null)}
                         <div className="small muted">
                           {[
                             l.quote?.rating ? t('rtg {n}', { n: l.quote.rating }) : '',
@@ -311,8 +334,10 @@ interface GearDetailProps {
   lines?: GearLine[];
   onAdd: (line: GearLineInput) => void;
   onClose: () => void;
+  /** The GM can add an item above the creation limits (availability, beta / delta grade) as an exception. */
+  isGM?: boolean;
 }
-function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailProps) {
+function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }: GearDetailProps) {
   const item = entry.item;
   const ware = entry.file === 'cyberware' || entry.file === 'bioware';
   // Weapon accessory / armor mod: installed on a weapon / armor already in the cart (price and fit depend on it).
@@ -330,7 +355,8 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
   const holders = entry.file === 'gear' ? lines.filter((l) => l.file === 'cyberware' && l.quote && !l.misfit && canHoldGear(l.item, item) && !(device && lines.some((x) => x.target?.rowId === l.row.id && x.file === 'gear' && isDeviceGear(x.item)))) : [];
   const [holderRow, setHolderRow] = useState(holders[0]?.row.id || '');
   const hd = holders.find((l) => l.row.id === holderRow) || null;
-  const grades: string[] = ware ? allowedGrades(item).filter((g) => (CREATION_GRADES as string[]).includes(g)) : [];
+  const grades: string[] = ware ? allowedGrades(item).filter((g) => isGM || (CREATION_GRADES as string[]).includes(g)) : [];
+  const [gmOk, setGmOk] = useState(false);
   const [rating, setRating] = useState<number | null>(item.rating ? item.rating.min : null);
   const [ownGrade, setGrade] = useState<string | null>(ware ? (grades.includes('standard') ? 'standard' : grades[0] || 'standard') : null);
   const grade = hl ? hl.quote?.grade || 'standard' : ownGrade;
@@ -350,6 +376,8 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
   const rows: Array<[string, ReactNode]> = statRows(entry.file, item, item.stats, qt);
   const mounts: string[] = up?.file === 'weapons' && Array.isArray(item.stats?.mount) ? item.stats.mount : [];
   const over = !!qt && qt.availValue > LIMITS.maxAvail;
+  const badGrade = ware && !!grade && !(CREATION_GRADES as string[]).includes(grade);
+  const excepted = isGM && gmOk && (over || badGrade);
   const essAfter = ware && qt ? Math.round((essence - (hl ? 0 : qt.essence || 0) * qty) * 1000) / 1000 : null;
   return (
     <Panel title={entry.name} actions={<IconButton icon="✕" title={t('Close')} onClick={onClose} />} className="cg-mb">
@@ -437,10 +465,13 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
             <strong className="mono amber">{item.costRange ? t('Variable price') : nuyen(qt.unitCost * qty)}</strong>
           </div>
         )}
-        {over && qt && <div className="cg-note err">{t('Availability {avail}: above {max}, not allowed at creation.', { avail: qt.avail, max: LIMITS.maxAvail })}</div>}
+        {over && qt && <div className={'cg-note ' + (excepted ? 'warn' : 'err')}>{t('Availability {avail}: above {max}, not allowed at creation.', { avail: qt.avail, max: LIMITS.maxAvail })}</div>}
+        {isGM && (over || badGrade) && (
+          <Toggle value={gmOk} onChange={setGmOk} label={t('GM exception')} title={t('Allow this item above the creation limits (availability, grade)')} />
+        )}
         <Button
           variant="primary"
-          disabled={!qt || over || (!!up && !tl) || (!!hl && need > hostFree)}
+          disabled={!qt || ((over || badGrade) && !excepted) || (!!up && !tl) || (!!hl && need > hostFree)}
           onClick={() =>
             onAdd({
               ref: item.id,
@@ -452,6 +483,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
               ...(up ? { target: targetRow, ...(mount ? { mount } : {}) } : {}),
               ...(hl ? { target: hl.row.id } : {}),
               ...(hd ? { target: hd.row.id } : {}),
+              ...(excepted ? { gmAllowed: true } : {}),
             })
           }
         >

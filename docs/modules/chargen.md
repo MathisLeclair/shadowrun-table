@@ -36,6 +36,12 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   commlink implant without one gets a warning. `buildActor()` sets `gear.implantId` (the sheet shows « in {implant} »);
   the deck is the Matrix device as usual and programs go to `matrix.programs`. UI: « Installé dans » picker for gear
   (implants of the purchases, or « Porté (non implanté) »); removing an implant removes what it holds, at any depth.
+- GM exception (`DraftData.gear[].gmAllowed`): the GM can allow one row above the creation limits — availability above
+  12, beta / delta grade — with the « Exception du MJ » toggle in the item detail (shown when the item is over a limit;
+  the GM's grade list has beta / delta) or on the cart row. `compute()` then gives a warning (« …, exception du MJ »)
+  instead of the error, so the draft can be submitted and approved without `force`. Players see the badge but cannot
+  set it: `chargen/saveDraft` from a player keeps `gmAllowed` only on a row that already had it, with the same `ref`,
+  `rating` and `grade`.
 - Actions: `chargen/saveDraft {draftId?, data}` → `{ draftId, check }`, `chargen/submit`, `chargen/withdraw`,
   `chargen/delete` (owner or GM); GM: `chargen/resolve {draftId, approve, note?, force?, type?}` (approve =
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,

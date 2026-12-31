@@ -570,6 +570,8 @@ export function normalizeDraft(raw: unknown): DraftData {
         // Weapon accessory / armor mod: draft row it is installed on (+ accessory mount point).
         ...(str(g.target, 40) ? { target: str(g.target, 40) } : {}),
         ...(str(g.mount, 20) ? { mount: str(g.mount, 20) } : {}),
+        // GM exception (availability, grade): kept here, checked against the stored draft for players (15-chargen).
+        ...(g.gmAllowed === true ? { gmAllowed: true } : {}),
       };
     }),
     martialArt:
@@ -853,6 +855,11 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
    * Weapon accessory / armor mod row: target = a weapon / armor row of the draft; price with the target's value (WeaponCost,
    * ArmorCost, Capacity), availability relative to the target (« +2R »), fit checked with the shop rules (mount points, capacity).
    */
+  // A creation limit on a gear row (availability, grade): an error, or a warning when the GM made an exception for it.
+  const gmLimit = (g: DraftGearRow, key: string, gmKey: string, params: I18nParams, en: I18nParams) => {
+    if (g.gmAllowed) warn('gear', gmKey, params, en);
+    else err('gear', key, params, en);
+  };
   const upgradeLine = (g: DraftGearRow, e: { item: CatalogItem; file: CatalogFile }): GearLine => {
     const u = CREATION_UPGRADES[e.file];
     const [nfr, nen] = itemNames(e.item);
@@ -932,7 +939,7 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
       gearLines.push(line);
       if (line.quote) {
         gearCost += line.total!;
-        if (line.quote.availValue > LIMITS.maxAvail) err('gear', tk('{name}: availability {avail} above {max} (creation).'), { name: line.name, avail: line.quote.avail, max: LIMITS.maxAvail }, { name: e.item.name });
+        if (line.quote.availValue > LIMITS.maxAvail) gmLimit(g, tk('{name}: availability {avail} above {max} (creation).'), tk('{name}: availability {avail}, GM exception.'), { name: line.name, avail: line.quote.avail, max: LIMITS.maxAvail }, { name: e.item.name });
       }
       continue;
     }
@@ -984,8 +991,8 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     gearCost += line.total!;
     essenceCost += line.essence!;
     const en = { name: e.item.name };
-    if (q.availValue > LIMITS.maxAvail) err('gear', tk('{name}: availability {avail} above {max} (creation).'), { name, avail: q.avail, max: LIMITS.maxAvail }, en);
-    if (ware && q.grade && !CREATION_GRADES.includes(q.grade)) err('gear', tk('{name}: grade {grade} is not allowed at creation (standard, alpha or used).'), { name, grade: q.grade }, en);
+    if (q.availValue > LIMITS.maxAvail) gmLimit(g, tk('{name}: availability {avail} above {max} (creation).'), tk('{name}: availability {avail}, GM exception.'), { name, avail: q.avail, max: LIMITS.maxAvail }, en);
+    if (ware && q.grade && !CREATION_GRADES.includes(q.grade)) gmLimit(g, tk('{name}: grade {grade} is not allowed at creation (standard, alpha or used).'), tk('{name}: grade {grade}, GM exception.'), { name, grade: q.grade }, en);
     if (e.item.costRange) warn('gear', tk('{name}: variable price, the GM will set the amount.'), { name }, en);
   }
   // A cyberdeck / commlink implant is only the housing: the device goes in it (SR5 p. 451-452).
