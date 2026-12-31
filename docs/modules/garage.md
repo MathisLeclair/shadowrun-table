@@ -31,7 +31,7 @@ shop's ([shop.md](shop.md), [shop-upgrades.md](shop-upgrades.md)). Rules: [rules
 
 ## The plan
 
-- `PlanLine { uid, ref, rating?, mount?, place?, gun? }`, one list per runner and vehicle, in localStorage (`sr.shop.garage`)
+- `PlanLine { uid, ref, rating?, mount?, place?, gun?, change? }`, one list per runner and vehicle, in localStorage (`sr.shop.garage`)
   like the carts: it survives tab switches and reloads, and no one else sees it.
 - `fitAll` applies the cart lines aimed at this vehicle, then the plan, to a clone of it through `upgradePreview` (the cart's
   own check). That clone gives the stats, the gauges, the picture and the reason a line does not fit. `tryPart` tests one more.
@@ -40,6 +40,24 @@ shop's ([shop.md](shop.md), [shop-upgrades.md](shop-upgrades.md)). Rules: [rules
   (`armMount`), as far as possible: a weapon sold meanwhile leaves the mount empty.
 - `CartLine.uid` keeps identical parts on separate lines; it is not sent.
 - `CartLine.mount` of a new weapon mount is its options (`mountCode`: `concealed.turret.bins2`), `place` its place on the 3D model.
+
+## Changing a fitted part
+
+« Change » in the work order (or a click on the mount in the picture) opens a fitted mount in the builder: size, options, ammo
+bins, weapon. Parts with a rating are changed with their − / + in the list of their system. The line is a normal one plus
+`change: <mod id>`; `ref` is what the part becomes (for a mount, the catalog item of its size).
+
+- `changePart` (`rules.ts`, used by the preview, the order and the delivery) tries the new version on the vehicle without the old
+  one, so slots, Body ÷ 3 and exclusions are the usual ones. `putChange` replaces the mod: same id, same place, same position.
+- Price: new list price − old one, as Chummer5a does (« Edit Weapon Mount »); never below 0, nothing is given back. The part's value
+  (`cost`, `paid`: resale) goes up by what was paid, or down with a cheaper version. Availability: the whole new mount's, none
+  when parts only come off.
+- The weapon stays on the mount. If it does not fit the new size, another one must be picked; the old one goes back to the
+  runner's hands.
+- A core mount at a Rigger 5.0 table opens as its closest equivalent (`editable`: standard or heavy, 90°).
+- Mounts a vehicle came with can be changed (they stay `included`; only the slots added count). Not a model's special mounts
+  (`only`), nor other included parts.
+- Work: only what differs, and what comes out takes half its hits (Rigger 5.0 p. 151).
 
 ## Picture
 

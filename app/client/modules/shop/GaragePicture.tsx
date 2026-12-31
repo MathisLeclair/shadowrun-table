@@ -49,11 +49,14 @@ interface Props {
   mounting: boolean;
   draft: VehicleMod | null;
   onPlace: (place: string | null) => void;
-  onOpenWeapons: () => void;
+  /** A weapon mount was clicked. */
+  onPickMount: (id: string) => void;
+  /** The one being changed. */
+  picked?: string;
   children?: ReactNode;
 }
 
-export default function GaragePicture({ actorId, real, vehicle, look, shape, weapons, canPaint, guns, zones, mounting, draft, onPlace, onOpenWeapons, children }: Props) {
+export default function GaragePicture({ actorId, real, vehicle, look, shape, weapons, canPaint, guns, zones, mounting, draft, onPlace, onPickMount, picked, children }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<VehicleScene | null>(null);
@@ -118,7 +121,7 @@ export default function GaragePicture({ actorId, real, vehicle, look, shape, wea
     mounts.forEach((m, i) => {
       if (scene && !(placed.get(m.id)?.place)) return;
       const text = armed(m) || t('Empty mount');
-      labels.push({ key: m.id, text, aria: t('Weapon mount: {weapon}', { weapon: text }), kind: 'part', at: m.id, plan: PLAN_MOUNTS[i % PLAN_MOUNTS.length], onPick: onOpenWeapons });
+      labels.push({ key: m.id, text, aria: t('Weapon mount: {weapon}', { weapon: text }), kind: m.id === picked ? 'picked' : 'part', at: m.id, plan: PLAN_MOUNTS[i % PLAN_MOUNTS.length], onPick: () => onPickMount(m.id) });
     });
     for (const p of draftAt?.free || []) {
       const on = draftAt?.at === p;

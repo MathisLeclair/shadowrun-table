@@ -4,9 +4,9 @@
 // i18n: labels below are French dictionary keys (marked with tk() for tools/i18n-check.ts, English in
 // French in client/i18n/fr/shop.json). Render them with t(label) on the client; never translate at module level.
 const tk = (s: string): string => s;
-import { AMMO_BIN, MAX_BINS, MOUNTS, mountFrom, mountLimit, mountTotals, mountsUsed, newMount, vehicleMounts } from '../../../shared/mounts.ts';
+import { AMMO_BIN, MAX_BINS, MOUNTS, mountCode, mountFrom, mountLimit, mountMisfit, mountTotals, mountsUsed, newMount, vehicleMounts } from '../../../shared/mounts.ts';
 import { biName } from '../../../shared/names.ts';
-import type { BiName, Legality, MountSize, VehicleMod, WareGrade } from '../../../shared/types.ts';
+import type { BiName, Legality, MountSize, VehicleMod, WareGrade, Weapon } from '../../../shared/types.ts';
 
 /**
  * Catalog items (data/catalog/*.json: stats vary by catalog file) and owned items / stubs (weapon, armor, vehicle: stored items,
@@ -663,6 +663,7 @@ export function optionsQuote<Q extends { base?: number; unitCost: number; availV
  * mount: the options of a new mount (mountCode), or the id of the mount a manual operation / an ammo bin goes on.
  * r5: does the table use Rigger 5.0? The core mounts then only count in slots, else only by « Body ÷ 3 » (SR5 p. 461);
  * left out (character creation): both.
+ * free: slots a mount does not count (changePart: those of a mount the vehicle was sold with).
  */
 export function vehicleModFit(
   vehicle: Loose,
@@ -670,14 +671,14 @@ export function vehicleModFit(
   modItem: Loose,
   rating: number | null | undefined,
   vars?: FormulaVars | null,
-  { mount, r5 }: { mount?: string | null; r5?: boolean } = {}
+  { mount, r5, free: spared = 0 }: { mount?: string | null; r5?: boolean; free?: number } = {}
 ): VehicleFit {
   const pool = vehicleSlotPool(vehicle, vehicleCat, modItem?.category);
   const cap = pool ? vehicleSlots(vehicle, vehicleCat, pool) : null;
   const used = pool ? vehicleSlotsUsed(vehicle, pool) : 0;
   const st = modItem?.stats || {};
   const planned = st.mount ? mountFrom(st.mount.size as MountSize, mount) : null;
-  const need = planned ? mountTotals(planned).slots : vehicleModSlots(modItem, rating, vars);
+  const need = planned ? Math.max(0, mountTotals(planned).slots - spared) : vehicleModSlots(modItem, rating, vars);
   const params = { item: biName(modItem) || '?', vehicle: biName(vehicle) || '?' };
   const vNames = [vehicle?.name, vehicleCat?.name, vehicleCat?.nameFr].filter(Boolean).map((x) => String(x).toLowerCase());
   const vCat = String(vehicleCat?.category || '').toLowerCase();
@@ -731,6 +732,93 @@ export function vehicleModFit(
   }
   return { need, used, cap, pool, problem: null };
 }
+type PartQuote = { base?: number; unitCost: number; availValue: number; legality: string; avail: string };
+/** changePart(): the fit of the new version (need: slots more than now, may be negative) and what it becomes. */
+export interface PartChange<Q> extends VehicleFit {
+  q: Q;
+  /** The part once changed; null when it cannot be. */
+  next: VehicleMod | null;
+  /** List price of the new version minus that of the old one. */
+  delta: number;
+  maxRating: number | null;
+}
+/** changePart() was asked for what is already there. */
+export const NO_CHANGE = tk('Nothing changes on {item}');
+/**
+ * Change a fitted part in place: another rating, or another size / other options for a weapon mount (modItem: the size it
+ * becomes, code: mountCode()). The price is the difference between both versions, as in Chummer5a (« Edit Weapon Mount »),
+ * and nothing is given back when the new one is cheaper. Nothing is modified: putChange() does it.
+ * quoteOf: prices modItem; weapon: what is on the mount, armed: another one will take its place.
+ */
+export function changePart<Q extends PartQuote>(
+  vehicle: Loose,
+  vehicleCat: Loose,
+  modItem: Loose,
+  id: string,
+  { rating, code, place, r5, markup = 0, value, weapon, armed, quoteOf }: {
+    rating?: number | null; code?: string | null; place?: string; r5?: boolean; markup?: unknown; value: number | null; weapon?: Weapon | null; armed?: boolean;
+    quoteOf: (o: { rating?: number | null; vars: FormulaVars }) => Q;
+  }
+): PartChange<Q> {
+  const mods: Loose[] = vehicle?.mods || [];
+  const old = mods.find((m) => m?.id === id);
+  const rest = { ...vehicle, mods: mods.filter((m) => m !== old) };
+  const vars = vehicleVars(rest, vehicleCat, value ?? 0);
+  const maxRating = vehicleModMaxRating(modItem, vars);
+  const params = { item: biName(old || modItem) || '?', vehicle: biName(vehicle) || '?' };
+  const wanted = modItem?.rating ? Math.max(modItem.rating.min || 1, Math.min(Math.round(n0(rating)) || 1, maxRating ?? Infinity)) : null;
+  const raw = quoteOf({ rating: wanted, vars });
+  const no = (key: string, more: FitProblem['params'] = {}, fit?: VehicleFit): PartChange<Q> =>
+    ({ need: 0, used: 0, cap: null, pool: null, ...fit, q: { ...raw, base: 0, unitCost: 0, availValue: 0, legality: '', avail: '0' }, next: null, delta: 0, maxRating, problem: { key, params: { ...params, ...more } } });
+  if (!old) return no(tk('This part is no longer on {vehicle}'));
+  const size = modItem?.stats?.mount?.size as MountSize | undefined;
+  if (old.mount?.only || (old.included && !old.mount)) return no(tk('{item} came with {vehicle}: it cannot be changed'));
+  if (!!size !== !!old.mount || (!size && (!modItem?.rating || (old.catalogId ? old.catalogId !== modItem.id : old.name !== modItem.name)))) return no(tk('{item} cannot be changed into that'));
+
+  let q = raw, was: number, wasCost: number, next: Loose, spared = 0, bad: string | null = null;
+  if (size) {
+    const mount = mountFrom(size, code);
+    // The bins of a core mount are parts added to it, not one of its options.
+    if (MOUNTS[size].family === 'core' && MOUNTS[old.mount.size as MountSize].family === 'core' && old.mount.bins) mount.bins = old.mount.bins;
+    if (size === old.mount.size && mountCode(mount) === mountCode(old.mount) && !armed && (!place || place === old.place)) return no(NO_CHANGE);
+    const [a, b] = [mountTotals(old.mount), mountTotals(mount)];
+    q = { ...raw, base: b.cost, unitCost: Math.max(0, Math.round(b.cost * (1 + n0(markup) / 100))), availValue: b.avail, legality: b.legality, avail: `${b.avail}${b.legality}` };
+    was = a.cost;
+    wasCost = Math.max(0, Math.round(a.cost * (1 + n0(markup) / 100)));
+    bad = weapon && !armed ? mountMisfit({ mount }, weapon) : null;
+    if (old.included) spared = Math.max(0, a.slots - n0(old.slots));
+    next = { ...old, ...newMount(id, mount), ...(place ? { place } : {}) };
+  } else {
+    if (/VehicleCost/.test(modItem.costFormula || '') && value === null) return no(tk('Unknown price for {weapon}: cannot price {item}'), { weapon: params.vehicle });
+    if (wanted === n0(old.rating)) return no(NO_CHANGE);
+    const before = quoteOf({ rating: n0(old.rating) || modItem.rating.min, vars });
+    was = n0(before.base);
+    wasCost = before.unitCost;
+    const { effects, effectsOff, sets, ...kept } = old;
+    next = { ...kept, rating: wanted, ...vehicleModStats(modItem, wanted, vars) };
+  }
+  const fit = vehicleModFit(rest, vehicleCat, modItem, wanted, vars, { mount: code, r5, free: spared });
+  if (bad && !fit.problem) fit.problem = { key: bad, params: { ...params, weapon: biName(weapon) || '?' } };
+  const cost = Math.max(0, q.unitCost - wasCost);
+  const delta = n0(q.base) - was;
+  const out = { ...fit, need: fit.need - n0(old.slots), delta, maxRating };
+  if (fit.problem) return { ...out, q: { ...q, unitCost: cost }, next: null };
+  next.slots = fit.need;
+  if (old.cost === undefined) delete next.cost;
+  else next.cost = old.cost;
+  // (Nothing to find on the market when parts only come off.)
+  return { ...out, q: { ...q, base: Math.max(0, delta), unitCost: cost, ...(cost ? {} : { availValue: 0, legality: '', avail: '0' }) }, next: next as VehicleMod };
+}
+/** Carry out a changePart(): price is added to the part's value (resale), a cheaper version lowers it. */
+export function putChange(vehicle: Loose, { next, delta }: Pick<PartChange<unknown>, 'next' | 'delta'>, price?: number): void {
+  const i = (vehicle.mods || []).findIndex((m: Loose) => m?.id === next?.id);
+  if (i < 0) return;
+  const old = vehicle.mods[i];
+  const value = (had: unknown): number => Math.max(0, n0(had) + (delta < 0 ? delta : n0(price)));
+  const has = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
+  vehicle.mods[i] = { ...next, ...(!old.included && has(old.cost) ? { cost: value(old.cost) } : {}), ...(!old.included && has(old.paid) ? { paid: value(old.paid) } : {}) };
+}
+
 /**
  * What a vehicle mod does to the stats at a rating, stored on vehicle.mods[]: `effects` add ({ handling: 1 }), `effectsOff`
  * are those off road where they differ, `sets` replace the stat ({ sensor: 4 }). Empty ones are left out.

@@ -87,10 +87,13 @@ button.garage-label b::after { content: ''; position: absolute; inset: -7px -4px
 .garage-order-foot .garage-price { font-size: 20px; }
 
 /* ---------- parts ---------- */
+.garage-side { scroll-margin-top: 60px; }
 .garage-side header { padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
 .garage-side header h3 { color: var(--cyan); }
 .garage-build { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); background: #151b22; }
 .garage-build h4 { margin: 0 0 10px; font-size: 14px; }
+.garage-changing h4 { margin: 0; }
+.garage-changing h4 small { display: block; font-weight: 400; color: var(--cyan); }
 .garage-build > p { margin: 10px 0 12px; font-size: 13px; color: #b7c3cb; }
 .garage-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .garage-row > span:first-child { flex: none; width: 62px; font-size: 13px; color: var(--soft); }

@@ -71,6 +71,8 @@ export interface CartLine {
   /** A new weapon mount: its place on the 3D model, and the weapon to put on it (id of an owned one, or catalog id of one in this cart). */
   place?: string;
   gun?: string;
+  /** Vehicle part: the fitted one (its mod id) this line changes, instead of adding one. */
+  change?: string;
   /** Keeps identical upgrades apart: each is one line (not sent). */
   uid?: string;
   lifestyleName?: string;

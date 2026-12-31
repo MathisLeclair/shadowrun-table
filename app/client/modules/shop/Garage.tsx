@@ -1,7 +1,7 @@
 // « Garage » shop tab: pick a vehicle, plan parts system by system, see them on the vehicle and in its stats, then send
 // the work order to the cart, where they are bought like anything else (docs/modules/garage.md). What it offers follows
 // the books of the table (game.shop.booksOn): the core weapon mounts always, the slots and systems of Rigger 5.0 when on.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import './garage.css';
 import { Button, Empty, IconButton } from '../../lib/ui.tsx';
 import { t, tk, tn, skillLabel, itemName, getLang } from '../../lib/i18n.ts';
@@ -9,13 +9,13 @@ import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { addToCart, AvailBadge, buyStatus, currentStore, newUid, nuyen, useCart } from './common.tsx';
 import { catalogItemOf, mountText, msgText, usesR5 } from './upgrades.ts';
-import { manualChoices, vehicleModStats, vehicleVars } from './rules.ts';
+import { manualChoices, NO_CHANGE, vehicleModStats, vehicleVars } from './rules.ts';
 import { itemLabel } from '../sheet/common.tsx';
 import { ItemRef } from '../books/BookRef.tsx';
 import { isDrone, mechanicSkillFor, vehicleStats } from '/shared/vehicles.ts';
 import { MOUNTS, MOUNT_SIZE_LABELS, mountCode, mountFrom, vehicleMounts, weaponOnMount, type MountFamily } from '/shared/mounts.ts';
 import { BOOK_ADDS, BOOK_NAMES, PARTS, SYSTEMS, TOOL_LABELS, VEHICLE_BOOKS, bestTools, mountWork, partEffect, partWork, type SystemId, type Zone } from '/shared/garage.ts';
-import { cartLines, draftMount, fitAll, gaugeOf, gunsFor, partsFor, setPlan, systemFor, tryPart, usePlan, type GarageCtx, type Gauge, type PlanLine } from './garage-plan.ts';
+import { cartLines, draftMount, editable, fitAll, gaugeOf, gunsFor, partsFor, setPlan, systemFor, tryPart, usePlan, type GarageCtx, type Gauge, type PlanLine } from './garage-plan.ts';
 import GarageMount, { Stepper, type MountDraft } from './GarageMount.tsx';
 import GaragePicture, { type Shape } from './GaragePicture.tsx';
 import type { Actor, GameView, ShopStore, Vehicle, VehicleBook, VehicleMod } from '../../../shared/types.ts';
@@ -93,6 +93,8 @@ interface Work {
   pv: UpgradePreview | null;
   /** Mod of the planned vehicle. */
   id?: string;
+  /** The fitted part it changes. */
+  from?: VehicleMod;
   cost: number;
   why: string;
 }
@@ -112,6 +114,14 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
   const [drafts, setDrafts] = useState(memo.drafts);
   const [place, setPlace] = useState<string | null>(null);
   const [ratings, setRatings] = useState<Record<string, number>>({});
+  /** The fitted mount being changed in the builder (its own draft: the new mount in progress is kept). */
+  const [edit, setEdit] = useState<({ id: string } & MountDraft) | null>(null);
+  const side = useRef<HTMLElement>(null);
+  /** « Change » is far from the parts on a small screen: bring them into view. */
+  const showParts = () => requestAnimationFrame(() => {
+    const top = side.current?.getBoundingClientRect().top;
+    if (top !== undefined && (top < 0 || top > window.innerHeight * 0.6)) side.current!.scrollIntoView({ block: 'start' });
+  });
   const cart = useCart(actor.id);
   const plan = usePlan(actor.id, vehicle.id);
   const save = (lines: PlanLine[]) => setPlan(actor.id, vehicle.id, lines);
@@ -124,12 +134,16 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
     !entry || !pv ? { ok: false, approval: false, reason: t('Item removed from the catalog') } : pv.problem ? { ok: false, approval: false, reason: msgText(pv.problem) } : buyStatus(shop, entry, { ...pv.q, unitCost: pv.unitCost }, isGM);
 
   // ---- weapons ----
-  const draft = drafts[family];
+  const inCartIds = new Set(inCart.map((l) => l.change));
+  const editing = edit && !inCartIds.has(edit.id) ? (vehicle.mods || []).find((m) => m.id === edit.id && editable(m, family)) : undefined;
+  const editLine = editing && plan.find((l) => l.change === editing.id);
+  const draft: MountDraft = editing ? edit! : drafts[family];
   const setDraft = (d: MountDraft) => {
+    if (editing) return setEdit({ ...d, id: editing.id });
     memo.drafts = { ...drafts, [family]: d };
     setDrafts(memo.drafts);
   };
-  const taken = new Set([...inCart, ...plan].map((l) => l.gun).filter((g): g is string => !!g));
+  const taken = new Set([...inCart, ...plan].filter((l) => l !== editLine).map((l) => l.gun).filter((g): g is string => !!g));
   const takenKey = [...taken].join();
   const guns = useMemo(
     () => gunsFor(ctx, draft.mount.size, taken, books, itemLabel).filter((g) => !g.entry || buyStatus(shop, g.entry, g.q!, isGM).ok),
@@ -141,12 +155,13 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
   // ---- work order ----
   const work: Work[] = plan.map((line, i) => {
     const { pv, id } = fitted.lines[inCart.length + i];
+    const from = line.change ? (vehicle.mods || []).find((m) => m.id === line.change) : undefined;
     const entry = catalog.byId.get(line.ref);
     const st = status(entry, pv);
     const buy = line.gun ? catalog.byId.get(line.gun) : undefined;
     const off = VEHICLE_BOOKS.find((b) => b === entry?.item?.source && !books.includes(b)); // switched off since
     const lost = line.gun && !buy && !actor.weapons.some((w) => w.id === line.gun && !w.vehicleId);
-    return { line, entry, pv, id, cost: (pv?.unitCost || 0) + (buy ? Number(buy.item?.cost) * (1 + (shop.markup || 0) / 100) || 0 : 0), why: off ? t('{item}: this table does not use {book}', { item: entry!.name, book: BOOK_NAMES[off] }) : st.ok ? (lost ? t('Its weapon is no longer in hand.') : '') : st.reason || '' };
+    return { line, entry, pv, id, from, cost: (pv?.unitCost || 0) + (buy ? Number(buy.item?.cost) * (1 + (shop.markup || 0) / 100) || 0 : 0), why: off ? t('{item}: this table does not use {book}', { item: entry!.name, book: BOOK_NAMES[off] }) : st.ok ? (lost ? t('Its weapon is no longer in hand.') : '') : st.reason || '' };
   });
   const names = new Map<string, string>();
   [...inCart, ...plan].forEach((l, i) => fitted.lines[i].id && l.gun && names.set(fitted.lines[i].id!, gunName(l.gun)));
@@ -157,6 +172,7 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
     : [{ id: 'Weapons', label: tk('Weapon mounts') }, ...(drone ? [] : [{ id: 'Cosmetic' as const, label: tk('Controls') }, ...(books.includes('SS') ? [SYSTEMS[6]] : [])])];
   const system = systems.find((s) => s.id === systemRaw) || systems[0];
   const setSystem = (id: SystemId) => {
+    setEdit(null);
     memo.system = id;
     setSystemRaw(id);
   };
@@ -182,10 +198,39 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
   // ---- the mount being built ----
   const code = mountCode(draft.mount);
   const draftEntry = catalog.byId.get(MOUNTS[draft.mount.size].id);
-  const draftPv = useMemo(() => tryPart(ctx, fitted.vehicle, { ref: MOUNTS[draft.mount.size].id, mount: code }), [ctx, fitted, draft.mount.size, code]);
+  const draftGun = gun?.id;
+  const changeId = editing?.id;
+  // A mount changed again: from what it is on the vehicle, not from its planned version.
+  const draftOn = useMemo(() => (editLine ? fitAll(ctx, vehicle, [...inCart, ...plan.filter((l) => l !== editLine)]).vehicle : fitted.vehicle), [ctx, vehicle, inCart, plan, editLine, fitted]);
+  const draftPv = useMemo(
+    () => tryPart(ctx, draftOn, { ref: MOUNTS[draft.mount.size].id, mount: code, ...(changeId ? { change: changeId, gun: draftGun } : {}) }),
+    [ctx, draftOn, draft.mount.size, code, changeId, draftGun]
+  );
   const draftSt = status(draftEntry, draftPv);
+  const unchanged = (draftPv?.problem as { key?: string } | null | undefined)?.key === NO_CHANGE;
   const draftMod = useMemo(() => draftMount(draft.mount.size, code, place), [draft.mount.size, code, place]);
+  const canChange = (m: VehicleMod): boolean => !inCartIds.has(m.id) && !!editable(m, family);
+  // (Other parts: the ones with a rating, in the list of their system.)
+  const ratingOf = (m: VehicleMod): SystemId | null => {
+    const r = (m.catalogId ? catalog.byId.get(m.catalogId)?.item : null)?.rating;
+    const id = systemOfMod(m);
+    return !m.mount && !m.included && m.rating && r && r.max > r.min && !inCart.some((l) => l.ref === m.catalogId) && parts.some((e) => e.ref === m.catalogId) && systems.some((s) => s.id === id) ? id : null;
+  };
+  const startChange = (id: string) => {
+    setSystem('Weapons');
+    const m = (vehicle.mods || []).find((x) => x.id === id);
+    if (!m || !canChange(m)) return;
+    const line = plan.find((l) => l.change === id);
+    const size = line && catalog.byId.get(line.ref)?.item?.stats?.mount?.size;
+    setEdit({ id, mount: size ? mountFrom(size, line.mount) : editable(m, family)!, gun: line?.gun || '' });
+    showParts();
+  };
   const addMount = () => {
+    if (editing) {
+      const line: PlanLine = { uid: editLine?.uid || newUid(), ref: MOUNTS[draft.mount.size].id, change: editing.id, ...(code ? { mount: code } : {}), ...(gun ? { gun: gun.id } : {}) };
+      save(editLine ? plan.map((l) => (l === editLine ? line : l)) : [...plan, line]);
+      return setEdit(null);
+    }
     save([...plan, { uid: newUid(), ref: MOUNTS[draft.mount.size].id, ...(code ? { mount: code } : {}), ...(place ? { place } : {}), ...(gun ? { gun: gun.id } : {}) }]);
     setPlace(null);
     setDraft({ ...draft, gun: '' });
@@ -221,7 +266,7 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
           <GaragePicture
             actorId={actor.id} real={vehicle} vehicle={fitted.vehicle} shape={shape} weapons={actor.weapons} guns={names} zones={zones}
             look={game.vehicleLooks?.models[game.vehicleLooks.vehicles[`${actor.id}/${vehicle.id}`]]}
-            canPaint mounting={system.id === 'Weapons'} draft={draftPv?.problem ? null : draftMod} onPlace={setPlace} onOpenWeapons={() => setSystem('Weapons')}
+            canPaint mounting={system.id === 'Weapons'} draft={editing || draftPv?.problem ? null : draftMod} onPlace={setPlace} onPickMount={startChange} picked={editing?.id}
           >
             <div>
               <h3>{itemLabel(vehicle)}</h3>
@@ -232,18 +277,18 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
         </section>
 
         <section className="garage-card garage-order" aria-label={t('Work order')}>
-          <div className="spread row"><h3>{t('Work order')}</h3><span className="garage-dim small">{plan.length ? tn(plan.length, '{n} new part', '{n} new parts') : t('nothing new')}</span></div>
+          <div className="spread row"><h3>{t('Work order')}</h3><span className="garage-dim small">{plan.length ? tn(plan.length, '{n} job', '{n} jobs') : t('nothing new')}</span></div>
           {!plan.length && !inCart.length && !(vehicle.mods || []).length && <p className="garage-dim">{t('Nothing planned yet. Pick a system, then add parts to see them on the vehicle.')}</p>}
           <ul>
             {work.map((w) => {
               const mount = w.entry?.item?.stats?.mount ? mountFrom(w.entry.item.stats.mount.size, w.line.mount) : null;
               const name = mount ? t(MOUNT_SIZE_LABELS[mount.size]) : w.entry?.name || w.line.ref;
               const words = mount
-                ? [mountText(mount), w.line.gun ? t('with {weapon}', { weapon: gunName(w.line.gun) }) : t('no weapon')].filter(Boolean).join(', ')
+                ? [mountText(mount), w.line.gun ? t('with {weapon}', { weapon: gunName(w.line.gun) }) : itemLabel(weaponOnMount(actor.weapons, w.from?.id || '')) || t('no weapon')].filter(Boolean).join(', ')
                 : w.entry?.item ? effectText(w.entry.item, w.line.rating, vars) : '';
               return (
                 <li key={w.line.uid}>
-                  <div className="grow"><b>{name}{w.line.rating && w.entry?.item?.rating ? ` ${w.line.rating}` : ''}</b> <span className="garage-dim small">{words}</span>{w.why && <div className="garage-why">{w.why}</div>}</div>
+                  <div className="grow"><b>{name}{w.line.rating && w.entry?.item?.rating ? ` ${w.line.rating}` : ''}</b> {w.from && <span className="badge badge-cyan">{t('changed')}</span>} <span className="garage-dim small">{words}</span>{w.why && <div className="garage-why">{w.why}</div>}</div>
                   {w.pv && w.pv.q.avail !== '0' && <AvailBadge avail={w.pv.q.avail} value={w.pv.q.availValue} legality={w.pv.q.legality} max={max} />}
                   <span className="mono garage-cost">{nuyen(w.cost)}</span>
                   <IconButton icon="✕" title={t('Remove {name}', { name })} aria-label={t('Remove {name}', { name })} onClick={() => save(plan.filter((l) => l !== w.line))} />
@@ -256,7 +301,9 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
             {(vehicle.mods || []).map((m) => (
               <li key={m.id} className="old">
                 <div className="grow"><b>{m.mount && !m.mount.only ? t(MOUNT_SIZE_LABELS[m.mount.size]) : itemLabel(m)}{m.rating ? ` ${m.rating}` : ''}</b> <span className="garage-dim small">{m.mount ? [mountText(m.mount), itemLabel(weaponOnMount(actor.weapons, m.id))].filter(Boolean).join(', ') : ''}</span></div>
-                <span className="garage-dim small">{m.included ? t('Built-in') : t('fitted')}</span>
+                <span className="garage-dim small">{inCartIds.has(m.id) || plan.some((l) => l.change === m.id) ? t('before the change') : m.included ? t('Built-in') : t('fitted')}</span>
+                {ratingOf(m) && <Button aria-label={t('Change {name}', { name: itemLabel(m) })} onClick={() => { setSystem(ratingOf(m)!); showParts(); }}>{t('Change')}</Button>}
+                {m.mount && canChange(m) && <Button aria-label={t('Change {name}', { name: itemLabel(weaponOnMount(actor.weapons, m.id)) || t(MOUNT_SIZE_LABELS[m.mount.size]) })} aria-pressed={editing?.id === m.id} onClick={() => startChange(m.id)}>{t('Change')}</Button>}
               </li>
             ))}
           </ul>
@@ -269,7 +316,7 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
         </section>
       </div>
 
-      <section className="garage-card garage-side" aria-label={t(system.label)}>
+      <section ref={side} className="garage-card garage-side" aria-label={t(system.label)}>
         <header>
           <h3>{t(system.label)}</h3>
           <div className="garage-dim small">
@@ -278,8 +325,9 @@ function Bay({ game, actor, catalog, vehicle }: { game: GameView; actor: Actor; 
         </header>
         {system.id === 'Weapons' && (
           <GarageMount
+            key={editing?.id || 'new'} change={editing && { weapon: itemLabel(weaponOnMount(actor.weapons, editing.id)), onCancel: () => setEdit(null) }}
             family={family} drone={drone} draft={draft} onChange={setDraft} guns={guns} gun={gun} q={draftPv ? { ...draftPv.q, unitCost: draftPv.unitCost } : null}
-            need={unit(!r5 ? MOUNTS[draft.mount.size].units : draftPv?.need || 0)} why={draftSt.ok ? '' : draftSt.reason || ''} max={max} onAdd={addMount}
+            need={!r5 ? unit(MOUNTS[draft.mount.size].units) : !editing ? unit(draftPv?.need || 0) : !draftPv?.need ? t('same slots') : draftPv.need < 0 ? t('frees {n}', { n: unit(-draftPv.need) }) : `+${unit(draftPv.need)}`} why={draftSt.ok ? '' : unchanged ? t('Pick what you want to change.') : draftSt.reason || ''} max={max} onAdd={addMount}
           />
         )}
         <div className="garage-parts">
@@ -329,9 +377,9 @@ function effectText(item: ShopItem, rating: number | null | undefined, vars: Ret
 
 /** « Fitting it yourself »: the hits of the whole order, when the book gives them. */
 function workText(work: Work[], v: Vehicle): string {
-  const jobs = work.flatMap(({ entry, line }) => {
+  const jobs = work.flatMap(({ entry, line, from }) => {
     const item = entry?.item;
-    const job = !item ? null : item.stats?.mount ? mountWork(mountFrom(item.stats.mount.size, line.mount)) : partWork(item.name, line.rating);
+    const job = !item ? null : item.stats?.mount ? mountWork(mountFrom(item.stats.mount.size, line.mount), from?.mount) : partWork(item.name, line.rating, from?.rating);
     return job ? [job] : [];
   });
   if (!jobs.length) return '';
@@ -367,36 +415,40 @@ function Part({ ctx, entry, plan, cart, on, isBike, stats, unit, max, slots, rat
   const own = !many && (ctx.vehicle.mods || []).find((m) => m.catalogId === entry.ref || (!m.catalogId && m.name === item.name));
   const line = many ? undefined : plan.find((l) => l.ref === entry.ref);
   const rated = !!item.rating && item.rating.max > item.rating.min;
+  // A fitted part with a rating can be changed for another one.
+  const change = own && rated && !own.included && own.rating && !cart ? own : null;
   const sets = Object.keys(item.stats?.sets || {}) as Array<keyof typeof stats>;
   // A rating that changes something: one more than what the vehicle has; tires: one per wheel.
   const first = item.stats?.ratingVar === 'qty' ? (isBike ? 2 : 4) : rated && sets.length === 1 ? stats[sets[0]] + 1 : 1;
   // The vehicle without this part, to try another rating of it.
   const base = useMemo(() => (line ? fitAll(ctx, ctx.vehicle, plan.filter((l) => l !== line)).vehicle : on), [ctx, plan, line, on]);
-  const at = (n: number | undefined) => tryPart(ctx, base, { ref: entry.ref, ...(item.rating ? { rating: n } : {}) });
+  const at = (n: number | undefined) => tryPart(ctx, base, { ref: entry.ref, ...(item.rating ? { rating: n } : {}), ...(change ? { change: change.id } : {}) });
+  const plain = change ? vehicleStats({ ...ctx.vehicle, mods: ctx.vehicle.mods!.filter((m) => m !== change) }) : stats;
   const clamp = (n: number, m: number) => Math.max(item.rating?.min || 1, Math.min(m, n));
   const top = item.rating ? Math.min(item.rating.max, at(item.rating.min)?.maxRating ?? item.rating.max) : 1;
-  const rating = item.rating ? clamp(line?.rating ?? picked ?? first, top) : undefined;
+  const rating = item.rating ? clamp(line?.rating ?? picked ?? change?.rating ?? first, top) : undefined;
   const pv = at(rating);
   const st = status(entry, pv);
-  const useless = rated && sets.length === 1 && Number(rating) <= stats[sets[0]] ? t('Already {n} from the factory.', { n: stats[sets[0]] }) : '';
-  const why = own || cart ? '' : (st.ok ? '' : st.reason) || useless;
+  const same = !!change && rating === change.rating;
+  const useless = rated && sets.length === 1 && Number(rating) <= plain[sets[0]] ? t('Already {n} from the factory.', { n: plain[sets[0]] }) : '';
+  const why = (own && !change) || same || cart ? '' : (st.ok ? '' : st.reason) || useless;
   const count = many ? plan.filter((l) => l.ref === entry.ref).length : 0;
-  const pick = (n: number) => (line ? onPlan(plan.map((l) => (l === line ? { ...l, rating: n } : l))) : onRating(n));
+  const pick = (n: number) => (line && change?.rating === n ? (onRating(n), onPlan(plan.filter((l) => l !== line))) : line ? onPlan(plan.map((l) => (l === line ? { ...l, rating: n } : l))) : onRating(n));
   const name = itemName(item);
   return (
-    <article className={'garage-part' + (line || count ? ' on' : why || own ? ' off' : '')}>
+    <article className={'garage-part' + (line || count ? ' on' : why || (own && !change) ? ' off' : '')}>
       <div className="spread row"><b>{name}{count > 1 ? ` ×${count}` : ''}</b><ItemRef item={item} /></div>
       <div className="small">{effectText(item, rating, vehicleVars(ctx.vehicle, null))}</div>
       <div className="garage-part-foot">
-        <span className="mono garage-price">{nuyen(pv?.unitCost)}</span>
-        {slots && <span className="small">{!pv?.need ? t('no slots') : pv.need < 0 ? t('frees {n}', { n: unit(-pv.need) }) : unit(pv.need)}</span>}
+        {!same && <span className="mono garage-price">{nuyen(pv?.unitCost)}</span>}
+        {slots && !same && <span className="small">{!pv?.need ? (change ? t('same slots') : t('no slots')) : pv.need < 0 ? t('frees {n}', { n: unit(-pv.need) }) : `${change ? '+' : ''}${unit(pv.need)}`}</span>}
         {pv && pv.q.avail !== '0' && <AvailBadge avail={pv.q.avail} value={pv.q.availValue} legality={pv.q.legality} max={max} />}
         <span className="grow" />
-        {rated && !own && !cart && <Stepper value={rating!} min={item.rating!.min} max={top} label={t('Rating of {name}', { name })} onChange={pick} />}
-        {own ? <span className="garage-dim small">{t('Fitted')}</span>
+        {rated && (!own || change) && !cart && <Stepper value={rating!} min={item.rating!.min} max={top} label={t('Rating of {name}', { name })} onChange={pick} />}
+        {(own && !change) || (same && !line) ? <span className="garage-dim small">{t('Fitted')}</span>
           : cart && !many ? <span className="garage-dim small">{t('in the cart')}</span>
             : line ? <Button aria-label={t('Remove {name}', { name })} onClick={() => onPlan(plan.filter((l) => l !== line))}>{t('Remove')}</Button>
-              : <Button disabled={!!why} aria-label={t('Fit {name}', { name })} onClick={() => onPlan([...plan, { uid: newUid(), ref: entry.ref, ...(rating ? { rating } : {}) }])}>{t('Fit it')}</Button>}
+              : <Button disabled={!!why} aria-label={change ? t('Change {name}', { name }) : t('Fit {name}', { name })} onClick={() => onPlan([...plan, { uid: newUid(), ref: entry.ref, ...(rating ? { rating } : {}), ...(change ? { change: change.id } : {}) }])}>{change ? t('Change it') : t('Fit it')}</Button>}
       </div>
       {why && <div className="garage-why">{why}</div>}
     </article>

@@ -29,9 +29,11 @@ interface Props {
   why: string;
   max?: number;
   onAdd: () => void;
+  /** A fitted mount is being changed: what is on it now ('' : nothing), and the way out. */
+  change?: { weapon: string; onCancel: () => void };
 }
 
-export default function GarageMount({ family, drone, draft, onChange, guns, gun, q, need, why, max, onAdd }: Props) {
+export default function GarageMount({ family, drone, draft, onChange, guns, gun, q, need, why, max, onAdd, change }: Props) {
   const [query, setQuery] = useState('');
   const { mount } = draft;
   const chosen = new Map(mountOptionsOf(mount).map(({ row, option }) => [row.id, option.id]));
@@ -47,7 +49,12 @@ export default function GarageMount({ family, drone, draft, onChange, guns, gun,
 
   return (
     <div className="garage-build">
-      <h4>{t('Build a weapon mount')}</h4>
+      {change ? (
+        <div className="spread row garage-changing">
+          <h4>{t('Change this mount')}<small>{change.weapon || t('Empty mount')}</small></h4>
+          <Button onClick={change.onCancel}>{t('Cancel')}</Button>
+        </div>
+      ) : <h4>{t('Build a weapon mount')}</h4>}
       <div className="garage-row" role="group" aria-label={t('mount::Size')}>
         <span>{t('mount::Size')}</span>
         <div className={'garage-seg' + (sizes.length > 3 ? ' many' : '')}>
@@ -86,7 +93,7 @@ export default function GarageMount({ family, drone, draft, onChange, guns, gun,
       {guns.length > 8 && <SearchBox value={query} onChange={setQuery} placeholder={t('Search a weapon…')} />}
       <div className="garage-guns" role="group" aria-label={t('Weapon for this mount')}>
         <button type="button" aria-pressed={!gun} onClick={() => onChange({ ...draft, gun: '' })}>
-          <span className="grow">{t('No weapon for now')}</span>
+          <span className="grow">{change?.weapon ? t('Keep {weapon}', { weapon: change.weapon }) : t('No weapon for now')}</span>
         </button>
         {list.map((g) => (
           <button key={g.id} type="button" aria-pressed={gun?.id === g.id} onClick={() => onChange({ ...draft, gun: g.id })}>
@@ -102,9 +109,10 @@ export default function GarageMount({ family, drone, draft, onChange, guns, gun,
           <strong className="garage-price">{nuyen(cost)}</strong>
           <div className="row gap-s small">{need} {q && <AvailBadge avail={q.avail} value={q.availValue} legality={q.legality} max={max} />}</div>
         </div>
-        <Button variant="primary" disabled={!!why} onClick={onAdd}>{t('Fit it')}</Button>
+        <Button variant="primary" disabled={!!why} onClick={onAdd}>{change ? t('Change it') : t('Fit it')}</Button>
       </div>
       {why && <div className="garage-why">{why}</div>}
+      {change && !why && <p className="garage-dim">{t('You pay the difference with the mount as it is. Nothing is given back for what comes off.')}</p>}
     </div>
   );
 }
