@@ -69,7 +69,10 @@ Sheet: `actor/create { type, name, ...fields } → id`, `actor/update { actorId,
 `healDamage()`: Physical heals overflow first, sound and log line; `all` clears the tracks and the treatment record —
 [healing](healing.md)), `edge/spend { actorId }` → remaining
 Edge, `edge/refresh { actorId } | { all: true }`. Items: `actor/addItem|updateItem|removeItem` and the sub-item actions
-below. Rolls: [dice.md](dice.md); `weapon/*`, `inventory/*`: [inventory.md](inventory.md); `actor/sinCheck|sinBurn|
+below. Removing an augmentation takes its subsystems with it, at any depth (`parentId`: cybereye enhancements, the
+cybergun in a cyberarm…), detaches their bonuses, gives back their Essence too when `adjustEssence`, and clears the
+`implantId` of the gear it held. The sheet's edit mode lists subsystems under their implant (↳) and asks before
+removing them; the row buttons stay in view when a wide table scrolls. Rolls: [dice.md](dice.md); `weapon/*`, `inventory/*`: [inventory.md](inventory.md); `actor/sinCheck|sinBurn|
 contactRoll`: [contacts-sins.md](contacts-sins.md).
 
 Damage: `'actor/damage'` `{ actorId, amount, type: 'P'|'S' }` (overflow rules: [rules/combat.md](../rules/combat.md#damage-sr5-p-169)). The combat UI calls it; the attacks module uses its body `applyDamage(ctx, actor, n, type, { cause? })`. After the

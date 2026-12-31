@@ -2005,6 +2005,8 @@
   "Factory mounts": "Montures d’origine",
   "ware::included": "inclus",
   "Comes with the implant it is in": "Fourni avec l’implant qui le contient",
+  "Remove “{name}” and its {n} subsystem(s) ({list})?": "Retirer « {name} » et ses {n} sous-système(s) ({list}) ?",
+  "Subsystem": "Sous-système",
   "{v} dice: every action aboard": "{v} dés : toutes les actions à bord",
   "Set by the GM in a chase": "Fixé par le MJ dans une poursuite",
   "the driver": "le conducteur",
