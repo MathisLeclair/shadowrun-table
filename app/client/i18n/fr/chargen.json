@@ -914,5 +914,9 @@
   "Cyclops": "Cyclope",
   "Fomorian": "Fomorien",
   "Giant": "Géant",
-  "Minotaur": "Minotaure"
+  "Minotaur": "Minotaure",
+  "GM exception": "Exception du MJ",
+  "Allow this item above the creation limits (availability, grade)": "Autoriser cet objet au-delà des limites de création (disponibilité, grade)",
+  "{name}: availability {avail}, GM exception.": "{name} : disponibilité {avail}, exception du MJ.",
+  "{name}: grade {grade}, GM exception.": "{name} : grade {grade}, exception du MJ."
 }

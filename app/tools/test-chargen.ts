@@ -313,9 +313,13 @@ function unitTests() {
   ok(hasError(d, /Ares Alpha: availability 11F/) === false, 'avail 11 accepted');
   d.gear.push({ ref: id('weapons', 'Yamaha Raiden'), file: 'weapons', qty: 1 });
   ok(hasError(d, /Yamaha Raiden: availability 14F above 12/), 'avail 14 refused');
+  d.gear[d.gear.length - 1].gmAllowed = true;
+  ok(!hasError(d, /Yamaha Raiden/) && compute(d, ctx).warnings.some((w) => /Yamaha Raiden: availability 14F, GM exception/.test(w.text)), 'avail 14 with a GM exception: warning, no error');
   d = clone(legal);
   d.gear[2].grade = 'delta';
   ok(hasError(d, /grade delta is not allowed/), 'deltaware refused at creation');
+  d.gear[2].gmAllowed = true;
+  ok(!hasError(d, /grade delta is not allowed/) && compute(d, ctx).warnings.some((w) => /grade delta, GM exception/.test(w.text)), 'deltaware with a GM exception');
   d = clone(legal);
   d.gear[2].rating = 3;
   ok(hasError(d, /availability 20R/) && hasError(d, /Budget exceeded/), 'Wired Reflexes 3: avail 20 and over budget');
@@ -526,6 +530,32 @@ async function serverTests() {
     ok(p2.state.chargen.drafts.length === 0, 'other player does not see it');
     ok(gm.state.chargen.drafts.some((d) => d.id === draftId && d.check?.errors === 0), 'GM sees it with its check');
     await rejects(p2.send('chargen/saveDraft', { draftId, data: legal }), /not yours/, 'cannot edit someone else’s draft');
+
+    // GM exceptions (availability, grade): only the GM sets them; a player keeps one on the unchanged row only.
+    {
+      const raiden = { id: 'g-raiden', ref: id('weapons', 'Yamaha Raiden'), file: 'weapons', qty: 1, gmAllowed: true };
+      const ex = clone(legal);
+      ex.gear.push(raiden);
+      const { draftId: exId } = await p1.send('chargen/saveDraft', { data: ex });
+      await settle();
+      const mine = () => gm.state.chargen.drafts.find((x) => x.id === exId)!;
+      ok(!mine().data.gear.some((g) => g.gmAllowed) && mine().check!.errors > 0, 'a player cannot set a GM exception');
+      await gm.send('chargen/saveDraft', { draftId: exId, data: ex });
+      await settle();
+      ok(mine().data.gear.find((g) => g.id === 'g-raiden')?.gmAllowed === true && mine().check!.errors === 0, 'the GM can');
+      const again = clone(ex);
+      again.gear.find((g: { id: string }) => g.id === 'g-raiden')!.qty = 2;
+      await p1.send('chargen/saveDraft', { draftId: exId, data: again });
+      await settle();
+      ok(mine().data.gear.find((g) => g.id === 'g-raiden')?.gmAllowed === true, 'the player keeps it on the same item');
+      const moved = clone(again);
+      moved.gear.find((g: { id: string }) => g.id === 'g-raiden')!.ref = id('weapons', 'Ares Alpha');
+      moved.gear.push({ id: 'g-other', ref: id('weapons', 'Yamaha Raiden'), file: 'weapons', qty: 1, gmAllowed: true });
+      await p1.send('chargen/saveDraft', { draftId: exId, data: moved });
+      await settle();
+      ok(!mine().data.gear.some((g) => g.gmAllowed), 'not on another item, nor moved to a new row');
+      await p1.send('chargen/delete', { draftId: exId });
+    }
 
     // Illegal submit
     const bad = clone(legal);
