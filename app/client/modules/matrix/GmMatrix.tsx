@@ -11,6 +11,7 @@ import {
 } from './common.tsx';
 import type { Actor, DeviceLink, GameMap, GameView, GridDevice, Host, HostDevice, HostFile, IcType, Persona } from '../../../shared/types.ts';
 import { RuleRef } from '../books/BookRef.tsx';
+import { deviceLabel } from '../sheet/common.tsx';
 
 /** Re-render every `ms` (countdowns). */
 function useNow(ms = 30000) {
@@ -61,7 +62,7 @@ function DeckerCard({ game, actor, onCockpit }: { game: GameView; actor: Actor; 
             {actor.name}
           </button>
           <div className="small muted">
-            {actor.matrix?.device || t('Device')} · {t('rating {n}', { n: ds.deviceRating })} · {isCyberdeck(actor) ? t('cyberdeck') : t('commlink')}
+            {deviceLabel(actor) || t('Device')} · {t('rating {n}', { n: ds.deviceRating })} · {isCyberdeck(actor) ? t('cyberdeck') : t('commlink')}
           </div>
         </div>
         {p.online ? <Badge color="cyan">{modeLabel(p.mode)}</Badge> : <Badge>{t('offline')}</Badge>}

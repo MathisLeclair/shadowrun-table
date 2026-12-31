@@ -32,7 +32,7 @@ import { isCredstick, stickCredit, fundsOf } from '../../shared/credsticks.ts';
 import { canPayWith, defaultAccount, findSin } from '../../shared/bank.ts';
 import { sinIdentity } from '../../shared/sins.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
-import { thrownGearToWeapons } from './10-characters.ts';
+import { completeItemNames, thrownGearToWeapons } from './10-characters.ts';
 import { normalizeMagazines, isUnarmed } from '../../client/modules/sheet/inventory.ts';
 import type {
   ActionContext, Actor, ActorId, AvailRollInfo, AvailTest, ContactSheet, Legality, RollRecord, BiName, CatalogFile, CatalogItem, Contact, HistoryEntry, I18nEntry, I18nMessage, I18nParams, I18nParamValue, OrderLine, ServerEvents, ServerModule,
@@ -939,6 +939,7 @@ function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, fr
   }
   fillActorRefs(actor); // 📖 source / page of the new items (catalog)
   thrownGearToWeapons(actor, (p?: string) => ctx.uid(p)); // grenades / Molotovs bought as gear: throwable weapons
+  completeItemNames(actor);
   return notes;
 }
 
@@ -1319,6 +1320,7 @@ function applyMartial(ctx: ActionContext, actor: ShopActor, plan: ReturnType<typ
     m.techniques.push(tech);
   }
   fillActorRefs(actor);
+  completeItemNames(actor);
   const names = plan.techniques.map((t) => t.nameFr || t.name).join(', ');
   const params = { style: m.name, techniques: names || '—', karma: free ? 0 : plan.karma };
   if (!free) actor.karma = (Number(actor.karma) || 0) - plan.karma;

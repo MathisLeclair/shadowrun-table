@@ -468,6 +468,8 @@ try {
   const low = cat('lifestyles').find((l) => l.name === 'Low');
   await gm.send('shop/give', { actorId: 'pc_jane', ref: low.id, qty: 1 });
   await settle();
+  ok(gm.state.actors.pc_jane.lifestyles!.some((l) => l.nameEn === 'Low' && l.nameFr), 'delivered item: names in both languages at once');
+  await settle();
   const jl = A(jane, 'pc_jane').lifestyles || [];
   ok(jl.length === 1 && jl[0].baseCost === 2000 && jl[0].monthlyCost === 2000 && jl[0].monthsPaid === 1 && jl[0].primary && !('lifestyle' in A(jane, 'pc_jane')), 'lifestyle set (lifestyles[0], primary)');
   const n3 = A(jane, 'pc_jane').nuyen;

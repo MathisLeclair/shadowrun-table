@@ -22,6 +22,7 @@ import { checkPayment, settleCash } from '../lib/wallet.ts';
 import { uid as makeUid } from '../../shared/util.ts';
 import { canPayWith, defaultAccount } from '../../shared/bank.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { completeItemNames } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, AdeptPower, AdvancementRequest, CatalogBonus, CatalogEntry, CatalogItem, HistoryEntry, I18nEntry, I18nParams, I18nParamValue, Quality, ServerModule,
   TableState, TrainingJob, TrainingRequest, TrainingSettings, TrainingState, UserId,
@@ -236,6 +237,7 @@ function completeJob(ctx: ActionContext, actor: Actor, job: TrainingJob, { force
   const tr = slice(ctx.state);
   const summary = advance(actor, job.request);
   fillActorRefs(actor); // 📖 source / page of a new quality / spell / power / complex form
+  completeItemNames(actor);
   actor.training = jobsOf(actor).filter((j) => j.id !== job.id);
   const req = tr.requests.find((r) => r.id === job.requestId);
   if (req) {
@@ -265,6 +267,7 @@ function approve(ctx: ActionContext, request: TrainingRequest, gmNote?: string):
   if (q.days <= 0) {
     advance(actor, q.req);
     fillActorRefs(actor);
+    completeItemNames(actor);
     request.status = 'done';
     request.doneTs = Date.now();
     publicLog(ctx, tk('▲ {actor} advances: {label}'), { actor: actor.name, label: labelParam(q) });

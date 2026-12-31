@@ -17,6 +17,7 @@ import { HomeModal, Chooser, PlaceInfo, hasHomes } from '../sheet/home.tsx';
 import { NewsCard, markNewsRead } from '../campaign/common.tsx';
 import { outletOf } from '/shared/news.ts';
 import { lifestyleBaseLabel } from '../sheet/sublists.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import { BookRef } from '../books/BookRef.tsx';
 import { districtAt, districtBBox, guessDistrict, HTR_RESPONSE } from '/shared/city.ts';
 import { homeLayout, homeMoveCost } from '/shared/home.ts';
@@ -345,7 +346,7 @@ function CityView({ game }: GameProps) {
         </g>}
       </svg>
       {hover && !placing && !placeMode && (hover.pin || hover.place || hovered) && <div className="city-tip" style={{ left: toScreen(hover.fx, hover.fy).x + 14, top: toScreen(hover.fx, hover.fy).y + 10 }}>
-        {hover.pin ? <><b>{hover.pin.actor}</b> · {hover.pin.lifestyle}</> : hover.place ? <b>{hover.place.name}</b> : hovered!.name}
+        {hover.pin ? <><b>{hover.pin.actor}</b> · {itemLabel({ name: hover.pin.lifestyle, nameEn: hover.pin.lifestyleEn })}</> : hover.place ? <b>{hover.place.name}</b> : hovered!.name}
       </div>}
       {placeMode && <div className="city-banner">
         {placeMode.move ? t('Click the map where « {name} » is.', { name: places.find((p) => p.id === placeMode.move)?.name || '' }) : t('Click the map where the new place is.')}
@@ -353,7 +354,7 @@ function CityView({ game }: GameProps) {
       </div>}
       <PlaceLegend places={places} />
       {placing && <div className="city-banner">
-        {t('Click the map where « {name} » lives.', { name: placingFor?.lifestyle.name || '' })}
+        {t('Click the map where « {name} » lives.', { name: itemLabel(placingFor?.lifestyle) })}
         <Button small variant="ghost" onClick={() => setPlacing(null)}>{t('Cancel')}</Button>
       </div>}
       <div className="city-tools">
@@ -472,7 +473,7 @@ function HomesList({ game, onPlace, onOpen, onInvite, onShow }: { game: GameView
       const lay = homeLayout(l);
       return <div className="city-home" key={`${actor.id}:${l.id}`}>
         <div className="city-home-head">
-          {gm && <b>{actor.name}</b>} <span>{l.name}</span> <span className="faint small">{lifestyleBaseLabel(l.base)}</span>
+          {gm && <b>{actor.name}</b>} <span>{itemLabel(l)}</span> <span className="faint small">{lifestyleBaseLabel(l.base)}</span>
         </div>
         <div className="small">
           {l.place ? <button className="city-link" onClick={() => onShow(p)}>📍 {dName(l.place.district) || t('Outside the districts')}</button> : <span className="faint">{t('Not on the map yet')}</span>}
@@ -482,7 +483,7 @@ function HomesList({ game, onPlace, onOpen, onInvite, onShow }: { game: GameView
           <Button small variant={l.place ? 'ghost' : 'primary'} onClick={() => onPlace(p)}>{l.place ? t('Move…') : t('Place on the map')}</Button>
           {hasHomes(l) && <Button small variant="ghost" onClick={() => onOpen(p)}>🏠 {lay ? t('Plan') : t('Choose a home')}</Button>}
           {gm && pin && <Button small variant="ghost" onClick={() => onInvite(pin)}>{t('Invite…')}{pin.guests.length ? ` (${pin.guests.length})` : ''}</Button>}
-          {gm && l.place && <Button small variant="ghost" onClick={() => unplace(p, l.name)}>{t('Remove from the map')}</Button>}
+          {gm && l.place && <Button small variant="ghost" onClick={() => unplace(p, itemLabel(l))}>{t('Remove from the map')}</Button>}
         </div>
       </div>;
     })}
@@ -525,14 +526,14 @@ function SpotModal({ game, spot, actor, lifestyle, onClose, onDone }: { game: Ga
 
   const keep = current || !hasHomes(lifestyle)
     ? <div className="city-keep">
-      <Button variant="primary" disabled={busy} onClick={() => go(null, feeKeep, lifestyle.name)}>
+      <Button variant="primary" disabled={busy} onClick={() => go(null, feeKeep, itemLabel(lifestyle))}>
         {current ? t('Keep « {name} » here', { name: t(current.name) }) : t('Settle here')}{feeKeep ? ` (${fmtNuyen(feeKeep)})` : ''}
       </Button>
       {current && <div className="small faint">{t('Or pick another home:')}</div>}
     </div>
     : null;
 
-  return <Modal title={<>📍 {dName} <span className="muted small">{lifestyle.name}</span></>} onClose={onClose} width={hasHomes(lifestyle) ? 1100 : 520}>
+  return <Modal title={<>📍 {dName} <span className="muted small">{itemLabel(lifestyle)}</span></>} onClose={onClose} width={hasHomes(lifestyle) ? 1100 : 520}>
     <PlaceInfo game={game} lifestyle={{ ...lifestyle, place: { x: spot.x, y: spot.y, district: spot.district, at: 0 } }} />
     {(feeKeep > 0 || feeChange > 0) && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
     {hasHomes(lifestyle)

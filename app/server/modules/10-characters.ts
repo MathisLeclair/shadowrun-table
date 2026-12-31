@@ -30,6 +30,7 @@ import { fillActorRefs } from '../lib/bookrefs.ts';
 import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from '../lib/runner-file.ts';
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
+import { COMPLEX_FORMS, FORM_TARGETS } from '../../shared/chargen.ts';
 import { recordAction, recoilEntry } from '../lib/combat-actions.ts';
 import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, ignoresRecoil } from '../../shared/recoil.ts';
 import { splitPool, fullDefenseChoices, fullDefenseLabel, areaEffectOf, heldToxin, toxinOfGear, TOXIN_BY_ID } from '../../shared/combat.ts';
@@ -680,8 +681,33 @@ function strengthsOf(a: Actor): number[] {
   return aug ? [nat, nat + aug] : [nat];
 }
 
+/** Same names on a row the catalogs above do not cover (weapon of an implant, lifestyle, complex form): never a catalogId. */
+function pairNames(it: Loose, e: { name?: string; nameFr?: string } | null | undefined): void {
+  if (!e?.name || !it.name || ![catNorm(e.name), catNorm(e.nameFr)].includes(catNorm(it.name))) return;
+  it.nameEn ||= e.name;
+  it.nameFr ||= e.nameFr || e.name;
+}
+/** Complex forms of older creations kept their target in a French note. */
+const FORM_TARGET_NOTE = new RegExp(`^Cible : (${FORM_TARGETS.join('|')})$`);
+
+/** After items were delivered outside the sheet editor (creation, shop, loot, training, import): names in both languages. */
+export function completeItemNames(a: Actor | Loose): void {
+  if (fillItemNames(a as Actor)) normalizeActor(a as Actor, uid);
+}
+
 function fillItemNames(a: Actor): boolean {
   let ammoChanged = thrownGearToWeapons(a);
+  for (const l of a.lifestyles || []) if (isObj(l)) pairNames(l, l.catalogId ? appCatalog('lifestyles').byId.get(String(l.catalogId).toLowerCase()) : appCatalog('lifestyles').byName.get(catNorm(l.name)));
+  for (const f of a.complexForms || []) {
+    if (!isObj(f)) continue;
+    const def = COMPLEX_FORMS.find((x) => [catNorm(x.en), catNorm(x.name)].includes(catNorm(f.name)));
+    if (def) pairNames(f, { name: def.en, nameFr: def.name });
+    const target = FORM_TARGET_NOTE.exec(String(f.notes || ''));
+    if (target && !f.target) {
+      f.target = target[1];
+      delete f.notes;
+    }
+  }
   for (const [list, files] of Object.entries(NAME_CATALOGS)) {
     for (const it of Array.isArray(loose(a)[list]) ? loose(a)[list] : []) {
       if (!isObj(it) || !it.name) continue;
@@ -708,6 +734,8 @@ function fillItemNames(a: Actor): boolean {
         if (e) it.catalogId = e.id;
         else if (list === 'weapons') e = weaponGearByName().get(k) || null;
       }
+      // The weapon of an implant (hand razors, cybergun) carries the implant's catalog id.
+      if (!e && list === 'weapons' && it.catalogId) pairNames(it, wareCatalogItem(it.catalogId));
       if (!e) continue;
       const names = [catNorm(e.name), catNorm(e.nameFr)];
       if (names.includes(catNorm(it.name))) {

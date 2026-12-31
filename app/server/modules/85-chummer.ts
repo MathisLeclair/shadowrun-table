@@ -15,6 +15,7 @@ import { adoptChummerBags } from '../lib/chummer/bags.ts';
 import { errorBody, formatSource, isLang } from '../lib/i18n.ts';
 import { errorParam } from '../lib/chummer/messages.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { completeItemNames } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, ChummerLink, ChummerRequest, ChummerState, GameView, I18nMessage, I18nParams, Lang, NewLogEntry, ServerModule, SessionUser,
   TableState,
@@ -357,6 +358,7 @@ const mod: ServerModule<HttpApp> = {
       if (type === 'npc') actor.color ||= '#e05c5c';
       normalizeActor(actor, uid);
       fillActorRefs(actor);
+      completeItemNames(actor);
       state.actors[id] = actor;
       addLog({ kind: 'system', author: 'MJ', i18n: { key: actor.chummer ? tk('Sheet imported: {actor} (Chummer).') : tk('Sheet imported: {actor}.'), params: { actor: actor.name } }, gmOnly: true });
       done();

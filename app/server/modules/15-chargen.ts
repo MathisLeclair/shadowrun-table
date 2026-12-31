@@ -16,6 +16,7 @@ import { normalizeActor } from '../../client/modules/sheet/sheet-data.ts';
 import combat, { sanitizeTemplate } from './30-combat.ts';
 import { formatSource } from '../lib/i18n.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
+import { completeItemNames } from './10-characters.ts';
 import { actorTradition } from '../lib/traditions.ts';
 import type {
   ActionContext, Actor, ActorId, CatalogFile, CatalogItem, ChargenDraft, ChargenState, DraftData, GameView, I18nMessage, I18nParams, MapId, ServerEvents,
@@ -166,11 +167,12 @@ function createActor(ctx: ActionContext, data: DraftData, { type = 'pc', assignT
     roll = rollStartingNuyen(result.lifestyle);
     if (roll) {
       actor.nuyen += roll.total;
-      addHistory(actor, historyEntry(ctx, tk('Starting nuyen ({lifestyle}): {dice}D6 [{rolls}] × {mult}'), { lifestyle: result.lifestyle!.name, dice: roll.dice, rolls: roll.rolls.join(' '), mult: roll.multiplier }, { nuyen: roll.total }), ctx.now, { account: null });
+      addHistory(actor, historyEntry(ctx, tk('Starting nuyen ({lifestyle}): {dice}D6 [{rolls}] × {mult}'), { lifestyle: { fr: result.lifestyle!.name, en: result.lifestyle!.item.name }, dice: roll.dice, rolls: roll.rolls.join(' '), mult: roll.multiplier }, { nuyen: roll.total }), ctx.now, { account: null });
     }
   }
   normalizeActor(actor, (prefix: string) => ctx.uid(prefix));
   fillActorRefs(actor); // 📖 source / page of the bought gear, qualities, spells, powers, complex forms
+  completeItemNames(actor);
   // Tradition (magicians, mystic adepts, aspected): the Chummer tradition of data/catalog/traditions.json (47-magic).
   const mtype = result.data.magic?.type;
   const tradition = mtype && mtype !== 'none' && mtype !== 'adept' && mtype !== 'technomancer' ? actorTradition(result.data.magic.tradition) : null;

@@ -1094,6 +1094,8 @@ export interface CityPin {
   /** Runner name. */
   actor: string;
   lifestyle: string;
+  /** Catalog name in English, when the lifestyle has one. */
+  lifestyleEn?: string;
   base: LifestyleBase;
   x: number;
   y: number;

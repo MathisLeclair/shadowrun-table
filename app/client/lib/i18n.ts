@@ -254,7 +254,11 @@ const NOTE_FRAGMENTS: string[] = [
   tk('Subsystem of {name}'), tk('left side'), tk('right side'), tk('side: {side}'), tk('metatype trait'), tk('built into {name}'),
   tk('location: {location}'), tk('Weapons: {list}'), tk('Place: {place}'), tk('Restored from Chummer (file of {date}) — to check'),
   tk('Restored from Chummer — to check'), tk('in {name}'), tk('with {name}'),
+  // shared/chargen.ts buildActor
+  tk('Magic/Resonance priority'), tk('Tradition: {name}'), tk('Aspect: {name}'), tk('Mentor: {name}'), tk('Racial trait'), tk('Racial trait ({meta})'),
 ];
+/** Fragments whose value is itself a UI text (« Racial trait (Human) »). */
+const NOTE_VALUES = new Set(['Tradition: {name}', 'Aspect: {name}', 'Racial trait ({meta})']);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 let noteRes: Array<{ key: string; re: RegExp; names: string[] }> | null = null;
 let noteResFor: Dictionary | null = null;
@@ -283,7 +287,7 @@ export function localizeNote(text: string | null | undefined): string {
   // The Foundry restore appended its note after a space (« … Krime Wave Restauré depuis Chummer … »): a segment of its own.
   let out = String(text).replace(/(\S) +(Restauré depuis Chummer|Restored from Chummer)/g, '$1 — $2');
   for (const { key, re, names } of noteRegexps()) {
-    out = out.replace(re, (...m: string[]) => m[1] + t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 2]]))));
+    out = out.replace(re, (...m: string[]) => m[1] + t(key, Object.fromEntries(names.map((n, i) => [n, NOTE_VALUES.has(key) ? tIfKnown(m[i + 2]) : m[i + 2]]))));
   }
   return out;
 }

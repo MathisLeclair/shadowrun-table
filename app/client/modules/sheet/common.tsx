@@ -304,6 +304,12 @@ export function containerLabel(actor: { gear?: NamedItem[] | null } | null | und
   if (it && [it.name, it.nameFr, it.nameEn].some((n) => n && n.slice(0, 60) === c.name)) return itemLabel(it);
   return c.name;
 }
+/** Name of the Matrix device in the UI language: its gear item's, while the stored device name is still that item's. */
+export function deviceLabel(actor: { matrix?: { device?: string; gearId?: string } | null; gear?: NamedItem[] | null } | null | undefined): string {
+  const device = actor?.matrix?.device || '';
+  const it = (actor?.gear || []).find((g) => [g.name, g.nameFr, g.nameEn].includes(device));
+  return device && it ? itemLabel(it) : device;
+}
 /** Tooltip of an item name: the stored / other-language name and Foundry's original name (kept in the notes) when they differ. */
 export function itemTitle(item: NamedItem | null | undefined): string {
   if (!item) return '';

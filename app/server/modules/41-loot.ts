@@ -10,7 +10,7 @@ import { cashOnSticks, isCredstick, stickCredit } from '../../shared/credsticks.
 import { formatSource } from '../lib/i18n.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { catalogLootItems } from './40-shop.ts';
-import { thrownGearToWeapons } from './10-characters.ts';
+import { completeItemNames, thrownGearToWeapons } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, I18nMessage, I18nParams, LootLine, LootList, LootPool, LootState, ServerModule, TableState, UserId,
 } from '../../shared/types.ts';
@@ -175,6 +175,7 @@ function handOut(ctx: ActionContext, pool: LootPool, actor: Actor, lines: LootLi
   if (cash) settleCash(a, cash, account, ctx.uid); // nuyen « in credsticks »: loaded onto sticks (new ones if needed)
   fillActorRefs(a); // 📖 source / page of catalog items
   thrownGearToWeapons(a, (p?: string) => ctx.uid(p)); // grenades found as gear: throwable weapons
+  completeItemNames(a);
   const params = { from: pool.name, items: texts };
   addHistory(a as Actor, { text: formatSource(tk('Loot from {from}: {items}'), params), i18n: { key: tk('Loot from {from}: {items}'), params }, ...(cash ? { nuyen: cash } : {}) }, ctx.now, { account });
   if (onSticks) addHistory(a as Actor, { text: formatSource(tk('Loaded credsticks from {from}'), { from: pool.name }), i18n: { key: tk('Loaded credsticks from {from}'), params: { from: pool.name } }, nuyen: onSticks }, ctx.now, { account: CASH });

@@ -31,7 +31,7 @@ import type { MetavariantDef } from './metavariants.ts';
 import type { AttrKeyish, MetatypeDef, SkillDef } from './sr5.ts';
 import type {
   Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, CatalogBonus, CatalogFile, CatalogItem,
-  CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBonus,
+  CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBase, ItemBonus,
   KnowledgeSkill, KnowledgeType, Legality, Lifestyle, MagicType, MartialArt, MartialArtCatalogTechnique, MartialArtStats, MountPoint, PriorityColumn, PriorityLetter, Quality, Skill,
   Weapon, WareGrade, WareKind, Vehicle, VehicleMod
 } from './types.ts';
@@ -1680,7 +1680,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   }
   if (m.type === 'mystic' && data.magic.ppKarma) actor.magic = { initiation: 0, submersion: 0, metamagics: [], echoes: [], extraPP: data.magic.ppKarma };
   if (result.forms.length) {
-    actor.complexForms = result.forms.map((fm): ComplexForm => ({ id: makeId('cf'), name: fm.name, duration: fm.duration, fading: fm.fading, notes: `Cible : ${fm.target}` }));
+    actor.complexForms = result.forms.map((fm): ComplexForm => ({ id: makeId('cf'), name: fm.name, duration: fm.duration, fading: fm.fading, target: fm.target, nameEn: fm.en, nameFr: fm.name }));
   }
 
   // Gear (same item → actor mapping as the shop, server/modules/40-shop.js addLine)
@@ -1849,7 +1849,29 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
     if (k.notes) row.notes = k.notes;
     actor.contacts.push(row);
   }
+  nameInBothLanguages(actor, ctx);
   return { actor, result };
+}
+
+/**
+ * Catalog names and categories in both languages (itemLabel / categoryLabel): the creator's summary shows this actor without
+ * the server's fillItemNames. The stored name may carry a level: « High Pain Tolerance (2) ».
+ */
+function nameInBothLanguages(actor: ChargenActor, ctx: ChargenCtx): void {
+  const lists = [actor.weapons, actor.armor, actor.augmentations, actor.gear, actor.vehicles, actor.qualities, actor.spells, actor.powers, actor.lifestyles];
+  for (const row of lists.flatMap((l) => (l || []) as ItemBase[])) {
+    const item = row.catalogId ? ctx.lookup?.(row.catalogId)?.item : null;
+    if (!item) continue;
+    const fr = item.nameFr || item.name;
+    const suffix = [fr, item.name].map((n) => (row.name.startsWith(n) ? row.name.slice(n.length) : null)).find((s) => s === '' || /^ \(\d+\)$/.test(s || ''));
+    if (suffix === undefined || suffix === null) continue;
+    row.nameEn ||= item.name + suffix;
+    row.nameFr ||= fr + suffix;
+    if (item.category) {
+      row.categoryEn ||= item.category;
+      row.categoryFr ||= item.categoryFr || item.category;
+    }
+  }
 }
 
 /**

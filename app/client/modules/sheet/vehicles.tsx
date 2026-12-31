@@ -14,7 +14,7 @@ import {
   swarmMembers, swarmVehicle, mechanicSkillFor, REPAIR_CONDITIONS, riggerQualities, rccRating, EW_ACTIONS, EW_ACTION_DEFS, qualityLines,
   VEHICLE_CALLED_SHOTS, CALLED_SHOT_BY_ID, vehicleDisabled, type EwActionId,
 } from '/shared/vehicles.ts';
-import { Overlay, DiceFaces, RollBadges, itemLabel, itemTitle } from './common.tsx';
+import { Overlay, DiceFaces, RollBadges, categoryLabel, itemLabel, itemTitle } from './common.tsx';
 import { useModifiers, poolModsOf, sourceName } from './modifiers-ui.tsx';
 import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
@@ -138,7 +138,7 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
         {gm && <Button small variant="ghost" onClick={() => setConfig(!config)}>{config ? t('Done') : '✎'}</Button>}
       </div>}
       {config && gm && <VehicleConfig actor={actor} v={v} />}
-      {(v.mods || []).length > 0 && <><div className="faint small">{vehicleSlotsText(v)}</div><SubChips sub="mods" items={v.mods} /></>}{v.notes && <div className="faint small">{localizeNote(v.notes)}</div>}
+      {(v.mods || []).length > 0 && <><div className="faint small">{vehicleSlotsText(v)}</div><SubChips sub="mods" items={v.mods} /></>}{v.notes && <div className="faint small">{[v.categoryFr, v.categoryEn].includes(v.notes) ? categoryLabel(v) : localizeNote(v.notes)}</div>}
     </div>
     <div className="sh-card-side">
       {canAct && <div className="row wrap gap-s sh-veh-control">

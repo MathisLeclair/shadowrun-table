@@ -715,6 +715,31 @@ async function serverTests() {
     await settle();
     ok(p2.state.me.characterIds.includes(forced.actorId), 'forced PC assigned to the chosen player');
 
+    // Every catalog item of a new character has its English and French names at once (not only after a restart).
+    const kit = await gm.send('chargen/create', {
+      data: {
+        ...legal,
+        qualities: [{ id: 'q', catalogId: id('qualities', 'High Pain Tolerance'), level: 2 }],
+        complexForms: [{ id: 'f', formId: 'editor' }],
+        magic: { type: 'technomancer' }, priorities: { ...legal.priorities, magic: 'C', metatype: 'E' }, metatype: 'Humain',
+        gear: ([['cyberware', 'Cybereyes Basic System'], ['cyberware', 'Hand Razors'], ['armor', 'Armor Jacket'], ['gear', 'Medkit'], ['gear', 'Grenade: Fragmentation'], ['programs', 'Browse']] as const)
+          .map(([file, name], i) => ({ id: `g${i}`, ref: id(file, name), file, qty: 1 })),
+      },
+      type: 'pc', force: true,
+    });
+    await settle();
+    const kitActor = gm.state.actors[kit.actorId] as any;
+    const kitItems = ['weapons', 'armor', 'augmentations', 'gear', 'qualities', 'complexForms', 'lifestyles'].flatMap((l) => kitActor[l] || []);
+    const unnamed = kitItems.filter((x: any) => !x.nameEn || !x.nameFr).map((x: any) => x.name);
+    ok(kitItems.length >= 11 && !unnamed.length, `new character: names in both languages (${kitItems.length} items, missing: ${unnamed.join(', ')})`);
+    const kitNames = kitItems.map((x: any) => x.nameEn);
+    for (const n of ['Image Link', 'Hand Razors', 'High Pain Tolerance (2)', 'Editor', 'Low', 'Grenade: Fragmentation']) ok(kitNames.includes(n), `new character: English name « ${n} »`);
+    // The creator's summary shows the actor built in the browser, without the server's names: same result there.
+    const preview = buildActor({ ...legal, qualities: [{ id: 'q', catalogId: id('qualities', 'High Pain Tolerance'), level: 2 }], gear: [{ id: 'g', ref: id('armor', 'Armor Jacket'), file: 'armor', qty: 1 }, { id: 'h', ref: id('cyberware', 'Hand Razors'), file: 'cyberware', qty: 1 }, { id: 'e', ref: id('cyberware', 'Cybereyes Basic System'), file: 'cyberware', qty: 1 }] }, ctx).actor;
+    const shown = [...preview.weapons, ...preview.armor, ...preview.augmentations, ...preview.qualities.filter((q) => q.catalogId)].map((x) => x.nameEn);
+    for (const n of ['Armor Jacket', 'Hand Razors', 'Image Link', 'High Pain Tolerance (2)']) ok(shown.includes(n), `creation summary: English name « ${n} » (${shown.join(', ')})`);
+    ok(kitActor.complexForms[0].target === 'File' && !kitActor.complexForms[0].notes, 'complex form target stored as a field');
+
     // Settings
     await gm.send('chargen/settings', { allowPlayers: false, startingKarmaBonus: 5 });
     await rejects(p2.send('chargen/saveDraft', { data: legal }), /creation is closed/, 'players blocked when creation is closed');

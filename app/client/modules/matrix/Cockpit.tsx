@@ -20,7 +20,7 @@ import ActionModal, { type ActionPreset } from './ActionModal.tsx';
 import { ProgramRef, LadderSwitch, nearbyOf, gridDevicesOf } from './common.tsx';
 import type { Actor, GameView, MatrixMarkOnMe } from '../../../shared/types.ts';
 import { BookRef, RuleRef } from '../books/BookRef.tsx';
-import { itemLabel, itemTitle } from '../sheet/common.tsx';
+import { deviceLabel, itemLabel, itemTitle } from '../sheet/common.tsx';
 import { labelText } from './RevealPrompt.tsx';
 
 const CAT_ORDER = ['attack', 'sleaze', 'info', 'control', 'util'];
@@ -961,7 +961,7 @@ export default function Cockpit({ game, actorId }: { game: GameView; actorId: st
     <div className={'mx-cockpit' + (persona.online ? ' online mode-' + persona.mode : ' offline') + ((persona.overwatch || 0) >= 30 ? ' danger' : '')}>
       <header className="mx-deckbar">
         <div className="mx-deck-id">
-          <div className="mx-deck-name">{actor.matrix.device || t('Device')}</div>
+          <div className="mx-deck-name">{deviceLabel(actor) || t('Device')}</div>
           <div className="small muted">
             {actor.name} · {isCyberdeck(actor) ? t('cyberdeck') : t('commlink')} · {t('rating {n}', { n: ds.deviceRating })}
             {host ? ` · ${t('in {host}', { host: host.name })}` : ''}
