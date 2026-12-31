@@ -1,7 +1,7 @@
 // The chase, in the Map tab while it runs (map/MapView.tsx): the road, the actions of the vehicle you are in (GM: of any
 // vehicle), its inside, the tests owed and what just happened. SR5 p. 203-205. Server: 34-vehicles (chase/*).
 import { useState, type ReactNode } from 'react';
-import { Button, NumberInput, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
+import { Button, Modal, NumberInput, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { isNarrow, useUI } from '../../lib/ui-store.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
 import { CHASE_RANGE_LABELS, CONTROL_LABELS, controlOf, isDrone, vehicleDestroyed, vehicleDisabled, vehicleStats } from '/shared/vehicles.ts';
@@ -14,10 +14,12 @@ import { isUnarmed } from '../sheet/inventory.ts';
 import { InteriorBody, aboardList, interiorMap, vehicleInside } from '../sheet/interior.tsx';
 import { VehicleDialog, driverOf } from '../sheet/vehicles.tsx';
 import { setTarget } from '../combat/attack-common.ts';
+import ChaseSetup from './ChaseSetup.tsx';
 import { RoadStrip } from './RoadStrip.tsx';
+import { RoadPlan, RoadsAhead } from './Roads.tsx';
 import { useDriveTest, type DriveTest } from './drive.ts';
-import { RoadFields, act, canDrive, needsDriving, onAutopilot, rideOf, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
-import type { Actor, ChaseVehicle, GameView, Vehicle, Weapon } from '../../../shared/types.ts';
+import { RoadFields, act, canDrive, needsDriving, onAutopilot, rideOf, roadName, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
+import type { Actor, ChaseState, ChaseVehicle, GameView, Vehicle, Weapon } from '../../../shared/types.ts';
 import type { RollPreset } from '../sheet/types.ts';
 import './chase.css';
 
@@ -40,8 +42,11 @@ export default function ChaseView({ game }: { game: GameView }) {
   const owed = (c.pending || []).map((p) => ({ p, cv: c.vehicles.find((x) => x.id === p.chaseVehicleId) })).filter((x) => x.cv);
   return (
     <div className="chase-view">
-      {gm ? <RoadFields road={c} onChange={(patch) => act('chase/update', patch)} /> : <div className="chase-roadline">{roadText(c)}</div>}
+      {gm ? <><RoadPlan game={game} />
+        <details open={!isNarrow()}><summary className="chase-fold">{t('Settings of this turn\'s road')}</summary><RoadFields road={c} onChange={(patch) => act('chase/update', patch)} /></details></>
+        : <><div className="chase-roadline">{c.road && <><b>{roadName(c.road)}</b> — </>}{roadText(c)}</div><RoadsAhead game={game} /></>}
       <RoadStrip game={game} selectedId={cv?.id} targetId={targetId} onPick={pick} moving={gm && cv?.role === 'pursuer' ? cv : null} onMove={(range) => cv && act('chase/set', { id: cv.id, patch: { range, lost: false } })} />
+      {gm && over(c) && <div className="chase-idle"><span className="grow">{over(c) === 'free' ? t('No pursuer is left.') : t('The quarry is stopped.')}</span><EndChase game={game} /></div>}
       {gm && idle.length > 0 && <div className="chase-idle">
         <span className="grow">{t('Not driven yet this turn: {list}. Out of control at the end of the turn.', { list: idle.map((x) => x.name).join(', ') })}</span>
         {idleNpcs.length > 0 && <Button small onClick={() => act('chase/drive', { ids: idleNpcs.map((x) => x.id) })} title={t('Control vehicle (Complex Action, no test) for every NPC driver')}>{t('NPCs drive')}</Button>}
@@ -246,13 +251,40 @@ function GmFlags({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
   );
 }
 
+/** Is there still a chase? 'free': every pursuer lost it or is out; 'stopped': no quarry can go on. */
+function over(c: ChaseState): 'free' | 'stopped' | null {
+  const out = (x: ChaseVehicle) => !!(x.crashed || x.wrecked || x.lost);
+  const of = (role: ChaseVehicle['role']) => c.vehicles.filter((x) => x.role === role);
+  if (of('quarry').length && of('quarry').every(out)) return 'stopped';
+  return of('pursuer').length && of('pursuer').every(out) ? 'free' : null;
+}
+
+/** GM: end the chase, with the NPCs made for it or not. */
+function EndChase({ game, ghost }: { game: GameView; ghost?: boolean }) {
+  const [ask, setAsk] = useState(false);
+  const made = (game.chase?.made || []).filter((id) => game.actors?.[id]).length;
+  const click = async () => {
+    if (made) setAsk(true);
+    else if (await confirmAction(t('End the chase?'))) act('chase/end');
+  };
+  return <>
+    <Button small variant={ghost ? 'ghost' : 'primary'} onClick={click}>{t('End the chase')}</Button>
+    {ask && <Modal title={t('End the chase')} width={460} onClose={() => setAsk(false)}>
+      <p>{tn(made, 'one::{n} NPC was created for this chase, with their vehicle and what they carry.', 'other::{n} NPCs were created for this chase, with their vehicles and what they carry.')}</p>
+      <div className="row wrap gap-s">
+        <Button variant="primary" onClick={() => act('chase/end')}>{t('End, keep them')}</Button>
+        <Button variant="danger" onClick={() => act('chase/end', { deleteNpcs: true })}>{t('End and delete them')}</Button>
+        <Button variant="ghost" onClick={() => setAsk(false)}>{t('Cancel')}</Button>
+      </div>
+    </Modal>}
+  </>;
+}
+
 /** Bar over the Map tab while a chase runs: turn, « Chase / Map » switch, the GM's turn and end buttons. */
 export function ChaseBar({ game, map, onSwitch }: { game: GameView; map: boolean; onSwitch: (map: boolean) => void }) {
   const c = game.chase!;
   const gm = game.me.role === 'gm';
-  const end = async () => {
-    if (await confirmAction(t('End the chase?'))) act('chase/end');
-  };
+  const [adding, setAdding] = useState(false);
   return (
     <div className="chase-bar">
       <strong>🏁 {t('Chase — turn {n}', { n: c.round })}</strong>
@@ -262,8 +294,10 @@ export function ChaseBar({ game, map, onSwitch }: { game: GameView; map: boolean
       </div>
       {gm && <div className="row gap-s chase-bar-gm">
         {game.combat?.active ? <span className="faint small">{t('The turns follow the initiative tracker.')}</span> : <Button small onClick={() => act('chase/round')}>{t('Next turn')}</Button>}
-        <Button small variant="ghost" onClick={end}>{t('End the chase')}</Button>
+        <Button small onClick={() => setAdding(true)}>+ {t('Vehicles')}</Button>
+        <EndChase game={game} ghost />
       </div>}
+      {adding && <ChaseSetup game={game} onClose={() => setAdding(false)} />}
     </div>
   );
 }

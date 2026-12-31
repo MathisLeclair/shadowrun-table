@@ -1,12 +1,13 @@
 // Chase rules (shared/chase.ts) and their server flows: the GM sets the difficulty, somebody drives every Combat Turn, losing and
 // regaining control, the autopilot, the Acceleration cap, light and visibility, glitches, the initiative tracker's turns.
 // Run: node tools/test-chase.ts   (port 3297, SR_TEST_PORT overrides). Ranges, cut-off, ram, stunt: test-vehicles.ts.
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { startServer, login, client, settle } from './test-client.ts';
+import { startServer, login, client } from './test-client.ts';
 import { chaseField, chaseMeters, chaseTargetId, chaseThreshold, drivenThisTurn, endOfTurn, hitOdds, rangesLeft, rideInChase, roadLines, unstableModifiers, vehicleShape } from '../shared/chase.ts';
 import { poolModifiers } from '../shared/modifiers.ts';
 import { vehicleStats } from '../shared/vehicles.ts';
-import type { ChaseState, ChaseVehicle, GameMap, Vehicle } from '../shared/types.ts';
+import type { Actor, ChaseState, ChaseVehicle, GameMap, Vehicle } from '../shared/types.ts';
 
 let failures = 0;
 async function test(name: string, fn: () => unknown) {
@@ -112,6 +113,17 @@ try {
   const gm = await client(srv.url, await login(srv.url, { role: 'gm', password: 'lazarus' }));
   const jane = await client(srv.url, await login(srv.url, { role: 'player', name: 'Jane', characterId: 'pc_jane' }));
   const mat = await client(srv.url, await login(srv.url, { role: 'player', name: 'Mat', characterId: 'pc_anthony' }));
+  // Everyone has the state of everything sent so far: a mark sent last has reached the three of them (no fixed wait: a broadcast
+  // can be late on a busy machine).
+  let mark = 0;
+  const settle = async () => {
+    const color = `#${(++mark).toString(16).padStart(6, '0')}`;
+    await gm.send('actor/update', { actorId: 'pc_anthony', patch: { color } });
+    for (const end = Date.now() + 5000; [gm, jane, mat].some((c) => c.state.actors.pc_anthony?.color !== color);) {
+      if (Date.now() > end) throw new Error('state not received');
+      await new Promise((res) => setTimeout(res, 5));
+    }
+  };
   await settle();
   const SAAB = gm.state.actors.pc_jane.vehicles!.find((v) => /SAAB/.test(v.name))!.id;
   const BIKE = gm.state.actors.pc_anthony.vehicles![0].id;
@@ -222,6 +234,96 @@ try {
     assert.equal((await mat.send('chase/resolve', { pendingId: p.id })).vehicle.threshold, 1);
   });
 
+  console.log('Server: roads and NPCs made for the chase');
+  await test('prepared roads: kept by the table, unknown to the players', async () => {
+    await start({ environment: 'speed', terrain: 0 });
+    const { id } = await gm.send('chase/roads', { op: 'save', road: { name: 'Ork Underground', environment: 'handling', terrain: 4, maneuver: 2, stunt: 3, light: 2, wind: 99 } });
+    await settle();
+    const r = gm.state.chaseRoads!.find((x) => x.id === id)!;
+    assert.deepEqual([r.name, r.environment, r.terrain, r.maneuver, r.stunt, r.light, r.visibility, r.wind], ['Ork Underground', 'handling', 4, 2, 3, 2, 0, 3]);
+    assert.equal('chaseRoads' in jane.state, false);
+    await rejects(jane.send('chase/roads', { op: 'save', road: { name: 'x' } }), /./);
+    await rejects(jane.send('chase/road', { op: 'now', road: id }), /./);
+    await rejects(gm.send('chase/road', { op: 'now', road: 'nope' }), /Road not found/);
+  });
+  await test('roads ahead: the players see the shown ones only; a new turn takes the next, then the road stays', async () => {
+    const own = gm.state.chaseRoads![0].id;
+    await gm.send('chase/road', { op: 'ahead', slot: 0, road: own });
+    await gm.send('chase/road', { op: 'ahead', slot: 1, road: 'std:highway' });
+    await gm.send('chase/road', { op: 'show', slot: 1, shown: true });
+    await settle();
+    assert.deepEqual(gm.state.chase!.ahead!.map((x) => x?.id), [own, 'std:highway']);
+    assert.deepEqual(jane.state.chase!.ahead!.map((x) => x?.id), [undefined, 'std:highway']);
+    assert.ok(!JSON.stringify(jane.state.chase).includes('Underground'));
+    const now = () => [gm.state.chase!.road?.id, gm.state.chase!.environment, gm.state.chase!.terrain, gm.state.chase!.maneuver];
+    await gm.send('chase/roads', { op: 'save', road: { ...gm.state.chaseRoads![0], terrain: 2 } }); // lined up: it follows
+    await gm.send('chase/round', {});
+    await settle();
+    assert.deepEqual(now(), [own, 'handling', 2, 2]);
+    assert.equal(jane.state.chase!.road?.name, 'Ork Underground'); // the road of the turn is public
+    await gm.send('chase/round', {});
+    await settle();
+    assert.deepEqual(now(), ['std:highway', 'speed', 0, 1]);
+    await gm.send('chase/round', {});
+    await settle();
+    assert.deepEqual(now(), ['std:highway', 'speed', 0, 1]);
+    await gm.send('chase/roads', { op: 'delete', id: own });
+    // Three turns nobody drove: back from the autopilot.
+    for (const cv of gm.state.chase!.vehicles) await gm.send('vehicle/control', { actorId: cv.actorId, vehicleId: cv.vehicleId, control: 'manual' });
+    await settle();
+    assert.equal(gm.state.chaseRoads!.length, 0);
+  });
+  const catalog = JSON.parse(readFileSync(new URL('../data/catalog/vehicles.json', import.meta.url), 'utf8')) as Array<{ id: string; category: string; stats: { seats?: number; body: number } }>;
+  const auto = catalog.find((x) => x.category === 'Cars' && (x.stats.seats || 0) >= 4)!;
+  const drone = catalog.find((x) => x.category === 'Drones: Medium')!;
+  const quick = { driver: { archetype: 'ganger', tier: 2, seed: 7 }, vehicle: auto.id, count: 2, crew: 2, skill: 4, range: 'long' };
+  await test('quick pursuers: a driver with the skill, their vehicle, people aboard; deleted with the chase', async () => {
+    const before = [Object.keys(gm.state.actors).length, Object.keys(gm.state.maps).length];
+    await rejects(gm.send('chase/quick', { ...quick, vehicle: drone.id }), /not a drone/);
+    await rejects(gm.send('chase/quick', { ...quick, count: 10, crew: 4 }), /30 at most/);
+    await rejects(gm.send('chase/quick', { ...quick, driver: { templateId: 'nope' } }), /Template/);
+    await rejects(jane.send('chase/quick', quick), /./);
+    await settle();
+    assert.deepEqual([Object.keys(gm.state.actors).length, Object.keys(gm.state.maps).length], before, 'a refusal creates nothing');
+    const r = await gm.send('chase/quick', quick);
+    await settle();
+    assert.equal(r.ids.length, 2);
+    assert.equal(r.crew.length, 4);
+    for (const id of r.ids) {
+      const cv = gm.state.chase!.vehicles.find((x) => x.id === id)!;
+      const owner = gm.state.actors[cv.actorId] as Actor;
+      const v = owner.vehicles!.find((x) => x.id === cv.vehicleId)!;
+      assert.deepEqual([cv.role, cv.range, v.catalogId, Number(v.body)], ['pursuer', 'long', auto.id, Number(auto.stats.body)]);
+      assert.equal(owner.skills.find((s) => s.id === 'pilot_ground_craft')?.rating, 4);
+      const aboard = gm.state.maps[v.interiorMapId!].tokens.map((x) => x.actorId);
+      assert.equal(aboard.length, 2);
+      assert.ok(aboard.includes(owner.id) && !v.driverId, 'the owner drives');
+    }
+    assert.deepEqual(r.ids.map((id: string) => gm.state.chase!.vehicles.find((x) => x.id === id)!.name.slice(-2)), [' 1', ' 2']);
+    assert.equal('made' in jane.state.chase!, false);
+    assert.deepEqual(gm.state.chase!.made, r.crew);
+    assert.equal((await gm.send('chase/end', { deleteNpcs: true })).deleted, 4);
+    await settle();
+    assert.deepEqual([Object.keys(gm.state.actors).length, Object.keys(gm.state.maps).length], before);
+  });
+  await test('hidden quick pursuers: nothing reaches the players until the GM shows them', async () => {
+    const tpl = Object.values(gm.state.bestiary!)[0];
+    const r = await gm.send('chase/start', { roadId: 'std:alley', vehicles: [{ actorId: 'pc_jane', vehicleId: SAAB, role: 'quarry' }], quick: [{ ...quick, driver: { templateId: tpl.id }, name: 'Zeta Hunter', count: 1, hidden: true }] });
+    await settle();
+    assert.deepEqual(r.crew, []);
+    assert.deepEqual([gm.state.chase!.terrain, gm.state.chase!.road?.id], [4, 'std:alley']);
+    const cv = gm.state.chase!.vehicles.find((x) => x.role === 'pursuer')!;
+    assert.ok(!JSON.stringify(jane.state).includes('Zeta Hunter'));
+    assert.equal(jane.state.chase!.vehicles.length, 1);
+    await gm.send('chase/set', { id: cv.id, patch: { hidden: false } });
+    await settle();
+    assert.equal(jane.state.chase!.vehicles.length, 2);
+    assert.ok(jane.state.actors[cv.actorId]?.name.startsWith('Zeta Hunter'));
+    await gm.send('chase/end', {});
+    await settle();
+    assert.ok(gm.state.actors[cv.actorId], 'kept unless asked');
+  });
+
   console.log('Server: with the initiative tracker');
   await test('a new Combat Turn of the fight turns the chase; the GM\'s own button is refused', async () => {
     const mapId = await gm.send('maps/create', { name: 'Road', width: 20, height: 20 });
@@ -330,6 +432,7 @@ try {
     await gm.send('chase/set', { id: pursuer().id, patch: { lost: false } });
   });
   await test('views: every vehicle has its shape, an NPC\'s sheet stays unknown, a destroyed one shows', async () => {
+    await gm.send('vehicle/damage', { actorId: NPC, vehicleId: CAR, damage: 0 }); // the shots above may have destroyed it
     await settle();
     const seen = () => jane.state.chase!.vehicles.find((v) => v.actorId === NPC)!;
     assert.ok(seen().shape);

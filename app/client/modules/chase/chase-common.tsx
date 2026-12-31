@@ -4,12 +4,12 @@ import { send } from '../../lib/net.ts';
 import { goTab, setUI } from '../../lib/ui-store.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import { TERRAINS, VEHICLE_THRESHOLDS, controlOf, vehicleDestroyed, vehicleDisabled } from '/shared/vehicles.ts';
-import { DEFAULT_MANEUVER, DEFAULT_STUNT, drivenThisTurn, rideInChase } from '/shared/chase.ts';
+import { DEFAULT_MANEUVER, DEFAULT_STUNT, drivenThisTurn, rideInChase, isStarterRoad } from '/shared/chase.ts';
 import { ENV_LEVEL_LABELS } from '/shared/combat.ts';
 import type { Actor, ActorId, ChaseEnvironment, ChaseState, ChaseVehicle, GameView, Vehicle } from '../../../shared/types.ts';
 
 /** Fire an action; errors are already toasted by send(). */
-export const act = (type: string, payload: object = {}) => send(type, payload).catch(() => null);
+export const act = <T = unknown>(type: string, payload: object = {}): Promise<T | null> => send<T>(type, payload).catch(() => null);
 
 export const sheetOf = (game: GameView, id: string | null | undefined): Actor | null => {
   const a = id ? game.actors?.[id] : null;
@@ -66,8 +66,10 @@ export function RoadFields({ road, onChange }: { road: Road; onChange: (patch: P
     </div>
   );
 }
-/** The road in one line, for the players and the shared screen. */
-export function roadText(c: ChaseState): string {
+/** Name of a road: the ready-made ones are translated. */
+export const roadName = (r: { id: string; name: string }): string => (isStarterRoad(r) ? t(r.name) : r.name);
+/** A road in one line, for the players and the shared screen. */
+export function roadText(c: Road): string {
   return [
     t('{env} environment', { env: t(ENV_LABEL[c.environment]) }),
     `${t('Terrain')}: ${t(TERRAINS.find((x) => x.value === c.terrain)?.label || '')} +${c.terrain}`,

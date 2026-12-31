@@ -4,7 +4,7 @@
 import { CHASE_RANGE_METERS, controlOf, isDrone, vehicleSkillId, vehicleStats, type ChaseActionId, type PlanLine } from './vehicles.ts';
 import { interiorKind } from './interiors.ts';
 import { environmentFor, type AttackSenses } from './combat.ts';
-import type { Actor, ActorId, ChaseShape, ChaseState, ChaseRange, ChaseVehicle, GameMap, Modifier, Token } from './types.ts';
+import type { Actor, ActorId, ChaseRoad, ChaseShape, ChaseState, ChaseRange, ChaseVehicle, GameMap, Modifier, Token } from './types.ts';
 
 const tk = (s: string): string => s;
 
@@ -15,6 +15,24 @@ export const DEFAULT_STUNT = 2;
 /** Threshold of a chase action before the terrain, set by the GM (SR5 p. 204). */
 export const chaseThreshold = (c: Pick<ChaseState, 'maneuver' | 'stunt'>, action: ChaseActionId): number =>
   action === 'stunt' ? c.stunt ?? DEFAULT_STUNT : c.maneuver ?? DEFAULT_MANEUVER;
+
+/** Ready-made roads: the examples of the Terrain Modifiers Table (SR5 p. 201) with the environment that suits them (p. 203). A GM's starting point. */
+export const STARTER_ROADS: ChaseRoad[] = ([
+  ['highway', tk('road::Highway'), 'speed', 0],
+  ['street', tk('road::Main street'), 'handling', 1],
+  ['side', tk('road::Side streets'), 'handling', 2],
+  ['alley', tk('road::Back alleys'), 'handling', 4],
+  ['docks', tk('road::Docks'), 'handling', 1],
+  ['woods', tk('road::Light woods'), 'handling', 2],
+  ['water', tk('road::Open water'), 'speed', 0],
+  ['sky', tk('road::Clear sky'), 'speed', 0],
+  ['low', tk('road::Low altitude'), 'handling', 2],
+  ['canyon', tk('road::Between the buildings (flying)'), 'handling', 4],
+] as Array<[string, string, ChaseRoad['environment'], number]>).map(([id, name, environment, terrain]) => ({
+  id: `std:${id}`, name, environment, terrain, maneuver: DEFAULT_MANEUVER, stunt: DEFAULT_STUNT, light: 0, visibility: 0, wind: 0,
+}));
+/** Ready-made roads have a translated name, the GM's own keep theirs. */
+export const isStarterRoad = (r: { id: string }): boolean => r.id.startsWith('std:');
 
 /** Range Categories a vehicle may still move this Combat Turn: at most its Acceleration over the whole turn (SR5 p. 199). */
 export const rangesLeft = (cv: Pick<ChaseVehicle, 'movedThisTurn'>, accel: number): number => Math.max(0, accel - (cv.movedThisTurn || 0));

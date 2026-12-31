@@ -4580,6 +4580,21 @@ export interface ChaseEvent {
   gmOnly?: boolean;
 }
 /** `state.chase`. */
+/** A road of a chase: what the GM sets for a Combat Turn (SR5 p. 199-204). Prepared ones: `state.chaseRoads`; ready-made ones: shared/chase.ts STARTER_ROADS. */
+export interface ChaseRoad {
+  id: string;
+  name: string;
+  environment: ChaseEnvironment;
+  terrain: number;
+  maneuver: number;
+  stunt: number;
+  light: number;
+  visibility: number;
+  wind: number;
+}
+/** A road lined up for a coming turn; players only have it once `shown`. */
+export type ChaseRoadAhead = ChaseRoad & { shown?: boolean };
+
 export interface ChaseState {
   active: boolean;
   environment: ChaseEnvironment;
@@ -4593,6 +4608,12 @@ export interface ChaseState {
   visibility?: number;
   /** Wind, same table: ranged attacks only. */
   wind?: number;
+  /** The prepared or ready-made road this turn's settings came from. */
+  road?: { id: string; name: string } | null;
+  /** Roads of the next turn and of the one after (null: nothing planned; for players also: not shown yet). */
+  ahead?: (ChaseRoadAhead | null)[];
+  /** NPCs created for this chase (GM only): the GM may delete them when it ends. */
+  made?: ActorId[];
   round: number;
   vehicles: ChaseVehicle[];
   pending: ChasePending[];
@@ -4666,6 +4687,8 @@ export interface TableState {
   city: CityState;
   /** Chase combat (34-vehicles). */
   chase?: ChaseState;
+  /** The table's prepared roads (34-vehicles). */
+  chaseRoads?: ChaseRoad[];
   /** Explosive charges (36-demolitions). */
   demolitions?: DemolitionsState;
   /** Target locks and designations (34-vehicles). */
@@ -4770,6 +4793,8 @@ export interface GameView {
   interiors?: Record<MapId, GameMap>;
   /** Chase combat (34-vehicles); players: without hidden vehicles. */
   chase?: ChaseState;
+  /** GM only: the table's prepared roads. */
+  chaseRoads?: ChaseRoad[];
   /** Players: the charges of their own characters, without the GM's secret shift. */
   demolitions?: DemolitionsState;
   /** Players: their own locks and designations only. */

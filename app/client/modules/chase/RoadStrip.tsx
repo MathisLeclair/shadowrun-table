@@ -3,7 +3,8 @@
 import { CHASE_RANGES, CHASE_RANGE_LABELS, CHASE_RANGE_METERS, vehicleDamage, vehicleMonitor } from '/shared/vehicles.ts';
 import { chaseTargetId } from '/shared/chase.ts';
 import { t } from '../../lib/i18n.ts';
-import { needsDriving, vehicleIn } from './chase-common.tsx';
+import { RoadsAhead } from './Roads.tsx';
+import { needsDriving, roadName, roadText, vehicleIn } from './chase-common.tsx';
 import type { ChaseRange, ChaseShape, ChaseVehicle, GameView } from '../../../shared/types.ts';
 import './chase.css';
 
@@ -62,10 +63,10 @@ export function RoadStrip({ game, selectedId, targetId, onPick, moving, onMove }
   const w = (100 - QUARRY) / ORDER.length;
   const deep = Math.max(quarry.length, ...ORDER.map((r) => at(r).length));
   const place = (list: ChaseVehicle[], x: number, big?: boolean) => list.map((cv, i) => (
-    <Vehicle key={cv.id} game={game} cv={cv} x={x} y={15 + ((i + 0.5) * 84) / list.length} big={big && list.length < 3} selected={cv.id === selectedId} targeted={chaseTargetId(cv) === targetId} onPick={onPick} />
+    <Vehicle key={cv.id} game={game} cv={cv} x={x} y={19 + ((i + 0.5) * 80) / list.length} big={big && list.length < 3} selected={cv.id === selectedId} targeted={chaseTargetId(cv) === targetId} onPick={onPick} />
   ));
   return (
-    <div className={`chr ${c.environment} light-${c.light || 0} fog-${c.visibility || 0}`} style={{ minHeight: Math.max(230, 40 + deep * 94) }}>
+    <div className={`chr ${c.environment} light-${c.light || 0} fog-${c.visibility || 0}`} style={{ minHeight: Math.max(230, 50 + deep * 106) }}>
       <div className="chr-dash" style={{ top: '40%' }} />
       <div className="chr-dash" style={{ top: '72%' }} />
       {ORDER.map((r, i) => {
@@ -88,6 +89,8 @@ export function ChaseBoard({ game }: { game: GameView }) {
   return (
     <div className="chase-board">
       <h2>🏁 {t('Chase — turn {n}', { n: c.round })}</h2>
+      <div className="chase-roadline">{c.road && <><b>{roadName(c.road)}</b> — </>}{roadText(c)}</div>
+      <RoadsAhead game={game} />
       <RoadStrip game={game} />
       <ul className="chase-log">{(c.events || []).slice(0, 4).map((e) => <li key={e.id}>{t(e.text.t, e.text.params)}</li>)}</ul>
     </div>
