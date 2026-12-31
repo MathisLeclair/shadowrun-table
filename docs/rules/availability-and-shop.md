@@ -29,7 +29,8 @@ Text checked against the core PDF (SR5 p. 418 « Black Market Goods », « Conta
 - Implants (SR5 p. 451-456; Chummer `<allowsubsystems>` / `<allowgear>`, `shared/implants.ts`): cyberware with a
   bracketed capacity bought into an implant the character has (cybereyes, cyberears, a cyberlimb) uses its capacity,
   takes its grade and costs no Essence; a cyberdeck / commlink implant holds one device, bought at its own price
-  ([shop-upgrades.md](../modules/shop-upgrades.md#actions)).
+  ([shop-upgrades.md](../modules/shop-upgrades.md#actions)). Limb-only parts, cybergun accessories, « +N »
+  availability and included subsystems: [chargen.md](chargen.md) (same rules).
 - Selling pays back `sellRate` (default 50 %) of the price paid (`paid`, else `cost`); included parts are worth 0.
 
 ## Fencing (SR5 p. 418-419)

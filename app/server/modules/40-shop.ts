@@ -16,7 +16,7 @@ import {
 import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
 import { addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
 import { catalogWeapon } from '../lib/vehicles.ts';
-import { canHostWare, canHoldGear, isDeviceGear, wareCapacity } from '../../shared/implants.ts';
+import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
 import { HOME_LAYOUTS, homeLayout, homeMoveCost } from '../../shared/home.ts';
@@ -434,23 +434,35 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
   const into = implantTarget(ctx, actor, file, item, raw);
   if (into) {
     // In an implant the character has: a subsystem takes its grade and capacity (no Essence); a device goes alone.
-    const q = quote(item, { rating: raw.rating, grade: ware ? into.host.grade || 'standard' : undefined, markup: store.markup, price: raw.price });
+    type Ware = Loose & { id: string; name: string };
+    const augs = (Array.isArray(actor.augmentations) ? actor.augmentations : []) as Ware[];
+    let q = quote(item, { rating: raw.rating, grade: ware ? into.host.grade || 'standard' : undefined, markup: store.markup, price: raw.price });
+    // « +N » availability (Chrome Flesh p. 86-89, customization): the test is for the implant as modified.
+    if (ware && item.availRelative) q = upgradeAvail(q, item, quote(into.cat || item, { rating: into.host.rating, grade: into.host.grade || 'standard' }));
+    const essence = ware && addsToParentEssence(item) && Number(into.host.essence) > 0 ? Number(q.essence) || 0 : 0;
     const line: OrderLine = {
       ref, catalogId: item.id, file, name: itemName(item), category: item.categoryFr || item.category, qty: ware || isDeviceGear(item) ? 1 : qty,
       rating: q.rating, grade: ware ? q.grade || 'standard' : null, unitCost: q.unitCost, availValue: q.availValue, legality: q.legality,
-      essence: ware ? 0 : undefined, variablePrice: item.costRange ? true : undefined, target: { list: 'augmentations', itemId: into.host.id, name: into.host.name },
+      essence: ware ? essence : undefined, variablePrice: item.costRange ? true : undefined, target: { list: 'augmentations', itemId: into.host.id, name: into.host.name },
     };
     if (ware) {
-      const need = wareCapacity(evalFormula, item, q.rating);
-      const key = `cap:${into.host.id}`;
-      if (!sim.has(key)) {
-        const used = (actor.augmentations || []).filter((a: Loose) => a?.parentId === into.host.id).reduce((n: number, a: Loose) => n + wareCapacity(evalFormula, catalogOf(a)?.item, a.rating), 0);
-        sim.set(key, { used });
+      // Customization is chosen when the limb is bought (SR5 p. 456): the GM can still give it.
+      if (customizes(item) && !ctx.isGM) ctx.fail('Customization is chosen when the limb is bought: ask the GM.');
+      if (oncePerHost(item)) {
+        const key = `one:${into.host.id}:${item.id}`;
+        if (sim.has(key) || augs.some((a) => a?.parentId === into.host.id && catalogOf(a)?.item?.id === item.id)) ctx.fail('{host} already has {item} (one per limb).', { host: into.host.name, item: itemName(item) });
+        sim.set(key, {});
       }
-      const cap = wareCapacity(evalFormula, into.cat, into.host.rating);
-      const slot = sim.get(key)!;
-      if (slot.used + need > cap) ctx.fail('Not enough capacity in {host}: {need} needed, {free} free.', { host: into.host.name, need, free: Math.max(0, cap - slot.used) });
-      slot.used += need;
+      const need = wareCapacity(evalFormula, item, q.rating);
+      const capHost = capacityHost(into.host as Ware, into.cat, item, augs, (a) => catalogOf(a)?.item);
+      if (capHost) {
+        const key = `cap:${capHost.id}`;
+        if (!sim.has(key)) sim.set(key, { used: ownedCapacityUsed(evalFormula, capHost.id, augs, (a) => catalogOf(a)?.item) });
+        const cap = wareCapacity(evalFormula, catalogOf(capHost)?.item, capHost.rating);
+        const slot = sim.get(key)!;
+        if (need > 0 && slot.used + need > cap) ctx.fail('Not enough capacity in {host}: {need} needed, {free} free.', { host: capHost.name, need, free: Math.max(0, cap - slot.used) });
+        slot.used += need;
+      }
       line.capacity = need;
     } else if (isDeviceGear(item)) {
       const key = `dev:${into.host.id}`;
@@ -460,6 +472,8 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
     }
     return line;
   }
+  // Limb-only parts and cybergun accessories never go alone.
+  if (file === 'cyberware' && needsParent(item)) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: itemName(item) });
   if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: itemName(item) });
   const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : store.markup, price: raw.price });
   const line: OrderLine = {
@@ -488,7 +502,10 @@ function implantTarget(ctx: ActionContext, actor: ShopActor, file: string, item:
   const host: Loose | undefined = (Array.isArray(actor.augmentations) ? actor.augmentations : []).find((a: Loose) => a && a.id === id);
   if (!host) return ctx.fail('Target item not found');
   const cat = catalogOf(host)?.item || null;
-  if (file === 'cyberware' ? !canHostWare(cat, item) : !canHoldGear(cat, item)) ctx.fail('{item} cannot go into {host}', { item: itemName(item), host: host.name });
+  if (file === 'cyberware') {
+    const problem = hostProblem(cat, item);
+    if (problem) ctx.fail(problem, { item: itemName(item), host: host.name });
+  } else if (!canHoldGear(cat, item)) ctx.fail('{item} cannot go into {host}', { item: itemName(item), host: host.name });
   return { host, cat };
 }
 
@@ -796,7 +813,7 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
         name: line.name,
         kind: st.kind || (line.file === 'bioware' ? 'bioware' : 'cyberware'),
         grade: line.grade || 'standard',
-        essence: host ? 0 : line.essence || 0,
+        essence: line.essence || 0, // in a host: 0, or what adds to the parent's (resolveLine)
         ...base,
       };
       if (host) aug.parentId = host.id;
@@ -820,6 +837,10 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
       bakeItemBonus(actor as Actor, 'augmentations', aug, st.bonus);
       if (st.weapon) actor.weapons.push(weaponFromStats(ctx, line.name, line.category, st.weapon, { augId: aug.id, catalogId: line.catalogId || undefined }));
       actor.augmentations.push(aug);
+      // What the implant comes with (the image link of cybereyes…): under it, free, no Essence.
+      for (const inc of builtInSubsystems(line.catalogId ? INDEX.get(line.catalogId)?.item : null, (id) => INDEX.get(id)?.item)) {
+        actor.augmentations.push({ id: ctx.uid('aug'), name: itemName(inc.item), kind: 'cyberware', grade: aug.grade, essence: 0, catalogId: inc.item.id, paid: 0, parentId: aug.id, included: true, ...(inc.rating ? { rating: inc.rating } : {}) });
+      }
     }
   } else if (list === 'vehicles') {
     for (let i = 0; i < line.qty; i++) {

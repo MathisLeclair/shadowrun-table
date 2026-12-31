@@ -4,7 +4,7 @@ import { Button, Select, NumberInput, Panel, IconButton, Toggle, SearchBox, Empt
 import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, evalFormula, type Quote } from '../shop/rules.ts';
 import { statRows } from '../shop/ItemDetail.tsx';
 import { CREATION_GRADES, CREATION_UPGRADES, LIMITS, rowId, canHostWare, isWareSubsystem, wareCapacity, type GearLine } from '/shared/chargen.ts';
-import { canHoldGear, isDeviceGear } from '/shared/implants.ts';
+import { canHoldGear, isDeviceGear, needsParent, hasOwnCapacity } from '/shared/implants.ts';
 import { t, itemName, compare, fmtNumber } from '../../lib/i18n.ts';
 import { Budget, StepIssues, nuyen } from './common.tsx';
 import type { ArmorStats, DraftData } from '../../../shared/types.ts';
@@ -322,7 +322,9 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
   const [mount, setMount] = useState('');
   const tl = targets.find((l) => l.row.id === targetRow) || null;
   // Implant subsystem (cybereye enhancement…): in a host of the purchases (its capacity, no Essence) or on its own.
-  const hosts = entry.file === 'cyberware' && isWareSubsystem(item) ? lines.filter((l) => l.file === 'cyberware' && !l.target && l.quote && canHostWare(l.item, item)) : [];
+  // Hosts at any depth (a laser sight on a cybergun in a cyberarm); limb-only parts never go alone.
+  const hosts = entry.file === 'cyberware' && isWareSubsystem(item) ? lines.filter((l) => l.file === 'cyberware' && l.quote && !l.misfit && canHostWare(l.item, item)) : [];
+  const onlyIn = entry.file === 'cyberware' && needsParent(item);
   const [hostRow, setHostRow] = useState(hosts[0]?.row.id || '');
   const hl = hosts.find((l) => l.row.id === hostRow) || null;
   // Gear held by an implant of the purchases (the cyberdeck in a cyberdeck implant…): one device per implant.
@@ -334,7 +336,8 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
   const [rating, setRating] = useState<number | null>(item.rating ? item.rating.min : null);
   const [ownGrade, setGrade] = useState<string | null>(ware ? (grades.includes('standard') ? 'standard' : grades[0] || 'standard') : null);
   const grade = hl ? hl.quote?.grade || 'standard' : ownGrade;
-  const hostFree = hl ? wareCapacity(evalFormula, hl.item, hl.quote?.rating) - lines.filter((l) => l.target?.rowId === hl.row.id && !l.misfit).reduce((a, l) => a + (l.capacity || 0), 0) : 0;
+  const capped = !!hl && hasOwnCapacity(hl.item);
+  const hostFree = capped && hl ? wareCapacity(evalFormula, hl.item, hl.quote?.rating) - lines.filter((l) => l.target?.rowId === hl.row.id && !l.misfit).reduce((a, l) => a + (l.capacity || 0), 0) : 0;
   const need = hl ? wareCapacity(evalFormula, item, rating) : 0;
   const [qty, setQty] = useState(1);
   let qt: Quote | null = null;
@@ -375,7 +378,10 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
               <Select
                 value={hostRow}
                 onChange={setHostRow}
-                options={[...hosts.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.quote?.rating ? ` (${t('rtg {n}', { n: l.quote.rating })})` : '') })), { value: '', label: t('On its own (Essence)') }]}
+                options={[
+                  ...hosts.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.quote?.rating ? ` (${t('rtg {n}', { n: l.quote.rating })})` : '') + (l.target ? ` — ${t('in {target}', { target: ((x) => (x?.item ? itemName(x.item) : l.target!.name))(lines.find((y) => y.row.id === l.target!.rowId)) })}` : '') })),
+                  ...(onlyIn ? [] : [{ value: '', label: t('On its own (Essence)') }]),
+                ]}
               />
             </Field>
           )}
@@ -427,7 +433,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
                   <Badge color={essAfter !== null && essAfter <= 0 ? 'red' : 'amber'}>{t('Essence −{cost} → {after}', { cost: fmtNumber(qt.essence), after: fmtNumber(essAfter) })}</Badge>
                 </>
               )}
-              {hl && (
+              {capped && (
                 <>
                   {' '}
                   <Badge color={need > hostFree ? 'red' : 'cyan'}>{t('Capacity {need} ({free} free)', { need, free: Math.max(0, hostFree) })}</Badge>
@@ -437,10 +443,11 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose }: GearDetailPr
             <strong className="mono amber">{item.costRange ? t('Variable price') : nuyen(qt.unitCost * qty)}</strong>
           </div>
         )}
+        {onlyIn && !hosts.length && <div className="cg-note warn">{t('Only goes into an implant: add the implant it fits in first.')}</div>}
         {over && qt && <div className="cg-note err">{t('Availability {avail}: above {max}, not allowed at creation.', { avail: qt.avail, max: LIMITS.maxAvail })}</div>}
         <Button
           variant="primary"
-          disabled={!qt || over || (!!up && !tl) || (!!hl && need > hostFree)}
+          disabled={!qt || over || (!!up && !tl) || (capped && need > hostFree) || (onlyIn && !hl)}
           onClick={() =>
             onAdd({
               ref: item.id,

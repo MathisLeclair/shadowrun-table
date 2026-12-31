@@ -914,5 +914,10 @@
   "Cyclops": "Cyclope",
   "Fomorian": "Fomorien",
   "Giant": "Géant",
-  "Minotaur": "Minotaure"
+  "Minotaur": "Minotaure",
+  "Only goes into an implant: add the implant it fits in first.": "Ne s’installe que dans un implant : ajoutez d’abord l’implant qui peut l’accueillir.",
+  "{host} already has {item} (one per limb).": "{host} a déjà {item} (un par membre).",
+  "{name} only goes into an implant: pick it in « Installed in ».": "{name} ne s’installe que dans un implant : choisissez-le dans « Installé dans ».",
+  "{name}: rating {rating} above the natural maximum ({max}).": "{name} : indice {rating} au-dessus du maximum naturel ({max}).",
+  "{item} is already included in {host}.": "{item} est déjà inclus dans {host}."
 }

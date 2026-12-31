@@ -177,7 +177,7 @@ function parseCost(raw: XmlNode, rating: Rating | undefined): Pick<BuiltItem, 'c
   if (v) {
     const lo = Number(v[1]);
     const hi = Number(v[2]);
-    if (lo <= 0) return null; // placeholder / free-form custom item
+    if (lo <= 0 && currentFile !== 'cyberware') return null; // placeholder / free-form custom item (Casemod: 0-10,000¥, kept)
     return { cost: lo, costRange: [lo, hi] };
   }
   if (s.startsWith('+')) s = s.slice(1);
@@ -211,7 +211,8 @@ function parseAvail(raw: XmlNode, rating: Rating | undefined): Pick<BuiltItem, '
     }
   }
   if (s === '' || s === '-') s = '0';
-  const rel: { availRelative?: boolean } = relative && UPGRADE_CATALOGS.has(currentFile) ? { availRelative: true } : {};
+  // Cyberware « +4 » (Digigrade Legs, Bulk Modification, customization…): added to the implant it goes in (Chrome Flesh p. 86-89).
+  const rel: { availRelative?: boolean } = relative && (UPGRADE_CATALOGS.has(currentFile) || currentFile === 'cyberware') ? { availRelative: true } : {};
   const sign = rel.availRelative ? '+' : '';
   if (isNum(s)) {
     const v = Number(s);
@@ -616,11 +617,19 @@ function buildWare(file: string, tag: string, kind: 'cyberware' | 'bioware'): Bu
   const x = readXml(path.join(CHUMMER, `${file}.xml`));
   const out: BuiltItem[] = [];
   for (const c of arr(x[`${tag}s`]?.[tag])) {
-    if (c.requireparent !== undefined) {
+    // Only inside another implant (<requireparent />): kept, flagged (stats.requireParent), never sold alone.
+    const needsParent = c.requireparent !== undefined;
+    if (needsParent && kind !== 'cyberware') {
       drop(file, 'requires parent');
       continue;
     }
-    const it = base(file, c);
+    // Cyberlimb customization (SR5 p. 456): rating = the attribute, from the limb's base 3 + 1 to the metatype maximum
+    // (checked by the creator); « MinRating » in the formulas is that 4.
+    const custom = /^\{(STR|AGI)Minimum\}/.exec(txt(c.minrating));
+    const opts = custom
+      ? { minRaw: '4', ratingRaw: custom[1] === 'STR' ? '10' : '7', costRaw: txt(c.cost).replace(/MinRating/g, '4'), availRaw: txt(c.avail).replace(/MinRating/g, '4') }
+      : {};
+    const it = base(file, c, opts);
     if (!it) continue;
     const ess = parseEssence(c.ess, it.rating);
     if (ess === undefined) {
@@ -644,9 +653,32 @@ function buildWare(file: string, tag: string, kind: 'cyberware' | 'bioware'): Bu
     const gearCats = arr(c.allowgear?.gearcategory).map((g) => clean(txt(g))).filter((g) => g && g !== 'Custom');
     const gearNames = arr(c.allowgear?.gearname).map((g) => clean(txt(g))).filter(Boolean);
     if (gearCats.length || gearNames.length) s.allowGear = { ...(gearCats.length ? { categories: gearCats } : {}), ...(gearNames.length ? { names: gearNames } : {}) };
+    // Implant hosts and subsystems (shared/implants.ts).
+    const subCats = arr(c.allowsubsystems?.category).map((g) => clean(txt(g))).filter(Boolean);
+    if (subCats.length) s.subsystems = subCats;
+    if (needsParent) s.requireParent = true;
+    const pd = c.required?.parentdetails;
+    if (pd) {
+      const nodes = [...arr(pd.name), ...arr(pd.OR?.name)];
+      const names = nodes.filter((n) => (n?.['@operation'] || '') !== 'contains').map((n) => clean(txt(n))).filter(Boolean);
+      const contains = nodes.filter((n) => n?.['@operation'] === 'contains').map((n) => clean(txt(n))).filter(Boolean);
+      const categories = [...arr(pd.category), ...arr(pd.OR?.category)].map((n) => clean(txt(n))).filter(Boolean);
+      if (names.length || contains.length || categories.length) s.parent = lean({ names: names.length ? names : undefined, contains: contains.length ? contains : undefined, categories: categories.length ? categories : undefined });
+    }
+    const included = arr(c.subsystems?.cyberware).map((x) => lean({ name: clean(txt(x.name)), rating: num(txt(x.rating)) || undefined })).filter((x) => x.name);
+    if (included.length) s.includes = included as Array<{ id?: string; name: string; rating?: number }>;
+    if (c.addtoparentcapacity !== undefined) s.addToParentCapacity = true;
+    if (c.addtoparentess !== undefined) s.addToParentEssence = true;
+    if (custom) s.customizes = custom[1] as 'STR' | 'AGI';
     it.stats = s;
     withEffects(file, it, c);
     out.push(it);
+  }
+  // Included subsystems: their catalog id (the creator and the shop build them under the host).
+  const idOf = new Map(out.map((x) => [x.name, x.id]));
+  for (const x of out) {
+    const inc = (x.stats as Stats | undefined)?.includes as Array<{ id?: string; name: string }> | undefined;
+    if (inc) for (const i of inc) if (idOf.has(i.name)) i.id = idOf.get(i.name);
   }
   return out;
 }

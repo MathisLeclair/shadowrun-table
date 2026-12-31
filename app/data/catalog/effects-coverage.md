@@ -6,7 +6,7 @@ normalized by `tools/lib/bonus-effects.ts` into `effects` (see ARCHITECTURE.md �
 (applied to rolls / limits / derived values, or shown as information: resistances, attribute maximums, `baked` attribute / initiative bonuses);
 « unsupported » = kept as `{ type: 'unsupported', tag }` on the entry (chargen, karma costs, critter powers… — nothing is silently dropped).
 
-Entries with effects: 1207 (304 with at least one unsupported tag). Effects: 1965 supported, 426 unsupported.
+Entries with effects: 1209 (305 with at least one unsupported tag). Effects: 1966 supported, 427 unsupported.
 
 | tag | supported | unsupported | effect types | files |
 |---|---:|---:|---|---|
@@ -25,7 +25,7 @@ Entries with effects: 1207 (304 with at least one unsupported tag). Effects: 196
 | disablequality | 0 | 33 |  | cyberware, bioware, powers |
 | skillgroupdisable | 33 | 0 | chargen | qualities |
 | walkmultiplier | 0 | 33 |  | cyberware, qualities, powers |
-| armor | 29 | 0 | armor | cyberware, bioware, qualities, powers |
+| armor | 30 | 0 | armor | cyberware, bioware, qualities, powers |
 | lifestylecost | 27 | 0 | stat | bioware, qualities |
 | limitcritterpowercategory | 26 | 0 | chargen | qualities |
 | fatigueresist | 25 | 0 | stat | armor, cyberware, bioware, qualities, powers |
@@ -133,6 +133,7 @@ Entries with effects: 1207 (304 with at least one unsupported tag). Effects: 196
 | physicalillusionresist | 2 | 0 | resist | qualities, powers |
 | radiationresist | 2 | 0 | resist | armormods, bioware |
 | selectcontact | 2 | 0 | chargen | qualities |
+| selectcyberware | 0 | 2 |  | cyberware |
 | selectquality | 2 | 0 | chargen | qualities |
 | selectside | 2 | 0 | chargen | qualities |
 | selectweapon | 0 | 2 |  | gear |
@@ -192,7 +193,6 @@ Entries with effects: 1207 (304 with at least one unsupported tag). Effects: 196
 | prototypetranshuman | 1 | 0 | chargen | qualities |
 | reflexrecorderoptimization | 0 | 1 |  | bioware |
 | restrictedgear | 1 | 0 | chargen | qualities |
-| selectcyberware | 0 | 1 |  | cyberware |
 | selectexpertise | 1 | 0 | chargen | qualities |
 | selectinherentaiprogram | 0 | 1 |  | qualities |
 | selectmentorspirit | 0 | 1 |  | qualities |
@@ -233,7 +233,7 @@ Entries with effects: 1207 (304 with at least one unsupported tag). Effects: 196
 | monitor | 68 |
 | attribute | 54 |
 | attributeMax | 51 |
-| armor | 29 |
+| armor | 30 |
 | flag | 22 |
 | allTests | 22 |
 | initiativeDice | 20 |

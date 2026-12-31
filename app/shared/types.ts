@@ -734,6 +734,8 @@ export interface Augmentation extends ItemBase {
    * <children>). Set by the Chummer import; older imports are linked from their « Subsystem of X » note (normalizeActor).
    */
   parentId?: string;
+  /** Comes with its parent (the image link of cybereyes, the sound link of cyberears: shared/implants.ts builtInSubsystems). */
+  included?: boolean;
 }
 
 /**
@@ -4155,6 +4157,20 @@ export interface WareStats {
   geneware?: boolean;
   /** Gear it holds (Chummer <allowgear>): the cyberdeck in a cyberdeck implant, a commlink in a commlink implant… */
   allowGear?: { categories?: string[]; names?: string[] };
+  /** Categories of the subsystems it holds (Chummer <allowsubsystems>): cybereyes, cyberears, cyberlimbs, cyberguns… */
+  subsystems?: string[];
+  /** Only exists inside another implant (Chummer <requireparent />: cyberlimb enhancements, ocular drone…): never alone. */
+  requireParent?: boolean;
+  /** The implants it fits in (Chummer <required><parentdetails>): exact names, name parts, categories. */
+  parent?: { names?: string[]; contains?: string[]; categories?: string[] };
+  /** Subsystems it comes with (Chummer <subsystems>: the image link of cybereyes, the sound link of cyberears…). */
+  includes?: Array<{ id?: string; name: string; rating?: number }>;
+  /** Its capacity adds to its parent's in the host (cybergun accessories, Chummer <addtoparentcapacity />). */
+  addToParentCapacity?: boolean;
+  /** Its Essence adds to its parent's (Chummer <addtoparentess />): none when the parent is in a host. */
+  addToParentEssence?: boolean;
+  /** Cyberlimb customization: the attribute it raises above the limb's base 3 (SR5 p. 456). */
+  customizes?: 'STR' | 'AGI';
 }
 
 export interface VehicleStats {
