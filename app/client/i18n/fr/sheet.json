@@ -2006,5 +2006,8 @@
   "ware::included": "inclus",
   "Comes with the implant it is in": "Fourni avec l’implant qui le contient",
   "{v} dice: every action aboard": "{v} dés : toutes les actions à bord",
-  "Set by the GM in a chase": "Fixé par le MJ dans une poursuite"
+  "Set by the GM in a chase": "Fixé par le MJ dans une poursuite",
+  "the driver": "le conducteur",
+  "From the Chase Range": "D’après la portée de poursuite",
+  "The chase gives no distance between these two: the range modifier is up to the GM.": "La poursuite ne donne pas de distance entre ces deux-là : le modificateur de portée est au choix du MJ."
 }
