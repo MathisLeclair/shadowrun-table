@@ -3,7 +3,7 @@
 import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, installMount, manualChoices, mountQuote, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
 import { t, tk } from '../../lib/i18n.ts';
-import { canHostWare, canHoldGear, isDeviceGear, wareCapacity } from '/shared/implants.ts';
+import { canHostWare, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '/shared/implants.ts';
 import type { Actor, ShopSettings } from '../../../shared/types.ts';
 import type { ImplantPreview, OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
@@ -158,27 +158,35 @@ export function implantPreview(
   entry: ShopEntry,
   actor: Actor | null | undefined,
   catalog: ShopCatalog | null | undefined,
-  opts: { targetId?: string; rating?: number | null } = {},
+  opts: { targetId?: string; rating?: number | null; isGM?: boolean } = {},
   sim: Map<string, OwnedItem> = new Map()
 ): ImplantPreview {
   const item = entry.item as ShopItem | undefined;
   const augs = ((actor?.augmentations || []) as OwnedItem[]).filter(Boolean);
   const ware = entry.file === 'cyberware';
   if (entry.special || !item || (!ware && entry.file !== 'gear')) return { hosts: [] };
-  const hosts = augs.filter((a) => {
-    const cat = catalogItemOf(catalog, a);
-    return ware ? canHostWare(cat, item) : canHoldGear(cat, item);
-  });
+  const catOf = (a: OwnedItem) => catalogItemOf(catalog, a);
+  const hosts = augs.filter((a) => (ware ? canHostWare(catOf(a), item) : canHoldGear(catOf(a), item)));
   const host = hosts.find((a) => a.id === opts.targetId);
   if (!host) return { hosts, ...(opts.targetId ? { problem: tk('Target item not found') } : {}) };
   if (ware) {
-    const key = `cap:${host.id}`;
-    const used = sim.has(key) ? Number(sim.get(key)!.used) || 0 : augs.filter((a) => a.parentId === host.id).reduce((n, a) => n + wareCapacity(evalFormula, catalogItemOf(catalog, a), a.rating), 0);
-    const cap = wareCapacity(evalFormula, catalogItemOf(catalog, host), host.rating);
+    // Same checks as 40-shop resolveLine: customization at purchase only, one enhancement per limb, capacity.
+    if (customizes(item) && !opts.isGM) return { hosts, host, problem: tk('Customization is chosen when the limb is bought: ask the GM.') };
+    if (oncePerHost(item)) {
+      const key = `one:${host.id}:${item.id}`;
+      const twice = sim.has(key) || augs.some((a) => a.parentId === host.id && catOf(a)?.id === item.id);
+      sim.set(key, { id: key, name: '' } as OwnedItem);
+      if (twice) return { hosts, host, problem: { key: tk('{host} already has {item} (one per limb).'), params: { host: host.name, item: item.nameFr || item.name } } };
+    }
     const need = wareCapacity(evalFormula, item, opts.rating ?? item.rating?.min);
+    const capHost = capacityHost(host, catOf(host), item, augs, catOf);
+    if (!capHost) return { hosts, host };
+    const key = `cap:${capHost.id}`;
+    const used = sim.has(key) ? Number(sim.get(key)!.used) || 0 : ownedCapacityUsed(evalFormula, capHost.id, augs, catOf);
+    const cap = wareCapacity(evalFormula, catOf(capHost), capHost.rating);
     const free = Math.max(0, cap - used);
     sim.set(key, { id: key, name: '', used: used + need } as OwnedItem);
-    return { hosts, host, need, free, ...(need > free ? { problem: { key: tk('Not enough capacity in {host}: {need} needed, {free} free.'), params: { host: host.name, need, free } } } : {}) };
+    return { hosts, host, need, free, ...(need > 0 && need > free ? { problem: { key: tk('Not enough capacity in {host}: {need} needed, {free} free.'), params: { host: capHost.name, need, free } } } : {}) };
   }
   if (isDeviceGear(item)) {
     const key = `dev:${host.id}`;
@@ -187,4 +195,18 @@ export function implantPreview(
     if (held) return { hosts, host, problem: { key: tk('{host} already holds a device.'), params: { host: host.name } } };
   }
   return { hosts, host };
+}
+
+/**
+ * Price quote of cyberware going into one of the actor's implants (as 40-shop resolveLine): no Essence but what adds to
+ * the parent's when the parent pays Essence; « +N » availability added to the implant's (Chrome Flesh p. 86-89).
+ */
+export function implantQuote(q: PriceQuote, entry: ShopEntry, ip: ImplantPreview | null | undefined, catalog: ShopCatalog | null | undefined): PriceQuote {
+  const item = entry.item as ShopItem | undefined;
+  if (!ip?.host || entry.file !== 'cyberware' || !item) return q;
+  const essence = addsToParentEssence(item) && Number(ip.host.essence) > 0 ? Number(q.essence) || 0 : 0;
+  let out: PriceQuote = { ...q, essence };
+  const hostCat = catalogItemOf(catalog, ip.host);
+  if (item.availRelative && hostCat) out = upgradeAvail(out, item, quote(hostCat, { rating: ip.host.rating ?? undefined, grade: String(ip.host.grade || 'standard') }));
+  return out;
 }

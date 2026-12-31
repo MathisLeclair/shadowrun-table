@@ -24,7 +24,7 @@
 import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillKey } from './sr5.ts';
 import { spellInfo, powerInfo } from './advancement.ts';
 import { bonusFromEffects } from './modifiers.ts';
-import { canHostWare, wareCapacity, canHoldGear, holdsDevice, isDeviceGear } from './implants.ts';
+import { hostProblem, wareCapacity, canHoldGear, holdsDevice, isDeviceGear, hasOwnCapacity, needsParent, oncePerHost, addsToParentCapacity, addsToParentEssence, customizes, builtInSubsystems } from './implants.ts';
 import { addFactoryMounts } from './mounts.ts';
 import { metavariantOf } from './metavariants.ts';
 import type { MetavariantDef } from './metavariants.ts';
@@ -434,7 +434,7 @@ export const CREATION_UPGRADES: Record<string, { file: 'weapons' | 'armor' | 've
 };
 
 // Implant subsystems and gear held by implants: shared/implants.ts (also used by the shop).
-export { WARE_SUBSYSTEMS, isWareHost, isWareSubsystem, canHostWare, wareCapacity } from './implants.ts';
+export { isWareHost, isWareSubsystem, canHostWare, wareCapacity } from './implants.ts';
 
 export const LIMITS = {
   karma: 25, // starting karma
@@ -988,7 +988,13 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
   const hostUsed = new Map<string, number>(); // host row id → capacity used
   const heldDevice = new Set<string>(); // implant row ids holding a matrix device
   const plain = (x: DraftGearRow) => !isUpgradeRow(x) && !isSubRow(x) && !isInImplantRow(x);
-  for (const g of [...data.gear.filter(plain), ...data.gear.filter(isSubRow), ...data.gear.filter(isInImplantRow), ...data.gear.filter(isUpgradeRow)]) {
+  // Subsystems after their host, at any depth (a laser sight on a cybergun in a cyberarm).
+  const depth = (g: DraftGearRow, n = 0): number => {
+    const up = n < 5 && g.target ? data.gear.find((x) => x.id === g.target && isSubRow(x)) : undefined;
+    return up ? depth(up, n + 1) + 1 : 0;
+  };
+  const subRows = data.gear.filter(isSubRow).sort((a, b) => depth(a) - depth(b));
+  for (const g of [...data.gear.filter(plain), ...subRows, ...data.gear.filter(isInImplantRow), ...data.gear.filter(isUpgradeRow)]) {
     const e = lookup(g.ref);
     if (!e) {
       gearLines.push({ row: g, missing: true, name: g.name || g.ref });
@@ -1011,10 +1017,22 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     }
     const ware = e.file === 'cyberware' || e.file === 'bioware';
     // Implant subsystem in a host of the draft (cybereye enhancement in cybereyes…): the host's grade, its capacity, no Essence.
-    const host = isSubRow(g) ? (gearLines.find((l) => l.row.id === g.target && l.file === 'cyberware' && l.quote && !l.target) as PricedLine | undefined) : undefined;
-    if (isSubRow(g) && (!host || !canHostWare(host.item, e.item))) {
+    const host = isSubRow(g) ? (gearLines.find((l) => l.row.id === g.target && l.file === 'cyberware' && l.quote && !l.misfit) as PricedLine | undefined) : undefined;
+    if (isSubRow(g)) {
       const [nfr, nen] = itemNames(e.item);
-      err('gear', tk('{name}: its implant is no longer in the purchases (or cannot hold it).'), { name: nfr }, { name: nen });
+      const problem = host ? hostProblem(host.item, e.item) : null;
+      const twice = host && !problem && oncePerHost(e.item) && gearLines.some((l) => l.target?.rowId === host.row.id && l.item?.id === e.item.id && !l.misfit);
+      if (!host || problem || twice) {
+        if (!host) err('gear', tk('{name}: its implant is no longer in the purchases (or cannot hold it).'), { name: nfr }, { name: nen });
+        else if (twice) err('gear', tk('{host} already has {item} (one per limb).'), { host: host.name, item: nfr }, { host: host.item.name, item: nen });
+        else err('gear', problem!, { item: nfr, host: host.name }, { item: nen, host: host.item.name });
+        gearLines.push({ row: g, item: e.item, file: e.file, name: nfr, misfit: true });
+        continue;
+      }
+    } else if (e.file === 'cyberware' && needsParent(e.item)) {
+      // Only exists inside another implant (cyberlimb enhancements and accessories, ocular drone…).
+      const [nfr, nen] = itemNames(e.item);
+      err('gear', tk('{name} only goes into an implant: pick it in « Installed in ».'), { name: nfr }, { name: nen });
       gearLines.push({ row: g, item: e.item, file: e.file, name: nfr, misfit: true });
       continue;
     }
@@ -1040,25 +1058,52 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     }
     const name = e.item.nameFr || e.item.name;
     const one = !!host || (!!holder && isDeviceGear(e.item));
-    const line: PricedLine = { row: g, item: e.item, file: e.file, name, quote: q, qty: one ? 1 : g.qty, total: q.unitCost * (one ? 1 : g.qty), essence: ware && !host ? round3((q.essence || 0) * g.qty) : 0 };
+    // In a host: no Essence, except what adds to the parent's when the parent pays Essence (a clip port on a lone cybergun).
+    const subEss = host ? (addsToParentEssence(e.item) && (host.essence || 0) > 0 ? round3(q.essence || 0) : 0) : null;
+    const line: PricedLine = { row: g, item: e.item, file: e.file, name, quote: q, qty: one ? 1 : g.qty, total: q.unitCost * (one ? 1 : g.qty), essence: ware ? (subEss ?? round3((q.essence || 0) * g.qty)) : 0 };
     if (holder) line.target = { rowId: holder.row.id, name: holder.name };
+    let relative = false;
     if (host) {
       const need = wareCapacity(rules.evalFormula, e.item, q.rating);
-      const cap = wareCapacity(rules.evalFormula, host.item, host.quote.rating);
-      const used = hostUsed.get(host.row.id) || 0;
       line.target = { rowId: host.row.id, name: host.name };
       line.capacity = need;
-      if (used + need > cap) {
-        err('gear', tk('Not enough capacity in {host}: {need} needed, {free} free.'), { host: host.name, need, free: Math.max(0, cap - used) }, { host: host.item.name, need, free: Math.max(0, cap - used) });
+      // Capacity: the host's own (cybereyes, cyberlimb), or — cybergun accessories — the capacity host of the cybergun.
+      const grand = !hasOwnCapacity(host.item) && addsToParentCapacity(e.item) && host.target ? (gearLines.find((l) => l.row.id === host.target!.rowId) as PricedLine | undefined) : undefined;
+      const capHost = hasOwnCapacity(host.item) ? host : grand && hasOwnCapacity(grand.item) ? grand : undefined;
+      if (capHost) {
+        const cap = wareCapacity(rules.evalFormula, capHost.item, capHost.quote.rating);
+        const used = hostUsed.get(capHost.row.id) || 0;
+        if (need > 0 && used + need > cap) {
+          err('gear', tk('Not enough capacity in {host}: {need} needed, {free} free.'), { host: capHost.name, need, free: Math.max(0, cap - used) }, { host: capHost.item.name, need, free: Math.max(0, cap - used) });
+          line.misfit = true;
+        } else {
+          hostUsed.set(capHost.row.id, used + need);
+          if (capHost !== host) host.capacity = (host.capacity || 0) + need;
+        }
+      }
+      // Cyberlimb customization: up to the metatype's natural maximum (SR5 p. 456).
+      const attr = customizes(e.item);
+      if (attr && (q.rating || 0) > metaMax(data, attr as MetaAttrKey)) {
+        err('gear', tk('{name}: rating {rating} above the natural maximum ({max}).'), { name, rating: q.rating, max: metaMax(data, attr as MetaAttrKey) }, { name: e.item.name });
         line.misfit = true;
-      } else hostUsed.set(host.row.id, used + need);
+      }
+      // « +N » availability (Chrome Flesh p. 86-89, customization): added to the host's, which is checked again.
+      if (e.item.availRelative && !line.misfit) {
+        relative = true;
+        const before = host.quote.availValue;
+        const legality = [host.quote.legality, q.legality].includes('F') ? 'F' : [host.quote.legality, q.legality].includes('R') ? 'R' : '';
+        const value = before + q.availValue;
+        host.quote = { ...host.quote, availValue: value, avail: `${value}${legality}`, legality };
+        if (before <= LIMITS.maxAvail && value > LIMITS.maxAvail) gmLimit(host.row, tk('{name}: availability {avail} above {max} (creation).'), tk('{name}: availability {avail}, GM exception.'), { name: host.name, avail: host.quote.avail, max: LIMITS.maxAvail }, { name: host.item.name });
+      }
     }
     gearLines.push(line);
     gearCost += line.total!;
     essenceCost += line.essence!;
     const en = { name: e.item.name };
-    if (q.availValue > LIMITS.maxAvail) gmLimit(g, tk('{name}: availability {avail} above {max} (creation).'), tk('{name}: availability {avail}, GM exception.'), { name, avail: q.avail, max: LIMITS.maxAvail }, en);
-    if (ware && q.grade && !CREATION_GRADES.includes(q.grade)) gmLimit(g, tk('{name}: grade {grade} is not allowed at creation (standard, alpha or used).'), tk('{name}: grade {grade}, GM exception.'), { name, grade: q.grade }, en);
+    // In a host: the grade is the host's, checked on its own row.
+    if (!relative && q.availValue > LIMITS.maxAvail) gmLimit(g, tk('{name}: availability {avail} above {max} (creation).'), tk('{name}: availability {avail}, GM exception.'), { name, avail: q.avail, max: LIMITS.maxAvail }, en);
+    if (ware && !host && q.grade && !CREATION_GRADES.includes(q.grade)) gmLimit(g, tk('{name}: grade {grade} is not allowed at creation (standard, alpha or used).'), tk('{name}: grade {grade}, GM exception.'), { name, grade: q.grade }, en);
     if (e.item.costRange) warn('gear', tk('{name}: variable price, the GM will set the amount.'), { name }, en);
   }
   // A cyberdeck / commlink implant is only the housing: the device goes in it (SR5 p. 451-452).
@@ -1673,7 +1718,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
       for (let i = 0; i < qty; i++) {
         const host = line.target ? builtAug.get(line.target.rowId) : undefined;
         // A subsystem (cybereye enhancement…) sits in its host's capacity: no Essence (compute() checked the fit).
-        const aug: Augmentation = { id: makeId('aug'), name: lname, kind: st.kind || (file === 'bioware' ? 'bioware' : 'cyberware'), grade: q.grade || 'standard', essence: host ? 0 : q.essence || 0, ...base };
+        const aug: Augmentation = { id: makeId('aug'), name: lname, kind: st.kind || (file === 'bioware' ? 'bioware' : 'cyberware'), grade: q.grade || 'standard', essence: host ? line.essence || 0 : q.essence || 0, ...base };
         if (host) aug.parentId = host.id;
         if (q.rating) aug.rating = q.rating;
         if (!builtAug.has(line.row.id)) builtAug.set(line.row.id, aug);
@@ -1682,6 +1727,10 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
         if (applied) aug.bonus = applied;
         if (st.weapon) actor.weapons.push(weaponFrom(makeId, lname, category, st.weapon, { augId: aug.id, catalogId: item.id }));
         actor.augmentations.push(aug);
+        // What the implant comes with (the image link of cybereyes…): under it, free, no Essence.
+        for (const inc of builtInSubsystems(item, (id) => ctx.lookup?.(id)?.item)) {
+          actor.augmentations.push({ id: makeId('aug'), name: inc.item.nameFr || inc.item.name, kind: 'cyberware', grade: aug.grade, essence: 0, catalogId: inc.item.id, paid: 0, parentId: aug.id, included: true, ...(inc.rating ? { rating: inc.rating } : {}) });
+        }
       }
     } else if (listName === 'vehicles') {
       for (let i = 0; i < qty; i++) {

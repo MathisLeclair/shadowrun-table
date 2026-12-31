@@ -8,16 +8,16 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 
 | Book | Code | used | XML | hidden | catalog | dropped | coverage | sections (catalog/XML) |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| Shadowrun 5th Edition | SR5 |  | 1021 | 58 | 873 | 35 | 91 % | weapons 87/134, accessories 26/30, armor 12/12, armormods 32/32, gear 308/391, cyberware 78/87, bioware 23/23, vehicles 41/42, vehiclemods 4/2, qualities 92/96, spells 93/93, powers 27/28, programs 33/33, lifestyles 8/9, lifestylequalities 9/9 |
+| Shadowrun 5th Edition | SR5 |  | 1021 | 58 | 882 | 35 | 92 % | weapons 87/134, accessories 26/30, armor 12/12, armormods 32/32, gear 308/391, cyberware 87/87, bioware 23/23, vehicles 41/42, vehiclemods 4/2, qualities 92/96, spells 93/93, powers 27/28, programs 33/33, lifestyles 8/9, lifestylequalities 9/9 |
 | Run Faster | RF |  | 606 | 15 | 575 | 15 | 97 % | weapons 0/13, armor 44/44, gear 182/197, vehiclemods 1/1, qualities 289/292, lifestyles 3/3, lifestylequalities 56/56 |
-| Chrome Flesh | CF |  | 501 | 28 | 453 | 33 | 96 % | weapons 0/19, accessories 1/1, gear 90/94, cyberware 155/168, bioware 152/163, qualities 46/47, lifestylequalities 9/9 |
+| Chrome Flesh | CF |  | 501 | 28 | 456 | 32 | 96 % | weapons 0/19, accessories 1/1, gear 90/94, cyberware 158/168, bioware 152/163, qualities 46/47, lifestylequalities 9/9 |
 | Run and Gun | RG |  | 408 | 23 | 370 | 15 | 96 % | weapons 86/110, accessories 37/41, armor 90/91, armormods 17/24, gear 81/83, qualities 16/16, martialarts 43/43 |
 | Rigger 5.0 | R5 |  | 366 | 24 | 326 | 11 | 95 % | weapons 0/6, gear 6/16, cyberware 1/1, vehicles 157/158, vehiclemods 147/170, qualities 9/9, programs 6/6 |
-| Shadowrun 2050 (German-Only) | 2050 |  | 360 | 14 | 0 | 341 | 0 % | weapons 0/72, accessories 0/16, armor 0/15, gear 0/149, cyberware 0/55, bioware 0/19, vehicles 0/32, vehiclemods 0/2 |
+| Shadowrun 2050 (German-Only) | 2050 |  | 360 | 14 | 0 | 346 | 0 % | weapons 0/72, accessories 0/16, armor 0/15, gear 0/149, cyberware 0/55, bioware 0/19, vehicles 0/32, vehiclemods 0/2 |
 | Street Grimoire | SG |  | 309 | 1 | 308 | 0 | 100 % | weapons 0/1, gear 92/92, qualities 15/15, spells 161/161, powers 40/40 |
 | Forbidden Arcana | FA |  | 190 | 1 | 189 | 0 | 100 % | gear 53/53, qualities 97/97, spells 38/38, powers 0/1, martialarts 1/1 |
 | Data Trails | DT |  | 184 | 9 | 148 | 9 | 85 % | weapons 0/1, gear 73/108, qualities 43/43, programs 32/32 |
-| Hard Targets | HT |  | 157 | 10 | 141 | 8 | 96 % | weapons 15/25, accessories 21/25, armor 4/4, armormods 4/4, gear 36/37, cyberware 9/10, bioware 5/5, vehicles 6/6, vehiclemods 2/2, qualities 9/9, spells 8/8, powers 6/6, lifestylequalities 16/16 |
+| Hard Targets | HT |  | 157 | 10 | 142 | 8 | 97 % | weapons 15/25, accessories 21/25, armor 4/4, armormods 4/4, gear 36/37, cyberware 10/10, bioware 5/5, vehicles 6/6, vehiclemods 2/2, qualities 9/9, spells 8/8, powers 6/6, lifestylequalities 16/16 |
 | Kill Code | KC |  | 156 | 3 | 142 | 5 | 93 % | weapons 0/4, armor 2/2, armormods 0/3, gear 77/84, cyberware 3/3, bioware 1/1, qualities 59/59 |
 | Street Lethal | SL |  | 140 | 14 | 117 | 9 | 93 % | weapons 72/90, accessories 10/13, armor 4/4, armormods 0/1, gear 15/16, vehicles 1/1, vehiclemods 1/1, qualities 14/14 |
 | State of the Art ADL (German-Only) | SAG |  | 122 | 13 | 108 | 1 | 99 % | weapons 21/30, accessories 7/8, armor 12/12, gear 10/14, cyberware 9/9, vehicles 37/37, vehiclemods 4/4, qualities 3/3, martialarts 5/5 |
@@ -64,7 +64,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | Splintered State | SPS |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0803: 10 Block Tango | SRM0803 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0804: Dirty Laundry | SRM0804 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
-| **Total** | | | 5329 | 231 | 4500 | 507 | 88 % | |
+| **Total** | | | 5329 | 231 | 4513 | 511 | 89 % | |
 
 ## Per catalog file
 
@@ -76,7 +76,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | armormods | 58 | 19 |
 | gear | 1264 | 349 |
 | gearoptions | 21 | 6 |
-| cyberware | 283 | 104 |
+| cyberware | 296 | 132 |
 | bioware | 183 | 70 |
 | vehicles | 346 | 108 |
 | vehiclemods | 173 | 51 |
@@ -97,9 +97,8 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 - **armor: source 2050** (15): 15 items (Shadowrun 2050 conversions, never sold)
 - **bioware: cost formula** (4): Chemical Gland (Internal Release or Gradual Release) (CF), Chemical Gland (Exhalation Sprayer) (CF), Chemical Gland (Spitter) (CF), Chemical Gland (Weapon Reservoir) (CF)
 - **bioware: source 2050** (19): 19 items (Shadowrun 2050 conversions, never sold)
-- **cyberware: cost formula** (1): Implant Medic (CF)
 - **cyberware: custom placeholder** (8): Cyberfinger (Custom) (CF), Custom Grenade Launcher (CF), Custom Heavy Pistol (CF), Custom Holdout Pistol (CF), Custom Light Pistol (CF), Custom Machine Pistol (CF), Custom Shotgun (CF), Custom Submachine Gun (CF)
-- **cyberware: source 2050** (50): 50 items (Shadowrun 2050 conversions, never sold)
+- **cyberware: source 2050** (55): 55 items (Shadowrun 2050 conversions, never sold)
 - **gear: cost formula** (11): AR Game (DT), Diagnostics (DT), P2.1 (DT), Theme Music (DT), Ticker (DT), Distributed Deck (CA), Commlink Form Factor, Non-Standard (DT), Commlink Form Factor, Weapon (DT), Cyberdeck Form Factor, Non-Standard (DT), Cyberdeck Form Factor, Weapon (DT), Hard Nanohive Supplies (CF)
 - **gear: custom placeholder** (2): Custom Commlink (SR5), Booster Cloud [Custom Case] (KC)
 - **gear: duplicate** (1): Instant Ramen (Pack) (QSR)

@@ -6,8 +6,8 @@ import { toast } from '../../lib/ui-store.ts';
 import { t, tk, attrShort, skillLabel, fmtNumber } from '../../lib/i18n.ts';
 import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
-import { targetsFor, upgradePreview, implantPreview, msgText } from './upgrades.ts';
-import { isDeviceGear } from '/shared/implants.ts';
+import { targetsFor, upgradePreview, implantPreview, implantQuote, msgText } from './upgrades.ts';
+import { isDeviceGear, needsParent } from '/shared/implants.ts';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS } from '/shared/mounts.ts';
 import { itemLabel } from '../sheet/common.tsx';
 import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
@@ -186,6 +186,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const [account, setAccount] = useAccount(actor);
   // Into one of the character's implants (a cybereye enhancement in the cybereyes, the cyberdeck in its implant…).
   const hostsOf = implantPreview(entry, actor, catalog).hosts;
+  const onlyIn = entry.file === 'cyberware' && needsParent(item); // limb-only parts, cybergun accessories: never alone
   const autoHost = (entry.file === 'cyberware' || isDeviceGear(item)) && hostsOf[0] ? hostsOf[0].id : '';
   const [implantId, setImplantId] = useState<string>(autoHost);
 
@@ -208,13 +209,13 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
     if (upgrade && !targets.some((x) => x.id === targetId)) setTargetId(targets[0]?.id || '');
   }, [upgrade, actor?.id, targets.length, entry.file]);
 
-  const ip = implantId ? implantPreview(entry, actor, catalog, { targetId: implantId, rating: rated ? rating : item?.rating?.min }) : null;
+  const ip = implantId ? implantPreview(entry, actor, catalog, { targetId: implantId, rating: rated ? rating : item?.rating?.min, isGM }) : null;
   const inHost = !!ip?.host && entry.file === 'cyberware'; // subsystem: the host's grade, no Essence
   const single = upgrade || inHost || (!!ip?.host && isDeviceGear(item));
   const opts = { rating: rated ? rating : item?.rating?.min, grade: ware ? (inHost ? String(ip!.host!.grade || 'standard') : grade) : undefined, price: item?.costRange ? price : undefined };
   const pv = upgrade ? upgradePreview(entry, actor, catalog, shop, { targetId, mount: mount ?? undefined, rating: opts.rating }) : null;
   const q0: PriceQuote = pv ? { ...pv.q, unitCost: pv.unitCost } : priceEntry(entry, opts, shop);
-  const q: PriceQuote = inHost ? { ...q0, essence: 0 } : q0;
+  const q: PriceQuote = inHost ? implantQuote(q0, entry, ip, catalog) : q0;
   const status = buyStatus(shop, entry, q, isGM);
   const total = q.unitCost * (single ? 1 : qty);
   // Vehicle mods rated by the vehicle (Body / Seats): the slider stops at the target's value.
@@ -359,7 +360,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
               onChange={setImplantId}
               options={[
                 ...hostsOf.map((x) => ({ value: x.id, label: x.rating ? `${itemLabel(x)} (${t('Rating {n}', { n: x.rating })})` : itemLabel(x) })),
-                { value: '', label: entry.file === 'cyberware' ? t('On its own (Essence)') : t('Carried (not implanted)') },
+                ...(onlyIn ? [] : [{ value: '', label: entry.file === 'cyberware' ? t('On its own (Essence)') : t('Carried (not implanted)') }]),
               ]}
             />
           </Field>
@@ -482,21 +483,22 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
 
       {upgrade && status.ok && pv?.problem && !pv.missingTarget && <div className="shop-blocked">{msgText(pv.problem)}</div>}
       {status.ok && ip?.problem && <div className="shop-blocked">{msgText(ip.problem)}</div>}
+      {status.ok && onlyIn && !ip?.host && <div className="shop-blocked">{t('Only goes into an implant: add the implant it fits in first.')}</div>}
       {!status.ok && <div className="shop-blocked">{status.closed ? closedText(shop) : t('Unavailable: {reason}', { reason: status.reason })}</div>}
       {status.ok && status.approval && <div className="shop-approval">{t('This purchase will be submitted to the GM before delivery.')}</div>}
       {stockOut && <div className="shop-blocked">{t('Not enough stock.')}</div>}
 
       <div className="row wrap shop-detail-actions">
-        <Button variant="primary" disabled={!status.ok || stockOut || !actor || ((upgrade && !!pv?.problem) || !!ip?.problem)} onClick={add}>
+        <Button variant="primary" disabled={!status.ok || stockOut || !actor || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host))} onClick={add}>
           {t('Add to cart')}
         </Button>
         {isGM && (
           <>
-            <Button variant="accent" disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem)} onClick={gmSell} title={t('Charges the PC immediately')}>
+            <Button variant="accent" disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host))} onClick={gmSell} title={t('Charges the PC immediately')}>
               {t('Sell to the PC')}
             </Button>
             {actor && total > 0 && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
-            <Button disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem)} onClick={gmGive} title={t('Free, no checks')}>
+            <Button disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host))} onClick={gmGive} title={t('Free, no checks')}>
               {t('Give')}
             </Button>
             {!sp && !upgrade && entry.file !== 'lifestyles' && !isStreet(shop) && (

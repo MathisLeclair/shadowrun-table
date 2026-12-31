@@ -440,17 +440,59 @@ function subsystemTests() {
   ok(sl.essence === 0 && sl.capacity === 3 && sl.target?.rowId === 'g-eyes' && sl.quote?.grade === 'alpha', 'subsystem: capacity 3, no Essence, host grade');
   const { actor } = buildActor(d, ctx, {});
   const host = actor.augmentations.find((a) => a.catalogId === id('cyberware', 'Cybereyes Basic System'))!;
-  ok(actor.augmentations.filter((a) => a.parentId === host.id && a.essence === 0).length === 2, 'built: subsystems under the cybereyes, 0 Essence');
+  ok(actor.augmentations.filter((a) => a.parentId === host.id && a.essence === 0 && !a.included).length === 2, 'built: subsystems under the cybereyes, 0 Essence');
+  ok(actor.augmentations.some((a) => a.parentId === host.id && a.included && a.catalogId === id('cyberware', 'Image Link') && a.essence === 0 && a.paid === 0), 'built: the image link that comes with the cybereyes');
   ok(Math.abs(actor.attributes.ESS - r.essence) < 1e-6, 'actor Essence = compute()');
   const full = clone(legal);
   full.gear = [...full.gear, eyes(1), sub('g-sl', 'Smartlink', 'g-eyes'), sub('g-ll', 'Low-Light Vision', 'g-eyes')];
   ok(hasError(full, /Not enough capacity in .*: 2 needed, 1 free/), 'cybereyes 1 (capacity 4): smartlink fits, low-light does not');
   const ear = clone(legal);
   ear.gear = [...ear.gear, eyes(2), sub('g-dp', 'Damper', 'g-eyes')];
-  ok(hasError(ear, /its implant is no longer in the purchases/), 'earware cannot go into cybereyes');
+  ok(hasError(ear, /cannot go into/), 'earware cannot go into cybereyes');
   const lone = clone(legal);
   lone.gear = [...lone.gear, sub('g-ll', 'Low-Light Vision')];
   ok(compute(lone, ctx).gearLines.find((l) => l.row.id === 'g-ll')?.essence === 0.1, 'on its own: Essence 0.1');
+
+  // Cyberlimb parts (SR5 p. 453-458, Chrome Flesh p. 86-89; issues #224, #225).
+  {
+    const row = (rowId: string, name: string, extra: Record<string, unknown> = {}) => ({ id: rowId, ref: id('cyberware', name), file: 'cyberware', qty: 1, grade: 'standard', ...extra });
+    const arm = row('g-arm', 'Obvious Full Arm');
+    const lineOf = (r: ReturnType<typeof compute>, rowId: string) => r.gearLines.find((l) => l.row.id === rowId)!;
+    const t1 = clone(legal);
+    t1.gear = [d.gear[0], arm, row('g-agi', 'Enhanced Agility', { rating: 2, target: 'g-arm' }), row('g-cus', 'Customized Agility', { rating: 6, target: 'g-arm' })];
+    const r1 = compute(t1, ctx);
+    ok(r1.ok, `arm + Enhanced Agility 2 + Customized Agility 6: ${r1.errors.map((e) => e.text).join(' | ')}`);
+    ok(lineOf(r1, 'g-agi').capacity === 2 && lineOf(r1, 'g-agi').essence === 0 && lineOf(r1, 'g-cus').capacity === 0 && lineOf(r1, 'g-cus').total === 15000, 'enhancement: capacity 2; customization 6: no capacity, 15,000¥');
+    ok(lineOf(r1, 'g-arm').quote!.availValue === 4 + 3, `customization adds to the arm's availability (${lineOf(r1, 'g-arm').quote!.avail})`);
+    const t2 = clone(t1);
+    t2.gear.push(row('g-agi2', 'Enhanced Agility', { rating: 1, target: 'g-arm' }));
+    ok(hasError(t2, /already has .* \(one per limb\)/), 'one Agility enhancement per limb');
+    const t3 = clone(t1);
+    t3.gear.find((g: { id: string }) => g.id === 'g-cus')!.rating = 7;
+    ok(hasError(t3, /rating 7 above the natural maximum \(6\)/), 'customization: natural maximum of the metatype');
+    const t4 = clone(legal);
+    t4.gear = [d.gear[0], row('g-agi', 'Enhanced Agility', { rating: 1 }), row('g-clip', 'External Clip Port')];
+    ok(errorsOf(t4).filter((x) => /only goes into an implant/.test(x)).length === 2, 'limb-only parts and cybergun accessories are never alone');
+    const t5 = clone(legal);
+    t5.gear = [d.gear[0], row('g-torso', 'Obvious Torso'), row('g-bulk', 'Bulk Modification (Torso/Liminal Chassis)', { rating: 1, target: 'g-torso' })];
+    ok(hasError(t5, /availability 13 above 12/), 'Obvious Torso (12) + Bulk Modification 1 = 13: refused at creation');
+    ok(lineOf(compute(t5, ctx), 'g-bulk').capacity === -1, 'bulk modification gives capacity back');
+    t5.gear[1].gmAllowed = true;
+    ok(!hasError(t5, /availability 13/) && compute(t5, ctx).warnings.some((w) => /availability 13.*, GM exception/.test(w.text)), 'a GM exception on the torso covers the « +N » of its parts');
+    const t6 = clone(legal);
+    t6.gear = [d.gear[0], arm, row('g-gun', 'Heavy Pistol', { target: 'g-arm' }), row('g-laser', 'Laser Sight', { target: 'g-gun' }), row('g-pistol', 'Heavy Pistol'), row('g-port', 'External Clip Port', { target: 'g-pistol' })];
+    const r6 = compute(t6, ctx);
+    ok(r6.ok, `cyberguns with accessories: ${r6.errors.map((e) => e.text).join(' | ')}`);
+    ok(lineOf(r6, 'g-gun').capacity === 6 + 1 && lineOf(r6, 'g-laser').essence === 0, 'laser sight: its capacity adds to the gun\'s in the arm');
+    ok(lineOf(r6, 'g-port').essence === 0.1 && lineOf(r6, 'g-pistol').essence === 0.5, 'clip port on a lone cybergun: +0.1 Essence');
+    const t7 = clone(legal);
+    const t8 = clone(legal);
+    t7.gear = [d.gear[0], eyes(3), row('g-il', 'Image Link', { target: 'g-eyes' }), row('g-drone', 'Ocular Drone', { target: 'g-eyes' })];
+    t7.gear[1] = { ...t7.gear[1], grade: 'standard' };
+    ok(errorsOf(t7).length === 1 && hasError(t7, /is already included in/), 'image link comes with the cybereyes; an ocular drone fits');
+    t8.gear = [d.gear[0], row('g-ears', 'Cyberears', { rating: 3 }), row('g-drone', 'Ocular Drone', { target: 'g-ears' })];
+    ok(hasError(t8, /cannot go into/), 'ocular drone: cybereyes only');
+  }
 
   // A cyberdeck in a cyberarm (SR5 p. 452-456): the deck implant in the arm's capacity, the deck in the implant, programs.
   const arm = { id: 'g-arm', ref: id('cyberware', 'Obvious Full Arm'), file: 'cyberware', qty: 1, grade: 'standard' };

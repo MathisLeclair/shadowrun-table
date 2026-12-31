@@ -641,6 +641,42 @@ try {
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: deckImp.id, target: { itemId: impAug.id } }] }), /cannot go into/, 'a deck implant holds no subsystem');
   }
 
+  console.log('• cyberlimb parts, cybergun accessories, included subsystems (issues #224, #225)');
+  {
+    const armCat = find('cyberware', 'Obvious Full Arm');
+    const agi = find('cyberware', 'Enhanced Agility');
+    const cus = find('cyberware', 'Customized Agility');
+    const pistol = find('cyberware', 'Heavy Pistol');
+    const laser = find('cyberware', 'Laser Sight');
+    const eyesCat = find('cyberware', 'Cybereyes Basic System');
+    const imageLink = find('cyberware', 'Image Link');
+    await gm.send('shop/give', { actorId: 'pc_bricks', ref: armCat.id });
+    await gm.send('shop/give', { actorId: 'pc_bricks', ref: eyesCat.id, rating: 2 });
+    await settle();
+    let bx = A(gm, 'pc_bricks');
+    const arm = bx.augmentations.filter((x) => x.catalogId === armCat.id).pop()!;
+    const eyes = bx.augmentations.filter((x) => x.catalogId === eyesCat.id).pop()!;
+    ok(bx.augmentations.some((x) => x.parentId === eyes.id && x.catalogId === imageLink.id && x.included && x.essence === 0), 'cybereyes come with their image link');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: imageLink.id, target: { itemId: eyes.id } }] }), /already included in/, 'no second image link');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: agi.id, rating: 1 }] }), /only goes into an implant/, 'limb-only part never alone');
+    await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: agi.id, rating: 2, target: { itemId: arm.id } }, { ref: pistol.id, target: { itemId: arm.id } }] });
+    await settle();
+    bx = A(gm, 'pc_bricks');
+    const gun = bx.augmentations.find((x) => x.catalogId === pistol.id && x.parentId === arm.id)!;
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: agi.id, rating: 1, target: { itemId: arm.id } }] }), /one per limb/, 'one Agility enhancement per limb');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: laser.id }] }), /only goes into an implant/, 'laser sight needs a cybergun');
+    // Arm 15: enhancement 2 + gun 6 = 8 used; the laser sight (1) on the gun counts in the arm: 7 free, then 6.
+    await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: laser.id, target: { itemId: gun.id } }] });
+    await settle();
+    bx = A(gm, 'pc_bricks');
+    ok(bx.augmentations.some((x) => x.catalogId === laser.id && x.parentId === gun.id && x.essence === 0), 'laser sight on the cybergun in the arm');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: find('cyberware', 'Heavy Pistol').id, target: { itemId: arm.id } }, { ref: laser.id, target: { itemId: gun.id } }] }), /: 6 needed, 6 free|: 1 needed, 0 free/, 'gun accessories count in the arm\'s capacity');
+    await rejects(bricks.send('shop/buy', { actorId: 'pc_bricks', items: [{ ref: cus.id, rating: 4, target: { itemId: arm.id } }] }), /chosen when the limb is bought/, 'players cannot customize a limb they have');
+    await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: cus.id, rating: 5, target: { itemId: arm.id } }] });
+    await settle();
+    ok(A(gm, 'pc_bricks').augmentations.some((x) => x.catalogId === cus.id && x.parentId === arm.id && x.rating === 5), 'the GM can');
+  }
+
   console.log('• vehicle modifications: slots, target-based prices');
   const scoot = find('vehicles', 'Dodge Scoot (Scooter)');
   const smug = find('vehiclemods', 'Smuggling Compartment');

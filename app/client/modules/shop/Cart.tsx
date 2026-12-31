@@ -6,7 +6,7 @@ import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { magicLoss, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
-import { upgradePreview, implantPreview, msgText } from './upgrades.ts';
+import { upgradePreview, implantPreview, implantQuote, msgText } from './upgrades.ts';
 import { isDeviceGear } from '/shared/implants.ts';
 import { itemLabel } from '../sheet/common.tsx';
 import { setCart, specialEntry, priceEntry, buyStatus, nuyen, gradeLabel, lineKey, currentStore, selectedStoreId, isStreet } from './common.tsx';
@@ -45,10 +45,10 @@ export function pricedCart(lines: CartLine[], catalog: ShopCatalog | null, game:
       return { line: l, entry, q, st, pv, total: pv.unitCost };
     }
     // Into one of the actor's implants: the host's grade, no Essence (subsystem), capacity / one device each.
-    const implant = l.target?.itemId ? implantPreview(entry, actor, catalog, { targetId: l.target.itemId, rating: l.rating }, implantSim) : undefined;
+    const implant = l.target?.itemId ? implantPreview(entry, actor, catalog, { targetId: l.target.itemId, rating: l.rating, isGM }, implantSim) : undefined;
     const hostGrade = implant?.host && entry.file === 'cyberware' ? String(implant.host.grade || 'standard') : null;
     let q = priceEntry(entry, { rating: l.rating, grade: hostGrade || l.grade, price: l.price }, shop);
-    if (implant?.host && entry.file === 'cyberware') q = { ...q, essence: 0 };
+    if (implant?.host && entry.file === 'cyberware') q = implantQuote(q, entry, implant, catalog);
     let st = buyStatus(shop, entry, q, isGM);
     if (st.ok && implant?.problem) st = { ok: false, reason: msgText(implant.problem), approval: false };
     if (implant) return { line: l, entry, q, st, implant, total: q.unitCost * l.qty };

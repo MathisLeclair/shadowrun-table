@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29T14:39:07.674Z",
+ "generated": "2026-12-31T12:54:47.658Z",
  "source": "Chummer5.226.0",
  "files": [
   {
@@ -674,9 +674,14 @@
   },
   {
    "name": "cyberware",
-   "count": 283,
-   "bytes": 106029,
+   "count": 296,
+   "bytes": 134662,
    "categories": [
+    {
+     "name": "Auto Injector Mods",
+     "nameFr": "Modifications Auto-Injecteur",
+     "count": 1
+    },
     {
      "name": "Bodyware",
      "nameFr": "Somatoware",
@@ -685,7 +690,7 @@
     {
      "name": "Cosmetic Enhancement",
      "nameFr": "Améliorations esthétiques",
-     "count": 13
+     "count": 14
     },
     {
      "name": "Cyber Implant Weapon",
@@ -705,12 +710,12 @@
     {
      "name": "Cyberlimb Accessory",
      "nameFr": "Accessoires pour membres cybernétiques",
-     "count": 4
+     "count": 8
     },
     {
      "name": "Cyberlimb Enhancement",
      "nameFr": "Améliorations pour membres cybernétiques",
-     "count": 26
+     "count": 31
     },
     {
      "name": "Cybersuite",
@@ -725,12 +730,12 @@
     {
      "name": "Eyeware",
      "nameFr": "Implants oculaires",
-     "count": 17
+     "count": 18
     },
     {
      "name": "Hard Nanoware",
      "nameFr": "Nanoware implanté",
-     "count": 7
+     "count": 8
     },
     {
      "name": "Headware",

@@ -32,11 +32,19 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   purchase, then checked against 12 (GM exception possible). `buildActor()` installs them on the built vehicle as a
   shop delivery does (`installMount`, or a mod with `slots`, `category`, `effects`, `paid`). UI: « Modifications de
   véhicule » section, « Sur le véhicule » picker, rating capped by the vehicle.
-- Implant subsystems (`shared/implants.ts`, shared with the shop: `WARE_SUBSYSTEMS`, `isWareHost`, `canHostWare`, `wareCapacity`): a cyberware row with
-  `target: <host implant row id>` is priced with the host's grade, costs no Essence, and fills the host's capacity
-  (error and misfit line when over capacity or when the host is gone). `buildActor()` gives the augmentation
-  `parentId` = the host's id (the sheet lists it under the host). UI: « Installé dans » picker in the item detail
-  (host or « Seul (Essence) »), capacity badge; removing a host removes its subsystems.
+- Implant subsystems (`shared/implants.ts`, shared with the shop: `hostProblem`, `canHostWare`, `wareCapacity`,
+  `needsParent`, `oncePerHost`…; rules in [rules/chargen.md](../rules/chargen.md)): a cyberware row with
+  `target: <host implant row id>` is priced with the host's grade, costs no Essence (but what adds to a parent that
+  pays Essence), and fills the host's capacity — or, for a cybergun accessory, the capacity of the cybergun's host.
+  Subsystem rows are priced after their host at any depth (arm → cybergun → laser sight). Errors (misfit line): host
+  gone or wrong (« {item} cannot go into {host} », « … is already included in {host}. »), over capacity, a second
+  cyberlimb enhancement of the same kind (« (one per limb) »), customization above the metatype's natural maximum
+  (`metaMax`), a part that needs a parent bought alone (« … only goes into an implant… »). A « +N » part raises its
+  host line's availability, checked again against 12. `buildActor()` gives the augmentation `parentId` = the host's
+  id (the sheet lists it under the host) and builds what the host comes with (`builtInSubsystems`: the image link of
+  cybereyes, `included: true`, free). UI: « Installé dans » picker in the item detail (hosts at any depth, plus
+  « Seul (Essence) » unless the part needs a parent), capacity badge for hosts with capacity of their own; removing a
+  host removes its subsystems.
 - Gear in an implant (`canHoldGear`, catalog `stats.allowGear`): a gear row with `target: <implant row id>` (the
   cyberdeck in a cyberdeck implant — itself in a cyberarm or not —, a commlink in a commlink implant, drugs in an
   auto-injector) is priced as usual; one matrix device per implant (« {host} already holds a device. »); a cyberdeck /
@@ -49,6 +57,7 @@ chargen: { settings: { method: 'priority', allowPlayers: true, startingKarmaBonu
   instead of the error, so the draft can be submitted and approved without `force`. Players see the badge but cannot
   set it: `chargen/saveDraft` from a player keeps `gmAllowed` only on a row that already had it, with the same `ref`,
   `rating` and `grade`.
+  An implant's exception covers what is in it: its grade, and the « +N » availability its parts add to it.
 - Actions: `chargen/saveDraft {draftId?, data}` → `{ draftId, check }`, `chargen/submit`, `chargen/withdraw`,
   `chargen/delete` (owner or GM); GM: `chargen/resolve {draftId, approve, note?, force?, type?}` (approve =
   `buildActor()` → new PC assigned to the player, starting nuyen rolled when asked), `chargen/create {draftId?|data,
