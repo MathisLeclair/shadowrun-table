@@ -4,7 +4,7 @@
 // The server (34-vehicles, 33-attacks) rolls with these plans; the sheet previews them.
 import { attr, SKILL_BY_ID } from './sr5.ts';
 import { remoteMount } from './mounts.ts';
-import type { ActorLike, Autosoft, AutosoftKind, ChaseEnvironment, ChaseRange, Vehicle, VehicleBreakdowns, VehicleControl, Weapon } from './types.ts';
+import type { ActorLike, Autosoft, AutosoftKind, ChaseEnvironment, ChaseRange, Vehicle, VehicleBreakdowns, VehicleControl, VehicleStatKey, Weapon } from './types.ts';
 
 /** Marks a dictionary key for the i18n checker (rendered with t() by the client). */
 const tk = (s: string): string => s;
@@ -53,9 +53,23 @@ export function vehicleSkillId(v: VehicleLike): string {
   return 'pilot_ground_craft';
 }
 
-/** Sum of the installed mods' stat effects (vehicles[].mods[].effects, evaluated at their rating). */
-function modBonus(v: VehicleLike, key: string): number {
-  return (Array.isArray(v?.mods) ? v.mods : []).reduce((s, m) => s + (Number((m?.effects as Record<string, number> | undefined)?.[key]) || 0), 0);
+/**
+ * A stat with the installed mods (vehicles[].mods[], evaluated at their rating): `sets` replace the vehicle's own value when
+ * they are better (Sensor and Pilot enhancement, R5 p. 167-168; Chummer keeps the best too), a 0 always (an immobile
+ * drone); `effects` are added, `effectsOff` in their stead off road.
+ */
+function withMods(v: VehicleLike, key: VehicleStatKey, own: number, offRoad = false): number {
+  let base = own;
+  let add = 0;
+  let stuck = false;
+  for (const m of Array.isArray(v?.mods) ? v.mods : []) {
+    const set = m?.sets?.[key];
+    if (set === 0) stuck = true;
+    else if (set !== undefined) base = Math.max(base, Number(set) || 0);
+    const off = offRoad ? (m?.effectsOff as Record<string, number> | undefined)?.[key] : undefined;
+    add += Number(off ?? m?.effects?.[key]) || 0;
+  }
+  return stuck ? 0 : base + add;
 }
 
 /** Effective stats: stored values + mods. Handling / Speed keep their on-road / off-road values. */
@@ -75,13 +89,12 @@ export function vehicleStats(v: VehicleLike): VehicleStatsOut {
   const [h, hOff] = splitStat(v?.handling);
   const [sp, spOff] = splitStat(v?.speed);
   const [ac] = splitStat(v?.accel);
-  const hb = modBonus(v, 'handling');
-  const sb = modBonus(v, 'speed');
+  // A broken axle (Run & Gun p. 115) leaves Speed 1.
+  const axle = (n: number): number => (v?.breakdowns?.axle ? Math.min(1, n) : n);
   return {
-    // A broken axle (Run & Gun p. 115) leaves Speed 1.
-    handling: h + hb, handlingOff: hOff + hb, speed: v?.breakdowns?.axle ? Math.min(1, sp + sb) : sp + sb, speedOff: v?.breakdowns?.axle ? Math.min(1, spOff + sb) : spOff + sb, accel: ac + modBonus(v, 'accel'),
-    body: n0(v?.body) + modBonus(v, 'body'), armor: n0(v?.armor) + modBonus(v, 'armor'), pilot: n0(v?.pilot) + modBonus(v, 'pilot'),
-    sensor: n0(v?.sensor) + modBonus(v, 'sensor'), seats: n0(v?.seats) + modBonus(v, 'seats'),
+    handling: withMods(v, 'handling', h), handlingOff: withMods(v, 'handling', hOff, true), speed: axle(withMods(v, 'speed', sp)), speedOff: axle(withMods(v, 'speed', spOff, true)), accel: withMods(v, 'accel', ac),
+    body: withMods(v, 'body', n0(v?.body)), armor: withMods(v, 'armor', n0(v?.armor)), pilot: withMods(v, 'pilot', n0(v?.pilot)),
+    sensor: withMods(v, 'sensor', n0(v?.sensor)), seats: withMods(v, 'seats', n0(v?.seats)),
   };
 }
 

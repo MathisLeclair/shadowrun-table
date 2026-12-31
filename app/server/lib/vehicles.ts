@@ -54,6 +54,9 @@ export const catalogVehicle = (v: Vehicle) => (v.catalogId ? (appCatalog('vehicl
 /** Catalog weapon (the weapons a vehicle is sold with). */
 export const catalogWeapon = ({ id }: { id: string }): CatalogItem | null => (appCatalog('weapons').list as CatalogItem[]).find((x) => x.id === id) || null;
 
+/** Catalog vehicle modification, by id. */
+export const vehicleModItem = (id: string): CatalogItem | null => (appCatalog('vehiclemods').list as CatalogItem[]).find((x) => x.id === id) || null;
+
 /** Is the catalog entry of this vehicle a drone? null when the vehicle has no catalog entry. */
 export function catalogDrone(v: Vehicle): boolean | null {
   try {

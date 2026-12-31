@@ -64,12 +64,15 @@ Chummer formulas: Rating, Capacity, Body…, `FixedValues`, `div`, `mod`, `numbe
 ## Weapon mounts
 
 `<vehicle><weaponmounts>` ↔ `vehicle.mods[].mount` (`server/lib/chummer/mounts.ts`, [vehicles.md](vehicles.md#weapon-mounts)).
-- Import: the two core sizes and the included mounts of the core models; the weapon on each joins `actor.weapons` with
-  `vehicleId` + `mountId`. Rigger 5.0 mounts and their weapons are only named in the vehicle's notes and stay in the file.
+- Import: the core and Rigger 5.0 mounts (options included; drone options and ammo bins are `<mod>` of the mount) and the
+  included mounts of the core models; the weapon on each joins `actor.weapons` with `vehicleId` + `mountId`. A mount the app
+  has no size for (the drones' Micro) is only named in the vehicle's notes and stays in the file.
 - Export: mounts are synced by guid like nested items; weapons are moved into or out of their mount node (a weapon taken off
   before its vehicle is deleted stays in the file).
 - Re-import: `vehicleId` / `mountId` are compared as guids (each parse gives new ids), then point at the merged ids.
-- `actor.chummer.mounts`: the import read them. On characters imported before (no flag), the last-sync side is parsed without
+- `actor.chummer.mounts`: what the import read: `true` the core mounts, `'all'` the Rigger 5.0 ones too. On characters imported
+  when only the core ones were read, the last-sync side is parsed the same way (`mounts: 'core'`), so nothing of the file is
+  lost and the next re-import adds the others once. On characters imported before (no flag), the last-sync side is parsed without
   mounts (`parseChum5 { mounts: false }`), so an export leaves the file's mounts alone and the next re-import adds them once
   (a mount or weapon added by hand meanwhile takes the file's guid: `adoptMounts`).
 

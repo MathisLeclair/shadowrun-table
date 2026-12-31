@@ -4,7 +4,7 @@
 |---|---|
 | server | `server/modules/40-shop.ts` (owner of `state.shop`) |
 | rules | `client/modules/shop/rules.ts` (pure, shared with the server and the character creator) |
-| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart, `Bundles.tsx`: bundles) |
+| client | `client/modules/shop/` (ShopPage, `avail.tsx`, `upgrades.ts`, `Customize.tsx` + `WeaponSlots.tsx`: weapon slots, `Garage.tsx`: [garage](garage.md), `Fence.tsx`: fencing, `Loot.tsx`: [loot pools](loot.md), `Deals.tsx`: GM deals on a cart, `Bundles.tsx`: bundles) |
 | catalog | `data/catalog/*.json` built by `tools/build-catalog.ts` (`npm run build:catalog`) |
 | tests | `node tools/test-shop.ts` (port 3250: mounts, capacity, slots, target-based prices, resale of parts, martial arts, availability tests, fencing, GM deals, bundles) |
 
@@ -168,7 +168,7 @@ belongs to one shop (`stores[].bundles`; a shop removed takes its bundles; a new
   looted item carries `lootFrom` / `hot` on its line and the flag `loot`. An item already in a pending resale / fence
   order or an open fence deal cannot be sold again.
 - Actions: `shop/buy|availTest|give|sell|removeUpgrade|setAccessory|resolve|cancel|martialArt|updateSettings|addSpecial|
-  updateSpecial|removeSpecial|addDiscount|removeDiscount|payLifestyle|chooseHome|clearOrders`., fencing `shop/fence|fenceSearch|
+  updateSpecial|removeSpecial|addDiscount|removeDiscount|payLifestyle|chooseHome|clearOrders|setBook`, fencing `shop/fence|fenceSearch|
   fenceHaggle|fenceWalk|fenceAccept|fenceCancel|fenceBuyer` (below).
 
 ## Fencing

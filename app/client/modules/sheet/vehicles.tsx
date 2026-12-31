@@ -17,7 +17,7 @@ import {
 import { Overlay, DiceFaces, RollBadges, categoryLabel, itemLabel, itemTitle } from './common.tsx';
 import { useModifiers, poolModsOf, sourceName } from './modifiers-ui.tsx';
 import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
-import { MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
+import { MOUNTS, MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
 import { fireOptions, usesAmmo } from './inventory.ts';
 import { fireSelectOptions } from './weapon-ui.tsx';
 import { attackMap, targetCandidates } from '../combat/attack-common.ts';
@@ -26,6 +26,7 @@ import { aboardList, interiorMap, openInterior } from './interior.tsx';
 import { ItemRef, BookRef } from '../books/BookRef.tsx';
 import type { Actor, Autosoft, AutosoftKind, ChaseEnvironment, GameView, Vehicle, VehicleBreakdowns, VehicleControl, Weapon } from '../../../shared/types.ts';
 import type { SheetCtx, ShownRoll } from './types.ts';
+import { mountText } from '../shop/upgrades.ts';
 import { VehicleView } from '../vehicle3d/VehicleView.tsx';
 import './vehicles.css';
 
@@ -197,12 +198,14 @@ function VehicleWeapons({ s, v, canAct, onFire }: { s: SheetCtx; v: Vehicle; can
       const w = weaponOnMount(weapons, m.id);
       const mt = m.mount!;
       const fits = w ? [] : inHand.filter((x) => !mountMisfit(m, x));
-      const label = mt.only ? t('Special mount') : t(MOUNT_SIZE_LABELS[mt.size]);
+      const core = MOUNTS[mt.size].family === 'core';
+      const words = mountText(mt.manual && core ? { ...mt, manual: undefined } : mt);
+      const label = [mt.only ? t('Special mount') : t(MOUNT_SIZE_LABELS[mt.size]), words].filter(Boolean).join(' · ');
       return <div className="sh-veh-mount" key={m.id}>
         <div className="row wrap gap-s small">
           <span className="faint" title={mt.only ? t('This mount only holds: {weapon}', { weapon: mt.only }) : t(MOUNT_HOLDS[mt.size])}>{label}</span>
           {m.included && <span className="badge">{t('Built-in')}</span>}
-          {gm && !mt.only && !isDrone(v)
+          {!core ? null : gm && !mt.only && !isDrone(v)
             ? <Toggle value={!!mt.manual} onChange={(on) => act('vehicle/configure', { actorId: actor.id, vehicleId: v.id, patch: { mount: { id: m.id, manual: on } } })} label={t('Hand-fired')} title={t('Manual operation: Gunnery + AGI on a vehicle driven by hand; a remote mount uses LOG (SR5 p. 183)')} />
             : mt.manual && <span className="badge badge-cyan" title={t('Manual operation: Gunnery + AGI on a vehicle driven by hand; a remote mount uses LOG (SR5 p. 183)')}>{t('Hand-fired')}</span>}
         </div>

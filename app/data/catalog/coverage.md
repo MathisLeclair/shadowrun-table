@@ -12,7 +12,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | Run Faster | RF |  | 606 | 15 | 575 | 15 | 97 % | weapons 0/13, armor 44/44, gear 182/197, vehiclemods 1/1, qualities 289/292, lifestyles 3/3, lifestylequalities 56/56 |
 | Chrome Flesh | CF |  | 501 | 28 | 464 | 28 | 98 % | weapons 0/19, accessories 1/1, gear 90/94, cyberware 158/168, bioware 160/163, qualities 46/47, lifestylequalities 9/9 |
 | Run and Gun | RG |  | 408 | 23 | 370 | 15 | 96 % | weapons 86/110, accessories 37/41, armor 90/91, armormods 17/24, gear 81/83, qualities 16/16, martialarts 43/43 |
-| Rigger 5.0 | R5 |  | 366 | 24 | 326 | 11 | 95 % | weapons 0/6, gear 6/16, cyberware 1/1, vehicles 157/158, vehiclemods 147/170, qualities 9/9, programs 6/6 |
+| Rigger 5.0 | R5 |  | 366 | 24 | 336 | 11 | 98 % | weapons 0/6, gear 6/16, cyberware 1/1, vehicles 157/158, vehiclemods 157/170, qualities 9/9, programs 6/6 |
 | Shadowrun 2050 (German-Only) | 2050 |  | 360 | 14 | 0 | 346 | 0 % | weapons 0/72, accessories 0/16, armor 0/15, gear 0/149, cyberware 0/55, bioware 0/19, vehicles 0/32, vehiclemods 0/2 |
 | Street Grimoire | SG |  | 309 | 1 | 308 | 0 | 100 % | weapons 0/1, gear 92/92, qualities 15/15, spells 161/161, powers 40/40 |
 | Forbidden Arcana | FA |  | 190 | 1 | 189 | 0 | 100 % | gear 53/53, qualities 97/97, spells 38/38, powers 0/1, martialarts 1/1 |
@@ -64,7 +64,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | Splintered State | SPS |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0803: 10 Block Tango | SRM0803 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0804: Dirty Laundry | SRM0804 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
-| **Total** | | | 5329 | 231 | 4521 | 507 | 89 % | |
+| **Total** | | | 5329 | 231 | 4531 | 507 | 89 % | |
 
 ## Per catalog file
 
@@ -78,8 +78,8 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | gearoptions | 21 | 6 |
 | cyberware | 296 | 132 |
 | bioware | 191 | 73 |
-| vehicles | 346 | 108 |
-| vehiclemods | 173 | 51 |
+| vehicles | 346 | 109 |
+| vehiclemods | 183 | 55 |
 | qualities | 795 | 289 |
 | spells | 358 | 89 |
 | powers | 103 | 29 |
@@ -118,4 +118,4 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 - **weapons: granted by other item** (121): Boomerang (RG), Horizon BoomerEye (RG), Urban Tribe Tomahawk (RG), Grenade: Flash-Bang (SR5), Grenade: Flash-Pak (SR5), Grenade: Fragmentation (SR5), Grenade: Gas (SR5), Grenade: High Explosive (SR5), Grenade: Paint (RG), Grenade: Paint (Radioactive Tracking Dye) (RG), Grenade: Smokebomb (HT), Grenade: Smoke (SR5), Grenade: Thermal Smoke (SR5), Grenade: Flash-Bang, Aerodynamic (SR5), Grenade: Flash-Pak, Aerodynamic (SR5), Grenade: Fragmentation, Aerodynamic (SR5), Grenade: Gas, Aerodynamic (SR5), Grenade: High Explosive, Aerodynamic (SR5), Grenade: Paint, Aerodynamic (RG), Grenade: Paint (Radioactive Tracking Dye), Aerodynamic (RG), Grenade: Smokebomb, Aerodynamic (HT), Grenade: Smoke, Aerodynamic (SR5), Grenade: Thermal Smoke, Aerodynamic (SR5), Harpoon (RG), Javelin (RG), Minigrenade: Flash-Bang (SR5), Minigrenade: Flash-Pak (SR5), Minigrenade: Fragmentation (SR5), Minigrenade: Gas (SR5), Minigrenade: High Explosive (SR5), Minigrenade: Smoke (SR5), Minigrenade: Thermal Smoke (SR5), Missile: Anti-Vehicle (SR5), Missile: Fragmentation (SR5), Missile: High Explosive (SR5), Net (RG), Rocket: Anti-Vehicle (SR5), Rocket: Fragmentation (SR5), Rocket: High Explosive (SR5), Shuriken (SR5), … (+81)
 - **weapons: source 2050** (40): 40 items (Shadowrun 2050 conversions, never sold)
 
-Not imported on purpose: Rigger 5.0 weapon mounts (vehicles.xml <weaponmounts>, composite size/visibility/flexibility/control options; the core ones are in vehiclemods) and drug components.
+Not imported on purpose: the options of the Rigger 5.0 weapon mounts (vehicles.xml <weaponmounts>: visibility, flexibility, control; they are in shared/mounts.ts, the sizes are in vehiclemods), the « Micro » drone mount (it holds one bullet or dart) and drug components.

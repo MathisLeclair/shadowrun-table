@@ -4,9 +4,9 @@
 // i18n: labels below are French dictionary keys (marked with tk() for tools/i18n-check.ts, English in
 // French in client/i18n/fr/shop.json). Render them with t(label) on the client; never translate at module level.
 const tk = (s: string): string => s;
-import { CORE_MOUNTS, mountLimit, mountsUsed, newMount, vehicleMounts } from '../../../shared/mounts.ts';
+import { AMMO_BIN, MAX_BINS, MOUNTS, mountFrom, mountLimit, mountTotals, mountsUsed, newMount, vehicleMounts } from '../../../shared/mounts.ts';
 import { biName } from '../../../shared/names.ts';
-import type { BiName, Legality, MountSize, WareGrade } from '../../../shared/types.ts';
+import type { BiName, Legality, MountSize, VehicleMod, WareGrade } from '../../../shared/types.ts';
 
 /**
  * Catalog items (data/catalog/*.json: stats vary by catalog file) and owned items / stubs (weapon, armor, vehicle: stored items,
@@ -313,7 +313,7 @@ export function quote(item: Loose, opts: QuoteOptions = {}): Quote {
 
   let availValue = item.availFormula ? evalFormula(item.availFormula, vars) : Number(item.availValue) || 0;
   availValue = Math.max(0, Math.round(availValue + (grade ? g.avail : 0)));
-  const legality: Legality = item.legality || '';
+  const legality: Legality = item.legalities?.[(rating ?? 1) - 1] ?? item.legality ?? '';
 
   let essence: number | undefined;
   if (item.essence !== undefined) {
@@ -538,15 +538,16 @@ export function armorModFit(armor: Loose, armorCat: Loose, modItem: Loose, ratin
 
 /** First number of a vehicle stat ('5/3' → 5). */
 const statNum = (v: unknown): number => n0(String(v ?? '').split('/')[0]);
-export type VehicleVars = Record<'Body' | 'Speed' | 'Handling' | 'Acceleration' | 'Pilot' | 'Sensor' | 'Seats' | 'Armor' | 'VehicleCost', number>;
+export type VehicleVars = Record<'Body' | 'Speed' | 'Handling' | 'Acceleration' | 'Pilot' | 'Sensor' | 'Seats' | 'Armor' | 'ArmorNow' | 'VehicleCost', number>;
 
-/** Formula variables of a vehicle for mod prices/slots (R5). */
+/** Formula variables of a vehicle for mod prices/slots (R5): its own stats, without the mods. ArmorNow: with the mods. */
 export function vehicleVars(vehicle: Loose, vehicleCat: Loose, vehicleCost?: unknown): VehicleVars {
   const st = vehicleCat?.stats || {};
   const pick = (k: string): number => (vehicle?.[k] !== undefined && vehicle[k] !== null && vehicle[k] !== '' ? statNum(vehicle[k]) : statNum(st[k]));
   return {
     Body: pick('body'), Speed: pick('speed'), Handling: pick('handling'), Acceleration: pick('accel'), Pilot: pick('pilot'),
     Sensor: pick('sensor'), Seats: pick('seats'), Armor: pick('armor'), VehicleCost: n0(vehicleCost),
+    ArmorNow: pick('armor') + (vehicle?.mods || []).reduce((s: number, m: Loose) => s + n0(m?.effects?.armor), 0),
   };
 }
 /** R5 modification categories with their own slot pool on (non-drone) vehicles. */
@@ -564,18 +565,25 @@ export function vehicleSlotPool(vehicle: Loose, vehicleCat: Loose, category: str
   return VEHICLE_SLOT_CATEGORIES.includes(category as string) ? (category as string) : null;
 }
 /**
- * Modification slots of a vehicle (R5). Drones: Body + <modslots>. Other vehicles: one pool per category = Body +
+ * Modification slots of a vehicle (R5). Drones: their Mod Points = Body, or the number the model gives instead (R5 p. 122:
+ * Roto-Drone, Body 4: 7; the drones sold already modified: 0). Other vehicles: one pool per category = Body +
  * <xxxmodslots> of the model (catalog stats.slotBonus[pool]). vehicle.slots overrides.
  */
 export function vehicleSlots(vehicle: Loose, vehicleCat: Loose, pool?: string | null): number {
   if (vehicle?.slots !== undefined && vehicle.slots !== null && vehicle.slots !== '') return n0(vehicle.slots);
   const body = vehicleVars(vehicle, vehicleCat).Body;
-  if (singleSlotPool(vehicle, vehicleCat)) return body + n0(vehicleCat?.stats?.modSlots);
+  if (singleSlotPool(vehicle, vehicleCat)) return Math.max(0, n0(vehicleCat?.stats?.modSlots ?? body));
   return Math.max(0, body + n0(vehicleCat?.stats?.slotBonus?.[pool as string]));
 }
+/** The drone downgrades (R5 p. 123): however many there are, they give back one Mod Point in all. */
+const DOWNGRADES = new Set([
+  'f56c3103-e5e7-4b7c-8cdf-7d74d7196f35', '16aed61a-a163-4927-9b5d-7949c763abe3', '57a3c9c6-76ec-4f65-9747-001ca3f7515b', 'e6de30bf-310e-4a3d-b44a-9d98f4618964', '616bad95-cc17-47b2-b85b-14fdd0bcb27f', 'df14f2ec-c85c-4b5f-9765-98bbc7c8b7d5',
+]);
 /** Slots used by installed (non built-in) mods of one pool ('all' / undefined = every mod). */
 export function vehicleSlotsUsed(vehicle: Loose, pool?: string | null): number {
-  return (vehicle?.mods || []).reduce((s: number, m: Loose) => s + (m && !m.included && (!pool || pool === 'all' || m.category === pool) ? n0(m.slots) : 0), 0);
+  const on = (vehicle?.mods || []).filter((m: Loose) => m && !m.included && (!pool || pool === 'all' || m.category === pool));
+  const down = on.filter((m: Loose) => DOWNGRADES.has(m.catalogId));
+  return on.reduce((s: number, m: Loose) => s + (down.includes(m) ? 0 : n0(m.slots)), 0) - (down.length ? 1 : 0);
 }
 /** Slots a vehicle mod (catalog item) takes at this rating on this vehicle (vars = vehicleVars()). */
 export function vehicleModSlots(modItem: Loose, rating: number | null | undefined, vars?: FormulaVars | null): number {
@@ -587,13 +595,18 @@ export function vehicleModSlots(modItem: Loose, rating: number | null | undefine
     return 0;
   }
 }
-/** Max rating of a vehicle mod on this vehicle (stats.ratingVar: Body / Seats), or the catalog max. */
+/** Formula variable of a stat (`twice`). */
+const STAT_VARS: Record<string, string> = { handling: 'Handling', speed: 'Speed', accel: 'Acceleration', armor: 'Armor', sensor: 'Sensor', body: 'Body' };
+/** Max rating of a vehicle mod on this vehicle (stats.ratingVar: Body / Seats / ArmorNow; stats.twice: 2 × that stat), or the catalog max. */
 export function vehicleModMaxRating(modItem: Loose, vars?: FormulaVars | null): number | null {
   const v = modItem?.stats?.ratingVar;
-  if (v === 'Body' || v === 'Seats') return Math.max(1, n0(vars?.[v]));
+  if (v === 'Body' || v === 'Seats' || v === 'ArmorNow') return Math.max(1, n0(vars?.[v]));
+  // A drone's attribute: at most twice its starting value, a 0 counting as 0.5 (R5 p. 123).
+  const twice = STAT_VARS[modItem?.stats?.twice];
+  if (twice) return Math.min(modItem?.rating?.max ?? 99, Math.max(1, 2 * n0(vars?.[twice])));
   return modItem?.rating?.max ?? null;
 }
-/** vehicleModFit(): mounts = weapon mounts of the rule « Body ÷ 3 »; mountId = the mount a manual operation goes on. */
+/** vehicleModFit(): mounts = weapon mounts of the rule « Body ÷ 3 »; mountId = the mount a manual operation or an ammo bin goes on. */
 export interface VehicleFit {
   need: number;
   used: number;
@@ -603,38 +616,53 @@ export interface VehicleFit {
   mounts?: { need: number; used: number; cap: number };
   mountId?: string;
 }
-/** Mounts a manual operation can go on: not hand-fired yet, not a model's special mount. */
-export const manualChoices = (vehicle: Loose): Loose[] => vehicleMounts(vehicle).filter((m) => !m.mount!.manual && !m.mount!.only);
+/** Mounts a manual operation can go on: core ones, not hand-fired yet, not a model's special mount. */
+export const manualChoices = (vehicle: Loose): Loose[] => vehicleMounts(vehicle).filter((m) => MOUNTS[m.mount!.size].family === 'core' && !m.mount!.manual && !m.mount!.only);
+/** Mounts an ammo bin can feed. */
+export const binChoices = (vehicle: Loose): Loose[] => vehicleMounts(vehicle).filter((m) => !m.mount!.only && (m.mount!.bins || 0) < MAX_BINS);
 
 /**
- * Put a mount or a manual operation (catalog item, checked by vehicleModFit) on a vehicle → true when it was one of them.
- * Manual operation is part of its mount: its price adds to the mount's (resale), and they come off together.
+ * Put a mount, a manual operation or an ammo bin (catalog item, checked by vehicleModFit) on a vehicle → true when it was
+ * one of them. The last two are part of their mount: their price adds to the mount's (resale), and they come off together.
+ * code: the options of a new mount (shared/mounts.ts mountCode); place: its place on the 3D model.
  */
-export function installMount(vehicle: Loose, modItem: Loose, fit: VehicleFit, { id, cost, paid }: { id: string; cost?: number; paid?: number }): boolean {
+export function installMount(vehicle: Loose, modItem: Loose, fit: VehicleFit, { id, cost, paid, code, place }: { id: string; cost?: number; paid?: number; code?: string | null; place?: string }): boolean {
   const st = modItem?.stats || {};
   if (st.mount) {
-    vehicle.mods.push({ ...newMount(id, { size: st.mount.size }), ...(cost !== undefined ? { cost } : {}), ...(paid !== undefined ? { paid } : {}) });
+    vehicle.mods.push({ ...newMount(id, mountFrom(st.mount.size, code)), ...(cost !== undefined ? { cost } : {}), ...(paid !== undefined ? { paid } : {}), ...(place ? { place } : {}) });
     return true;
   }
-  if (!st.manualMount) return false;
+  if (!st.manualMount && !st.ammoBin) return false;
   const m = vehicle.mods.find((x: Loose) => x.id === fit.mountId);
   if (!m) return true;
-  m.mount = { ...m.mount, manual: true };
+  if (st.ammoBin) {
+    m.mount = { ...m.mount, bins: (m.mount.bins || 0) + 1 };
+    m.slots = n0(m.slots) + AMMO_BIN.slots;
+  } else m.mount = { ...m.mount, manual: true };
   if (cost !== undefined && !m.included) m.cost = n0(m.cost) + cost;
   if (paid !== undefined && m.paid !== undefined && m.paid !== null) m.paid = n0(m.paid) + paid;
   return true;
 }
-/** The two core mounts have an availability of their own; « +1 » of the manual operation adds to it (null: another mod). */
+/** The mounts have an availability of their own; « +1 » of the manual operation adds to it (null: another mod). */
 export function mountQuote(vehicle: Loose, modItem: Loose, fit: VehicleFit): { availValue: number; legality: string } | null {
   if (!modItem?.stats?.manualMount) return null;
   const size = (vehicle?.mods || []).find((x: Loose) => x.id === fit.mountId)?.mount?.size as MountSize | undefined;
-  const a = /^(\d+)([RF]?)$/.exec(CORE_MOUNTS[size || 'standard'].avail)!;
-  return { availValue: Number(a[1]), legality: a[2] };
+  const def = MOUNTS[size || 'standard'];
+  return { availValue: def.avail, legality: def.legality };
+}
+/** Price and availability of a mount with its options (code: mountCode()); any other mod keeps its quote. */
+export function optionsQuote<Q extends { base?: number; unitCost: number; availValue: number; legality: string; avail: string }>(q: Q, modItem: Loose, code: string | null | undefined, markup: unknown = 0): Q {
+  if (!modItem?.stats?.mount) return q;
+  const x = mountTotals(mountFrom(modItem.stats.mount.size, code));
+  return { ...q, base: x.cost, unitCost: Math.max(0, Math.round(x.cost * (1 + n0(markup) / 100))), availValue: x.avail, legality: x.legality, avail: `${x.avail}${x.legality}` };
 }
 
 /**
  * Can this vehicle mod (catalog item) go on this vehicle? → { need, used, cap, pool, problem }: cap / used of the mod's
  * slot pool (vehicleSlotPool); a mod without a pool (null: « All », « Model-Specific »… on a vehicle) is not limited.
+ * mount: the options of a new mount (mountCode), or the id of the mount a manual operation / an ammo bin goes on.
+ * r5: does the table use Rigger 5.0? The core mounts then only count in slots, else only by « Body ÷ 3 » (SR5 p. 461);
+ * left out (character creation): both.
  */
 export function vehicleModFit(
   vehicle: Loose,
@@ -642,55 +670,108 @@ export function vehicleModFit(
   modItem: Loose,
   rating: number | null | undefined,
   vars?: FormulaVars | null,
-  { mount }: { mount?: string | null } = {}
+  { mount, r5 }: { mount?: string | null; r5?: boolean } = {}
 ): VehicleFit {
   const pool = vehicleSlotPool(vehicle, vehicleCat, modItem?.category);
   const cap = pool ? vehicleSlots(vehicle, vehicleCat, pool) : null;
   const used = pool ? vehicleSlotsUsed(vehicle, pool) : 0;
-  const need = vehicleModSlots(modItem, rating, vars);
   const st = modItem?.stats || {};
+  const planned = st.mount ? mountFrom(st.mount.size as MountSize, mount) : null;
+  const need = planned ? mountTotals(planned).slots : vehicleModSlots(modItem, rating, vars);
   const params = { item: biName(modItem) || '?', vehicle: biName(vehicle) || '?' };
   const vNames = [vehicle?.name, vehicleCat?.name, vehicleCat?.nameFr].filter(Boolean).map((x) => String(x).toLowerCase());
   const vCat = String(vehicleCat?.category || '').toLowerCase();
   if ((hasDetails(st.requires) && !detailsMatch(st.requires, vNames, vCat, '')) || (hasDetails(st.forbids) && detailsMatch(st.forbids, vNames, vCat, ''))) {
     return { need, used, cap, pool, problem: { key: tk('{item} does not fit on {vehicle}'), params } };
   }
+  const fail = (key: string, more: FitProblem['params'] = {}): VehicleFit => ({ need, used, cap, pool, problem: { key, params: { ...params, ...more } } });
+  const isDrone = vehicleCat ? singleSlotPool(vehicle, vehicleCat) : !!vehicle?.drone;
+  const v = vars || vehicleVars(vehicle, vehicleCat);
+  if (st.maxBody !== undefined && n0(v.Body) > st.maxBody) return fail(tk('{item} is only for vehicles of Body {max} or less'), { max: st.maxBody });
+  if (st.needsSeats && n0(v.Seats) < 1) return fail(tk('{vehicle} has no seats'));
+  const against = (st.excludes || []) as string[];
+  const clash = against.length ? (vehicle?.mods || []).find((m: Loose) => against.includes(m?.catalogId)) : null;
+  if (clash) return fail(tk('{item} cannot be combined with {other}'), { other: biName(clash) || '?' });
+  // An ammo bin feeds one mount (R5 p. 159).
+  if (st.ammoBin) {
+    if (isDrone) return fail(tk('Ammo bins are for vehicles: a drone has the ammo options of its mount ({vehicle})'));
+    const pick = binChoices(vehicle).find((m) => m.id === mount) || binChoices(vehicle)[0];
+    if (!pick) return fail(tk('{vehicle} has no weapon mount'));
+    if (pool && used + need > (cap as number)) return fail(tk('Not enough slots on {vehicle}: {need} needed, {free} free'), { need, free: Math.max(0, (cap as number) - used) });
+    return { need, used, cap, pool, problem: null, mountId: pick.id };
+  }
   // Manual operation (SR5 p. 461): an option of one mount, on vehicles only.
   if (st.manualMount) {
     const free = manualChoices(vehicle);
     const pick = free.find((m) => m.id === mount) || free[0];
-    const fail = (key: string): VehicleFit => ({ need, used, cap, pool, problem: { key, params } });
-    if (vehicleCat ? singleSlotPool(vehicle, vehicleCat) : vehicle?.drone) return fail(tk('Manual operation is for vehicles, not drones ({vehicle})'));
+    if (isDrone) return fail(tk('Manual operation is for vehicles, not drones ({vehicle})'));
     if (!pick) return fail(vehicleMounts(vehicle).length ? tk('Every weapon mount of {vehicle} already has manual operation') : tk('{vehicle} has no weapon mount'));
     return { need, used, cap, pool, problem: null, mountId: pick.id };
   }
-  // Weapon mounts: as many as wanted up to Body / 3, a heavy one counting as two.
-  if (st.mount) {
-    const units = CORE_MOUNTS[st.mount.size as MountSize].units;
+  if (planned) {
+    const def = MOUNTS[planned.size];
+    const full = pool && need > 0 && used + need > (cap as number);
+    const noSlots = full ? { key: tk('Not enough slots on {vehicle}: {need} needed, {free} free'), params: { vehicle: params.vehicle, need, free: Math.max(0, (cap as number) - used) } } : null;
+    if (def.family === 'drone' && !isDrone) return fail(tk('{item} is for drones, not {vehicle}'));
+    if (def.family === 'r5' && isDrone) return fail(tk('{item} is for vehicles: drones have mounts of their own ({vehicle})'));
+    if (planned.manual && isDrone) return fail(tk('Manual operation is for vehicles, not drones ({vehicle})'));
+    if (def.family !== 'core' || r5) return { need, used, cap, pool, problem: noSlots };
+    // Core weapon mounts: as many as wanted up to Body / 3, a heavy one counting as two.
+    const units = def.units;
     const max = mountLimit(vehicle, vehicleCat);
     const taken = mountsUsed(vehicle);
     if (taken + units > max) {
       return { need, used, cap, pool, mounts: { need: units, used: taken, cap: max }, problem: { key: tk('No room for {item} on {vehicle}: {used} of {max} weapon mounts used (Body ÷ 3, a heavy one counts as two)'), params: { ...params, used: taken, max } } };
     }
-    const full = pool && need > 0 && used + need > (cap as number);
-    return { need, used, cap, pool, mounts: { need: units, used: taken, cap: max }, problem: full ? { key: tk('Not enough slots on {vehicle}: {need} needed, {free} free'), params: { vehicle: params.vehicle, need, free: Math.max(0, (cap as number) - used) } } : null };
+    return { need, used, cap, pool, mounts: { need: units, used: taken, cap: max }, problem: r5 === undefined ? noSlots : null };
   }
-  if ((vehicle?.mods || []).some((m: Loose) => m.catalogId && m.catalogId === modItem?.id)) return { need, used, cap, pool, problem: { key: tk('{item} is already installed on {vehicle}'), params } };
+  if (!st.multiple && (vehicle?.mods || []).some((m: Loose) => m.catalogId && m.catalogId === modItem?.id)) return { need, used, cap, pool, problem: { key: tk('{item} is already installed on {vehicle}'), params } };
   if (pool && need > 0 && used + need > (cap as number)) {
     return { need, used, cap, pool, problem: { key: tk('Not enough slots on {vehicle}: {need} needed, {free} free'), params: { vehicle: params.vehicle, need, free: Math.max(0, (cap as number) - used) } } };
   }
   return { need, used, cap, pool, problem: null };
 }
-/** Numeric bonuses of a vehicle mod at a rating ({ handling: 1, … }), stored as vehicle.mods[].effects. */
-export function vehicleModEffects(modItem: Loose, rating: number | null | undefined, vars?: FormulaVars | null): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [k, f] of Object.entries(modItem?.stats?.bonus || {})) {
-    try {
-      const v = Math.round(evalFormula(f, { ...(vars || {}), Rating: rating ?? 1 }));
-      if (v) out[k] = v;
-    } catch {}
+/**
+ * What a vehicle mod does to the stats at a rating, stored on vehicle.mods[]: `effects` add ({ handling: 1 }), `effectsOff`
+ * are those off road where they differ, `sets` replace the stat ({ sensor: 4 }). Empty ones are left out.
+ */
+export function vehicleModStats(modItem: Loose, rating: number | null | undefined, vars?: FormulaVars | null): Pick<VehicleMod, 'effects' | 'effectsOff' | 'sets'> {
+  const read = (list: unknown, zero: boolean): Record<string, number> | null => {
+    const out: Record<string, number> = {};
+    for (const [k, f] of Object.entries(list || {})) {
+      try {
+        const v = Math.round(evalFormula(f, { ...(vars || {}), Rating: rating ?? 1 }));
+        if (v || zero) out[k] = v;
+      } catch {}
+    }
+    return Object.keys(out).length ? out : null;
+  };
+  const st = modItem?.stats || {};
+  const effects = read(st.bonus, false);
+  const effectsOff = read(st.bonusOff, true);
+  const sets = read(st.sets, true);
+  return { ...(effects ? { effects } : {}), ...(effectsOff ? { effectsOff } : {}), ...(sets ? { sets } : {}) };
+}
+/**
+ * Mods fitted before `sets` and `effectsOff` existed hold everything in `effects`, as if it all added up on every ground
+ * (a Sensor 4 upgrade gave Sensor + 4). Put right what their catalog item says → true when something changed.
+ */
+export function settleModStats(mod: Loose, modItem: Loose): boolean {
+  const st = modItem?.stats;
+  if (!mod?.effects || !st || (!st.sets && !st.bonusOff)) return false;
+  let changed = false;
+  for (const k of Object.keys(st.sets || {})) {
+    if (mod.effects[k] === undefined || st.bonus?.[k] !== undefined) continue;
+    mod.sets = { ...mod.sets, [k]: mod.effects[k] };
+    delete mod.effects[k];
+    changed = true;
   }
-  return out;
+  if (st.bonusOff && !mod.effectsOff) {
+    mod.effectsOff = vehicleModStats(modItem, mod.rating).effectsOff;
+    changed = true;
+  }
+  if (!Object.keys(mod.effects).length) delete mod.effects;
+  return changed;
 }
 
 /**

@@ -4,7 +4,7 @@
 import { addHistory } from '../history.ts';
 import crypto from 'node:crypto';
 import { parseXml, XmlError, type Element, type XmlDocument } from './xml.ts';
-import { coreMounts } from './mounts.ts';
+import { readMounts } from './mounts.ts';
 import { i18nError, errorParam, warningList } from './messages.ts';
 import { t as translate, tn as translateN, SOURCE_LANG } from '../i18n.ts';
 import { skillsData, appSkillId, metatypeData, METATYPE_FROM_EN, frenchName, gradeTable, norm, appCatalog, findDataItem, type DataKind } from './data.ts';
@@ -35,10 +35,11 @@ export interface ParseOptions {
    */
   lang?: Lang;
   /**
-   * Read the core weapon mounts and the weapons on them (default). false: as the imports before 2026-12-29 did, for the
-   * last-sync side of a character imported then (no `chummer.mounts`): what the sheet never had is not taken for deleted.
+   * Read the weapon mounts and the weapons on them (default). For the last-sync side of a character imported by an older
+   * version (`chummer.mounts`), as that version did: what the sheet never had is not taken for deleted. false: before
+   * 2026-12-29, no mount; 'core': before 2027-01, no Rigger 5.0 mount.
    */
-  mounts?: boolean;
+  mounts?: boolean | 'core';
 }
 /** parseChum5() result. */
 export interface ParseResult {
@@ -193,7 +194,7 @@ function improvementsOf(c: Element): Improvement[] {
  * Parse a .chum5 file. Returns { actor, warnings (English), warningsI18n ([{ t, params }]), info: { created, appVersion, buildMethod, mugshot } }.
  * Throws ChummerError (English message + i18nKey/i18nParams) when the file is not a Chummer character.
  */
-export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), makeId = uid, keepXml = true, lang = SOURCE_LANG, mounts: readMounts = true }: ParseOptions = {}): ParseResult {
+export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), makeId = uid, keepXml = true, lang = SOURCE_LANG, mounts: level = true }: ParseOptions = {}): ParseResult {
   const tr = (key: string, params?: I18nParams): string => translate(lang, key, params);
   const trn = (n: number, one: string, other: string): string => translateN(lang, n, one, other);
   let doc: XmlDocument;
@@ -537,11 +538,10 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   for (const vh of c.get('vehicles')?.all('vehicle') || []) {
     if (!vh.val('name')) continue;
     const mods = (vh.get('mods')?.all('mod') || []).filter((m) => m.val('name')).map((m) => vehicleModFromNode(m, vh, makeId));
-    // Core weapon mounts (mounts.ts) with their weapons, which join the sheet's; any other weapon of the vehicle is only named in its notes.
+    // Weapon mounts (mounts.ts) with their weapons, which join the sheet's; any other weapon of the vehicle is only named in its notes.
     const id = makeId('itm');
-    const core = readMounts ? coreMounts(vh, makeId) : [];
     const read = new Set<Element>();
-    for (const { node, mod } of core) {
+    for (const { node, mod } of level ? readMounts(vh, makeId, level === 'core' ? 'core' : 'all') : []) {
       mods.push(mod);
       const w = (node.get('weapons')?.all('weapon') || []).find((x) => x.val('name'));
       if (!w) continue; // one weapon per mount
@@ -695,7 +695,7 @@ export function parseChum5(xml: unknown, { fileName = '', now = Date.now(), make
   if (keepXml) {
     a.chummer = {
       xml: String(xml).replace(/^﻿/, ''), fileName: String(fileName || '').slice(0, 200), importedAt: now, syncedAt: now, sourceHash: sha1(xml),
-      created, appVersion: v('appversion'), lang, bags: true, ...(readMounts ? { mounts: true } : {}),
+      created, appVersion: v('appversion'), lang, bags: true, ...(level ? { mounts: level === 'core' ? true : 'all' as const } : {}),
     };
   }
   return { actor: a, warnings, warningsI18n: warn.i18n, info: { created, appVersion: v('appversion'), buildMethod: v('buildmethod'), mugshot } };

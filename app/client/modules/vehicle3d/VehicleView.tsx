@@ -7,12 +7,13 @@ import { t } from '../../lib/i18n.ts';
 import { metres } from './info.ts';
 import type { SceneState, VehicleScene } from './scene.ts';
 import { itemLabel } from '../sheet/common.tsx';
-import { MOUNT_SIZE_LABELS, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
+import { MOUNTS, MOUNT_SIZE_LABELS, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
+import { mountText } from '../shop/upgrades.ts';
 import { hiddenGuns, OWN_PART, placeChoices, placeMounts, type MountPlace, type Placed, type PlaceChoice } from '/shared/mount-places.ts';
 import type { Vehicle, VehicleLook, Weapon } from '../../../shared/types.ts';
 import './vehicle3d.css';
 
-const PAINTS = ['#5e635a', '#454950', '#17181b', '#8d8f92', '#b59a6a', '#4c302b', '#7d1f1f', '#1f4a63', '#e4e2dc'];
+export const PAINTS = ['#5e635a', '#454950', '#17181b', '#8d8f92', '#b59a6a', '#4c302b', '#7d1f1f', '#1f4a63', '#e4e2dc'];
 /** Labels written in the pack's files (English): the usual ones are in the dictionaries, the others stay as they are. */
 const packText = (context: 'part' | 'seat' | 'place' | 'why', s: string): string => {
   const key = `${context}::${s}`;
@@ -141,7 +142,7 @@ export function VehicleView({ look, title, actorId, vehicle, weapons, canEdit, o
           {!places ? <p className="faint small">{t('This 3D pack has no places for weapon mounts: they are not shown.')}</p> : <>
             {mounts.map((m) => {
               const w = weaponOnMount(weapons, m.id);
-              return <MountRow key={m.id} label={m.mount!.only ? t('Special mount') : t(MOUNT_SIZE_LABELS[m.mount!.size])} manual={!!m.mount!.manual} weapon={w && itemLabel(w)}
+              return <MountRow key={m.id} label={m.mount!.only ? t('Special mount') : [t(MOUNT_SIZE_LABELS[m.mount!.size]), mountText({ ...m.mount!, ...(MOUNTS[m.mount!.size].family === 'core' ? { manual: undefined } : {}) })].filter(Boolean).join(' · ')} manual={!!m.mount!.manual} handFired={!!m.mount!.manual && MOUNTS[m.mount!.size].family === 'core'} weapon={w && itemLabel(w)}
                 at={placed.get(m.id)} saved={m.place} choices={canEdit ? placeChoices(mounts, places, m.id) : []}
                 onLook={() => scene.lookAt(m.id)} onPick={(place) => void send('vehicle/mountPlace', { actorId, vehicleId, mountId: m.id, place: place || null }).catch(() => {})} />;
             })}
@@ -193,10 +194,12 @@ function PaintPicker({ value, custom, onPreview, onPick }: { value: string; cust
   return <input ref={ref} type="color" className="v3d-paint v3d-any" data-on={custom || undefined} defaultValue={value} title={t('Another color')} aria-label={t('Another color')} onInput={(e) => onPreview(e.currentTarget.value)} />;
 }
 
-const placeText = (p: MountPlace) => packText('place', p.name);
+export const placeText = (p: MountPlace) => packText('place', p.name);
 interface MountRowProps {
   label: string;
   manual: boolean;
+  /** To say apart from the label. */
+  handFired: boolean;
   weapon: string | null;
   at: Placed | undefined;
   /** Place chosen by hand. */
@@ -206,12 +209,12 @@ interface MountRowProps {
   onLook: () => void;
 }
 /** One weapon mount: what is on it and where it sits. The places it cannot go to say why. */
-function MountRow({ label, manual, weapon, at, saved, choices, onPick, onLook }: MountRowProps) {
+function MountRow({ label, manual, handFired, weapon, at, saved, choices, onPick, onLook }: MountRowProps) {
   const auto = at && !at.built && at.place && at.place.id !== saved ? placeText(at.place) : '';
   const why = (c: PlaceChoice) => (c.by ? (c.by === c.place ? t('taken') : t('touches: {place}', { place: placeText(c.by) })) : packText('why', c.why || ''));
   return <div className="v3d-mount">
     <div className="v3d-mount-head">
-      <span><b>{weapon || t('No weapon')}</b> <span className="faint small">{label}{manual ? ` · ${t('Hand-fired')}` : ''}</span></span>
+      <span><b>{weapon || t('No weapon')}</b> <span className="faint small">{label}{handFired ? ` · ${t('Hand-fired')}` : ''}</span></span>
       {at && !at.built && at.part !== OWN_PART && <Button small variant="ghost" onClick={onLook} title={t('Look closer')} aria-label={t('Look closer: {weapon}', { weapon: weapon || label })}>🔍</Button>}
     </div>
     {at?.built ? <span className="faint small">{t('Part of the model')}</span>

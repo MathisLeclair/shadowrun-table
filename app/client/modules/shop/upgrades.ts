@@ -1,11 +1,12 @@
 // Upgrade previews (client mirror of the server checks in server/modules/40-shop.js — the server stays the authority):
 // weapon accessories (mounts), armor modifications (capacity), vehicle modifications (slots), lifestyle options (monthly cost).
-import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, installMount, manualChoices, mountQuote, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
-import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
-import { t, tk } from '../../lib/i18n.ts';
-import { hostProblem, lacksIncluded, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '/shared/implants.ts';
+import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModStats, installMount, manualChoices, binChoices, mountQuote, optionsQuote, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
+import { monthlyCost, qualityFromCatalog, qualityProblem } from '../../../shared/lifestyle.ts';
+import { t, tk, tn } from '../../lib/i18n.ts';
+import { hostProblem, lacksIncluded, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '../../../shared/implants.ts';
 import { biName } from '../../../shared/names.ts';
-import type { Actor, ShopSettings } from '../../../shared/types.ts';
+import { mountTraits } from '../../../shared/mounts.ts';
+import type { Actor, GameView, ShopSettings, VehicleMount } from '../../../shared/types.ts';
 import type { ImplantPreview, OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
 /** UPGRADE_FILES entry: the actor list it goes on and the sub-list of the target item. */
@@ -17,6 +18,11 @@ export function msgText(m: RulesMessage): string {
   if (!m) return '';
   return typeof m === 'string' ? t(m) : t(m.key, m.params);
 }
+
+/** Does this table use Rigger 5.0 for its vehicles? */
+export const usesR5 = (game: Pick<GameView, 'shop'>): boolean => !!game.shop?.booksOn?.includes('R5');
+/** The options of a weapon mount in words; '' for a plain one. */
+export const mountText = (m: VehicleMount): string => [...mountTraits(m).map((x) => t(x)), ...(m.bins ? [tn(m.bins, '{n} ammo bin', '{n} ammo bins')] : [])].join(', ');
 
 /** Items of the actor an upgrade file can be installed on. */
 export function targetsFor(file: string, actor: Actor | null | undefined): OwnedItem[] {
@@ -52,8 +58,13 @@ function baseValue(catalog: ShopCatalog | null | undefined, it: OwnedItem): numb
 /** Options of upgradePreview(). */
 export interface UpgradeOpts {
   targetId?: string;
+  /** Accessory: its mount point; vehicle mod: the options of a new weapon mount, or the mount it goes on (CartLine.mount). */
   mount?: string | null;
   rating?: number | null;
+  /** Place of a new weapon mount on the 3D model. */
+  place?: string;
+  /** The table uses Rigger 5.0 (game.shop.booksOn): the slots limit weapon mounts, not the vehicle's Body. */
+  r5?: boolean;
 }
 
 /**
@@ -127,13 +138,15 @@ export function upgradePreview(
   const vars = vehicleVars(target, targetCat, value ?? 0);
   const maxRating: number | null = vehicleModMaxRating(item, vars);
   const wanted = opts.rating === undefined || opts.rating === null ? item.rating?.min : Math.min(Number(opts.rating) || 1, maxRating ?? (Number(opts.rating) || 1));
-  const raw = safeQ({ rating: wanted, vars });
-  const fit = vehicleModFit(target, targetCat, item, raw.rating, vars, { mount: opts.mount });
+  const raw = optionsQuote(safeQ({ rating: wanted, vars }), item, opts.mount, markup);
+  const fit = vehicleModFit(target, targetCat, item, raw.rating, vars, { mount: opts.mount, r5: !!opts.r5 });
   const q = upgradeAvail(raw, item, mountQuote(target, item, fit) || targetQ);
-  const mountChoices: OwnedItem[] | undefined = item.stats?.manualMount ? manualChoices(target) : undefined;
+  const mountChoices: OwnedItem[] | undefined = item.stats?.manualMount ? manualChoices(target) : item.stats?.ammoBin ? binChoices(target) : undefined;
   let problem: RulesMessage = fit.problem;
   if (!problem && /VehicleCost/.test(item.costFormula || '') && value === null) problem = { key: tk('Unknown price for {weapon}: cannot price {item}'), params: { weapon: biName(real), item: biName(item) } };
-  if (!problem && !installMount(target, item, fit, { id: `sim${target.mods.length}` })) target.mods.push({ catalogId: item.id, slots: fit.need, category: item.category || '' });
+  if (!problem && !installMount(target, item, fit, { id: `sim${target.mods.length}`, code: opts.mount, place: opts.place })) {
+    target.mods.push({ id: `sim${target.mods.length}`, catalogId: item.id, name: item.name, nameFr: item.nameFr, slots: fit.need, category: item.category || '', ...(raw.rating ? { rating: raw.rating } : {}), ...vehicleModStats(item, raw.rating, vars) });
+  }
   // used / cap of the mod's slot pool (R5: per category on vehicles, one pool on drones; null = not limited).
   return {
     ...out,

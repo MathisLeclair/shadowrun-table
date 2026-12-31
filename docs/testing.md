@@ -93,6 +93,7 @@ run at the same time.
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |
 | `test-stealth.ts` | 3220 | [maps](modules/maps.md#sneaking) |
 | `test-shop.ts` | 3250 (fencing included) | [shop](modules/shop.md) |
+| `test-garage.ts` | 3298 (`SR_TEST_PORT`) | [garage](modules/garage.md) |
 | `test-loot.ts` | 3480 (`LOOT_TEST_PORT`) | [loot](modules/loot.md) |
 | `test-trade.ts` | 3277 (`TRADE_TEST_PORT`) | [trade](modules/trade.md) |
 | `test-questpacks.ts` | 3935 (`SR_TEST_PORT`) | [quest-packs](modules/quest-packs.md) |

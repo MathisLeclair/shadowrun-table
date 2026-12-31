@@ -12,6 +12,7 @@ import { parseChum5, sha1, ChummerError } from '../lib/chummer/parse.ts';
 import { exportChum5, detachMugshots } from '../lib/chummer/export.ts';
 import { mergeActor, diffActors } from '../lib/chummer/merge.ts';
 import { adoptChummerBags } from '../lib/chummer/bags.ts';
+import { missedMounts } from '../lib/chummer/mounts.ts';
 import { errorBody, formatSource, isLang } from '../lib/i18n.ts';
 import { errorParam } from '../lib/chummer/messages.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
@@ -146,7 +147,7 @@ function prepareUpdate(actor: Actor, rawXml: string | undefined, fileName: strin
   if (actor.chummer?.xml) {
     try {
       let n = 0;
-      base = parseChum5(actor.chummer.xml, { keepXml: false, makeId: () => `base${n++}`, lang: parseLang, mounts: !!actor.chummer.mounts }).actor as unknown as Actor;
+      base = parseChum5(actor.chummer.xml, { keepXml: false, makeId: () => `base${n++}`, lang: parseLang, mounts: actor.chummer.mounts === true ? 'core' : !!actor.chummer.mounts }).actor as unknown as Actor;
     } catch {
       base = null;
     }
@@ -479,7 +480,7 @@ const mod: ServerModule<HttpApp> = {
         ...(actor.chummer || {}), xml: stored.xml, ...(stored.urls.length ? { mugshots: stored.urls } : {}), fileName: actor.chummer?.fileName || `${fileBase}.chum5`, exportedAt: now, syncedAt: now,
         sourceHash: sha1(result.xml), created: /<created>True<\/created>/.test(result.xml), appVersion: actor.chummer?.appVersion || '5.226.0',
         // Every weapon mount of the file is one of the sheet's: always, but for an old import whose file has mounts the sheet never read.
-        ...(!actor.chummer?.xml || actor.chummer.mounts || !actor.chummer.xml.includes('<weaponmount>') ? { mounts: true } : {}),
+        ...(!actor.chummer?.xml || actor.chummer.mounts === 'all' || !missedMounts(actor.chummer.xml) ? { mounts: 'all' as const } : {}),
         bags: true, // the exported file nests bag contents the way the app holds them (lib/chummer/bags.ts)
         // A first link: later re-imports of this file write their texts in the table language.
         ...(actor.chummer ? {} : { lang: tableLang(state) }),
