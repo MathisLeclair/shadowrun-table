@@ -13,6 +13,19 @@
 .chase-view > * { flex-shrink: 0; }
 .chase-road { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
 .chase-road label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 11.5px; color: var(--dim); }
+.chase-plan { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; }
+.chase-plan label, .chase-quick label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 11.5px; color: var(--dim); }
+.chase-plan label { width: 180px; }
+.chase-quick label > :not(.input) { align-self: flex-start; }
+.chase-quick label.toggle { flex-direction: row; gap: 8px; font-size: inherit; color: inherit; }
+.chase-quick label.toggle > * { align-self: center; }
+.chase-plan-slot { display: flex; align-items: flex-end; gap: 4px; }
+.chase-road-card, .chase-quick { padding: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+.chase-road-card { display: flex; flex-direction: column; gap: 8px; }
+.chase-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; align-items: end; margin-bottom: 8px; }
+.chase-quick .wide { grid-column: span 2; }
+.chase-quick-end { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.chase-fold { display: none; margin-bottom: 6px; color: var(--dim); cursor: pointer; }
 .chase-roadline { color: var(--dim); }
 .chase-idle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; background: var(--panel2); border: 1px solid var(--amber); border-radius: 6px; }
 .chase-nowrap { white-space: nowrap; }
@@ -94,6 +107,9 @@ button.chr-car { cursor: pointer; }
 @keyframes chr-sway { from { transform: rotate(-4deg) translateY(-2px); } to { transform: rotate(4deg) translateY(2px); } }
 
 @media (max-width: 900px) {
+  .chase-fold { display: list-item; }
+  .chase-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chase-plan label { width: 150px; }
   .chase-view { padding: 8px; }
   .chase-cols { grid-template-columns: minmax(0, 1fr); }
   .chase-bar-gm { margin-left: 0; }
