@@ -5,7 +5,7 @@ import { Button, Modal, NumberInput, Select, Toggle } from '../../lib/ui.tsx';
 import { t, tn } from '../../lib/i18n.ts';
 import { controlOf, vehicleDestroyed, vehicleDisabled, vehicleStats } from '/shared/vehicles.ts';
 import { rangeBetween, rangesLeft } from '/shared/chase.ts';
-import { R5_ACTIONS, R5_TERRAINS, RAM_SIDES, STUNT_BENEFITS, accelOf, baseTotal, opponents, placeOf, r5Check, r5RamDamage, ramSpeed, speedOf, suits, type StuntBenefit, type R5ActionDef, type R5ActionId, type R5World, type RamSide } from '/shared/chase-r5.ts';
+import { R5_ACTIONS, R5_TERRAINS, RAM_SIDES, STUNT_BENEFITS, accelOf, baseTotal, opponents, placeOf, r5Check, r5RamDamage, ramSpeed, speedOf, suits, topSpeed, type StuntBenefit, type R5ActionDef, type R5ActionId, type R5World, type RamSide } from '/shared/chase-r5.ts';
 import { aboardList, interiorMap } from '../sheet/interior.tsx';
 import { Card, Odds } from './ActionCard.tsx';
 import { STUCK_LABEL, act, canDrive, rideOf, needsDriving, onAutopilot } from './chase-common.tsx';
@@ -18,7 +18,7 @@ const terrainLabel = (n: number): string => `${t(R5_TERRAINS.find((x) => x.value
 /** Current Speed; its driver changes it (Simple Action, R5 p. 174). */
 export function R5Speed({ game, cv, v }: { game: GameView; cv: ChaseVehicle; v: Vehicle | undefined }) {
   if (game.chase?.rules !== 'r5' || cv.crashed) return null;
-  const max = v ? vehicleStats(v).speed : null;
+  const max = v ? topSpeed(cv, v) : null;
   const now = cv.speed ?? 0;
   const text = max === null ? t('Speed {n}', { n: speedOf(cv) }) : t('Speed {n} / {max}', { n: speedOf(cv), max });
   if (!v || max === null || !canDrive(game, cv) || cv.stuck || cv.lost || vehicleDestroyed(v)) return <span className="badge">{text}</span>;
@@ -52,7 +52,7 @@ export function R5Actions({ game, cv, owner, v }: { game: GameView; cv: ChaseVeh
     if (sent) noStunt();
   };
   const [busy, setBusy] = useState(false);
-  if (cv.crashed || cv.stuck || vehicleDisabled(v)) return cv.stuck ? <div className="chase-warn">{cv.stuck.how !== 'pinned' ? t('Out of the pursuit: {state}.', { state: t(STUCK_LABEL[cv.stuck.how]) }) : t('Pinned: it cannot move. Free at the end of the next turn, unless the vehicle that pinned it keeps it pinned.')}</div> : null;
+  if (cv.crashed || cv.stuck || vehicleDisabled(v)) return cv.stuck ? <div className="chase-warn">{cv.stuck.how === 'offline' ? t('Its systems reboot: back at the end of the next turn.') : cv.stuck.how !== 'pinned' ? t('Out of the pursuit: {state}.', { state: t(STUCK_LABEL[cv.stuck.how]) }) : t('Pinned: it cannot move. Free at the end of the next turn, unless the vehicle that pinned it keeps it pinned.')}</div> : null;
   const dead = vehicleDestroyed(v) && !cv.turn?.hold;
   const go = (type: string, payload: object) => {
     if (busy) return; // a double click is one action
@@ -291,7 +291,6 @@ export function R5Flags({ cv, v, set }: { cv: ChaseVehicle; v: Vehicle | undefin
     {cv.role === 'pursuer' && <Toggle value={!!cv.front} onChange={(front) => set({ front })} label={t('in front')} />}
     {cv.role === 'pursuer' && <Toggle value={!!cv.opposite} onChange={(opposite) => set({ opposite })} label={t('going the other way')} />}
     {!!cv.accelLoss && <Button small variant="ghost" onClick={() => set({ accelLoss: 0 })} title={t('Give it back')}>{t('Acceleration −{n}', { n: cv.accelLoss })} ✕</Button>}
-    {cv.stuck && <Button small variant="ghost" onClick={() => set({ stuck: false })}>{t('Free it')}</Button>}
     {!!cv.notice && <span className="badge">{t('+{n} to notice it', { n: cv.notice })}</span>}
     {!!cv.turn?.ivan && <span className="badge">{t('−{n} to notice its followers', { n: cv.turn.ivan })}</span>}
   </>;

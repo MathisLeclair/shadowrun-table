@@ -27,6 +27,7 @@ import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } fro
 import { aboardOf, occupantsOf, vehicleMoving } from '../lib/interiors.ts';
 import { chaseTargetFor, chaseVehicleOf, chaseVehicleOfToken, rideOf, targetKey } from '../lib/chase-targets.ts';
 import { CHASE_TARGET, chaseField, rangeBetween, rideInChase } from '../../shared/chase.ts';
+import { gunPortRc, personalArmor, safetyDice } from '../../shared/chase-gear.ts';
 import { attackLines, isR5, meleeSpeed, sizeModifier } from '../../shared/chase-r5.ts';
 import { skillRating } from '../../shared/advancement.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
@@ -825,14 +826,20 @@ export function pushAttack(ctx: ActionContext, atk: Omit<Attack, 'id' | 'ts'> & 
 }
 export { logAttack };
 
+/** Dice of the vehicle's safety systems for somebody aboard, on an attack that is a crash or a ram. */
+export function safetyOf(state: TableState, owner: Actor, vehicle: Vehicle, actorId: string): { safety?: number } {
+  const safety = safetyDice(vehicle, actorId, driverOf(state, owner, vehicle)?.id);
+  return safety ? { safety } : {};
+}
+
 /**
  * A soak attack against a vehicle (blast, crash, chase ram): Body + Armor, no defense. `ap` modifies the vehicle's armor.
  */
-export function addVehicleSoak(ctx: ActionContext, o: { owner: Actor; vehicle: Vehicle; dv: number; ap?: number; attacker?: Actor | null; attackerName?: string; weaponName: BiName; mapId?: string | null; tokenId?: string | null; gmOnly?: boolean }): Attack {
+export function addVehicleSoak(ctx: ActionContext, o: { owner: Actor; vehicle: Vehicle; dv: number; ap?: number; attacker?: Actor | null; attackerName?: string; weaponName: BiName; mapId?: string | null; tokenId?: string | null; gmOnly?: boolean; electric?: boolean }): Attack {
   return pushAttack(ctx, {
     mapId: o.mapId ?? null, kind: 'blast', attackerId: o.attacker?.id || null, attackerName: o.attackerName || o.attacker?.name || '—', targetId: o.owner.id,
     targetTokenId: o.tokenId ?? null, targetName: o.vehicle.name, weaponName: o.weaponName, hits: 0, dv: o.dv, modifiedDv: o.dv, type: 'P', ap: o.ap || 0,
-    vehicle: { vehicleId: o.vehicle.id, name: o.vehicle.name }, status: 'soak', ...(o.gmOnly || (o.owner.type === 'npc' && o.owner.hidden) ? { gmOnly: true } : {}),
+    vehicle: { vehicleId: o.vehicle.id, name: o.vehicle.name }, status: 'soak', ...(o.electric ? { electric: true } : {}), ...(o.gmOnly || (o.owner.type === 'npc' && o.owner.hidden) ? { gmOnly: true } : {}),
   });
 }
 
@@ -841,17 +848,17 @@ export function addVehicleSoak(ctx: ActionContext, o: { owner: Actor; vehicle: V
  * The people aboard a vehicle that an area attack or a ram hits resist the same damage (Damage and Passengers, SR5 p. 205),
  * the vehicle's Armor added to theirs (the chassis protects them). One soak attack each; none when nobody is aboard.
  */
-export function addPassengerSoaks(ctx: ActionContext, o: { owner: Actor; vehicle: Vehicle; dv: number; ap: number; type?: DamageType; weaponName: BiName; attacker?: Actor | null; attackerName?: string; mapId?: string | null; gmOnly?: boolean }): Attack[] {
+export function addPassengerSoaks(ctx: ActionContext, o: { owner: Actor; vehicle: Vehicle; dv: number; ap: number; type?: DamageType; weaponName: BiName; attacker?: Actor | null; attackerName?: string; mapId?: string | null; gmOnly?: boolean; /** A crash or a ram, not a weapon: the safety systems help (R5 p. 156, 159). */ crash?: boolean }): Attack[] {
   const out: Attack[] = [];
   if (o.dv <= 0) return out;
-  const armor = vehicleStats(o.vehicle).armor;
+  const armor = vehicleStats(o.vehicle).armor + (o.crash ? 0 : personalArmor(o.vehicle));
   const moving = vehicleMoving(ctx.state, o.owner, o.vehicle);
   for (const a of occupantsOf(ctx.state, o.owner, o.vehicle)) {
     const hidden = !!o.gmOnly || (a.type === 'npc' && !!a.hidden);
     out.push(push<Attack>(ctx.state, slice(ctx.state).list, {
       id: ctx.uid('atk'), ts: ctx.now, mapId: o.mapId ?? null, kind: 'blast', attackerId: o.attacker?.id || null, attackerName: o.attackerName || o.attacker?.name || o.vehicle.name,
       targetId: a.id, targetTokenId: null, targetName: a.name, weaponName: o.weaponName, hits: 0, dv: o.dv, modifiedDv: o.dv, type: o.type || 'P', ap: o.ap,
-      passenger: { ownerId: o.owner.id, vehicleId: o.vehicle.id, name: o.vehicle.name, armor, moving }, status: 'soak', ...(hidden ? { gmOnly: true } : {}),
+      passenger: { ownerId: o.owner.id, vehicleId: o.vehicle.id, name: o.vehicle.name, armor, moving }, status: 'soak', ...(o.crash ? safetyOf(ctx.state, o.owner, o.vehicle, a.id) : {}), ...(hidden ? { gmOnly: true } : {}),
     }, MAX_ATTACKS));
   }
   if (out.length) logAttack(ctx, tk('Everyone aboard {vehicle} takes it too ({n}).'), { vehicle: biName(o.vehicle), n: out.length }, o.gmOnly);
@@ -985,7 +992,7 @@ function doVehicleDefend(ctx: ActionContext, atk: Attack, { options = [], modifi
     atk.modifiedDv = cap ? Math.min(cap, atk.dv + atk.net) : atk.dv + atk.net;
     logAttack(ctx, tk('{attacker} hits {target}: DV {dv}{type}, AP {ap}.'), { attacker: atk.attackerName, target: atk.targetName, dv: atk.modifiedDv, type: atk.type, ap: atk.ap }, atk.gmOnly);
     // A ram shakes everyone aboard too (SR5 p. 205): AP −6 against characters (p. 203).
-    if (atk.ram) addPassengerSoaks(ctx, { owner, vehicle, dv: atk.modifiedDv, ap: -6, weaponName: atk.weaponName || { fr: 'Éperonnage', en: 'Ramming' }, attackerName: atk.attackerName, mapId: atk.mapId, gmOnly: atk.gmOnly });
+    if (atk.ram) addPassengerSoaks(ctx, { owner, vehicle, dv: atk.modifiedDv, ap: -6, crash: true, weaponName: atk.weaponName || { fr: 'Éperonnage', en: 'Ramming' }, attackerName: atk.attackerName, mapId: atk.mapId, gmOnly: atk.gmOnly });
   }
   if (atk.ram && atk.net > 0) ramBacklash(ctx, atk);
   return roll;
@@ -1037,11 +1044,13 @@ function ramBacklash(ctx: ActionContext, atk: Attack): void {
   const v = vehicleOf(rammer, atk.ram?.vehicleId);
   if (!rammer || !v) return;
   const map = atk.mapId ? ctx.state.maps?.[atk.mapId] || null : null;
+  // Its own damage does not count the ram plate (Rigger 5.0 p. 161).
+  const dv = atk.ram?.self ?? Math.ceil((atk.dv || 0) / 2);
   addVehicleSoak(ctx, {
-    owner: rammer, vehicle: v, dv: Math.ceil((atk.dv || 0) / 2), attacker: rammer, weaponName: { fr: 'Éperonnage', en: 'Ramming' },
+    owner: rammer, vehicle: v, dv, attacker: rammer, weaponName: { fr: 'Éperonnage', en: 'Ramming' },
     mapId: atk.mapId, tokenId: vehicleToken(map, rammer.id, v.id)?.id || null, gmOnly: atk.gmOnly,
   });
-  addPassengerSoaks(ctx, { owner: rammer, vehicle: v, dv: Math.ceil((atk.dv || 0) / 2), ap: -6, weaponName: { fr: 'Éperonnage', en: 'Ramming' }, attacker: rammer, attackerName: v.name, mapId: atk.mapId, gmOnly: atk.gmOnly });
+  addPassengerSoaks(ctx, { owner: rammer, vehicle: v, dv, ap: -6, crash: true, weaponName: { fr: 'Éperonnage', en: 'Ramming' }, attacker: rammer, attackerName: v.name, mapId: atk.mapId, gmOnly: atk.gmOnly });
   logAttack(ctx, atk.vehicle
     ? tk('Ram: {rammer} must pass a Vehicle Test (2) and {target} a Vehicle Test (3), or lose control.')
     : tk('Ram: {rammer} must pass a Vehicle Test (2) or lose control.'), { rammer: v.name, target: atk.targetName }, atk.gmOnly);
@@ -1395,6 +1404,7 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
     ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng(), ...(atk.bodyOnly ? { noArmor: true } : {}),
     // Aboard a vehicle: its chassis adds its Armor to the character's (SR5 p. 205).
     ...(atk.passenger?.armor ? { extraArmor: { value: atk.passenger.armor, label: 'vehicle armor' } } : {}),
+    ...(atk.safety ? { bonus: [{ label: tk('safety systems'), value: atk.safety }] } : {}),
   };
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'BOD', test: 'soak', label: tk('Soak'), applyWounds: false, limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
@@ -1596,7 +1606,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   const attackerRide = rideOf(ctx.state, actor.id);
   const targetAboard = target && !targetVehicle ? rideOf(ctx.state, target.id) : null;
   const passenger: Attack['passenger'] | null = targetAboard && targetAboard.vehicle.id !== attackerRide?.vehicle.id
-    ? { ownerId: targetAboard.owner.id, vehicleId: targetAboard.vehicle.id, name: targetAboard.vehicle.name, armor: vehicleStats(targetAboard.vehicle).armor, moving: vehicleMoving(ctx.state, targetAboard.owner, targetAboard.vehicle) }
+    ? { ownerId: targetAboard.owner.id, vehicleId: targetAboard.vehicle.id, name: targetAboard.vehicle.name, armor: vehicleStats(targetAboard.vehicle).armor + personalArmor(targetAboard.vehicle), moving: vehicleMoving(ctx.state, targetAboard.owner, targetAboard.vehicle) }
     : null;
   if (target && target.id === actor.id && !targetVehicle) ctx.fail('You can\'t target yourself');
   // Push, Shove, throws (Run & Gun p. 123-125): a character; the throws from a Clinch or Subduing hold on it; no Push from a grapple.
@@ -1769,6 +1779,8 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   const roll = performRoll(ctx, payload, {
     ...(multi ? { split: { of: multi.of, index: multi.index } } : {}),
     ...(gun ? gun.internal : {}),
+    // A gun port of the vehicle they fire from (Rigger 5.0 p. 160).
+    ...(!gun && weapon?.kind === 'ranged' && attackerRide && gunPortRc(attackerRide.vehicle) ? { recoilExtra: { label: tk('Gun port'), value: gunPortRc(attackerRide.vehicle) } } : {}),
     bonus: [...bonus, ...(gun?.internal.bonus || [])], rounds: action?.rounds, rng: nextRng(),
     logExtra: { attackId: target || point ? atkId : undefined, ...(targetName ? { targetName } : {}), ...(action ? { actionName: action.name } : {}), ...(range ? { range: { band: range.id, meters: range.meters, ...(range.beyond ? { beyond: true } : {}) } } : {}) },
   });

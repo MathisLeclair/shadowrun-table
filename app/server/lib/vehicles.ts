@@ -2,6 +2,7 @@
 // situation (control rig, VR / hot sim, Data Processing), the catalog's drone flag. Rules are in shared/vehicles.ts.
 import { appCatalog } from './chummer/data.ts';
 import { controlRigBoost, controlRigRating, controlOf, rccRating, swarmVehicle } from '../../shared/vehicles.ts';
+import { magicSpeed } from '../../shared/chase.ts';
 import type { ControllerInfo, RollerPlan, PlanLine } from '../../shared/vehicles.ts';
 import { matchVehicle } from '../../shared/vehicle-match.ts';
 import { attr, derive, skillPool, skillEn, SKILL_BY_ID } from '../../shared/sr5.ts';
@@ -115,8 +116,10 @@ export function vehiclesDrivenBy(state: TableState, actorId: ActorId): Array<{ o
 /** The vehicle as it acts: its swarm merged into one drone when it is in one (Rigger 5.0 p. 31). */
 export function effectiveVehicle(state: TableState, owner: Actor, v: Vehicle): Vehicle {
   // Handling won or lost this turn by the maneuvers of a Rigger 5.0 chase.
-  const handling = state.chase?.active ? state.chase.vehicles.find((x) => x.actorId === owner.id && x.vehicleId === v.id)?.turn?.handling : 0;
-  if (handling) return { ...effectiveSwarm(state, owner, v), chaseHandling: handling } as Vehicle;
+  const cv = state.chase?.active ? state.chase.vehicles.find((x) => x.actorId === owner.id && x.vehicleId === v.id) : null;
+  const handling = cv?.turn?.handling;
+  const speed = magicSpeed(cv); // Movement power, Slow Vehicle
+  if (handling || speed) return { ...effectiveSwarm(state, owner, v), ...(handling ? { chaseHandling: handling } : {}), ...(speed ? { chaseSpeed: speed } : {}) } as Vehicle;
   return effectiveSwarm(state, owner, v);
 }
 function effectiveSwarm(state: TableState, owner: Actor, v: Vehicle): Vehicle {

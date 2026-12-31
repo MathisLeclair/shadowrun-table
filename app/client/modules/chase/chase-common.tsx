@@ -21,7 +21,7 @@ export const sheetOf = (game: GameView, id: string | null | undefined): Actor | 
 export const vehicleIn = (game: GameView, cv: ChaseVehicle): Vehicle | undefined => sheetOf(game, cv.actorId)?.vehicles?.find((x) => x.id === cv.vehicleId);
 
 /** Why a vehicle is out of the pursuit without a crash (Rigger 5.0). */
-export const STUCK_LABEL: Record<ChaseStuck, string> = { pinned: tk('pinned'), swamped: tk('swamped'), stalled: tk('stalled'), landed: tk('landed') };
+export const STUCK_LABEL: Record<ChaseStuck, string> = { pinned: tk('pinned'), swamped: tk('swamped'), stalled: tk('stalled'), landed: tk('landed'), offline: tk('rebooting') };
 export const ENV_LABEL: Record<ChaseEnvironment, string> = { speed: tk('Speed'), handling: tk('Handling') };
 export const difficulty = (n: number): string => {
   const x = VEHICLE_THRESHOLDS.find((d) => d.value === n);

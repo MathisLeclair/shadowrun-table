@@ -4,7 +4,7 @@ import { useEffectsLookup, useModifiers, poolModsOf } from '../sheet/modifiers-u
 import { controllerOf, driverOf } from '../sheet/vehicles.tsx';
 import { previewDriverPool, qualityLines, rccRating, swarmVehicle, vehicleTestPlan } from '/shared/vehicles.ts';
 import { isR5, moveLines, speedOf } from '/shared/chase-r5.ts';
-import { roadLines, unstableVehicle } from '/shared/chase.ts';
+import { magicSpeed, roadLines, unstableVehicle } from '/shared/chase.ts';
 import { attackSenses } from '/shared/combat.ts';
 import { tokenVision } from '/shared/vision.ts';
 import { derivedWithModifiers, rollContext } from '/shared/modifiers.ts';
@@ -21,11 +21,11 @@ export function useDriveTest(game: GameView, cv: ChaseVehicle, owner: Actor, v: 
   const lookup = useEffectsLookup();
   return ({ threshold, terrain, env = c.environment, action = null, moving = false }) => {
     const swarm = swarmVehicle(owner.vehicles, v, Math.max(rccRating(owner), rccRating(driver))) as Vehicle;
-    const ev = cv.turn?.handling ? { ...swarm, chaseHandling: cv.turn.handling } : swarm;
+    const ev = { ...swarm, chaseHandling: cv.turn?.handling || 0, chaseSpeed: magicSpeed(cv) };
     const plan = vehicleTestPlan(ev, 'control', controllerOf(game, driver), driver, { env, threshold, terrain });
     const driven = plan.roller.kind === 'driver' && !!driver;
     let pool = previewDriverPool(driver, plan.roller) + plan.bonus.reduce((n, l) => n + l.value, 0);
-    for (const l of roadLines(c, driven ? attackSenses(driver, tokenVision(null, driver, lookup)) : {})) pool += l.value;
+    for (const l of roadLines(c, driven ? attackSenses(driver, tokenVision(null, driver, lookup)) : {}, cv)) pool += l.value;
     if (driven && plan.roller.kind === 'driver') {
       for (const l of qualityLines(driver, v, { chaseAction: action, atSpeed: true, ...(isR5(c) ? { speed: speedOf(cv) } : {}) })) pool += l.value;
       const ctx = rollContext(driver, { skillId: plan.roller.skillId || null, attr: plan.roller.attr, attr2: plan.roller.skillId ? null : 'INT', weaponId: null });

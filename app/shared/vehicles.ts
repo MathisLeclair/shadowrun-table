@@ -9,7 +9,7 @@ import type { ActorLike, Autosoft, AutosoftKind, ChaseEnvironment, ChaseRange, V
 /** Marks a dictionary key for the i18n checker (rendered with t() by the client). */
 const tk = (s: string): string => s;
 /** A vehicle as stored, or a partial one (sheet editor previews). */
-type VehicleLike = (Partial<Vehicle> & { swarmBonus?: number; chaseHandling?: number }) | null | undefined;
+type VehicleLike = (Partial<Vehicle> & { swarmBonus?: number; chaseHandling?: number; chaseSpeed?: number }) | null | undefined;
 /** One line of a pool / limit / threshold breakdown: a dictionary key + value. */
 export interface PlanLine {
   label: string;
@@ -163,10 +163,10 @@ export function movementRate(speed: number): [number, number] {
 }
 
 /** Ramming Damage Table (SR5 p. 203): DV from the rammer's Body and speed in m / turn. */
-export function ramDamage(body: number, metersPerTurn: number): number {
+export function ramDamage(body: number, metersPerTurn: number, plate = false): number {
   const m = Math.max(0, metersPerTurn);
-  const factor = m <= 10 ? 0.5 : m <= 50 ? 1 : m <= 200 ? 2 : m <= 300 ? 3 : m <= 500 ? 5 : 10;
-  return Math.ceil(Math.max(0, body) * factor);
+  const row = (m <= 10 ? 0 : m <= 50 ? 1 : m <= 200 ? 2 : m <= 300 ? 3 : m <= 500 ? 4 : 5) + (plate ? 1 : 0); // ram plate: one row higher (R5 p. 161)
+  return Math.ceil(Math.max(0, body) * [0.5, 1, 2, 3, 5, 10, 10][row]);
 }
 
 /** Vehicle Test thresholds (SR5 p. 199) and Terrain Modifiers (p. 201). */
@@ -274,7 +274,9 @@ function buildLimit(base: { label: string; value: number }, lines: PlanLine[], c
 export function controlLimit(v: VehicleLike, control: VehicleControl, c: ControllerInfo, env: ChaseEnvironment = 'handling', offRoad = false): { limit: number; label: string; lines: PlanLine[] } {
   const st = vehicleStats(v);
   if (env === 'speed') {
-    const r = buildLimit({ label: tk('Speed'), value: offRoad ? st.speedOff : st.speed }, interfaceLines(control, v, c), control, c);
+    const speed = offRoad ? st.speedOff : st.speed;
+    // Magic on it in a chase (39-chase-gear), minimum 1.
+    const r = buildLimit({ label: tk('Speed'), value: speed }, [...(v?.chaseSpeed ? [{ label: tk('magic'), value: Math.max(v.chaseSpeed, 1 - speed) }] : []), ...interfaceLines(control, v, c)], control, c);
     return { ...r, label: 'speed' };
   }
   const base = offRoad ? st.handlingOff : st.handling;

@@ -2,7 +2,7 @@
 // OR_ADVANCED_DRIVING) and fixed when a chase starts (`chase.rules`). Pure: who may do what, at which threshold, the range ladder.
 // Used by the server (38-chase-r5.ts) and by the action cards. What the book leaves open is marked [open] and listed in
 // docs/modules/chase.md.
-import { chaseMeters, rangeBetween } from './chase.ts';
+import { chaseMeters, movedBy, rangeBetween, slowedBy } from './chase.ts';
 import { controlOf, isDrone, vehicleDamageMod, vehicleSkillId, vehicleStats, type PlanLine } from './vehicles.ts';
 import type { ChaseRange, ChaseState, ChaseVehicle, I18nMessage, SpeedClass, Vehicle } from './types.ts';
 
@@ -28,7 +28,9 @@ export const R5_TERRAINS: Array<{ value: number; label: string; hint: string }> 
 export const START_SPEED = 2;
 export const startSpeed = (v: Partial<Vehicle>): number => Math.min(START_SPEED, Math.max(0, vehicleStats(v).speed));
 /** Current Speed, with what others took from it this turn. */
-export const speedOf = (cv: ChaseVehicle): number => Math.max(0, (cv.speed ?? START_SPEED) - (cv.turn?.speed || 0));
+export const speedOf = (cv: ChaseVehicle): number => Math.max(0, (cv.speed ?? START_SPEED) - (cv.turn?.speed || 0) + movedBy(cv));
+/** Speed attribute left by the Slow Vehicle spell: the most it can drive at. */
+export const topSpeed = (cv: ChaseVehicle, v: Partial<Vehicle>): number => Math.max(0, vehicleStats(v).speed - slowedBy(cv));
 
 /** Speed multiplier by mode of movement (R5 p. 181), when vehicles of different kinds are in the chase. */
 export const SPEED_CLASS: Record<SpeedClass, number> = { water: 0.8, ground: 1, rotor: 3, jet: 4 };
@@ -88,10 +90,13 @@ export const followers = (c: ChaseState, cv: ChaseVehicle, max: number): ChaseVe
 // Ramming Damage Table (R5 p. 177)
 // ---------------------------------------------------------------------------------------------------------------------
 
-export function r5RamDamage(body: number, speed: number): number {
-  if (speed <= 0) return 0; // no row: only the net hits [open]
-  return Math.ceil(body * (speed <= 2 ? 0.5 : speed <= 4 ? 1 : speed <= 6 ? 2 : speed <= 8 ? 3 : speed <= 10 ? 5 : 10));
+/** `plate`: one row higher (ram plate, R5 p. 161). */
+export function r5RamDamage(body: number, speed: number, plate = false): number {
+  // No row for 0: only the net hits [open].
+  const row = (speed <= 0 ? 0 : speed <= 2 ? 1 : speed <= 4 ? 2 : speed <= 6 ? 3 : speed <= 8 ? 4 : speed <= 10 ? 5 : 6) + (plate ? 1 : 0);
+  return Math.ceil(body * RAM_ROWS[Math.min(row, RAM_ROWS.length - 1)]);
 }
+const RAM_ROWS = [0, 0.5, 1, 2, 3, 5, 10];
 export type RamSide = 'behind' | 'side' | 'front';
 export const RAM_SIDES: Record<RamSide, string> = { behind: tk('from behind'), side: tk('from the side'), front: tk('head-on') };
 /** Speed the ram counts: the difference from behind, the rammer's from the side, the sum head-on; an aircraft's counts three times. */

@@ -55,10 +55,18 @@ export function endOfTurn(cv: ChaseVehicle, round: number, v: { vehicle: Paramet
   return drivenThisTurn(cv, round, v.vehicle) ? null : 'loses';
 }
 
+/** Moderate smoke at least, in the smoke of a vehicle ahead (Rigger 5.0 p. 163). */
+const visibilityOf = (c: Pick<ChaseState, 'visibility'>, cv: ChaseVehicle | null | undefined): number => Math.max(c.visibility || 0, cv?.turn?.smoke ? 2 : 0);
+/** Speed by magic (39-chase-gear): on the attribute (Slow Vehicle), and on the current Speed (the Movement power). */
+export const slowedBy = (cv: ChaseVehicle | null | undefined): number => (cv?.magic || []).reduce((n, m) => n + (m.kind === 'slow' ? m.speed : 0), 0);
+export const movedBy = (cv: ChaseVehicle | null | undefined): number => (cv?.magic || []).reduce((n, m) => n + (m.kind === 'movement' && !m.next ? m.speed : 0), 0);
+/** The Speed attribute magic leaves to a vehicle of a core chase, which has no current Speed. */
+export const magicSpeed = (cv: ChaseVehicle | null | undefined): number => movedBy(cv) - slowedBy(cv);
 /** Light and visibility of the road on Vehicle Tests, lowered by the driver's senses as anywhere else (SR5 p. 201, 175). */
-export function roadLines(c: Pick<ChaseState, 'light' | 'visibility'>, senses: Partial<AttackSenses> = {}): PlanLine[] {
-  if (!c.light && !c.visibility) return [];
-  const env = environmentFor({ map: { weather: { visibility: c.visibility || 0 } } as Partial<GameMap>, light: c.light || 0, senses });
+export function roadLines(c: Pick<ChaseState, 'light' | 'visibility'>, senses: Partial<AttackSenses> = {}, cv: ChaseVehicle | null = null): PlanLine[] {
+  const visibility = visibilityOf(c, cv);
+  if (!c.light && !visibility) return [];
+  const env = environmentFor({ map: { weather: { visibility, ...(cv?.turn?.smoke === 'thermalSmoke' ? { thermal: true } : {}) } } as Partial<GameMap>, light: c.light || 0, senses });
   return env.value ? [{ label: env.levels.light && env.levels.visibility ? tk('light and visibility') : env.levels.light ? tk('light') : tk('visibility'), value: env.value }] : [];
 }
 
@@ -183,7 +191,7 @@ export function chaseField(c: ChaseState, shooter: { actorId: ActorId; ride: Cha
     : { id: `${CHASE_TARGET}shooter`, actorId: shooter.actorId, name: '', x: FIELD_MARGIN, y, size: 1, disposition: 'neutral', hidden: false };
   const map = {
     id: 'chase', name: '', width: 2 * FIELD_MARGIN + (dist ?? 0) + 1, height: 2 * FIELD_MARGIN + 1, metersPerCell: 1, lighting: 'bright', tiles: [],
-    tokens: from && !own ? [from, to] : [to], weather: { visibility: c.visibility || 0, wind: c.wind || 0 },
+    tokens: from && !own ? [from, to] : [to], weather: { visibility: visibilityOf(c, shooter.ride), wind: c.wind || 0, ...(shooter.ride?.turn?.smoke === 'thermalSmoke' ? { thermal: true } : {}) },
   } as unknown as GameMap;
   return { map, from, to, meters: dist, light: c.light || 0 };
 }

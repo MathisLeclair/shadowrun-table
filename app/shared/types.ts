@@ -624,7 +624,12 @@ export interface VehicleMod extends ItemBase {
   /** Where its owner put it on the 3D model: a place of the vehicle pack (shared/mount-places.ts). Unset = the first free one. */
   place?: string;
   paid?: number | null;
+  /** Uses spent of an oil slick sprayer or a road strip ejector (39-chase-gear), and what the ejector holds. */
+  used?: number;
+  strip?: RoadStripKind;
 }
+/** Road strips (Rigger 5.0 p. 152-153). */
+export type RoadStripKind = 'spike' | 'zapper' | 'tracking';
 
 export interface AmmoKind {
   name: string;
@@ -1837,7 +1842,10 @@ export interface Attack {
   /** Technique / quality that lowered the called shot penalty (Run & Gun p. 135-141), for the log. */
   shotEase?: number;
   /** The attacker rams with this vehicle of `attackerId` (SR5 p. 203): melee, DV from the Ramming Damage Table, AP −6. */
-  ram?: { vehicleId: string; name: string; metersPerTurn: number };
+  /** `self`: what the rammer takes when it is not half of the DV (ram plate, Rigger 5.0 p. 161). */
+  ram?: { vehicleId: string; name: string; metersPerTurn: number; self?: number };
+  /** Dice of the vehicle's safety systems on the soak of somebody aboard: a crash or a ram (Rigger 5.0 p. 156, 159). */
+  safety?: number;
   /** Biofeedback of a jumped-in rigger (half the vehicle's boxes, dumpshock): resisted with WIL + Firewall, no armor (SR5 p. 229, 266). */
   feedback?: boolean;
   /** Combat spell (kind 'spell', 47-magic): direct = resisted with `resist`, no soak; indirect = dodge then soak. */
@@ -4640,10 +4648,24 @@ export interface ChaseVehicle {
   leftBy?: ActorId;
   /** Target size for an attack (p. 181): views only, a player has no NPC's vehicle. */
   size?: number;
+  magic?: ChaseMagic[];
   turn?: ChaseTurn;
 }
 /** Why a vehicle is out of the pursuit without a crash (R5 p. 173, 178-179). */
-export type ChaseStuck = 'pinned' | 'swamped' | 'stalled' | 'landed';
+/** 'offline': rebooted by a decker (39-chase-gear, core chases too). */
+export type ChaseStuck = 'pinned' | 'swamped' | 'stalled' | 'landed' | 'offline';
+/** Speed given or taken by magic: the Movement power on the current Speed from the next turn, Slow Vehicle on the attribute. */
+export interface ChaseMagic {
+  id: string;
+  kind: 'movement' | 'slow';
+  by: ActorId;
+  name: string;
+  speed: number;
+  /** Not before the next Combat Turn (Movement, SR5 p. 399). */
+  next?: number;
+  /** Slow Vehicle: the sustained spell; both end together. */
+  sustainedId?: string;
+}
 /** What Rigger 5.0 maneuvers change for the rest of the Combat Turn. */
 export interface ChaseTurn {
   /** Speed gained this turn (at most the Acceleration), and whether it braked (−1 at most). */
@@ -4664,6 +4686,8 @@ export interface ChaseTurn {
   move?: number;
   /** Strafe: no Catch Up / Break Away this turn. */
   strafed?: boolean;
+  /** Driving in the smoke of a vehicle ahead (Rigger 5.0 p. 163). */
+  smoke?: 'smoke' | 'thermalSmoke';
   /** Dice of the mounted weapons (Strafe, Swarm); of every action of the vehicle (a failed Swarm). */
   gun?: number;
   dice?: number;
@@ -4696,6 +4720,8 @@ export interface ChasePending {
   /** Dice added to or taken from the test; Handling given back (Leaf on the Wind). */
   dice?: number;
   handling?: number;
+  /** Limit of the test when the rule names it (default: the road's). */
+  env?: ChaseEnvironment;
   /** Test of a person: Strength to hang on ('fall'), or to keep a weapon ('drop'). */
   personId?: ActorId;
   weaponId?: string;

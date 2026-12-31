@@ -23,6 +23,7 @@ import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
 import { MOUNTS, MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
 import { fireOptions, usesAmmo } from './inventory.ts';
 import { fireSelectOptions } from './weapon-ui.tsx';
+import { STRIPS, dropsOf } from '/shared/chase-gear.ts';
 import { R5_TERRAINS, isR5 } from '/shared/chase-r5.ts';
 import { attackMap, candidateOf, chaseAttackLines, chaseTokens, isChaseTarget, targetCandidates } from '../combat/attack-common.ts';
 import { SubChips, vehicleSlotsText } from './sublists.tsx';
@@ -328,7 +329,7 @@ export function VehicleDialog({ game, owner, v, state, onClose }: { game: GameVi
     // The chase, as the server adds it: out of control (a driver aboard has it with their own modifiers), light and visibility.
     if (chase && cv) {
       const counted = plan.roller.kind === 'driver' && !!driver && !!unstableVehicle({ chase, actors: game.actors, maps: { ...game.maps, ...game.interiors } }, driver.id);
-      const road = state.mode === 'ram' || test === 'control' ? roadLines(chase, plan.roller.kind === 'driver' && driver ? attackSenses(driver, tokenVision(null, driver, lookup)) : {}) : [];
+      const road = state.mode === 'ram' || test === 'control' ? roadLines(chase, plan.roller.kind === 'driver' && driver ? attackSenses(driver, tokenVision(null, driver, lookup)) : {}, cv) : [];
       plan = { ...plan, bonus: [...plan.bonus, ...(cv.uncontrolled && !counted ? [{ label: 'uncontrolled', value: -2 }] : []), ...road] };
     }
     pool = previewDriverPool(driver, plan.roller) + plan.bonus.reduce((n, l) => n + l.value, 0) + (state.mode === 'ram' && meters > walk ? -3 : 0);
@@ -490,7 +491,17 @@ function VehicleExtras({ s, v, canAct }: { s: SheetCtx; v: Vehicle; canAct: bool
     act('vehicle/swarm', { actorId: actor.id, vehicleId: v.id, swarm: name });
   };
   const clear = (k: string, val: unknown) => act('vehicle/breakdown', { actorId: actor.id, vehicleId: v.id, patch: { [k]: val } });
+  // Oil slick sprayer, road strip ejector: what is left, and the refill out of a chase (39-chase-gear).
+  const stock = dropsOf(v).filter((d) => d.left !== null);
+  const refill = (modId: string, strip?: string) => act('chaseGear/refill', { actorId: actor.id, vehicleId: v.id, modId, ...(strip ? { strip } : {}) });
   return <>
+    {stock.map(({ def, mod, left }) => <div className="row wrap gap-s small" key={mod.id}>
+      <span>{itemLabel(mod)} {left}/{def.charges}</span>
+      {canAct && def.kind === 'strip' && !mod.used && <Select value={mod.strip || 'spike'} onChange={(x) => refill(mod.id, x)} options={STRIPS.map((o) => ({ value: o.kind, label: t(o.label) }))} />}
+      {def.kind === 'strip' && !!mod.used && mod.strip && <span className="faint">{t(STRIPS.find((o) => o.kind === mod.strip)!.label)}</span>}
+      {canAct && !!mod.used && <Button small variant="ghost" onClick={() => refill(mod.id)} title={def.kind === 'oil' ? t('50¥ (Rigger 5.0 p. 161), to pay yourself') : t('Put new road strips in it, bought apart')}>{t('Refill')}</Button>}
+      <BookRef source="R5" page={def.page} />
+    </div>)}
     {(BREAKDOWN_LABELS.some(([k]) => b[k]) || b.tires) && <div className="row wrap gap-s small">
       {BREAKDOWN_LABELS.filter(([k]) => b[k]).map(([k, label]) => <span key={k} className="badge badge-red">{t(label)}{gm ? <button type="button" className="sh-veh-x" onClick={() => clear(k, false)} title={t('Repaired')}>✕</button> : null}</span>)}
       {b.tires ? <span className="badge badge-red">{tn(b.tires, '{n} flat tire (−2)', '{n} flat tires (−{m})', { m: 2 * b.tires })}{gm ? <button type="button" className="sh-veh-x" onClick={() => clear('tires', b.tires! - 1)} title={t('Repaired')}>✕</button> : null}</span> : null}

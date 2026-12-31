@@ -20,6 +20,8 @@ import { RoadStrip } from './RoadStrip.tsx';
 import { RoadPlan, RoadsAhead } from './Roads.tsx';
 import { useDriveTest } from './drive.ts';
 import { Card, Odds } from './ActionCard.tsx';
+import { Drops, GearBadges, GmEffects, Magic } from './Gear.tsx';
+import { hasRamPlate } from '/shared/chase-gear.ts';
 import { R5Actions, R5Approvals, R5Flags, R5People, R5Speed, R5Turn } from './R5Actions.tsx';
 import { RoadFields, act, STUCK_LABEL, canDrive, needsDriving, onAutopilot, rideOf, roadName, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
 import type { Actor, ChaseState, ChaseVehicle, GameView, Vehicle, Weapon } from '../../../shared/types.ts';
@@ -123,7 +125,10 @@ function VehiclePanel({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
     {cv.uncontrolled && <div className="chase-warn">{isR5(game.chase) ? t('−2 to every action aboard until its driver controls it again (Control vehicle).') : t('−2 to every action aboard until a Vehicle Test regains control.')}</div>}
     {drives && owner && v && (isR5(game.chase) ? <R5Actions game={game} cv={cv} owner={owner} v={v} /> : <DriverActions game={game} cv={cv} owner={owner} v={v} />)}
     {isR5(game.chase) && <R5People game={game} cv={cv} />}
+    <Drops game={game} cv={cv} v={v} />
     <Weapons game={game} cv={cv} owner={owner} v={v} />
+    <Magic game={game} cv={cv} v={v} />
+    {game.me.role === 'gm' && <GmEffects cv={cv} />}
     {game.me.role === 'gm' && <GmFlags game={game} cv={cv} />}
   </>;
 }
@@ -141,7 +146,7 @@ function PanelHead({ game, cv, v }: { game: GameView; cv: ChaseVehicle; v: Vehic
       {cv.role === 'quarry' ? <span className="badge badge-amber">{t('quarry')}</span> : <span className="badge">{t(CHASE_RANGE_LABELS[cv.range || 'medium'])}{cv.front ? ` · ${t('in front')}` : ''}</span>}
       <R5Speed game={game} cv={cv} v={v} />
       {needsDriving(game, cv) && <span className="badge badge-amber" title={isR5(game.chase) ? t('The Control Vehicle action each Combat Turn, or it goes out of control (Rigger 5.0 p. 174)') : t('A Complex Action driving each Combat Turn, or it goes out of control (SR5 p. 202)')}>{t('needs driving')}</span>}
-      {badge(cv.uncontrolled, tk('out of control'), 'badge-red')}{badge(cv.crashed, tk('crashed'), 'badge-red')}{badge(cv.wrecked, tk('destroyed'), 'badge-red')}{badge(cv.lost, tk('lost'), 'badge-dim')}{badge(cv.stuck, cv.stuck ? STUCK_LABEL[cv.stuck.how] : '', 'badge-red')}{badge(cv.leftBy, tk('nobody at the wheel'), 'badge-red')}<R5Turn cv={cv} />{badge(cv.opposite, tk('going the other way'), 'badge-dim')}{badge(cv.gloved, tk('−2 to move'), 'badge-dim')}{badge(cv.hidden, tk('hidden'), 'badge-dim')}
+      {badge(cv.uncontrolled, tk('out of control'), 'badge-red')}{badge(cv.crashed, tk('crashed'), 'badge-red')}{badge(cv.wrecked, tk('destroyed'), 'badge-red')}{badge(cv.lost, tk('lost'), 'badge-dim')}{badge(cv.stuck, cv.stuck ? STUCK_LABEL[cv.stuck.how] : '', 'badge-red')}{badge(cv.leftBy, tk('nobody at the wheel'), 'badge-red')}<R5Turn cv={cv} /><GearBadges game={game} cv={cv} v={v} />{badge(cv.opposite, tk('going the other way'), 'badge-dim')}{badge(cv.gloved, tk('−2 to move'), 'badge-dim')}{badge(cv.hidden, tk('hidden'), 'badge-dim')}
       {isR5(game.chase) ? <BookRef source="R5" page={173} /> : <BookRef source="SR5" page={203} />}
       {gm && !cv.lost && <Button small variant={targeted ? 'accent' : 'ghost'} onClick={() => setTarget(chaseTargetId(cv))} title={targeted ? t('Stop targeting') : t('Target it: your next attack aims at this vehicle or someone aboard')}>🎯</Button>}
     </div>
@@ -154,7 +159,7 @@ function DriverActions({ game, cv, owner, v }: { game: GameView; cv: ChaseVehicl
   const [from, setFrom] = useState('');
   const [against, setAgainst] = useState('');
   const [busy, setBusy] = useState(false);
-  if (cv.crashed || vehicleDestroyed(v) || vehicleDisabled(v)) return null;
+  if (cv.crashed || cv.stuck || vehicleDestroyed(v) || vehicleDisabled(v)) return null;
   const go = (type: string, payload: object) => {
     if (busy) return; // a double click is one action
     setBusy(true);
@@ -178,7 +183,7 @@ function DriverActions({ game, cv, owner, v }: { game: GameView; cv: ChaseVehicl
   };
   const close = (id: 'cutOff' | 'ram') => {
     const name = id === 'cutOff' ? t('Cut-off') : t('Ram');
-    const text = id === 'cutOff' ? t('Opposed. If you win, it passes a Vehicle Test or crashes.') : t('Opposed. It takes your Body ({n}) + net hits, you take half your Body.', { n: vehicleStats(v).body });
+    const text = id === 'cutOff' ? t('Opposed. If you win, it passes a Vehicle Test or crashes.') : hasRamPlate(v) ? t('Opposed. It takes twice your Body ({n}, ram plate) + net hits, you take half your Body.', { n: 2 * vehicleStats(v).body }) : t('Opposed. It takes your Body ({n}) + net hits, you take half your Body.', { n: vehicleStats(v).body });
     if (!near.length) return <Card key={id} title={name} text={text} off={lost || t('Short range only')} onClick={() => {}} />;
     const x = near.find((o) => o.id === against) || near[0];
     return <Card key={id} title={near.length > 1 ? `${name}: ${x.name}` : name} right={<span className="muted small">{t('opposed')}</span>} text={text} off={lost} hint={npc && best === id} onClick={() => go('chase/action', { id: cv.id, action: id, targetId: x.id })} />;
@@ -237,6 +242,7 @@ function GmFlags({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
       {cv.role === 'pursuer' && !cv.lost && <label className="row gap-s" title={t('Exact distance to the quarry, for the range of attacks. Until you set it: the middle of the Chase Range.')}>
         <span>{t('Distance (m)')}</span><NumberInput small value={cv.meters ?? middleOfRange(c, cv.range || 'medium')} min={0} max={2000} onChange={(meters) => set({ meters })} />
       </label>}
+      {cv.stuck && <Button small variant="ghost" onClick={() => set({ stuck: false })}>{t('Free it')}</Button>}
       {isR5(c) && <R5Flags cv={cv} v={vehicleIn(game, cv)} set={set} />}
       <Button small variant="ghost" onClick={() => act('vehicle/crash', { actorId: cv.actorId, vehicleId: cv.vehicleId })}>{t('Crash')}</Button>
       <Button small variant="ghost" onClick={() => act('chase/remove', { id: cv.id })}>{t('Remove')}</Button>

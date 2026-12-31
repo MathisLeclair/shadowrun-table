@@ -29,7 +29,7 @@ import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor,
   maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
-import { targetCandidates, attackMap, tokenOfActor, turnInfo, candidateOf, chaseAttackLines, chaseRide, chaseRoad, isChaseTarget, peopleInside } from '../combat/attack-common.ts';
+import { targetCandidates, attackMap, tokenOfActor, turnInfo, candidateOf, chaseAttackLines, chaseRide, chaseRoad, isChaseTarget, peopleInside, vehicleAround } from '../combat/attack-common.ts';
 import { isLauncherProfile, launcherRounds } from './inventory.ts';
 import type { Actor, FireInfo, GameView, KnowledgeType, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
@@ -38,6 +38,7 @@ import { panMaster, panDevices, rollDevices, isMatrixDevice, connectionOf, wirel
 import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
 import { hasGyroMount, deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, aimCap, ignoresRecoil } from '/shared/recoil.ts';
 import { vehicleStats } from '/shared/vehicles.ts';
+import { gunPortRc } from '/shared/chase-gear.ts';
 
 type TargetCandidate = ReturnType<typeof targetCandidates>[number];
 
@@ -400,13 +401,14 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const extraParts: Array<[string, number]> = [];
   // Recoil (SR5 p. 175, shared/recoil.ts — the server's rule): this attack's rounds (all of Multiple Attacks) + the progressive
   // count of the tracker entry against the compensation (1 + STR/3 + RC; a mounted weapon: the vehicle's Body + RC).
+  const portRc = canTarget && sheet && weapon?.kind === 'ranged' ? gunPortRc(vehicleAround(game, sheet.id)) : 0;
   const recoilInfo = (() => {
     if (!fire || !weapon || !sheet || weapon.id.endsWith(STRIKE_SUFFIX) || ignoresRecoil(fire.id) || (loaded < 1 && !ammoOverride)) return null;
     const entry = game.combat?.active ? (game.combat.entries || []).find((e) => e.actorId === sheet.id && !e.out) : null;
     // Deploying a bipod as a Simple Action is an action other than shooting: the count starts over.
     const before = deployCost === 'simple' ? 0 : Number(entry?.recoil) || 0;
     const v = weapon.vehicleId ? (sheet.vehicles || []).find((x) => x?.id === weapon.vehicleId) : null;
-    const comp = recoilComp(sheet, weapon, { deployed, mount: v ? { label: 'Body', value: vehicleStats(v).body } : null });
+    const comp = recoilComp(sheet, weapon, { deployed, mount: v ? { label: 'Body', value: vehicleStats(v).body } : null, extra: !v && portRc ? { label: 'Gun port', value: portRc } : null });
     const count = recoilCount({ before, rounds: Math.min(fire.rounds, Math.max(1, loaded)), single: fire.id === 'SS', of: multi?.length || 1 });
     return { comp, fired: count.fired, before, penalty: recoilPenalty(comp.total, count.fired) };
   })();
