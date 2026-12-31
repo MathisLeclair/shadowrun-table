@@ -235,7 +235,7 @@ function saveCarts() {
 }
 
 export const lineKey = (l: CartLine): string =>
-  [l.ref, l.rating ?? '', l.grade ?? '', l.price ?? '', l.setMatrix ? 1 : '', l.target?.itemId ?? '', l.mount ?? '', l.lifestyleName ?? ''].join('|');
+  [l.ref, l.rating ?? '', l.grade ?? '', l.price ?? '', l.setMatrix ? 1 : '', l.target?.itemId ?? '', l.mount ?? '', l.lifestyleName ?? '', l.choice ?? ''].join('|');
 
 export function getCart(actorId: string | null | undefined): CartLine[] {
   return (actorId && carts[cartKey(actorId)]) || [];

@@ -331,6 +331,8 @@ export interface RollRecord extends RollResult {
   /** Condition switch keys that were on. */
   conditions?: string[];
   secondChance?: { before: number[] };
+  /** Made with a skillsoft (shared/skillsofts.ts): no Edge, Second Chance included (SR5 p. 442). */
+  soft?: boolean;
   sinCheck?: SinCheckInfo;
   contactRoll?: ContactRollInfo;
   /** Social test rolls (37-social). */
@@ -2334,6 +2336,8 @@ export interface OrderLine {
   lifestyleName?: string;
   primary?: boolean;
   setMatrix?: boolean;
+  /** Skillsoft: its skill, picked at purchase (shared/skillsofts.ts). */
+  choice?: string;
   /** Sell lines: list and id of the sold item, and the sold sub-item. */
   list?: string;
   itemId?: string;
@@ -3982,6 +3986,8 @@ export interface DraftData {
     mount?: string;
     /** GM exception: availability above 12 and beta / delta grade allowed for this row (only the GM sets it: chargen/saveDraft). */
     gmAllowed?: boolean;
+    /** Skillsoft: its skill (active skill id, knowledge / language skill name: shared/skillsofts.ts). */
+    choice?: string;
   }>;
   /** Martial art style bought at creation (Run & Gun p. 128: one style), with its technique catalog ids. */
   martialArt: { catalogId: string; techniques: string[] } | null;

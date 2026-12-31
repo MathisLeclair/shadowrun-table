@@ -1,6 +1,7 @@
 // Shadowrun 5E rules shared by server and client: attributes, derived stats, dice, skills.
 // Pure ES module — no Node or DOM APIs.
 import type { Actor, ActorLike, ActorVision, Armor, AttrKey, DamageType, Legality, RollResult } from './types.ts';
+import { softState, activeSoftFor } from './skillsofts.ts';
 
 /** Attribute key, or any string read from data (unknown keys read as 0). */
 export type AttrKeyish = AttrKey | (string & {});
@@ -162,6 +163,8 @@ export interface SkillPool {
   defaulting: boolean;
   /** Untrained and the skill cannot default. */
   impossible?: boolean;
+  /** Rolled with a skillsoft (higher than the skill: SR5 p. 442): no Edge on this test. */
+  soft?: { gearId: string; rating: number };
 }
 
 /** Options of rollDice(). */
@@ -309,6 +312,12 @@ export function derive(actor: ActorLike | null | undefined) {
 }
 
 /** Dice pool for an active skill (rating + linked attribute, +2 with spec, defaulting = attr − 1). */
+/** Magic and Resonance skills: no activesoft for them (SR5 p. 442). */
+export const isMagicSkill = (skillId: string): boolean => {
+  const d = SKILL_BY_ID[skillId];
+  return !!d && (d.cat === 'magic' || d.cat === 'resonance' || d.attr === 'MAG' || d.attr === 'RES');
+};
+
 export function skillPool(
   actor: ActorLike | null | undefined,
   skillId: string,
@@ -318,6 +327,9 @@ export function skillPool(
   const sk = (actor?.skills || []).find((s) => s.id === skillId || s.name === skillId);
   const key = attrOverride || sk?.attr || def?.attr || 'AGI';
   const a = attr(actor, key);
+  // A running activesoft rated above the skill replaces it (SR5 p. 442; skilljack + skillwires, shared/skillsofts.ts).
+  const soft = def ? activeSoftFor(softState(actor, isMagicSkill), def.id) : null;
+  if (soft && soft.rating > (Number(sk?.rating) || 0)) return { pool: soft.rating + a, defaulting: false, soft: { gearId: soft.gearId, rating: soft.rating } };
   if (!sk || !sk.rating) {
     if (def && !def.def) return { pool: 0, defaulting: true, impossible: true };
     return { pool: Math.max(0, a - 1), defaulting: true };

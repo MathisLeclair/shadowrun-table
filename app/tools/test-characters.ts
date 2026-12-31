@@ -273,6 +273,46 @@ try {
     const r4 = await p1.send('dice/roll', { actorId: 'pc_jane', skillId: kno.id });
     assert.equal(r4.pool, kno.rating + 4);
   });
+
+  await test('skillsofts: activesoft needs skilljack + skillwires, knowsoft a skilljack; rating capped; no Edge (SR5 p. 442, 452, 455)', async () => {
+    const add = (list: string, item: Record<string, unknown>) => gm.send('actor/addItem', { actorId: 'pc_jane', list, item });
+    const soft = await add('gear', { name: 'Activesoft', category: 'Skillsofts', qty: 1, rating: 4, choice: 'gymnastics' });
+    const know = await add('gear', { name: 'Knowsoft', category: 'Skillsofts', qty: 1, rating: 2, choice: 'Corporate Security' });
+    await settle();
+    const jane = () => gm.state.actors.pc_jane;
+    const own = jane().skills.find((x) => x.id === 'gymnastics')?.rating || 0;
+    const agi = jane().attributes.AGI + (jane().augmented?.AGI || 0);
+    await p1.send('actor/updateItem', { actorId: 'pc_jane', list: 'gear', itemId: soft, patch: { active: true } });
+    await p1.send('actor/updateItem', { actorId: 'pc_jane', list: 'gear', itemId: know, patch: { active: true } });
+    await settle();
+    const before = await p1.send('dice/roll', { actorId: 'pc_jane', skillId: 'gymnastics' });
+    assert.ok(!/Activesoft/.test(before.breakdown), 'no skilljack: the soft does nothing');
+    await rejects(p1.send('dice/roll', { actorId: 'pc_jane', skillId: `soft:${know}` }), /not running in a skilljack/);
+    const jack = await add('augmentations', { name: 'Skilljack', kind: 'cyberware', rating: 3, essence: 0 });
+    await settle();
+    const noWires = await p1.send('dice/roll', { actorId: 'pc_jane', skillId: 'gymnastics' });
+    assert.ok(!/Activesoft/.test(noWires.breakdown), 'activesoft without skillwires: nothing');
+    const k = await p1.send('dice/roll', { actorId: 'pc_jane', skillId: `soft:${know}` });
+    assert.equal(k.label, 'Corporate Security');
+    assert.ok(/Knowsoft/.test(k.breakdown) && k.soft === true, `knowsoft rolled on its own: ${k.breakdown}`);
+    const wires = await add('augmentations', { name: 'Skillwires', kind: 'cyberware', rating: 2, essence: 0 });
+    await settle();
+    const r = await p1.send('dice/roll', { actorId: 'pc_jane', skillId: 'gymnastics' });
+    assert.ok(own < 2, 'seed: Jane has Gymnastics below the soft');
+    assert.ok(/Activesoft/.test(r.breakdown), r.breakdown);
+    assert.equal(r.pool, 2 + agi, 'rating 4 soft capped by skillwires 2');
+    assert.equal(r.soft, true);
+    assert.ok((r.conditions || []).includes('skillwires') || !(r.mods || []).length, 'the skillwires switch is on by itself');
+    await rejects(p1.send('dice/roll', { actorId: 'pc_jane', skillId: 'gymnastics', explode: true }), /No Edge/);
+    const entry = gm.state.log.filter((e) => e.kind === 'roll').pop()!;
+    await rejects(p1.send('dice/secondChance', { logId: entry.id }), /No Edge/);
+    // The jack's total: Rating 3 × 3 (wireless) = 9 → 4 + 2 running, a third soft of 4 does not fit.
+    const third = await add('gear', { name: 'Linguasoft', category: 'Skillsofts', qty: 1, rating: 4, choice: 'Japanese' });
+    await rejects(p1.send('actor/updateItem', { actorId: 'pc_jane', list: 'gear', itemId: third, patch: { active: true } }), /skilljack is full: 6 of 9/);
+    for (const [list, itemId] of [['gear', soft], ['gear', know], ['gear', third], ['augmentations', jack], ['augmentations', wires]]) {
+      await gm.send('actor/removeItem', { actorId: 'pc_jane', list, itemId });
+    }
+  });
   await test('wound modifiers', async () => {
     await gm.send('actor/damage', { actorId: 'pc_bricks', amount: 6, type: 'S' });
     const r = await p2.send('dice/roll', { actorId: 'pc_bricks', skillId: 'hacking', applyWounds: true, limit: null });

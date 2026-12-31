@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { Button, IconButton, Empty, NumberInput, Badge, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { toast } from '../../lib/ui-store.ts';
-import { t } from '../../lib/i18n.ts';
+import { t, skillLabel } from '../../lib/i18n.ts';
+import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { magicLoss, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { upgradePreview, implantPreview, implantQuote, msgText } from './upgrades.ts';
 import { isDeviceGear } from '/shared/implants.ts';
@@ -168,6 +169,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                     {p.line.grade && p.line.grade !== 'standard' ? <span>{gradeLabel(p.line.grade)}</span> : null}
                     {p.q?.essence ? <span>{t('Ess {n}', { n: Math.round(p.q.essence * p.line.qty * 1000) / 1000 })}</span> : null}
                     {p.line.setMatrix ? <Badge color="cyan">{t('Matrix device')}</Badge> : null}
+                    {p.line.choice ? <Badge color="cyan">{SKILL_BY_ID[p.line.choice] ? skillLabel(p.line.choice) : p.line.choice}</Badge> : null}
                     {p.pv?.target ? (
                       <span className="cyan">
                         → {p.pv.target.name}

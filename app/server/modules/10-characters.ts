@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { MOUNT_SIZES, addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
 import { PLACE_ID_RE } from '../../shared/mount-places.ts';
 import { catalogVehicle, catalogWeapon } from '../lib/vehicles.ts';
-import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey, strDamageFormula } from '../../shared/sr5.ts';
+import { derive, attr, skillPool, rollDice, SKILL_BY_ID, ATTR_LABELS, ATTRS, skillDefaultLimit, skillEn, skillKey, strDamageFormula, isMagicSkill } from '../../shared/sr5.ts';
+import { knowledgeRoll, softKind, softState } from '../../shared/skillsofts.ts';
 import { uid, deepClone, nuyen as fmtNuyen } from '../../shared/util.ts';
 import {
   ITEM_LISTS, PLAYER_ITEM_FIELDS, PLAYER_ACTOR_KEYS, MERGE_KEYS, normalizeActor, blankActor, healthStatus, categoryToSkill,
@@ -1402,6 +1403,8 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   if (payload.secret && !ctx.isGM) ctx.fail('Only the GM can make a secret roll');
   const parts: string[] = [];
   let pool = 0;
+  let softUsed = false; // a skillsoft replaced the skill (no Edge)
+  let activeSoft = false; // … an activesoft, through the skillwires (their wireless +1 limit)
   let label = str(payload.label, 120).trim();
   let defaultLimit: string | null = null;
   let defaultLabelI18n: I18nEntry | null = null;
@@ -1430,15 +1433,20 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     parts.push(...base.parts.slice(0, 6).map((x) => str(x, 40)));
   } else if (skillId && actor) {
     const sk = actor.skills.find((s) => s.id === skillId || s.name === skillId);
-    const kno = !sk && actor.knowledge.find((k) => k.id === skillId);
-    if (kno) {
-      const at: AttrKey = A1 || (kno.type === 'academic' || kno.type === 'professional' ? 'LOG' : 'INT');
-      const r = Number(kno.rating) || 0;
-      const spec = payload.useSpec && String(kno.spec || '').trim() ? 2 : 0;
+    // Knowledge / language skill, or a knowsoft / linguasoft on its own (« soft:<gear id> »), the soft's rating when higher.
+    const kr = !sk ? knowledgeRoll(actor, skillId) : null;
+    if (kr) {
+      if (kr.softGearId && !kr.soft) ctx.fail('{item} is not running in a skilljack', { item: biName(actor.gear.find((g) => g.id === kr.softGearId)!) });
+      const { name, viaSoft } = kr;
+      const lang = kr.type === 'language';
+      const at: AttrKey = A1 || (kr.type === 'academic' || kr.type === 'professional' ? 'LOG' : 'INT');
+      const r = kr.rating;
+      const spec = payload.useSpec && kr.spec.trim() ? 2 : 0;
       pool = r + attr(actor, at) + spec;
-      parts.push(`${kno.name} ${r}`, `${at} ${attr(actor, at)}`);
+      parts.push(viaSoft ? `${name} ${r} (${lang ? 'Linguasoft' : 'Knowsoft'})` : `${name} ${r}`, `${at} ${attr(actor, at)}`);
       if (spec) parts.push('spec. +2');
-      if (!label) label = kno.name;
+      if (viaSoft) softUsed = true;
+      if (!label) label = name;
       defaultLimit = 'mental';
     } else {
       const def = (SKILL_BY_ID as Record<string, Loose | undefined>)[skillId];
@@ -1447,7 +1455,12 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
       const at: AttrKey = A1 || sk?.attr || def?.attr || 'AGI';
       pool = res.pool;
       // SR5 skills in English (dictionary keys: each viewer reads their language), custom skills as named.
-      if (res.defaulting) parts.push(`${at} ${attr(actor, at)}`, 'defaulting −1');
+      if (res.soft) {
+        // Activesoft above the skill (SR5 p. 442): its rating, no specialization, no Edge.
+        parts.push(`${def ? skillEn(skillId) : sk?.name || skillId} ${res.soft.rating} (Activesoft)`, `${at} ${attr(actor, at)}`);
+        softUsed = true;
+        activeSoft = true;
+      } else if (res.defaulting) parts.push(`${at} ${attr(actor, at)}`, 'defaulting −1');
       else {
         parts.push(`${def ? skillEn(skillId) : sk?.name || skillId} ${sk!.rating}`, `${at} ${attr(actor, at)}`);
         if (payload.useSpec && sk!.spec) parts.push('spec. +2');
@@ -1475,6 +1488,8 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   // and which bonuses to leave out (`ignore`: players may only drop bonuses, the GM any modifier).
   const mods = actor && !base ? actorModifiers(actor, { weaponId: weapon?.id, state: ctx.state }) : [];
   let conditions = cleanConditions(mods, payload.conditions);
+  // A skill used through the skillwires: their « skillwires » switch (wireless +1 limit, SR5 p. 455) is on by itself.
+  if (activeSoft && !conditions.includes('skillwires')) conditions.push(...cleanConditions(mods, ['skillwires']));
   const rctx: Loose = actor ? rollContext(actor, { skillId, attr: A1, attr2: A2, test, weaponId: weapon?.id }) : {};
   // Matrix situation (« en RV chaude », « dans un hôte ») and the wireless bonuses come from the connection ladder (Off → On
   // → AR → VR; shared/matrix.ts connectionOf), not from a switch: wireless bonuses on in AR and VR only. NPCs: AR unless
@@ -1605,6 +1620,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     }
   }
   const explode = !!payload.explode;
+  if (explode && softUsed) ctx.fail('No Edge on a test made with a skillsoft (SR5 p. 442)');
   const laterSplit = !!internal.split && internal.split.index > 0; // a later attack of Multiple Attacks: the Edge point is already spent
   if (explode) {
     if (!actor) ctx.fail('Choose a character to use Edge');
@@ -1713,7 +1729,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   const roll: RollRecord = {
     ...r, label, ...(labelI18n ? { labelI18n } : {}), explode, edge: explode, actorId: actor?.id || null, breakdown: parts.join(' + '), ...(fire ? { fire } : {}),
     ...(limitLabel ? { limitLabel } : {}), ...(limitBreakdown ? { limitBreakdown } : {}), ...(payload.secret ? { secret: true } : {}),
-    ...(modLines.length ? { mods: modLines } : {}), ...(conditions.length ? { conditions } : {}), ...(internal.logExtra || {}),
+    ...(modLines.length ? { mods: modLines } : {}), ...(conditions.length ? { conditions } : {}), ...(softUsed ? { soft: true } : {}), ...(internal.logExtra || {}),
   };
   const author = internal.author ? str(internal.author, 80) : actor ? actor.name : ctx.displayName();
   const hidden = !!payload.secret || (actor && actor.type === 'npc' && ctx.isGM && actor.hidden);
@@ -2130,6 +2146,13 @@ const mod: ServerModule<ExpressApp> = {
         if (clean.category !== undefined && clean.categoryFr === undefined) clean.categoryFr = clean.categoryEn = null;
         if (clean.catalogId !== undefined && clean.catalogId !== loose(a)[list][idx].catalogId) for (const k of BILINGUAL) if (clean[k] === undefined) clean[k] = null;
         const before = loose(a)[list][idx];
+        if (list === 'gear' && clean.active === true && !before.active && softKind(before)) {
+          // A skillsoft slotted in the skilljack: within its total rating (Rating × 2, × 3 wireless: SR5 p. 452).
+          const trial = softState({ ...a, gear: a.gear.map((g) => (g.id === before.id ? { ...g, active: true } : g)) }, isMagicSkill);
+          if (trial.idle.some((x) => x.gearId === before.id && x.reason === 'over-capacity')) {
+            ctx.fail('The skilljack is full: {used} of {cap} rating points running', { used: trial.used, cap: trial.jack!.capacity });
+          }
+        }
         loose(a)[list][idx] = { ...loose(a)[list][idx], ...clean };
         for (const [k, v] of Object.entries(loose(a)[list][idx])) if (v === null) delete loose(a)[list][idx][k];
         settleItem(a, list, loose(a)[list][idx], clean.equipped === true || clean.active === true, ctx.isGM);
@@ -2683,6 +2706,7 @@ const mod: ServerModule<ExpressApp> = {
         if (r.secondChance) ctx.fail('Second Chance already used for this roll');
         if (typeof r.hits !== 'number') ctx.fail('This roll has no hits to reroll');
         if (r.sinCheck) ctx.fail('Edge does not apply to a SIN check (it is the system\'s roll)');
+        if (r.soft) ctx.fail('No Edge on a test made with a skillsoft (SR5 p. 442)');
         if (a.edge.current <= 0) ctx.fail('{name} has no Edge left', { name: a.name });
         a.edge.current -= 1;
         const before = [...r.dice];

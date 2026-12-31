@@ -62,6 +62,8 @@ export interface CartLine {
   grade?: string | null;
   price?: number | null;
   setMatrix?: boolean;
+  /** Skillsoft: its skill (shared/skillsofts.ts), picked at purchase. */
+  choice?: string;
   /** Upgrades: the actor's item it goes on. Cyberware / gear: the actor's implant it goes into (upgrades.ts implantPreview). */
   target?: { itemId: string };
   mount?: string | null;

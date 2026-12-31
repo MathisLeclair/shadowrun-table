@@ -15,6 +15,22 @@ and the Matrix. Modifiers on pools and limits: [modifiers-stacking.md](modifiers
 - Push the Limit (`explode`): adds EDG to the pool, rule of six, ignores the limit and spends 1 Edge.
 - Second Chance (`dice/secondChance`): rerolls every die that is not a hit; no Edge on SIN checks or rolls made by a
   contact.
+- No Edge at all on a test made with a skillsoft (SR5 p. 442, 452): `roll.soft`, both refused.
+
+## Skillsofts (SR5 p. 442, 452, 455)
+
+`shared/skillsofts.ts` (`softState`, used by `skillPool()`, the roll action, the sheet):
+- A skillsoft is gear (« Activesoft », « Knowsoft », « Linguasoft ») whose `choice` is its skill — an active skill id, or
+  the knowledge / language skill's name — picked at purchase (shop, creator). It works while its owner runs it
+  (`gear.active`, the sheet's switch).
+- Knowsofts and linguasofts need a skilljack; activesofts also need skillwires (without them an activesoft does
+  nothing: the « knowledge only » use of p. 452 is not modelled) and never replace a Magic or Resonance skill.
+- The jack runs softs up to a total rating of Rating × 2, × 3 with its wireless bonus (`wirelessOff` unset); switching
+  one on beyond that is refused. With several skilljacks, the best one works. A soft's rating is capped by the jack's
+  Rating, an activesoft's also by the skillwires'.
+- The soft's rating replaces the skill when higher (no specialization then, like Chummer's « cyberware rating »);
+  a knowsoft with no matching knowledge skill is rolled on its own (`skillId: 'soft:<gear id>'`). The skillwires'
+  wireless +1 limit is the existing `skillwires` modifier switch.
 
 ## Wound modifiers (SR5 p. 169)
 

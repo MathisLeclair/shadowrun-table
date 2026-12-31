@@ -8,6 +8,8 @@ import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { targetsFor, upgradePreview, implantPreview, implantQuote, msgText } from './upgrades.ts';
 import { isDeviceGear, needsParent } from '/shared/implants.ts';
+import { softKind } from '/shared/skillsofts.ts';
+import { SoftSkillPicker } from './SoftSkillPicker.tsx';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS } from '/shared/mounts.ts';
 import { itemLabel } from '../sheet/common.tsx';
 import { priceEntry, buyStatus, addToCart, nuyen, AvailBadge, gradeLabel, currentStore, selectedStoreId, closedText, isStreet } from './common.tsx';
@@ -178,6 +180,9 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const [qty, setQty] = useState(1);
   const [price, setPrice] = useState<number | null>(item?.costRange ? item.costRange[0] : null);
   const [setMatrix, setSetMatrix] = useState(false);
+  // Skillsoft: its skill, picked at purchase (SR5 p. 442).
+  const soft = entry.file === 'gear' && !sp ? softKind(item) : null;
+  const [softSkill, setSoftSkill] = useState('');
   const [busy, setBusy] = useState(false);
   const [targetId, setTargetId] = useState<string>((presetTarget && targets.some((x) => x.id === presetTarget) ? presetTarget : targets[0]?.id) || '');
   const [mount, setMount] = useState<string | null>(presetMount ?? null);
@@ -211,7 +216,7 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
 
   const ip = implantId ? implantPreview(entry, actor, catalog, { targetId: implantId, rating: rated ? rating : item?.rating?.min, isGM }) : null;
   const inHost = !!ip?.host && entry.file === 'cyberware'; // subsystem: the host's grade, no Essence
-  const single = upgrade || inHost || (!!ip?.host && isDeviceGear(item));
+  const single = upgrade || inHost || (!!ip?.host && isDeviceGear(item)) || !!soft; // one skillsoft per skill
   const opts = { rating: rated ? rating : item?.rating?.min, grade: ware ? (inHost ? String(ip!.host!.grade || 'standard') : grade) : undefined, price: item?.costRange ? price : undefined };
   const pv = upgrade ? upgradePreview(entry, actor, catalog, shop, { targetId, mount: mount ?? undefined, rating: opts.rating }) : null;
   const q0: PriceQuote = pv ? { ...pv.q, unitCost: pv.unitCost } : priceEntry(entry, opts, shop);
@@ -244,6 +249,10 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
     }
     if (!sp && item?.costRange) l.price = price;
     if (isDevice && setMatrix) l.setMatrix = true;
+    if (soft) {
+      l.choice = softSkill.trim();
+      l.qty = 1;
+    }
     if (upgrade) {
       l.qty = 1;
       l.target = { itemId: targetId };
@@ -452,6 +461,14 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
           </Field>
         )}
         {isDevice && <Toggle value={setMatrix} onChange={setSetMatrix} label={t('Make it the character’s Matrix device')} />}
+        {soft && (
+          <SoftSkillPicker
+            kind={soft}
+            value={softSkill}
+            onChange={setSoftSkill}
+            suggestions={(actor?.knowledge || []).filter((k) => (soft === 'language') === (k.type === 'language')).map((k) => k.name)}
+          />
+        )}
       </div>
 
       {essInfo && (
@@ -489,16 +506,16 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
       {stockOut && <div className="shop-blocked">{t('Not enough stock.')}</div>}
 
       <div className="row wrap shop-detail-actions">
-        <Button variant="primary" disabled={!status.ok || stockOut || !actor || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host))} onClick={add}>
+        <Button variant="primary" disabled={!status.ok || stockOut || !actor || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host) || (!!soft && !softSkill.trim()))} onClick={add}>
           {t('Add to cart')}
         </Button>
         {isGM && (
           <>
-            <Button variant="accent" disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host))} onClick={gmSell} title={t('Charges the PC immediately')}>
+            <Button variant="accent" disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host) || (!!soft && !softSkill.trim()))} onClick={gmSell} title={t('Charges the PC immediately')}>
               {t('Sell to the PC')}
             </Button>
             {actor && total > 0 && <AccountSelect actor={actor} value={account} onChange={setAccount} />}
-            <Button disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host))} onClick={gmGive} title={t('Free, no checks')}>
+            <Button disabled={busy || !actor || stockOut || ((upgrade && !!pv?.problem) || !!ip?.problem || (onlyIn && !ip?.host) || (!!soft && !softSkill.trim()))} onClick={gmGive} title={t('Free, no checks')}>
               {t('Give')}
             </Button>
             {!sp && !upgrade && entry.file !== 'lifestyles' && !isStreet(shop) && (

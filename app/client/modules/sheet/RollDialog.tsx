@@ -11,6 +11,7 @@ import { Button, IconButton, NumberInput, Toggle, promptText } from '../../lib/u
 import { canPin, findPin, togglePin } from './pinned.ts';
 import { send, loadCatalog } from '../../lib/net.ts';
 import { attr, skillPool, SKILL_BY_ID, ATTR_LABELS, skillDefaultLimit, skillEn, parseDamage } from '/shared/sr5.ts';
+import { knowledgeRoll } from '/shared/skillsofts.ts';
 import { rollContext, derivedWithModifiers, checkedTest, woundsApply, TEST_BY_LABEL, ROLL_TESTS, MATRIX_LIMIT_SKILLS } from '/shared/modifiers.ts';
 import { t, tk, tn, tIfKnown, attrShort, attrLabel, limitLabel } from '../../lib/i18n.ts';
 import { Overlay, DiceFaces, RollBadges, isGM, ownsActor, skillName, rollLabel } from './common.tsx';
@@ -30,7 +31,7 @@ import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
 import { targetCandidates, attackMap, tokenOfActor, turnInfo, aboardToken } from '../combat/attack-common.ts';
 import { isLauncherProfile, launcherRounds } from './inventory.ts';
-import type { Actor, FireInfo, GameView, ViewActor, Weapon } from '../../../shared/types.ts';
+import type { Actor, FireInfo, GameView, KnowledgeType, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
 import { panMaster, panDevices, rollDevices, isMatrixDevice, connectionOf, wirelessOn, type GearMatrixStats, type RollDevice } from '/shared/matrix.ts';
@@ -55,6 +56,8 @@ export interface PoolPreview {
   defaultLimit: string | null;
   spec: string;
   impossible: boolean;
+  /** Rolled with a skillsoft: no Edge (SR5 p. 442). */
+  soft?: boolean;
 }
 
 const MATRIX_LIMIT_LABELS: Record<string, string> = { attack: tk('Attack'), sleaze: tk('Sleaze'), dataProcessing: tk('Data Processing'), firewall: tk('Firewall') };
@@ -86,14 +89,16 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
   let defaultLimit: string | null = null;
   let spec = '';
   let impossible = false;
+  let soft = false; // a skillsoft replaces the skill: no Edge (SR5 p. 442)
   if (actor && preset.skillId) {
     const sk = (actor.skills || []).find((s) => s.id === preset.skillId || s.name === preset.skillId);
-    const kno = !sk ? (actor.knowledge || []).find((k) => k.id === preset.skillId) : undefined;
+    const kno = !sk ? knowledgeRoll(actor, preset.skillId) : null;
     if (kno) {
-      const at = preset.attr || knowledgeAttr(kno.type);
-      pool = (Number(kno.rating) || 0) + attr(actor, at);
-      parts.push([kno.name, kno.rating || 0], [attrShort(at), attr(actor, at)]);
-      spec = kno.spec || '';
+      const at = preset.attr || knowledgeAttr(kno.type as KnowledgeType);
+      pool = kno.rating + attr(actor, at);
+      parts.push([kno.viaSoft ? `${kno.name} (${kno.type === 'language' ? 'Linguasoft' : 'Knowsoft'})` : kno.name, kno.rating], [attrShort(at), attr(actor, at)]);
+      spec = kno.spec;
+      if (kno.viaSoft) soft = true;
       if (useSpec && kno.spec) {
         pool += 2;
         parts.push([t('spec. {spec}', { spec: kno.spec }), 2]);
@@ -105,8 +110,12 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
       const r = skillPool(actor, preset.skillId, { useSpec, attrOverride: preset.attr || undefined });
       impossible = !!r.impossible;
       pool = r.pool;
-      spec = sk?.spec || '';
-      if (r.defaulting) parts.push([attrShort(at), attr(actor, at)], [t('defaulting'), -1]);
+      spec = r.soft ? '' : sk?.spec || '';
+      if (r.soft) {
+        // Activesoft above the skill (SR5 p. 442): its rating, no specialization, no Edge.
+        parts.push([`${skillName(sk, preset.skillId)} (Activesoft)`, r.soft.rating], [attrShort(at), attr(actor, at)]);
+        soft = true;
+      } else if (r.defaulting) parts.push([attrShort(at), attr(actor, at)], [t('defaulting'), -1]);
       else {
         parts.push([skillName(sk, preset.skillId), sk?.rating ?? 0], [attrShort(at), attr(actor, at)]);
         if (useSpec && sk?.spec) parts.push([t('spec. {spec}', { spec: sk?.spec }), 2]);
@@ -129,7 +138,7 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
     pool += b.value;
     parts.push([tIfKnown(b.label), b.value]);
   }
-  return { pool, parts, defaultLimit, spec, impossible };
+  return { pool, parts, defaultLimit, spec, impossible, ...(soft ? { soft } : {}) };
 }
 
 /** Label sent to the server and stored in the log: UI key or stored name (each viewer translates it with rollLabel()). */
@@ -137,7 +146,7 @@ export function presetLabel(actor: Actor | null | undefined, preset: RollPreset)
   if (preset.label) return preset.label;
   if (preset.skillId) {
     const sk = (actor?.skills || []).find((s) => s.id === preset.skillId);
-    const kno = (actor?.knowledge || []).find((k) => k.id === preset.skillId);
+    const kno = knowledgeRoll(actor, preset.skillId); // knowledge skill, or a knowsoft on its own (soft:<gear id>)
     // SR5 skills: their English name (a dictionary key); custom and knowledge skills: as named.
     return SKILL_BY_ID[preset.skillId] ? skillEn(preset.skillId) : sk?.name || kno?.name || preset.skillId;
   }
@@ -153,7 +162,7 @@ export function presetDisplayLabel(actor: Actor | null | undefined, preset: Roll
   if (preset.label) return rollLabel(preset.label);
   if (preset.skillId) {
     const sk = (actor?.skills || []).find((s) => s.id === preset.skillId);
-    const kno = (actor?.knowledge || []).find((k) => k.id === preset.skillId);
+    const kno = knowledgeRoll(actor, preset.skillId);
     if (sk || !kno) return skillName(sk, preset.skillId);
     return kno.name;
   }
@@ -415,7 +424,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const total = Math.max(0, prev.pool + pm.total + soakArmor + modifier + woundMod + extra + (explode ? edgeMax : 0));
   const label = presetLabel(actor, preset);
   const shownLabel = presetDisplayLabel(actor, preset);
-  const canEdge = !!live && ownsActor(game, live.id) && edgeLeft > 0 && !!live.attributes;
+  const canEdge = !!live && ownsActor(game, live.id) && edgeLeft > 0 && !!live.attributes && !prev.soft;
   const edgeNeeded = (action?.edge || 0) + (explode ? 1 : 0);
   const edgeShort = edgeNeeded > 0 && edgeLeft < edgeNeeded;
   const attackRoll = canTarget && (!!targetId || !!point || !!actionId || !!cShot || !!multi);
@@ -672,6 +681,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         {dm && dm.woundModifier < 0 && (gm
           ? <Toggle value={wounds} onChange={setWounds} label={t('Wound modifier ({n})', { n: dm.woundModifier })} />
           : wounds ? <span className="muted small">{t('Wound modifier ({n})', { n: dm.woundModifier })}</span> : null)}
+        {prev.soft && <div className="muted small">{t('Skillsoft: no Edge on this test (SR5 p. 442).')}</div>}
         {canEdge && <div className="row gap-s">
           <Toggle value={explode} onChange={setExplode} label={t('Push the Limit (+{n} dice, rule of six) — Edge {left}/{max}', { n: edgeMax, left: edgeLeft, max: edgeMax })} />
           <RuleRef rule="edge" />

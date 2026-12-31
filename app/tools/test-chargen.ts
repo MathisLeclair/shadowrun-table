@@ -395,6 +395,21 @@ function unitTests() {
 
 // Implant subsystems: cybereye enhancements in cybereyes (capacity, no Essence; SR5 p. 451-456)
 // Vehicle modifications at creation (Rigger 5.0 p. 151-152 slots; SR5 p. 94 availability 12), shop rules.
+// Skillsofts: the skill is picked with the chip (SR5 p. 442); built running.
+function skillsoftTests() {
+  console.log('• skillsofts');
+  const d = clone(legal);
+  d.gear = [d.gear[0], { id: 'g-soft', ref: id('gear', 'Activesoft'), file: 'gear', qty: 2, rating: 3 }];
+  ok(hasError(d, /choose its skill/), 'activesoft without a skill');
+  d.gear[1].choice = 'spellcasting';
+  ok(hasError(d, /not a Magic or Resonance/), 'no magic activesoft');
+  d.gear[1].choice = 'pistols';
+  const r = compute(d, ctx);
+  ok(!r.errors.some((e) => /soft/i.test(e.text)) && r.gearLines.find((l) => l.row.id === 'g-soft')!.qty === 1, 'activesoft Pistols: valid, one chip');
+  const g = buildActor(d, ctx, {}).actor.gear.find((x) => x.catalogId === id('gear', 'Activesoft'))!;
+  ok(g.choice === 'pistols' && g.active === true && g.qty === 1, 'built with its skill, running');
+}
+
 function vehicleModTests() {
   console.log('• vehicle modifications');
   const car = { id: 'g-car', ref: id('vehicles', 'Ford Americar (Sedan)'), file: 'vehicles', qty: 1 };
@@ -756,6 +771,7 @@ async function serverTests() {
 unitTests();
 subsystemTests();
 vehicleModTests();
+skillsoftTests();
 metavariantTests();
 i18nTests();
 await serverTests();
