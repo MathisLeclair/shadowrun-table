@@ -23,7 +23,7 @@ import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
 import { fireOptions, usesAmmo } from './inventory.ts';
 import { fireSelectOptions } from './weapon-ui.tsx';
-import { attackMap, targetCandidates } from '../combat/attack-common.ts';
+import { attackMap, candidateOf, chaseTokens, isChaseTarget, targetCandidates } from '../combat/attack-common.ts';
 import { SubChips, vehicleSlotsText } from './sublists.tsx';
 import { aboardList, interiorMap, openInterior } from './interior.tsx';
 import { ItemRef, BookRef } from '../books/BookRef.tsx';
@@ -90,7 +90,9 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
   const drone = isDrone(v);
   const token = vehicleTokenOn(game, actor.id, v.id);
   const chase = game.chase?.active ? game.chase.vehicles.find((x) => x.actorId === actor.id && x.vehicleId === v.id) : null;
-  const target = ui.targetTokenId && token ? (attackMap(game)?.tokens || []).find((x) => x.id === ui.targetTokenId) : null;
+  // The user's target: a map token (from the vehicle's own token), or another vehicle of the chase.
+  const target = ui.targetTokenId ? (token ? attackMap(game)?.tokens || [] : []).find((x) => x.id === ui.targetTokenId)
+    || (chase ? chaseTokens(game).find((x) => x.id === ui.targetTokenId && x.vehicleId !== v.id) : null) || null : null;
   // Who can be put at the controls: the owner, the user's own runners (the GM: every PC and NPC).
   const drivers = Object.values(game.actors || {}).filter((a) => a && 'attributes' in a && (a.id === actor.id || (gm ? true : mine(game, a.id)))) as Actor[];
   const setDamage = (n: number) => act('vehicle/damage', { actorId: actor.id, vehicleId: v.id, damage: n });
@@ -159,8 +161,8 @@ export function VehicleCard({ s, v }: { s: SheetCtx; v: Vehicle }) {
         <Button small onClick={() => setDialog({ mode: 'test', test: 'perception' })} title={t('Perception + INT [Sensor], autopilot Pilot + Clearsight')}>{t('Sensors')}</Button>
         <Button small onClick={() => setDialog({ mode: 'test', test: 'stealth' })}>{t('Stealth')}</Button>
         {control === 'auto' && <Button small onClick={() => setDialog({ mode: 'test', test: 'pilot' })} title={t('Pilot × 2 when something unexpected happens (SR5 p. 269)')}>{t('Pilot program')}</Button>}
-        {token && <Button small disabled={!target || target.id === token.id} onClick={() => setDialog({ mode: 'ram' })} title={target ? t('Ram {name}', { name: target.name }) : t('Target a token on the map first')}>{t('Ram')}</Button>}
-        {token && <Button small disabled={!target || target.id === token.id} onClick={() => target && act('vehicle/lock', { actorId: actor.id, vehicleId: v.id, targetTokenId: target.id })} title={target ? t('Sensor Test vs {name}: the net hits lower its defense against this vehicle\'s weapons (SR5 p. 184)', { name: target.name }) : t('Target a token on the map first')}>🔒 {t('Lock')}</Button>}
+        {token && <Button small disabled={!target || target.id === token.id || isChaseTarget(target.id)} onClick={() => setDialog({ mode: 'ram' })} title={target ? t('Ram {name}', { name: target.name }) : t('Target a token on the map first')}>{t('Ram')}</Button>}
+        {(token || chase) && <Button small disabled={!target || target.id === token?.id} onClick={() => target && act('vehicle/lock', { actorId: actor.id, vehicleId: v.id, targetTokenId: target.id })} title={target ? t('Sensor Test vs {name}: the net hits lower its defense against this vehicle\'s weapons (SR5 p. 184)', { name: target.name }) : t('Target a token on the map first')}>🔒 {t('Lock')}</Button>}
         {driver && mine(game, driver.id) && driver.matrix && <Button small onClick={() => setExtra('ew')} title={t('Electronic warfare (Rigger 5.0 p. 30)')}>📡 {t('EW')}</Button>}
         {token
           ? <Button small variant="ghost" onClick={() => act('vehicle/unplace', { actorId: actor.id, vehicleId: v.id })}>{t('Remove from the map')}</Button>
@@ -296,8 +298,8 @@ function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; own
   const [calledShot, setCalledShot] = useState('');
   const [atSpeed, setAtSpeed] = useState(!!game.chase?.active);
   const ev = swarmVehicle(owner.vehicles, v, Math.max(rccRating(owner), rccRating(driver))) as Vehicle;
-  const candidates = targetCandidates(game, owner.id, weapon, owner).filter((x) => !(x.token.actorId === owner.id && x.token.vehicleId === v.id));
-  const [targetId, setTargetId] = useState(ui.targetTokenId && candidates.some((x) => x.token.id === ui.targetTokenId) ? ui.targetTokenId : '');
+  const candidates = targetCandidates(game, owner.id, weapon, owner).filter((x) => !(x.token.actorId === owner.id && x.token.vehicleId === v.id) && !(state.mode === 'ram' && isChaseTarget(x.token.id)));
+  const [targetId, setTargetId] = useState(candidateOf(game, candidates, ui.targetTokenId)?.token.id || '');
   const st = vehicleStats(v);
   const [walk, run] = movementRate(st.speed);
   const [meters, setMeters] = useState(walk || 10);
@@ -581,7 +583,7 @@ export function EwDialog({ game, rigger, v, onClose }: { game: GameView; rigger:
   const [nr, setNr] = useState(0);
   const [modifier, setModifier] = useState(0);
   const map = attackMap(game);
-  const tokens = (map?.tokens || []).filter((x) => x.actorId && !(x.actorId === rigger.id && !x.vehicleId) && (game.me?.role === 'gm' || !x.hidden));
+  const tokens = [...chaseTokens(game), ...(map?.tokens || []).filter((x) => x.actorId && !(x.actorId === rigger.id && !x.vehicleId) && (game.me?.role === 'gm' || !x.hidden))];
   const pilots = tokens.filter((x) => {
     const a = x.actorId ? game.actors?.[x.actorId] : null;
     const veh = x.vehicleId && a && 'vehicles' in a ? (a.vehicles || []).find((y) => y.id === x.vehicleId) : null;
@@ -592,7 +594,7 @@ export function EwDialog({ game, rigger, v, onClose }: { game: GameView; rigger:
   const [lockId, setLockId] = useState('');
   // Locks on the rigger: what Detect Target Lock found (players), every lock on their tokens (GM).
   const [detected, setDetected] = useState<Array<{ id: string; vehicle: string; net: number }>>([]);
-  const myTokens = new Set(Object.values(game.maps || {}).flatMap((m) => m.tokens || []).filter((x) => x.actorId === rigger.id).map((x) => x.id));
+  const myTokens = new Set([...chaseTokens(game), ...Object.values(game.maps || {}).flatMap((m) => m.tokens || [])].filter((x) => x.actorId === rigger.id).map((x) => x.id));
   const knownLocks = game.me?.role === 'gm' ? (game.rigging?.locks || []).filter((l) => myTokens.has(l.targetTokenId)).map((l) => ({ id: l.id, vehicle: l.vehicleName, net: l.net })) : detected;
   const [res, setRes] = useState<ShownRoll | null>(null);
   const [busy, setBusy] = useState(false);

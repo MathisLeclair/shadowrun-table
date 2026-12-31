@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| server | `server/modules/34-vehicles.ts` (vehicle actions, owner of `state.chase`); vehicle targets in `33-attacks.ts` |
+| server | `server/modules/34-vehicles.ts` (vehicle actions, owner of `state.chase`); vehicle targets in `33-attacks.ts`; `server/lib/chase-targets.ts` (a chase vehicle as a target without a token) |
 | shared | `shared/vehicles.ts` (rules and test plans), `shared/chase.ts` (driving every turn, losing control, difficulties, light), `server/lib/vehicles.ts` (driver, controller, catalog drone flag), `shared/vehicle-match.ts` (which catalogue entry a vehicle is) |
 | client | `client/modules/sheet/vehicles.tsx` (vehicle card + dialog, the sheet's Vehicles tab; wide two-sided card `.sh-cards-wide` / `.sh-card-split` from `sheet.css`: state on the left, controls / tests / weapons on the right), `combat/ChasePanel.tsx` (Initiative dock), `combat/VehicleAttack.tsx` (attack tray), `sheet/interior.tsx` (interior window) |
 | interiors | `shared/interiors.ts` (layouts, passenger defense lines), `server/lib/interiors.ts` (who is aboard, driver's seat, player views) |
@@ -52,11 +52,18 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
 - `vehicle/repair { actorId, vehicleId, mechanicId, boxes, conditions, tools, partsShort, skillId? }` → `{ success, rolls, hours, cost }`.
 - `vehicle/swarm { actorId, vehicleId, swarm }` (owner or GM), `vehicle/breakdown { actorId, vehicleId, patch }` (GM).
 - `attack/roll` takes `calledShot` (a `VEHICLE_CALLED_SHOTS` id) against a vehicle token.
-- Chase (GM): `chase/start { environment, terrain, maneuver?, stunt?, light?, visibility?, vehicles: [{ actorId, vehicleId, role, range?, hidden? }] }`,
-  `chase/update { environment?, terrain?, maneuver?, stunt?, light?, visibility? }` (`maneuver`, `stunt`: thresholds before the
-  terrain; `light`, `visibility`: levels 0-3), `chase/add`, `chase/set { id, patch: { role?, range?, lost?, uncontrolled?, crashed?, hidden?, glitch?: false } }`,
+- Chase (GM): `chase/start { environment, terrain, maneuver?, stunt?, light?, visibility?, wind?, vehicles: [{ actorId, vehicleId, role, range?, hidden? }] }`,
+  `chase/update { environment?, terrain?, maneuver?, stunt?, light?, visibility?, wind? }` (`maneuver`, `stunt`: thresholds before the
+  terrain; `light`, `visibility`, `wind`: levels 0-3), `chase/add`, `chase/set { id, patch: { role?, range?, lost?, uncontrolled?, crashed?, hidden?, glitch?: false, meters? } }`
+  (`meters`: a pursuer's exact distance to the quarry, `null` clears it, any change of range drops it),
   `chase/remove`, `chase/end`, `chase/dismiss { pendingId }`, `chase/round` (next Combat Turn; refused while a fight runs: a
   `combatHooks` entry turns the chase with the initiative tracker).
+- A vehicle of the running chase is a target without a token: `chase:<ChaseVehicle.id>` goes wherever a token id does
+  (`targetTokenId` of `attack/roll`, `vehicle/lock`, `vehicle/ew`; several targets too). `passengerId: 'driver'` = whoever is at
+  the wheel. `chaseField()` (`shared/chase.ts`) lays the two vehicles on a virtual road of 1 m cells, so range, light, wind,
+  scatter and blasts use the same code as on a map, in the preview and on the server. The GM may send `meters`; a player's is
+  ignored. Hidden and lost vehicles can't be targeted by players. Locks on a map token and on the chase id of the same
+  vehicle are the same lock (`targetKey`); those on chase ids go with the chase.
 - Chase (drivers): `chase/action { id, action: 'catchUp'|'breakAway'|'cutOff'|'ram'|'stunt', targetId?, modifier?, explode? }`,
   `chase/drive { ids }` (Control Vehicle, no test; the GM may send several) and `chase/resolve { pendingId }` for a Vehicle Test the chase gave them (follow a stunt, keep the quarry in sight, a cut-off).
 
@@ -134,4 +141,4 @@ attack whose target token has `vehicleId` carries `vehicle`; `attack/defend` and
 - The −2 aboard an out-of-control vehicle is an `actionTests` modifier (`shared/chase.ts` `unstableModifiers`), added by
   `actorModifiers(actor, { state })` on the server and `useModifiers(actor, { game })` in the previews.
 - Initiative dock: `ChasePanel` (GM: start / road of the turn / who has not driven yet / glitches / per-vehicle flags; drivers:
-  chase actions, control, pending tests). Attack tray: `VehicleAttackDialog` (defense with evasive driving, vehicle soak) and `FeedbackDialog`.
+  chase actions, control, pending tests; everyone: 🎯 makes a vehicle the user's target, `ui.targetTokenId`). Attack tray: `VehicleAttackDialog` (defense with evasive driving, vehicle soak) and `FeedbackDialog`.

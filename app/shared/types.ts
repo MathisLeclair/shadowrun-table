@@ -4530,6 +4530,8 @@ export interface ChaseVehicle {
   role: ChaseRole;
   /** Pursuers: range to the quarry. */
   range?: ChaseRange;
+  /** Pursuers: exact distance to the quarry in metres, set by the GM (else the middle of the range). Dropped when the range changes. */
+  meters?: number;
   /** Pursuer that lost the quarry (it broke away beyond Extreme range). */
   lost?: boolean;
   /** Out of control (failed test, rammed): −2 to everyone aboard until a Vehicle Test regains control (SR5 p. 202). */
@@ -4577,6 +4579,8 @@ export interface ChaseState {
   /** Light and visibility of the road, levels 0-3 of the Environmental Modifiers Table (SR5 p. 175, 201). */
   light?: number;
   visibility?: number;
+  /** Wind, same table: ranged attacks only. */
+  wind?: number;
   round: number;
   vehicles: ChaseVehicle[];
   pending: ChasePending[];

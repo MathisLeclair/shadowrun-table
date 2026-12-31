@@ -13,6 +13,7 @@ import { cabinOf, placesOf } from '../lib/vehicle-packs/looks.ts';
 import type { Cabin } from '../../shared/interiors.ts';
 import { interiorLayout, seatCells, vehicleFittings } from '../../shared/interiors.ts';
 import { recordAction } from '../lib/combat-actions.ts';
+import { chaseVehicleOf, dropChaseLocks, targetOwner, targetTokenFor } from '../lib/chase-targets.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { catalogDrone, catalogVehicle, catalogWeapon, controllerInfo, driverOf, effectiveVehicle, getVehicle, mayControl, plainPool, vehicleOf } from '../lib/vehicles.ts';
 import { appCatalog } from '../lib/chummer/data.ts';
@@ -27,7 +28,7 @@ import { addFactoryMounts, freeMountsFor, mountMisfit, vehicleMounts, weaponOnMo
 import { placeChoices } from '../../shared/mount-places.ts';
 import { attackSenses } from '../../shared/combat.ts';
 import { tokenVision } from '../../shared/vision.ts';
-import { DEFAULT_MANEUVER, DEFAULT_STUNT, chaseThreshold, drivenThisTurn, endOfTurn, rangesLeft, roadLines, unstableVehicle } from '../../shared/chase.ts';
+import { DEFAULT_MANEUVER, DEFAULT_STUNT, chaseThreshold, drivenThisTurn, endOfTurn, rangeBetween, rangesLeft, roadLines, unstableVehicle } from '../../shared/chase.ts';
 import { armorTotal, attr, derive, rollDice, skillKey, skillPool } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
@@ -105,9 +106,6 @@ const bonusOf = (lines: PlanLine[]): RollBonusLine[] => lines.filter((l) => l.va
 const breakdown = (lines: PlanLine[]): string => lines.map((l, i) => (i ? `${l.label} ${l.value >= 0 ? '+' : '−'}${Math.abs(l.value)}` : `${l.label} ${l.value}`)).join(' + ');
 
 /** The chase vehicle of an owner's vehicle (null when not in the chase). */
-const chaseVehicleOf = (state: TableState, actorId: string, vehicleId: string): ChaseVehicle | null =>
-  (state.chase?.active ? state.chase.vehicles.find((x) => x.actorId === actorId && x.vehicleId === vehicleId) : null) || null;
-
 /**
  * What the chase adds to a Vehicle Test: −2 out of control (SR5 p. 202), light and visibility of the road (p. 201). A driver
  * aboard already has the −2 with their own modifiers (shared/chase.ts unstableModifiers); `plain`: a roll made without them.
@@ -240,9 +238,12 @@ function syncDroneEntry(ctx: ActionContext, owner: Actor, v: Vehicle): void {
   if (controlOf(v) === 'auto') {
     if (existing && !existing.out) return;
     if (existing) existing.out = false;
+    if (existing) return;
     const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
     const tok = (map?.tokens || []).find((t) => t.actorId === owner.id && t.vehicleId === v.id);
-    if (!existing && tok) addEntries(ctx, c, { tokenIds: [tok.id] });
+    const cv = chaseVehicleOf(ctx.state, owner.id, v.id);
+    if (cv) addEntries(ctx, c, { vehicles: [cv] });
+    else if (tok) addEntries(ctx, c, { tokenIds: [tok.id] });
   } else if (existing && !existing.out) existing.out = true;
 }
 
@@ -273,8 +274,14 @@ function nextChaseTurn(ctx: ActionContext, c: ChaseState): void {
   c.round = round + 1;
   note(ctx, tk('Chase — Combat Turn {n}.'), { n: c.round });
 }
+/** The chase vehicles on autopilot join the running fight (Pilot × 2 + 4D6, SR5 p. 270): no token needed. */
+function chaseInitiative(ctx: ActionContext, list: ChaseVehicle[]): void {
+  if (ctx.state.combat?.active) addEntries(ctx, ctx.state.combat, { vehicles: list });
+}
 combatHooks.push((ctx, _combat, event) => {
-  if (event === 'newTurn' && ctx.state.chase?.active) nextChaseTurn(ctx, chaseOf(ctx.state));
+  if (!ctx.state.chase?.active) return;
+  if (event === 'newTurn') nextChaseTurn(ctx, chaseOf(ctx.state));
+  else if (event === 'start') chaseInitiative(ctx, ctx.state.chase.vehicles);
 });
 
 /** Remove what a sheet no longer has (sold vehicle, deleted actor) from the chase. */
@@ -293,11 +300,10 @@ function getChaseVehicle(ctx: ActionContext, c: ChaseState, id: unknown): { cv: 
   return { cv, owner, vehicle };
 }
 
-/** Range between two chase vehicles (one of them must be the quarry). */
-function rangeBetween(c: ChaseState, a: ChaseVehicle, b: ChaseVehicle): ChaseRange | null {
-  if (a.role === 'quarry' && b.role === 'pursuer') return b.lost ? null : b.range || 'medium';
-  if (b.role === 'quarry' && a.role === 'pursuer') return a.lost ? null : a.range || 'medium';
-  return null;
+/** Move a pursuer to a range: the GM's exact distance no longer holds. */
+function setRange(cv: ChaseVehicle, range: ChaseRange): void {
+  if (cv.range !== range) delete cv.meters;
+  cv.range = range;
 }
 
 /** Apply a failed pending test. */
@@ -309,7 +315,7 @@ function failPending(ctx: ActionContext, c: ChaseState, p: ChasePending, cv: Cha
       note(ctx, tk('{vehicle} loses the quarry: escaped!'), { vehicle: biName(v) }, gm);
     } else {
       const next = shiftRange(cv.range, 1);
-      cv.range = next === 'lost' ? 'extreme' : next;
+      setRange(cv, next === 'lost' ? 'extreme' : next);
       note(ctx, tk('{vehicle} falls back to {range} range.'), { vehicle: biName(v), range: { t: rangeKey(cv.range) } }, gm);
     }
   } else if (p.onFail === 'crash') crash(ctx, c, cv, owner, v);
@@ -559,7 +565,7 @@ type CrashPayload = VehicleRef & { passengerIds?: unknown };
 type InteriorPayload = VehicleRef & { shown?: unknown; cabin?: unknown };
 type BoardPayload = VehicleRef & { passengerId?: unknown; x?: unknown; y?: unknown };
 type ChaseVehicleIn = VehicleRef & { role?: unknown; range?: unknown; hidden?: unknown };
-type ChaseUpdatePayload = { environment?: unknown; terrain?: unknown; maneuver?: unknown; stunt?: unknown; light?: unknown; visibility?: unknown };
+type ChaseUpdatePayload = { environment?: unknown; terrain?: unknown; maneuver?: unknown; stunt?: unknown; light?: unknown; visibility?: unknown; wind?: unknown };
 type ChaseStartPayload = ChaseUpdatePayload & { vehicles?: unknown };
 type ChaseSetPayload = { id?: unknown; patch?: unknown };
 type ChaseActionPayload = { id?: unknown; action?: unknown; targetId?: unknown; modifier?: unknown; explode?: unknown };
@@ -593,6 +599,7 @@ function setRoad(c: ChaseState, p: ChaseUpdatePayload): void {
   if (p.stunt !== undefined) c.stunt = int(p.stunt, 0, 12, DEFAULT_STUNT);
   if (p.light !== undefined) c.light = int(p.light, 0, 3);
   if (p.visibility !== undefined) c.visibility = int(p.visibility, 0, 3);
+  if (p.wind !== undefined) c.wind = int(p.wind, 0, 3);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1021,8 +1028,8 @@ const mod: ServerModule = {
         if (!mayControl(ctx, owner, vehicle)) ctx.fail('That is not your vehicle');
         if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
         const map = ctx.state.scene?.activeMapId ? ctx.state.maps?.[ctx.state.scene.activeMapId] : null;
-        const tok = (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60));
-        if (!tok || (!ctx.isGM && tok.hidden) || !tok.actorId || !ctx.state.actors[tok.actorId]) ctx.fail('Target not found on the map');
+        const tok = targetTokenFor(ctx.state, map, str(p.targetTokenId, 60), ctx.isGM);
+        if (!tok?.actorId) ctx.fail('Target not found');
         if (tok.actorId === owner.id && tok.vehicleId === vehicle.id) ctx.fail('You can\'t target yourself');
         const target = ctx.state.actors[tok.actorId];
         const tv = tok.vehicleId ? vehicleOf(target, tok.vehicleId) : null;
@@ -1100,11 +1107,10 @@ const mod: ServerModule = {
         const lock = def.needsTarget === 'lock' ? rig.locks.find((l) => l.id === str(p.lockId, 60)) || null : null;
         if (def.needsTarget === 'lock') {
           if (!lock) ctx.fail('Nothing to resolve');
-          const victim = Object.values(ctx.state.maps || {}).flatMap((m) => m.tokens || []).find((t) => t.id === lock.targetTokenId);
-          if (!ctx.isGM && victim?.actorId !== rigger.id) ctx.fail('That lock is not on you');
+          if (!ctx.isGM && targetOwner(ctx.state, lock.targetTokenId) !== rigger.id) ctx.fail('That lock is not on you');
         }
-        const tok = def.needsTarget === 'pilot' || def.needsTarget === 'token' ? (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60)) || null : null;
-        if ((def.needsTarget === 'pilot' || def.needsTarget === 'token') && (!tok || (!ctx.isGM && tok.hidden) || !tok.actorId || !ctx.state.actors[tok.actorId])) ctx.fail('Target not found on the map');
+        const tok = def.needsTarget === 'pilot' || def.needsTarget === 'token' ? targetTokenFor(ctx.state, map, str(p.targetTokenId, 60), ctx.isGM) : null;
+        if ((def.needsTarget === 'pilot' || def.needsTarget === 'token') && !tok) ctx.fail('Target not found');
         const tActor = tok?.actorId ? ctx.state.actors[tok.actorId] : null;
         const tVehicle = tok?.vehicleId ? vehicleOf(tActor, tok.vehicleId) : null;
         if (def.needsTarget === 'pilot' && (!tVehicle || controlOf(tVehicle) === 'manual' || controlOf(tVehicle) === 'rigged')) ctx.fail('Only a vehicle driven by its Pilot program can be confused');
@@ -1143,9 +1149,8 @@ const mod: ServerModule = {
             say(ok ? tk('{vehicle} shrugs off the garbage code ({hits} vs {n}).') : tk('{vehicle} is confused: it keeps doing what it was doing, or stops and waits for orders.'), { vehicle: tVehicle.name, hits: test.hits, n: threshold }, hidden || (tActor.type === 'npc' && !!tActor.hidden));
           } else say(tk('{vehicle} ignores the garbage code.'), { vehicle: tVehicle.name });
         } else if (def.id === 'detectLock') {
-          // Threshold 2: who has a lock on the rigger's own tokens (body and vehicles)?
-          const mine = new Set(Object.values(ctx.state.maps || {}).flatMap((m) => m.tokens || []).filter((t) => t.actorId === rigger.id).map((t) => t.id));
-          const found = roll.hits >= 2 ? rig.locks.filter((l) => mine.has(l.targetTokenId)) : [];
+          // Threshold 2: who has a lock on the rigger or their vehicles (tokens, or vehicles of the chase)?
+          const found = roll.hits >= 2 ? rig.locks.filter((l) => targetOwner(ctx.state, l.targetTokenId) === rigger.id) : [];
           out.success = roll.hits >= 2;
           out.locks = found.map((l) => ({ id: l.id, vehicle: l.vehicleName, target: l.targetName, net: l.net }));
           if (roll.entry.roll) roll.entry.roll.vehicle = { vehicleId: '', name: rigger.name, test: 'detectLock', threshold: 2, success: out.success, net: roll.hits - 2 };
@@ -1267,18 +1272,19 @@ const mod: ServerModule = {
     // Chase Combat (SR5 p. 203-205)
     // ---------------------------------------------------------------------------------------------------------------
 
-    // GM: { environment: 'speed'|'handling', terrain: 0|1|2|4, maneuver?, stunt?, light?, visibility?, vehicles: [{ actorId, vehicleId, role: 'quarry'|'pursuer', range?, hidden? }] }
+    // GM: { environment: 'speed'|'handling', terrain: 0|1|2|4, maneuver?, stunt?, light?, visibility?, wind?, vehicles: [{ actorId, vehicleId, role: 'quarry'|'pursuer', range?, hidden? }] }
     'chase/start': {
       handler(ctx: ActionContext, p: ChaseStartPayload = {}) {
         const c: ChaseState = (ctx.state.chase = { ...emptyChase(), active: true, startedAt: ctx.now });
         setRoad(c, p);
         for (const x of Array.isArray(p.vehicles) ? p.vehicles.slice(0, MAX_CHASE_VEHICLES) : []) if (isObj(x)) c.vehicles.push(newChaseVehicle(ctx, c, x));
+        chaseInitiative(ctx, c.vehicles);
         note(ctx, tk('🏁 A chase begins ({env} environment).'), { env: { t: c.environment === 'speed' ? 'Speed' : 'Handling' } });
         ctx.emitTo('players', 'sfx', { id: 'notify' });
         return { vehicles: c.vehicles.length };
       },
     },
-    // GM: the road of this Combat Turn (SR5 p. 201-204). { environment?, terrain?, maneuver?, stunt?, light?, visibility? }
+    // GM: the road of this Combat Turn (SR5 p. 201-204). { environment?, terrain?, maneuver?, stunt?, light?, visibility?, wind? }
     'chase/update': {
       handler(ctx: ActionContext, p: ChaseUpdatePayload = {}) {
         const c = activeChase(ctx);
@@ -1297,11 +1303,12 @@ const mod: ServerModule = {
         if (c.vehicles.length >= MAX_CHASE_VEHICLES) ctx.fail('Too many vehicles');
         const cv = newChaseVehicle(ctx, c, p);
         c.vehicles.push(cv);
+        chaseInitiative(ctx, [cv]);
         note(ctx, tk('{vehicle} joins the chase.'), { vehicle: cv.name }, !!cv.hidden);
         return { id: cv.id };
       },
     },
-    // GM: change a chase vehicle. { id, patch: { role?, range?, lost?, uncontrolled?, crashed?, hidden?, glitch?: false } }
+    // GM: change a chase vehicle. { id, patch: { role?, range?, lost?, uncontrolled?, crashed?, hidden?, glitch?: false, meters?: number|null } }
     'chase/set': {
       handler(ctx: ActionContext, p: ChaseSetPayload = {}) {
         const c = activeChase(ctx);
@@ -1314,7 +1321,11 @@ const mod: ServerModule = {
           delete cv.range;
           delete cv.lost;
         }
-        if (x.range !== undefined && cv.role === 'pursuer') cv.range = rangeOf(x.range, cv.range);
+        if (x.range !== undefined && cv.role === 'pursuer') setRange(cv, rangeOf(x.range, cv.range));
+        if (x.meters !== undefined && cv.role === 'pursuer') {
+          if (x.meters === null || x.meters === '') delete cv.meters;
+          else cv.meters = int(x.meters, 0, 2000);
+        }
         if (x.uncontrolled !== undefined) {
           if (x.uncontrolled) loseControl(c, cv);
           else regainControl(cv);
@@ -1324,6 +1335,8 @@ const mod: ServerModule = {
           if (x[k]) cv[k] = true;
           else delete cv[k];
         }
+        // Its own initiative entry (autopilot, no token) follows.
+        if (x.hidden !== undefined) for (const e of ctx.state.combat?.entries || []) if (e.kind === 'drone' && !e.tokenId && e.vehicleId === cv.vehicleId) e.hidden = !!cv.hidden;
         return {};
       },
     },
@@ -1334,6 +1347,7 @@ const mod: ServerModule = {
         const id = str(p.id, 60);
         c.vehicles = c.vehicles.filter((x) => x.id !== id);
         c.pending = c.pending.filter((x) => x.chaseVehicleId !== id);
+        dropChaseLocks(ctx.state);
         return {};
       },
     },
@@ -1373,6 +1387,7 @@ const mod: ServerModule = {
         const c = chaseOf(ctx.state);
         if (c.active) note(ctx, tk('The chase is over.'), {});
         ctx.state.chase = { ...emptyChase(), events: c.events.slice(0, 10) };
+        dropChaseLocks(ctx.state);
         return {};
       },
     },
@@ -1414,7 +1429,7 @@ const mod: ServerModule = {
         if (p.targetId) target = getChaseVehicle(ctx, c, p.targetId);
         if (chaseActionNeedsShort(action)) {
           if (!target) ctx.fail('Choose the target vehicle');
-          if (rangeBetween(c, cv, target.cv) !== 'short') ctx.fail('{action}: Short range only', { action: { t: label } });
+          if (rangeBetween(cv, target.cv) !== 'short') ctx.fail('{action}: Short range only', { action: { t: label } });
           if (target.cv.crashed) ctx.fail('{vehicle} has crashed', { vehicle: biName(target.vehicle) });
           const tDriver = driverOf(ctx.state, target.owner, target.vehicle);
           const tCtrl = controllerInfo(ctx.state, tDriver);
@@ -1479,11 +1494,11 @@ const mod: ServerModule = {
             const next = shiftRange(m.range, dir * shift);
             if (next === 'lost') {
               // Out of Extreme range: the pursuer gets a test to keep the quarry in sight (SR5 p. 204).
-              m.range = 'extreme';
+              setRange(m, 'extreme');
               c.pending.push({ id: uid('chp'), chaseVehicleId: m.id, threshold: base, terrain: c.terrain, onFail: 'fallBack', reason: { t: tk('Keep {vehicle} in sight'), params: { vehicle: cv.role === 'quarry' ? vehicle.name : '—' } } });
               note(ctx, tk('{vehicle} breaks away beyond Extreme range: {other} must keep it in sight (Vehicle Test {n}).'), { vehicle: biName(vehicle), other: m.name, n: base + c.terrain }, gm || !!m.hidden);
             } else {
-              m.range = next;
+              setRange(m, next);
               note(ctx, shift
                 ? tk('{vehicle}: {action} ({n} range(s)) — {other} now at {range} range.')
                 : tk('{vehicle}: {action} — no ground gained ({other} at {range} range).'), { vehicle: biName(vehicle), action: { t: label }, n: shift, other: m.name, range: { t: rangeKey(m.range) } }, gm || !!m.hidden);

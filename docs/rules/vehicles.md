@@ -81,6 +81,8 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
   added (rams: AP −6). A crash hits the occupants with DV = Body, AP −6, without the vehicle's Armor (p. 201).
 - Firing a handheld (non-mounted) weapon out of a vehicle in a chase at someone outside: −2 (p. 205). Mounted weapons use
   Gunnery instead.
+- The driver of a vehicle in a chase can be shot without being placed on an interior map: same rules as someone aboard. They
+  are hit with the others by area attacks and crashes.
 
 ## Ramming (SR5 p. 203)
 
@@ -95,7 +97,7 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
 
 ## Drones (SR5 p. 269-270)
 
-- A vehicle on autopilot placed on the combat map has its own initiative entry: Pilot × 2 + 4D6. A driven, rigged or
+- A vehicle on autopilot on the combat map, or in the running chase, has its own initiative entry: Pilot × 2 + 4D6. A driven, rigged or
   remote-controlled vehicle acts on its driver's initiative.
 - Autosofts (Maneuvering, Targeting, Clearsight, Evasion, Stealth, Electronic Warfare) are set on the vehicle by the GM;
   RCC sharing is not modelled (give the drone the shared autosoft).
@@ -116,6 +118,9 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
 - Ram (Short): opposed skill + REA [env]; the target takes the rammer's Body + net hits, the rammer half its Body.
 - Stunt (quarry, any range): threshold set by the GM + terrain; failed = out of control (crash or the pursuers gain a range:
   GM's call); passed = every pursuer owes a test at the same threshold, failed = falls back one range (from Extreme: escaped).
+- Attacks during a chase use the Chase Range, not the map: the GM's exact distance if set, else the middle of the range (5 / 30 /
+  100 / 225 m in Speed, 2 / 13 / 50 / 115 m in Handling; the book gives only the brackets). Between two pursuers it gives none:
+  no range modifier unless the GM types a distance. Light, visibility and wind of the road apply (p. 175).
 - The GM sets the thresholds (driving: gain or lose ground, regain control; stunt), the terrain, the light and the visibility
   of the road. Light and visibility apply to Vehicle Tests (p. 201, table p. 175), lowered by the driver's senses.
 - Driving (p. 202-203): each Combat Turn somebody spends a Complex Action on it (chase action, Vehicle Test, ram, or Control

@@ -3,7 +3,7 @@
 // Run: node tools/test-chase.ts   (port 3297, SR_TEST_PORT overrides). Ranges, cut-off, ram, stunt: test-vehicles.ts.
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
-import { chaseThreshold, drivenThisTurn, endOfTurn, rangesLeft, roadLines, unstableModifiers } from '../shared/chase.ts';
+import { chaseField, chaseMeters, chaseTargetId, chaseThreshold, drivenThisTurn, endOfTurn, rangesLeft, rideInChase, roadLines, unstableModifiers } from '../shared/chase.ts';
 import { poolModifiers } from '../shared/modifiers.ts';
 import { vehicleStats } from '../shared/vehicles.ts';
 import type { ChaseState, ChaseVehicle, GameMap, Vehicle } from '../shared/types.ts';
@@ -69,6 +69,28 @@ await test('−2 aboard: passengers and the driver at the wheel, not a remote dr
   assert.equal(poolModifiers(mods, { skillId: 'pistols', attrs: ['AGI'] } as never).total, -2);
   assert.equal(poolModifiers(mods, { test: 'defense', attrs: ['REA', 'INT'] } as never).total, 0);
   assert.equal(poolModifiers(mods, { test: 'soak', attrs: ['BOD'] } as never).total, 0);
+});
+
+await test('distance: middle of the Chase Range, the GM\'s exact one first; none between two pursuers or once lost', () => {
+  const q = cv(), p1 = cv({ id: 'p1', role: 'pursuer', range: 'medium' }), p2 = cv({ id: 'p2', role: 'pursuer', range: 'long' });
+  assert.equal(chaseMeters({ environment: 'speed' }, p1, q), 30);
+  assert.equal(chaseMeters({ environment: 'speed' }, q, p2), 100);
+  assert.equal(chaseMeters({ environment: 'handling' }, p1, q), 13);
+  assert.equal(chaseMeters({ environment: 'speed' }, q, { ...p1, meters: 42 }), 42);
+  assert.equal(chaseMeters({ environment: 'speed' }, p1, p2), null);
+  assert.equal(chaseMeters({ environment: 'speed' }, { ...p1, lost: true }, q), null);
+  assert.equal(chaseMeters({ environment: 'speed' }, null, q), null);
+  const f = chaseField({ environment: 'speed', wind: 2 } as ChaseState, { actorId: 'x', ride: p1 }, q);
+  assert.deepEqual([f.to.x - f.from!.x, f.map.tokens.length, f.map.weather!.wind], [30, 2, 2]);
+  assert.equal(chaseField({ environment: 'speed' } as ChaseState, { actorId: 'x', ride: null }, q).from, null);
+  assert.equal(chaseField({ environment: 'speed' } as ChaseState, { actorId: 'x', ride: null }, q, 80).meters, 80);
+});
+await test('a passenger of another vehicle is not at the wheel of their own', () => {
+  const inside = { id: 'm', tokens: [{ id: 't', actorId: 'a' }], interior: { actorId: 'b', vehicleId: 'w' } } as unknown as GameMap;
+  const w = { chase: { active: true, vehicles: [cv({ uncontrolled: true }), cv({ id: 'c2', actorId: 'b', vehicleId: 'w' })] } as unknown as ChaseState, actors: { a: { id: 'a', name: 'A', vehicles: [{ id: 'v' }] } } };
+  assert.equal(rideInChase(w, 'a')!.id, 'c1');
+  assert.equal(rideInChase({ ...w, maps: { m: inside } }, 'a')!.id, 'c2');
+  assert.equal(unstableModifiers({ ...w, maps: { m: inside } }, 'a').length, 0);
 });
 
 const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3297 });
@@ -200,6 +222,129 @@ try {
     assert.equal(gm.state.chase!.round, before + 1);
     assert.equal(quarry().uncontrolled, true);
     assert.ok(!pursuer().uncontrolled);
+    await gm.send('combat/end', {});
+    await gm.send('chase/end', {});
+  });
+
+  console.log('Server: fighting without a map');
+  const target = () => chaseTargetId(pursuer());
+  const attacks = () => gm.state.attacks!.list!;
+  const PISTOL = { name: 'Test pistol', kind: 'ranged', skill: 'pistols', category: 'Heavy Pistols', damage: '8P', ap: -1, accuracy: 9, mode: 'SA', ammoMax: 500, ammoLoaded: 500 };
+  const add = async (actorId: string, list: string, item: object): Promise<string> => {
+    const r = await gm.send('actor/addItem', { actorId, list, item });
+    return typeof r === 'string' ? r : r.id;
+  };
+  const NPC: string = (await gm.send('actor/create', { type: 'npc', name: 'Ganger' }));
+  const CAR = await add(NPC, 'vehicles', { name: 'Gang car', handling: '4', speed: '4', accel: '3', body: 11, armor: 6, pilot: 2, sensor: 2 });
+  const gun = await add('pc_jane', 'weapons', PISTOL);
+  const gun2 = await add('pc_anthony', 'weapons', PISTOL);
+  const grenade = await add('pc_jane', 'weapons', { name: 'Grenade: Fragmentation', kind: 'ranged', skill: 'throwing_weapons', category: 'Grenades', damage: '18P', ap: 5, qty: 50 });
+  await settle();
+  const npcCar = () => gm.state.actors[NPC].vehicles!.find((v) => v.id === CAR)!;
+  const chaseNpc = async (road: object = {}) => {
+    await gm.send('chase/start', { environment: 'speed', terrain: 0, ...road, vehicles: [{ actorId: 'pc_jane', vehicleId: SAAB, role: 'quarry' }, { actorId: NPC, vehicleId: CAR, role: 'pursuer', range: 'medium' }, { actorId: 'pc_anthony', vehicleId: BIKE, role: 'pursuer', range: 'long' }] });
+    await settle();
+  };
+  const shoot = (x: object = {}) => jane.send('attack/roll', { actorId: 'pc_jane', weaponId: gun, skillId: 'pistols', targetTokenId: target(), modifier: 10, ...x });
+  await test('a runner shoots an NPC car, no map shown: Chase Range, −2 out of the vehicle, light of the road, damage lands', async () => {
+    await gm.send('maps/setActive', { mapId: null });
+    await settle();
+    assert.ok(!gm.state.scene!.activeMapId);
+    await chaseNpc();
+    let r = await shoot();
+    assert.equal(r.range.meters, 30);
+    assert.match(r.breakdown, /Firing from a vehicle in a chase −2/);
+    const clear = r.pool;
+    await gm.send('chase/set', { id: pursuer().id, patch: { meters: 12 } });
+    assert.equal((await shoot()).range.meters, 12);
+    await rejects(shoot({ targetTokenId: 'chase:nothing' }), /Target not found/);
+    assert.equal((await shoot({ meters: 3 })).range.meters, 12, 'a player sends no distance');
+    await gm.send('chase/set', { id: pursuer().id, patch: { range: 'long' } });
+    await settle();
+    assert.equal(pursuer().meters, undefined, 'a new range drops the exact distance');
+    await gm.send('chase/set', { id: pursuer().id, patch: { range: 'medium' } });
+    await gm.send('chase/update', { visibility: 3 });
+    assert.ok((await shoot()).pool < clear);
+    await gm.send('chase/update', { visibility: 0 });
+    for (let i = 0; i < 15 && !r.hits; i++) r = await shoot();
+    await settle();
+    const atk = attacks().find((a) => a.id === r.attackId)!;
+    assert.deepEqual([atk.vehicle?.vehicleId, atk.targetId, atk.mapId, atk.status], [CAR, NPC, null, 'defense']);
+    await gm.send('attack/auto', { attackId: atk.id });
+    for (let i = 0; i < 10 && !(npcCar().damage || 0); i++) {
+      const again = await shoot({ modifier: 25 });
+      if (again.hits) await gm.send('attack/auto', { attackId: again.attackId });
+      await settle();
+    }
+    assert.ok((npcCar().damage || 0) > 0, 'boxes on the car');
+  });
+  await test('the driver through the car: Good Cover, moving, its Armor; nobody at the wheel on autopilot', async () => {
+    let r = await shoot({ passengerId: 'driver' });
+    for (let i = 0; i < 15 && !r.hits; i++) r = await shoot({ passengerId: 'driver' });
+    await settle();
+    const atk = attacks().find((a) => a.id === r.attackId)!;
+    assert.equal(atk.targetId, NPC);
+    assert.equal(atk.vehicle, undefined);
+    assert.deepEqual([atk.passenger?.vehicleId, atk.passenger?.moving], [CAR, true]);
+    await gm.send('vehicle/control', { actorId: NPC, vehicleId: CAR, control: 'auto' });
+    await rejects(shoot({ passengerId: 'driver' }), /nobody at the wheel/);
+    await gm.send('vehicle/control', { actorId: NPC, vehicleId: CAR, control: 'manual' });
+  });
+  await test('between two pursuers: no range, unless the GM gives one; light still counts', async () => {
+    const bike = () => gm.state.chase!.vehicles.find((v) => v.actorId === 'pc_anthony')!;
+    assert.equal(bike().role, 'pursuer');
+    const fire = (who: typeof mat, x: object = {}) => who.send('attack/roll', { actorId: 'pc_anthony', weaponId: gun2, skillId: 'pistols', targetTokenId: target(), modifier: 10, ...x });
+    // Anthony may sit in Jane's car since an earlier test: put him on his bike.
+    await gm.send('vehicle/board', { actorId: 'pc_anthony', vehicleId: BIKE, passengerId: 'pc_anthony' });
+    const r = await fire(mat);
+    assert.equal(r.range, undefined);
+    assert.equal((await fire(gm, { meters: 25 })).range.meters, 25);
+    await gm.send('chase/update', { visibility: 3 });
+    assert.ok((await fire(mat)).pool < r.pool);
+    await gm.send('chase/update', { visibility: 0 });
+  });
+  await test('a hidden vehicle can\'t be targeted, nor locked, even with its id', async () => {
+    const id = target();
+    await gm.send('chase/set', { id: pursuer().id, patch: { hidden: true } });
+    await settle();
+    assert.ok(!jane.state.chase!.vehicles.some((v) => v.actorId === NPC));
+    await rejects(shoot({ targetTokenId: id }), /Target not found/);
+    await rejects(jane.send('vehicle/lock', { actorId: 'pc_jane', vehicleId: SAAB, targetTokenId: id }), /Target not found/);
+    await gm.send('chase/set', { id: pursuer().id, patch: { hidden: false } });
+    await gm.send('chase/set', { id: pursuer().id, patch: { lost: true } });
+    await rejects(shoot({ targetTokenId: id }), /Target not found/);
+    await gm.send('chase/set', { id: pursuer().id, patch: { lost: false } });
+  });
+  await test('a target lock on a chase vehicle; gone with the chase', async () => {
+    let r = await jane.send('vehicle/lock', { actorId: 'pc_jane', vehicleId: SAAB, targetTokenId: target(), modifier: 25 });
+    for (let i = 0; i < 15 && !r.vehicle.success; i++) r = await jane.send('vehicle/lock', { actorId: 'pc_jane', vehicleId: SAAB, targetTokenId: target(), modifier: 25 });
+    await settle();
+    assert.equal(gm.state.rigging!.locks[0]?.targetTokenId, target());
+    await gm.send('chase/end', {});
+    await settle();
+    assert.equal(gm.state.rigging!.locks.length, 0);
+  });
+  await test('a grenade at a chase vehicle: scatter and blast on the road, vehicle and people aboard soak', async () => {
+    await chaseNpc();
+    let r: { blast?: { hits: Array<{ actorId: string }>; mapId: string } } = {};
+    for (let i = 0; i < 12 && !r.blast?.hits.some((h) => h.actorId === NPC); i++) r = await jane.send('attack/roll', { actorId: 'pc_jane', weaponId: grenade, skillId: 'throwing_weapons', targetTokenId: target(), modifier: 20 });
+    await settle();
+    assert.ok(r.blast!.hits.some((h) => h.actorId === NPC));
+    assert.ok(attacks().some((a) => a.kind === 'blast' && a.vehicle?.vehicleId === CAR && a.status === 'soak'));
+    assert.ok(attacks().some((a) => a.kind === 'blast' && a.passenger?.vehicleId === CAR && a.targetId === NPC));
+  });
+  await test('a vehicle on autopilot rolls initiative without a token: at the start of the fight, or when it switches', async () => {
+    await gm.send('vehicle/control', { actorId: NPC, vehicleId: CAR, control: 'auto' });
+    await gm.send('combat/start', { includeMapTokens: false });
+    await settle();
+    const drones = () => gm.state.combat!.entries.filter((e) => e.kind === 'drone' && !e.out);
+    assert.deepEqual(drones().map((e) => [e.vehicleId, e.tokenId, e.score > 0]), [[CAR, null, true]]);
+    await gm.send('vehicle/control', { actorId: NPC, vehicleId: CAR, control: 'manual' });
+    await settle();
+    assert.equal(drones().length, 0);
+    await gm.send('vehicle/control', { actorId: 'pc_anthony', vehicleId: BIKE, control: 'auto' });
+    await settle();
+    assert.deepEqual(drones().map((e) => e.vehicleId), [BIKE]);
     await gm.send('combat/end', {});
     await gm.send('chase/end', {});
   });

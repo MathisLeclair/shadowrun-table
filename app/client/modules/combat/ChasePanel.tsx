@@ -2,14 +2,16 @@
 // light), the quarry and the pursuers' Chase Ranges, driving and Chase Actions, the Vehicle Tests owed, the chase history.
 // Server: server/modules/34-vehicles.ts (chase/*). Initiative itself stays on the tracker below.
 import { useState } from 'react';
-import { Button, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
+import { Button, NumberInput, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
+import { useUI } from '../../lib/ui-store.ts';
+import { setTarget } from './attack-common.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
 import {
   CHASE_ACTIONS, CHASE_ACTION_LABELS, CHASE_RANGES, CHASE_RANGE_LABELS, CHASE_RANGE_METERS, TERRAINS, VEHICLE_THRESHOLDS, chaseActionNeedsShort, controlOf, isDrone,
   vehicleDestroyed, vehicleDisabled, vehicleStats, type ChaseActionId,
 } from '/shared/vehicles.ts';
-import { DEFAULT_MANEUVER, DEFAULT_STUNT, chaseThreshold, drivenThisTurn, rangesLeft } from '/shared/chase.ts';
+import { DEFAULT_MANEUVER, DEFAULT_STUNT, chaseTargetId, chaseThreshold, drivenThisTurn, middleOfRange, rangesLeft } from '/shared/chase.ts';
 import { ENV_LEVEL_LABELS } from '/shared/combat.ts';
 import { BookRef } from '../books/BookRef.tsx';
 import { aboardList, interiorMap, openInterior } from '../sheet/interior.tsx';
@@ -23,7 +25,7 @@ const sheet = (game: GameView, id: string | null | undefined): Actor | null => {
 };
 const ENV_LABEL: Record<ChaseEnvironment, string> = { speed: tk('Speed'), handling: tk('Handling') };
 
-type Road = Pick<ChaseState, 'environment' | 'terrain' | 'maneuver' | 'stunt' | 'light' | 'visibility'>;
+type Road = Pick<ChaseState, 'environment' | 'terrain' | 'maneuver' | 'stunt' | 'light' | 'visibility' | 'wind'>;
 const difficulty = (n: number): string => {
   const x = VEHICLE_THRESHOLDS.find((d) => d.value === n);
   return x ? `${t(x.label)} (${n})` : String(n);
@@ -31,7 +33,7 @@ const difficulty = (n: number): string => {
 /** GM: the road of the Combat Turn. Difficulties are thresholds before the terrain (SR5 p. 199-204). */
 function RoadFields({ road, onChange }: { road: Road; onChange: (patch: Partial<Road>) => void }) {
   const steps = [...VEHICLE_THRESHOLDS.map((x) => x.value), 5, 6].map((n) => ({ value: String(n), label: difficulty(n) }));
-  const levels = (k: 'light' | 'visibility') => ENV_LEVEL_LABELS[k].map((l, i) => ({ value: String(i), label: t(l) }));
+  const levels = (k: 'light' | 'visibility' | 'wind') => ENV_LEVEL_LABELS[k].map((l, i) => ({ value: String(i), label: t(l) }));
   return <div className="chase-road">
     <label><span>{t('Environment')}</span><Select value={road.environment} onChange={(e) => onChange({ environment: e as ChaseEnvironment })} options={(['speed', 'handling'] as ChaseEnvironment[]).map((e) => ({ value: e, label: t(ENV_LABEL[e]) }))} /></label>
     <label title={t(TERRAINS.find((x) => x.value === road.terrain)?.hint || '')}><span>{t('Terrain')}</span><Select value={String(road.terrain)} onChange={(x) => onChange({ terrain: Number(x) })} options={TERRAINS.map((x) => ({ value: String(x.value), label: `${t(x.label)} +${x.value}` }))} /></label>
@@ -39,6 +41,7 @@ function RoadFields({ road, onChange }: { road: Road; onChange: (patch: Partial<
     <label title={t('Threshold of the quarry\'s stunts')}><span>{t('Stunt difficulty')}</span><Select value={String(road.stunt ?? DEFAULT_STUNT)} onChange={(x) => onChange({ stunt: Number(x) })} options={steps} /></label>
     <label><span>{t('Light')}</span><Select value={String(road.light || 0)} onChange={(x) => onChange({ light: Number(x) })} options={levels('light')} /></label>
     <label><span>{t('Visibility')}</span><Select value={String(road.visibility || 0)} onChange={(x) => onChange({ visibility: Number(x) })} options={levels('visibility')} /></label>
+    <label title={t('Ranged attacks only')}><span>{t('Wind')}</span><Select value={String(road.wind || 0)} onChange={(x) => onChange({ wind: Number(x) })} options={levels('wind')} /></label>
   </div>;
 }
 
@@ -83,7 +86,7 @@ export default function ChasePanel({ game }: { game: GameView }) {
     </div>
     {gm && <RoadFields road={c} onChange={(patch) => act('chase/update', patch)} />}
     {gm && turns && <div className="faint small">{t('The turns follow the initiative tracker.')}</div>}
-    {!gm && <div className="faint small">{t('Driving difficulty')}: {difficulty(chaseThreshold(c, 'catchUp'))} · {t('Stunt difficulty')}: {difficulty(chaseThreshold(c, 'stunt'))}{c.light ? ` · ${t(ENV_LEVEL_LABELS.light[c.light])}` : ''}{c.visibility ? ` · ${t(ENV_LEVEL_LABELS.visibility[c.visibility])}` : ''}</div>}
+    {!gm && <div className="faint small">{t('Driving difficulty')}: {difficulty(chaseThreshold(c, 'catchUp'))} · {t('Stunt difficulty')}: {difficulty(chaseThreshold(c, 'stunt'))}{c.light ? ` · ${t(ENV_LEVEL_LABELS.light[c.light])}` : ''}{c.visibility ? ` · ${t(ENV_LEVEL_LABELS.visibility[c.visibility])}` : ''}{c.wind ? ` · ${t(ENV_LEVEL_LABELS.wind[c.wind])}` : ''}</div>}
     <div className="faint small">{c.environment === 'speed' ? t('Speed environment: tests limited by Speed.') : t('Handling environment: tests limited by Handling.')}</div>
     {gm && idle.length > 0 && <div className="row wrap gap-s chase-idle">
       <span className="grow small">{t('Not driven yet this turn: {list}. Out of control at the end of the turn.', { list: idle.map((x) => x.name).join(', ') })}</span>
@@ -116,6 +119,7 @@ function ChaseRow({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
   const mine = canDrive(game, cv);
   const inside = v ? interiorMap(game, v) : null;
   const aboard = aboardList(game, inside);
+  const targeted = useUI().targetTokenId === chaseTargetId(cv);
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<ChaseActionId>(cv.role === 'quarry' ? 'breakAway' : 'catchUp');
   const others = c.vehicles.filter((x) => x.id !== cv.id && x.role !== cv.role && !x.crashed);
@@ -140,6 +144,7 @@ function ChaseRow({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
       {v && vehicleDestroyed(v) ? <span className="badge badge-red">{t('destroyed')}</span> : null}
       {v && !isDrone(v) && (gm || mine || inside) && <Button small variant="ghost" onClick={() => openInterior(cv.actorId, cv.vehicleId)}
         title={aboard.length ? `${t('Aboard')}: ${aboard.map((a) => a.actor?.name || a.token.name).join(', ')}` : t('Interior')}>🚘{aboard.length ? ` ${aboard.length}` : ''}</Button>}
+      {(gm || !mine) && !cv.lost && <Button small variant={targeted ? 'accent' : 'ghost'} onClick={() => setTarget(chaseTargetId(cv))} title={targeted ? t('Stop targeting') : t('Target it: your next attack aims at this vehicle or someone aboard')}>🎯</Button>}
       {(mine || gm) && !cv.crashed && <Button small variant={open ? 'accent' : 'ghost'} onClick={() => setOpen(!open)}>{t('chase::Act')}</Button>}
     </div>
     {cv.role === 'pursuer' && <div className="chase-ranges">
@@ -159,6 +164,9 @@ function ChaseRow({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
       <Toggle value={!!cv.uncontrolled} onChange={(on) => act('chase/set', { id: cv.id, patch: { uncontrolled: on } })} label={t('out of control')} />
       <Toggle value={!!cv.crashed} onChange={(on) => act('chase/set', { id: cv.id, patch: { crashed: on } })} label={t('crashed')} />
       {cv.role === 'pursuer' && <Toggle value={!!cv.lost} onChange={(on) => act('chase/set', { id: cv.id, patch: { lost: on } })} label={t('lost')} />}
+      {cv.role === 'pursuer' && !cv.lost && <label className="row gap-s" title={t('Exact distance to the quarry, for the range of attacks. Until you set it: the middle of the Chase Range.')}>
+        <span>{t('Distance (m)')}</span><NumberInput small value={cv.meters ?? middleOfRange(c.environment, cv.range || 'medium')} min={0} max={2000} onChange={(n) => act('chase/set', { id: cv.id, patch: { meters: n } })} />
+      </label>}
       <Toggle value={!!cv.hidden} onChange={(on) => act('chase/set', { id: cv.id, patch: { hidden: on } })} label={t('hidden')} />
       <Button small variant="ghost" onClick={() => act('vehicle/crash', { actorId: cv.actorId, vehicleId: cv.vehicleId })}>{t('Crash')}</Button>
       <Button small variant="ghost" onClick={() => act('chase/remove', { id: cv.id })}>{t('Remove')}</Button>
@@ -176,7 +184,7 @@ function ChaseRow({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
 
 /** GM: who is in the chase, as quarry or pursuer, at which range. */
 function ChaseSetup({ game, onClose }: { game: GameView; onClose: () => void }) {
-  const [road, setRoad] = useState<Road>({ environment: 'speed', terrain: 0, maneuver: DEFAULT_MANEUVER, stunt: DEFAULT_STUNT, light: 0, visibility: 0 });
+  const [road, setRoad] = useState<Road>({ environment: 'speed', terrain: 0, maneuver: DEFAULT_MANEUVER, stunt: DEFAULT_STUNT, light: 0, visibility: 0, wind: 0 });
   const [roles, setRoles] = useState<Record<string, string>>({});
   const list: Array<{ key: string; owner: Actor; v: Vehicle }> = [];
   for (const a of Object.values(game.actors || {})) {

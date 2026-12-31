@@ -1239,5 +1239,11 @@
   "{vehicle} is out of control: a Vehicle Test regains it": "{vehicle} est hors de contrôle : un test de véhicule le reprend",
   "light and visibility": "lumière et visibilité",
   "light": "lumière",
-  "visibility": "visibilité"
+  "visibility": "visibilité",
+  "Ranged attacks only": "Attaques à distance seulement",
+  "Wind": "Vent",
+  "Distance (m)": "Distance (m)",
+  "Target it: your next attack aims at this vehicle or someone aboard": "Cibler : ta prochaine attaque vise ce véhicule ou quelqu’un à bord",
+  "Exact distance to the quarry, for the range of attacks. Until you set it: the middle of the Chase Range.": "Distance exacte jusqu’à la proie, pour la portée des attaques. Tant qu’elle n’est pas fixée : le milieu de la portée de poursuite.",
+  "{vehicle}: nobody at the wheel": "{vehicle} : personne au volant"
 }
