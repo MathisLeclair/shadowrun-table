@@ -919,5 +919,9 @@
   "{host} already has {item} (one per limb).": "{host} a déjà {item} (un par membre).",
   "{name} only goes into an implant: pick it in « Installed in ».": "{name} ne s’installe que dans un implant : choisissez-le dans « Installé dans ».",
   "{name}: rating {rating} above the natural maximum ({max}).": "{name} : indice {rating} au-dessus du maximum naturel ({max}).",
-  "{item} is already included in {host}.": "{item} est déjà inclus dans {host}."
+  "{item} is already included in {host}.": "{item} est déjà inclus dans {host}.",
+  "GM exception": "Exception du MJ",
+  "Allow this item above the creation limits (availability, grade)": "Autoriser cet objet au-delà des limites de création (disponibilité, grade)",
+  "{name}: availability {avail}, GM exception.": "{name} : disponibilité {avail}, exception du MJ.",
+  "{name}: grade {grade}, GM exception.": "{name} : grade {grade}, exception du MJ."
 }

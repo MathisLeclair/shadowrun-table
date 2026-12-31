@@ -3971,6 +3971,8 @@ export interface DraftData {
     /** Weapon accessory / armor mod: the draft row it is installed on. */
     target?: string;
     mount?: string;
+    /** GM exception: availability above 12 and beta / delta grade allowed for this row (only the GM sets it: chargen/saveDraft). */
+    gmAllowed?: boolean;
   }>;
   /** Martial art style bought at creation (Run & Gun p. 128: one style), with its technique catalog ids. */
   martialArt: { catalogId: string; techniques: string[] } | null;

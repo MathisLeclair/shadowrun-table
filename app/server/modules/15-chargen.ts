@@ -275,8 +275,10 @@ const mod: ServerModule = {
         if (size > MAX_DATA_BYTES) ctx.fail('Draft too large');
         const clean = normalizeDraft(data) as DraftData;
         let d: ChargenDraft;
+        let prevGear: DraftData['gear'] = [];
         if (draftId) {
           d = getDraft(ctx, draftId);
+          prevGear = d.data?.gear || [];
           if (d.status === 'pending' && !ctx.isGM) ctx.fail('This character is awaiting GM approval: withdraw the request to edit it');
           if (d.status === 'approved') ctx.fail('This character has already been approved');
           if (d.status === 'rejected') d.status = 'draft';
@@ -291,6 +293,14 @@ const mod: ServerModule = {
           }
           d = { id: ctx.uid('cg'), userId: ctx.user.id, userName: userName(ctx.state, ctx.user.id), status: 'draft', data: clean, gmNote: '', ts: ctx.now, createdTs: ctx.now };
           c.drafts.push(d);
+        }
+        // GM exceptions (availability, grade) are the GM's: a player keeps one only on the unchanged row it was given to.
+        if (!ctx.isGM) {
+          for (const r of clean.gear) {
+            if (!r.gmAllowed) continue;
+            const p = prevGear.find((x) => x.id === r.id);
+            if (!p?.gmAllowed || p.ref !== r.ref || (p.rating ?? null) !== (r.rating ?? null) || (p.grade ?? null) !== (r.grade ?? null)) delete r.gmAllowed;
+          }
         }
         d.data = clean;
         d.ts = ctx.now;
