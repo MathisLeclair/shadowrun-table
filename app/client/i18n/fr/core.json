@@ -343,5 +343,13 @@
   "Spells, powers & qualities": "Sorts, pouvoirs et traits",
   "Log & chat": "Journal et discussion",
   "No book reference for this entry": "Pas de référence de livre pour cette entrée",
-  "Open the book": "Ouvrir le livre"
+  "Open the book": "Ouvrir le livre",
+  "Optional rules": "Règles optionnelles",
+  "Rules a book offers as optional. Everyone at the table plays with the same choice.": "Des règles qu'un livre propose en option. Toute la table joue avec le même choix.",
+  "Rules:": "Règles :",
+  "in use": "en service",
+  "Optional rule off: {rule}": "Règle optionnelle désactivée : {rule}",
+  "Optional rule on: {rule} ({source} p. {page})": "Règle optionnelle activée : {rule} ({source} p. {page})",
+  "Advanced driving in chases": "Conduite avancée en poursuite",
+  "Vehicle chases use Rigger 5.0: current Speed, Close range, thresholds by terrain and Speed, about 25 maneuvers and stunts. A chase keeps the rules it started with.": "Les poursuites suivent Rigger 5.0 : Vitesse actuelle, portée Rapprochée, seuils selon le terrain et la Vitesse, environ 25 manœuvres et des cascades. Une poursuite garde les règles avec lesquelles elle a commencé."
 }

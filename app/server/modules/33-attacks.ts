@@ -26,7 +26,9 @@ import { recordAction, actionHooks } from '../lib/combat-actions.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } from '../lib/vehicles.ts';
 import { aboardOf, occupantsOf, vehicleMoving } from '../lib/interiors.ts';
 import { chaseTargetFor, chaseVehicleOf, chaseVehicleOfToken, rideOf, targetKey } from '../lib/chase-targets.ts';
-import { CHASE_TARGET, chaseField, rideInChase } from '../../shared/chase.ts';
+import { CHASE_TARGET, chaseField, rangeBetween, rideInChase } from '../../shared/chase.ts';
+import { attackLines, isR5, meleeSpeed, sizeModifier } from '../../shared/chase-r5.ts';
+import { skillRating } from '../../shared/advancement.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
 import type { PlanLine } from '../../shared/vehicles.ts';
 import { handOnlyMount, vehicleStrength } from '../../shared/mounts.ts';
@@ -959,9 +961,10 @@ function doVehicleDefend(ctx: ActionContext, atk: Attack, { options = [], modifi
       logExtra: { attackId: atk.id, defense: true, actorId: owner.id, vehicle: vehicleInfo },
     });
   }
-  atk.defenseHits = roll.hits;
+  // A stunt of this turn: hits to avoid the attack (Rigger 5.0 p. 180).
+  atk.defenseHits = roll.hits + (chaseVehicleOf(ctx.state, owner.id, vehicle.id)?.turn?.dodge || 0);
   atk.defenseLogId = roll.logId;
-  atk.net = atk.hits - roll.hits;
+  atk.net = atk.hits - atk.defenseHits;
   if (atk.net <= 0) {
     atk.status = 'missed';
     atk.resolvedTs = ctx.now;
@@ -997,6 +1000,7 @@ function doVehicleSoak(ctx: ActionContext, atk: Attack, { modifier = 0 }: Resolv
   if (!mayControl(ctx, owner, vehicle)) ctx.fail('Only the target\'s player (or the GM) can resist the damage');
   const st = vehicleStats(vehicle);
   const armor = Math.max(0, st.armor + (atk.ap || 0));
+  const stunt = chaseVehicleOf(ctx.state, owner.id, vehicle.id)?.turn?.soak || 0; // Rigger 5.0 p. 180
   const dv = atk.modifiedDv ?? atk.dv ?? 0;
   const done = (boxes: number, hits: number, logId?: string) => {
     atk.soakHits = hits;
@@ -1014,6 +1018,7 @@ function doVehicleSoak(ctx: ActionContext, atk: Attack, { modifier = 0 }: Resolv
     return null;
   }
   const roll = performRoll(ctx, { label: tk('Vehicle damage resistance'), modifier: int(modifier, -30, 30), limit: null }, {
+    ...(stunt ? { bonus: [{ label: tk('Stunt'), value: stunt }] } : {}),
     basePool: { pool: st.body + armor, parts: [`Body ${st.body}`, `armor ${st.armor}`, ...(atk.ap ? [`AP ${atk.ap > 0 ? '+' : '−'}${Math.abs(atk.ap)}`] : [])] },
     author: vehicle.name, logExtra: { attackId: atk.id, soak: true, actorId: owner.id, vehicle: { vehicleId: vehicle.id, name: vehicle.name, test: 'soak' } },
   });
@@ -1559,6 +1564,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     map = road.map;
     targetId = road.to.id;
   }
+  if (road && ride && weapon?.kind === 'melee' && !ctx.isGM && isR5(ctx.state.chase) && rangeBetween(ride, chased!) !== 'close') ctx.fail('Melee from a vehicle: Close range only');
   const mapId = road ? null : map?.id || null; // of the records: the road is no map of the table
   let targetToken: Token | null = null;
   let target: Actor | null = null;
@@ -1710,6 +1716,12 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   if ((action?.move === 'throw' || action?.move === 'sacrifice-throw') && yieldingForceThrow(actor)) bonus.push({ label: 'Yielding Force (Throw)', value: 1 });
   const opponents = multi ? multipleOpponentBonus(actor, multi.of) : 0;
   if (opponents) bonus.push({ label: 'Multiple Opponent Combat', value: opponents });
+  // Rigger 5.0 chase: size and Speed of the vehicle aimed at, dice of this turn's maneuvers (p. 176-181).
+  if (weapon && ctx.state.chase?.active) {
+    bonus.push(...attackLines(ctx.state.chase, {
+      ride, target: targetVehicle ? chased : null, size: targetVehicle ? sizeModifier(targetVehicle) : 0, mounted: !!gun, multi: !!multi, ranged: weapon.kind === 'ranged', actorId: actor.id, skill: skillRating(actor, weapon.skill),
+    }));
+  }
   if (counter) bonus.push({ label: tk('Failed disarm'), value: counter.value });
   if (grip) bonus.push({ label: tk('Broken Grip'), value: -(grip.count || 1) });
   // Escape from an entanglement: Escape Artist + AGI (Complex); from a pin: BOD + STR (Simple) — Run & Gun p. 111-112.
@@ -1731,6 +1743,12 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   }
   const source = profile || weapon;
   const dmg: { dv: number | null; type: DamageType } = source ? weaponDamage(actor, source) : { dv: null, type: 'P' };
+  // Rigger 5.0 p. 179: a melee attack from a moving vehicle takes its Speed; a weapon mounted on it has half its Body for Strength.
+  const swing = weapon?.kind === 'melee' && action?.kind !== 'test' && chased ? meleeSpeed(ctx.state.chase, ride) : 0;
+  if (swing && dmg.dv !== null) {
+    dmg.dv += swing;
+    if (gun && /str|for/i.test(String(weapon?.damage || ''))) dmg.dv += Math.ceil(vehicleStats(gun.vehicle).body / 2) - attr(actor, 'STR');
+  }
   const atkId = ctx.uid('atk');
   if (action?.kind === 'test') {
     // Own pool, no weapon (Clinch, Kip-Up, Reading the Defense: weapon skill + INT).
@@ -1942,6 +1960,10 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }),
     ...((target.type === 'npc' && target.hidden) || chased?.hidden ? { gmOnly: true } : {}),
   }, MAX_ATTACKS);
+  // Speed at or over the attacker's Strength: a Strength test, or the weapon is gone after the impact (Rigger 5.0 p. 179).
+  if (swing && !gun && weapon && roll.hits > 0 && weapon.skill !== 'unarmed_combat' && swing >= attr(actor, 'STR')) {
+    ctx.state.chase!.pending.push({ id: ctx.uid('chp'), chaseVehicleId: ride!.id, personId: actor.id, weaponId: weapon.id, threshold: swing, onFail: 'drop', reason: { t: tk('{name}: Strength to keep {weapon}'), params: { name: actor.name, weapon: biName(weapon) } } });
+  }
   // The openings this attack used (Run & Gun p. 111-112).
   if (feintOn || counter) s.openings = (s.openings || []).filter((o) => o !== feintOn && o !== counter);
   if (atk.status === 'missed') {

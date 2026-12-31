@@ -9,6 +9,8 @@ const tk = (s: string): string => s;
 
 /** Ids of the known house rules. */
 export const HR_INTERNAL_MAGAZINE_FULL = 'internalMagazineFull';
+/** Optional rules of a book use the same switches (`kind: 'optional'`). */
+export const OR_ADVANCED_DRIVING = 'advancedDriving';
 
 /** Every known house rule, in the order the settings panel lists them. Default = off = the rule as written. */
 export const HOUSE_RULES: readonly HouseRuleDef[] = [
@@ -19,6 +21,15 @@ export const HOUSE_RULES: readonly HouseRuleDef[] = [
     default: false,
     source: 'SR5',
     page: 163,
+  },
+  {
+    id: OR_ADVANCED_DRIVING,
+    kind: 'optional',
+    label: tk('Advanced driving in chases'),
+    description: tk('Vehicle chases use Rigger 5.0: current Speed, Close range, thresholds by terrain and Speed, about 25 maneuvers and stunts. A chase keeps the rules it started with.'),
+    default: false,
+    source: 'R5',
+    page: 173,
   },
 ];
 

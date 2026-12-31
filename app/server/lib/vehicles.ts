@@ -114,6 +114,12 @@ export function vehiclesDrivenBy(state: TableState, actorId: ActorId): Array<{ o
 
 /** The vehicle as it acts: its swarm merged into one drone when it is in one (Rigger 5.0 p. 31). */
 export function effectiveVehicle(state: TableState, owner: Actor, v: Vehicle): Vehicle {
+  // Handling won or lost this turn by the maneuvers of a Rigger 5.0 chase.
+  const handling = state.chase?.active ? state.chase.vehicles.find((x) => x.actorId === owner.id && x.vehicleId === v.id)?.turn?.handling : 0;
+  if (handling) return { ...effectiveSwarm(state, owner, v), chaseHandling: handling } as Vehicle;
+  return effectiveSwarm(state, owner, v);
+}
+function effectiveSwarm(state: TableState, owner: Actor, v: Vehicle): Vehicle {
   if (!v.swarm) return v;
   const driver = driverOf(state, owner, v);
   return swarmVehicle(owner.vehicles, v, Math.max(rccRating(owner), rccRating(driver))) as Vehicle;

@@ -32,7 +32,7 @@ const mod: ServerModule = {
         if (value === def.default) delete rules[def.id];
         else rules[def.id] = value;
         if (was !== value) {
-          const key = value === def.default ? tk('House rule off: {rule} (back to {source} p. {page})') : tk('House rule on: {rule}');
+          const key = def.kind === 'optional' ? (value === def.default ? tk('Optional rule off: {rule}') : tk('Optional rule on: {rule} ({source} p. {page})')) : value === def.default ? tk('House rule off: {rule} (back to {source} p. {page})') : tk('House rule on: {rule}');
           ctx.log({ kind: 'system', userId: ctx.user.id, author: 'MJ', i18n: { key, params: { rule: { t: def.label }, source: def.source, page: def.page } } });
         }
         return { id: def.id, value };

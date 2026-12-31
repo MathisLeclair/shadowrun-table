@@ -1,11 +1,12 @@
 // The chase, in the Map tab while it runs (map/MapView.tsx): the road, the actions of the vehicle you are in (GM: of any
 // vehicle), its inside, the tests owed and what just happened. SR5 p. 203-205. Server: 34-vehicles (chase/*).
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Button, Modal, NumberInput, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { isNarrow, useUI } from '../../lib/ui-store.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
 import { CHASE_RANGE_LABELS, CONTROL_LABELS, controlOf, isDrone, vehicleDestroyed, vehicleDisabled, vehicleStats } from '/shared/vehicles.ts';
-import { chaseTargetId, chaseThreshold, hitOdds, middleOfRange, rangesLeft } from '/shared/chase.ts';
+import { isR5 } from '/shared/chase-r5.ts';
+import { chaseTargetId, chaseThreshold, middleOfRange, rangesLeft } from '/shared/chase.ts';
 import { BookRef } from '../books/BookRef.tsx';
 import { itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
@@ -17,8 +18,10 @@ import { setTarget } from '../combat/attack-common.ts';
 import ChaseSetup from './ChaseSetup.tsx';
 import { RoadStrip } from './RoadStrip.tsx';
 import { RoadPlan, RoadsAhead } from './Roads.tsx';
-import { useDriveTest, type DriveTest } from './drive.ts';
-import { RoadFields, act, canDrive, needsDriving, onAutopilot, rideOf, roadName, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
+import { useDriveTest } from './drive.ts';
+import { Card, Odds } from './ActionCard.tsx';
+import { R5Actions, R5Approvals, R5Flags, R5People, R5Speed, R5Turn } from './R5Actions.tsx';
+import { RoadFields, act, STUCK_LABEL, canDrive, needsDriving, onAutopilot, rideOf, roadName, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
 import type { Actor, ChaseState, ChaseVehicle, GameView, Vehicle, Weapon } from '../../../shared/types.ts';
 import type { RollPreset } from '../sheet/types.ts';
 import './chase.css';
@@ -43,18 +46,19 @@ export default function ChaseView({ game }: { game: GameView }) {
   return (
     <div className="chase-view">
       {gm ? <><RoadPlan game={game} />
-        <details open={!isNarrow()}><summary className="chase-fold">{t('Settings of this turn\'s road')}</summary><RoadFields road={c} onChange={(patch) => act('chase/update', patch)} /></details></>
-        : <><div className="chase-roadline">{c.road && <><b>{roadName(c.road)}</b> — </>}{roadText(c)}</div><RoadsAhead game={game} /></>}
-      <RoadStrip game={game} selectedId={cv?.id} targetId={targetId} onPick={pick} moving={gm && cv?.role === 'pursuer' ? cv : null} onMove={(range) => cv && act('chase/set', { id: cv.id, patch: { range, lost: false } })} />
+        <details open={!isNarrow()}><summary className="chase-fold">{t('Settings of this turn\'s road')}</summary><RoadFields road={c} r5={isR5(c)} onChange={(patch) => act('chase/update', patch)} /></details></>
+        : <><div className="chase-roadline">{c.road && <><b>{roadName(c.road)}</b> — </>}{roadText(c, isR5(c))}</div><RoadsAhead game={game} /></>}
+      <RoadStrip game={game} selectedId={cv?.id} targetId={targetId} onPick={pick} moving={gm && cv?.role === 'pursuer' ? cv : null} onMove={(range, front) => cv && act('chase/set', { id: cv.id, patch: { range, lost: false, ...(isR5(c) ? { front: !!front } : {}) } })} />
       {gm && over(c) && <div className="chase-idle"><span className="grow">{over(c) === 'free' ? t('No pursuer is left.') : t('The quarry is stopped.')}</span><EndChase game={game} /></div>}
       {gm && idle.length > 0 && <div className="chase-idle">
         <span className="grow">{t('Not driven yet this turn: {list}. Out of control at the end of the turn.', { list: idle.map((x) => x.name).join(', ') })}</span>
         {idleNpcs.length > 0 && <Button small onClick={() => act('chase/drive', { ids: idleNpcs.map((x) => x.id) })} title={t('Control vehicle (Complex Action, no test) for every NPC driver')}>{t('NPCs drive')}</Button>}
       </div>}
+      <R5Approvals game={game} />
       {owed.length > 0 && <div className="chase-pending">
         {owed.map(({ p, cv: x }) => <div className="row wrap gap-s" key={p.id}>
-          <span className="grow"><b>{x!.name}</b>: {t('Vehicle Test ({n})', { n: p.threshold + (p.terrain || 0) })} — {t(p.reason.t, p.reason.params)} · <span className="muted">{p.onFail === 'crash' ? t('failure: crash') : p.onFail === 'fallBack' ? t('failure: falls back') : t('failure: out of control')}</span></span>
-          {canDrive(game, x!) && <Button small variant="primary" onClick={() => act('chase/resolve', { pendingId: p.id })}>🎲 {t('Roll')}</Button>}
+          <span className="grow"><b>{x!.name}</b>: {p.personId ? t('Strength Test ({n})', { n: p.threshold }) : t('Vehicle Test ({n})', { n: p.threshold + (p.terrain || 0) })} — {t(p.reason.t, p.reason.params)} · <span className="muted">{p.onFail === 'crash' || p.onFail === 'land' ? t('failure: crash') : p.onFail === 'fall' ? t('failure: falls on the road') : p.onFail === 'drop' ? t('failure: weapon lost') : p.onFail === 'stall' ? t('failure: less Handling') : p.onFail === 'fallBack' ? t('failure: falls back') : p.onFail === 'lost' ? t('failure: it escapes') : p.onFail === 'gloved' ? t('failure: 2 ranges lost') : t('failure: out of control')}</span></span>
+          {(p.personId ? gm || mine.includes(p.personId) : canDrive(game, x!)) && <Button small variant="primary" onClick={() => act('chase/resolve', { pendingId: p.id })}>🎲 {t('Roll')}</Button>}
           {gm && <Button small variant="ghost" onClick={() => act('chase/dismiss', { pendingId: p.id })} title={t('Dismiss')}>✕</Button>}
         </div>)}
       </div>}
@@ -116,8 +120,9 @@ function VehiclePanel({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
         <Button small variant="ghost" onClick={() => act('chase/set', { id: cv.id, patch: { glitch: false } })}>{t('No crash')}</Button>
       </>}
     </div>}
-    {cv.uncontrolled && <div className="chase-warn">{t('−2 to every action aboard until a Vehicle Test regains control.')}</div>}
-    {drives && owner && v && <DriverActions game={game} cv={cv} owner={owner} v={v} />}
+    {cv.uncontrolled && <div className="chase-warn">{isR5(game.chase) ? t('−2 to every action aboard until its driver controls it again (Control vehicle).') : t('−2 to every action aboard until a Vehicle Test regains control.')}</div>}
+    {drives && owner && v && (isR5(game.chase) ? <R5Actions game={game} cv={cv} owner={owner} v={v} /> : <DriverActions game={game} cv={cv} owner={owner} v={v} />)}
+    {isR5(game.chase) && <R5People game={game} cv={cv} />}
     <Weapons game={game} cv={cv} owner={owner} v={v} />
     {game.me.role === 'gm' && <GmFlags game={game} cv={cv} />}
   </>;
@@ -133,27 +138,14 @@ function PanelHead({ game, cv, v }: { game: GameView; cv: ChaseVehicle; v: Vehic
     <div className="chase-panel-head">
       <h3>{cv.name}</h3>
       <span className="muted">{v ? [driver?.name || owner?.name, t(CONTROL_LABELS[controlOf(v)])].filter(Boolean).join(' · ') : owner?.name}</span>
-      {cv.role === 'quarry' ? <span className="badge badge-amber">{t('quarry')}</span> : <span className="badge">{t(CHASE_RANGE_LABELS[cv.range || 'medium'])}</span>}
-      {needsDriving(game, cv) && <span className="badge badge-amber" title={t('A Complex Action driving each Combat Turn, or it goes out of control (SR5 p. 202)')}>{t('needs driving')}</span>}
-      {badge(cv.uncontrolled, tk('out of control'), 'badge-red')}{badge(cv.crashed, tk('crashed'), 'badge-red')}{badge(cv.wrecked, tk('destroyed'), 'badge-red')}{badge(cv.lost, tk('lost'), 'badge-dim')}{badge(cv.hidden, tk('hidden'), 'badge-dim')}
-      <BookRef source="SR5" page={203} />
+      {cv.role === 'quarry' ? <span className="badge badge-amber">{t('quarry')}</span> : <span className="badge">{t(CHASE_RANGE_LABELS[cv.range || 'medium'])}{cv.front ? ` · ${t('in front')}` : ''}</span>}
+      <R5Speed game={game} cv={cv} v={v} />
+      {needsDriving(game, cv) && <span className="badge badge-amber" title={isR5(game.chase) ? t('The Control Vehicle action each Combat Turn, or it goes out of control (Rigger 5.0 p. 174)') : t('A Complex Action driving each Combat Turn, or it goes out of control (SR5 p. 202)')}>{t('needs driving')}</span>}
+      {badge(cv.uncontrolled, tk('out of control'), 'badge-red')}{badge(cv.crashed, tk('crashed'), 'badge-red')}{badge(cv.wrecked, tk('destroyed'), 'badge-red')}{badge(cv.lost, tk('lost'), 'badge-dim')}{badge(cv.stuck, cv.stuck ? STUCK_LABEL[cv.stuck.how] : '', 'badge-red')}{badge(cv.leftBy, tk('nobody at the wheel'), 'badge-red')}<R5Turn cv={cv} />{badge(cv.opposite, tk('going the other way'), 'badge-dim')}{badge(cv.gloved, tk('−2 to move'), 'badge-dim')}{badge(cv.hidden, tk('hidden'), 'badge-dim')}
+      {isR5(game.chase) ? <BookRef source="R5" page={173} /> : <BookRef source="SR5" page={203} />}
       {gm && !cv.lost && <Button small variant={targeted ? 'accent' : 'ghost'} onClick={() => setTarget(chaseTargetId(cv))} title={targeted ? t('Stop targeting') : t('Target it: your next attack aims at this vehicle or someone aboard')}>🎯</Button>}
     </div>
   );
-}
-
-/** One action: what it does, the chance of making it, or why it is off. */
-function Card({ title, right, text, off, hint, onClick }: { title: ReactNode; right?: ReactNode; text: string; off?: string | null; hint?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className={'chase-card' + (hint ? ' hint' : '')} disabled={!!off} onClick={onClick}>
-      <span className="chase-card-head"><b>{title}</b>{off ? null : right}</span>
-      <small>{off || text}</small>
-    </button>
-  );
-}
-function Odds({ test, more = 0 }: { test: DriveTest; more?: number }) {
-  const p = Math.round(100 * hitOdds(test.pool, test.need + more, test.limit));
-  return <span className={'chase-odds ' + (p < 40 ? 'low' : p < 70 ? 'mid' : 'high')} title={t('{pool} dice, limit {limit}, {n} hits needed', { pool: test.pool, limit: test.limit ?? '—', n: test.need + more })}>{p} %</span>;
 }
 
 function DriverActions({ game, cv, owner, v }: { game: GameView; cv: ChaseVehicle; owner: Actor; v: Vehicle }) {
@@ -243,8 +235,9 @@ function GmFlags({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
       <Toggle value={!!cv.crashed} onChange={(crashed) => set({ crashed })} label={t('crashed')} />
       {cv.role === 'pursuer' && <Toggle value={!!cv.lost} onChange={(lost) => set({ lost })} label={t('lost')} />}
       {cv.role === 'pursuer' && !cv.lost && <label className="row gap-s" title={t('Exact distance to the quarry, for the range of attacks. Until you set it: the middle of the Chase Range.')}>
-        <span>{t('Distance (m)')}</span><NumberInput small value={cv.meters ?? middleOfRange(c.environment, cv.range || 'medium')} min={0} max={2000} onChange={(meters) => set({ meters })} />
+        <span>{t('Distance (m)')}</span><NumberInput small value={cv.meters ?? middleOfRange(c, cv.range || 'medium')} min={0} max={2000} onChange={(meters) => set({ meters })} />
       </label>}
+      {isR5(c) && <R5Flags cv={cv} v={vehicleIn(game, cv)} set={set} />}
       <Button small variant="ghost" onClick={() => act('vehicle/crash', { actorId: cv.actorId, vehicleId: cv.vehicleId })}>{t('Crash')}</Button>
       <Button small variant="ghost" onClick={() => act('chase/remove', { id: cv.id })}>{t('Remove')}</Button>
     </div>
@@ -253,7 +246,7 @@ function GmFlags({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
 
 /** Is there still a chase? 'free': every pursuer lost it or is out; 'stopped': no quarry can go on. */
 function over(c: ChaseState): 'free' | 'stopped' | null {
-  const out = (x: ChaseVehicle) => !!(x.crashed || x.wrecked || x.lost);
+  const out = (x: ChaseVehicle) => !!(x.crashed || x.wrecked || x.lost || x.stuck);
   const of = (role: ChaseVehicle['role']) => c.vehicles.filter((x) => x.role === role);
   if (of('quarry').length && of('quarry').every(out)) return 'stopped';
   return of('pursuer').length && of('pursuer').every(out) ? 'free' : null;

@@ -5,14 +5,25 @@ import { send, type GameProps } from '../../lib/net.ts';
 import { t } from '../../lib/i18n.ts';
 import { HOUSE_RULES, houseRule } from '/shared/house-rules.ts';
 import { BookRef } from '../books/BookRef.tsx';
+import type { HouseRuleDef } from '../../../shared/types.ts';
 import './house-rules.css';
 
 export default function HouseRulesPanel({ game }: GameProps) {
   return (
-    <Panel title={t('House rules')}>
+    <>
+      <RuleList game={game} title={t('Optional rules')} intro={t('Rules a book offers as optional. Everyone at the table plays with the same choice.')} rules={HOUSE_RULES.filter((r) => r.kind === 'optional')} />
+      <RuleList game={game} title={t('House rules')} intro={t('Rule variants for this table. Off = rules as written. Everyone at the table plays with the same choice.')} rules={HOUSE_RULES.filter((r) => r.kind !== 'optional')} />
+    </>
+  );
+}
+
+function RuleList({ game, title, intro, rules }: GameProps & { title: string; intro: string; rules: HouseRuleDef[] }) {
+  return (
+    <Panel title={title}>
       <div className="col gap-s">
-        <p className="muted small">{t('Rule variants for this table. Off = rules as written. Everyone at the table plays with the same choice.')}</p>
-        {HOUSE_RULES.map((r) => {
+        <p className="muted small">{intro}</p>
+        {rules.map((r) => {
+          const optional = r.kind === 'optional';
           const on = houseRule(game.houseRules, r.id) !== r.default;
           return (
             <div className={'houserules-row' + (on ? ' on' : '')} key={r.id}>
@@ -20,9 +31,9 @@ export default function HouseRulesPanel({ game }: GameProps) {
               <div className="houserules-desc small">
                 {t(r.description)}{' '}
                 <span className="houserules-ref">
-                  {t('Overrides:')} <BookRef source={r.source} page={r.page} />
+                  {optional ? t('Rules:') : t('Overrides:')} <BookRef source={r.source} page={r.page} />
                 </span>{' '}
-                {on ? <Badge color="amber">{t('house rule')}</Badge> : <Badge>{t('as written')}</Badge>}
+                {optional ? on && <Badge color="amber">{t('in use')}</Badge> : on ? <Badge color="amber">{t('house rule')}</Badge> : <Badge>{t('as written')}</Badge>}
               </div>
             </div>
           );

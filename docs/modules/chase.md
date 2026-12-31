@@ -65,3 +65,42 @@ inside of a vehicle where somebody else still sits is kept as an ordinary map.
 
 A display shows `ChaseBoard` in its map pane while a chase runs, unless its `chase` setting is off
 ([display.md](display.md)). It turns with the display's `rotation`.
+
+## Rigger 5.0 advanced driving
+
+Optional rules of Rigger 5.0 p. 173-182, per table, off by default: `advancedDriving` ([house-rules.md](house-rules.md)). Read when a chase
+starts and kept in `chase.rules = 'r5'`; without it, everything above applies unchanged. Test: `node tools/test-chase-r5.ts` (port 3299),
+with the examples of the book.
+
+| file | what |
+|---|---|
+| `shared/chase-r5.ts` | pure: action list, thresholds (`r5Check`), range ladder, ram damage, stunt benefits, attack lines |
+| `server/modules/38-chase-r5.ts` | actions `chase/maneuver`, `chase/speed`, `chase/approve`, `chase/aid`, `chase/person` |
+| `client/modules/chase/R5Actions.tsx` | Speed, cards, stunt row, dialogs, people, GM approvals |
+
+- **Speed**: each vehicle has a current Speed, changed up to its Acceleration per turn. Ranges run from Close to Extreme (Spotter for a
+  pursuing aircraft), and a pursuer can be in front of the quarry.
+- **Control**: a maneuver is not the Control Vehicle action. Somebody controls the vehicle every turn as well, or it is out of control
+  (Zen Control: 1 Edge, jumped in).
+- **Terrain**: a player's maneuver that changes it asks the GM first (`chase.approvals`); the player then rolls.
+- **Turn effects** are in `cv.turn` and end with the turn: terrain, Handling, Speed, dice for weapons, soak, dodge.
+- **Stunts** (p. 180): `stunt: { rating, benefit, targetId? }` alone or on another maneuver. The rating is added to the threshold. A failure
+  adds a pending Vehicle Test at −rating dice, or a crash. Never on autopilot.
+- **People** (p. 179), `chase/person`: `bailout`, `board` (Close range; the person then hangs outside, `cv.outside`), `in` (whoever drives,
+  or the GM, opens). Hanging on is a Strength test each turn and against a Break away; the player of that character rolls it.
+- **Nobody at the wheel**: when the driver leaves, `cv.leftBy` blocks driving until somebody takes the driver's seat or the control mode changes.
+- **Attacks** (p. 176-181): size and Speed of the vehicle aimed at, Strafe, Swarm, Driveby; melee from a vehicle at Close range adds the Speed to
+  the damage and may cost the weapon.
+
+### What the book leaves open
+
+| question | here |
+|---|---|
+| Speed at the start of a chase | 2, as in most of its examples; the GM changes it |
+| Bootleg Turn: the text (p. 174) gives Extreme range for 1 net hit, the example (p. 182) is one range closer | the text |
+| threshold of the test after a failed stunt, and of a landing | the road's « Recovery difficulty » + terrain |
+| mode of movement: only rotor and jet for aircraft | drones, VTOL and airships count as rotor |
+| size of a drone the data does not name | from its Body |
+| Swarm: the text counts the drones, the example (p. 180) leaves out the leader | the threshold counts the others only; the dice go to all |
+| Pickup of somebody unwilling, benefits on a Social Test, « something crazy » | shown or logged; the GM applies them |
+| Capsize against something that is not a vessel | the GM only |

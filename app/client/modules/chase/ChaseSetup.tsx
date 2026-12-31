@@ -3,14 +3,13 @@
 import { useState } from 'react';
 import { Button, Modal, SearchBox, Select, Toggle } from '../../lib/ui.tsx';
 import { t } from '../../lib/i18n.ts';
-import { CHASE_RANGES, CHASE_RANGE_LABELS, controlOf } from '/shared/vehicles.ts';
-import { DEFAULT_MANEUVER, DEFAULT_STUNT } from '/shared/chase.ts';
+import { CHASE_RANGE_LABELS, controlOf } from '/shared/vehicles.ts';
 import { itemLabel } from '../sheet/common.tsx';
 import { aboardList, interiorMap } from '../sheet/interior.tsx';
 import { QuickNpcs, quickPayload, type QuickLine } from './QuickNpcs.tsx';
 import { RoadSelect, RoadsDialog } from './Roads.tsx';
-import { STARTER_ROADS } from '/shared/chase.ts';
-import { RoadFields, act, openChase, type Road } from './chase-common.tsx';
+import { DEFAULT_MANEUVER, DEFAULT_STUNT, STARTER_ROADS, chaseRanges } from '/shared/chase.ts';
+import { RoadFields, act, openChase, usesR5, type Road } from './chase-common.tsx';
 import type { Actor, GameView, Vehicle } from '../../../shared/types.ts';
 
 type Row = { key: string; owner: Actor; v: Vehicle; group: 'map' | 'pc' | 'other' };
@@ -23,6 +22,8 @@ export default function ChaseSetup({ game, onClose }: { game: GameView; onClose:
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState('');
   const running = game.chase?.active ? game.chase : null;
+  const r5 = usesR5(game);
+  const ranges = chaseRanges(r5 ? { rules: 'r5' } : {});
   const [fight, setFight] = useState(!running || !!game.combat?.active);
   const [roadId, setRoadId] = useState('');
   const [roads, setRoads] = useState(false);
@@ -87,6 +88,7 @@ export default function ChaseSetup({ game, onClose }: { game: GameView; onClose:
     <Modal title={`🏁 ${running ? t('Vehicles join the chase') : t('New chase')}`} width={760} onClose={onClose}>
       <div className="chase-setup">
         {!running && <>
+          {r5 && <div className="muted small">{t('Rigger 5.0 rules (Settings, « Optional rules »).')}</div>}
           <div className="chase-plan">
             <label><span>{t('Road')}</span><RoadSelect game={game} label={t('Road')} value={roadId} empty={t('— set below —')} onChange={(id) => {
               const r = [...(game.chaseRoads || []), ...STARTER_ROADS].find((x) => x.id === id);
@@ -95,7 +97,7 @@ export default function ChaseSetup({ game, onClose }: { game: GameView; onClose:
             }} /></label>
             <Button small variant="ghost" onClick={() => setRoads(true)}>{t('Prepared roads…')}</Button>
           </div>
-          <RoadFields road={road} onChange={(patch) => setRoad({ ...road, ...patch })} />
+          <RoadFields road={road} r5={r5} onChange={(patch) => setRoad({ ...road, ...patch })} />
         </>}
         {roads && <RoadsDialog game={game} onClose={() => setRoads(false)} />}
         <QuickNpcs game={game} lines={quick} onChange={setQuick} />
@@ -110,7 +112,7 @@ export default function ChaseSetup({ game, onClose }: { game: GameView; onClose:
                 <Toggle value={!!hidden[x.key]} onChange={(on) => setHidden({ ...hidden, [x.key]: on })} label={t('hidden')} title={t('The players do not see it until you show it')} />
                 <Select value={roles[x.key] || ''} onChange={(r) => setRoles({ ...roles, [x.key]: r })} options={[
                   { value: '', label: t('— not in it —') }, { value: 'quarry', label: t('quarry') },
-                  ...CHASE_RANGES.map((r) => ({ value: r, label: t('pursuer · {range}', { range: t(CHASE_RANGE_LABELS[r]) }) })),
+                  ...ranges.map((r) => ({ value: r, label: t('pursuer · {range}', { range: t(CHASE_RANGE_LABELS[r]) }) })),
                 ]} />
               </div>
             ))}

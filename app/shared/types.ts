@@ -4582,7 +4582,10 @@ export interface BooksResponse {
 // =====================================================================================================================
 
 export type ChaseEnvironment = 'speed' | 'handling';
-export type ChaseRange = 'short' | 'medium' | 'long' | 'extreme';
+/** Close and Spotter (aircraft): Rigger 5.0 chases only (p. 174). */
+export type ChaseRange = 'close' | 'short' | 'medium' | 'long' | 'extreme' | 'spotter';
+/** Mode of movement, for the Speed of different vehicles (Rigger 5.0 p. 181). */
+export type SpeedClass = 'water' | 'ground' | 'rotor' | 'jet';
 export type ChaseRole = 'quarry' | 'pursuer';
 /** A vehicle in the chase. Ranges are measured from each pursuer to the quarry. */
 export interface ChaseVehicle {
@@ -4614,6 +4617,71 @@ export interface ChaseVehicle {
   /** Views only: what it looks like on the road without a picture, and whether it is destroyed (an NPC's vehicle is on no sheet a player has). */
   shape?: ChaseShape;
   wrecked?: boolean;
+  pace?: SpeedClass;
+  /** Rigger 5.0 chase (38-chase-r5): current Speed (p. 173). */
+  speed?: number;
+  /** Pursuer in front of the quarry. */
+  front?: boolean;
+  /** Pursuer going the other way: a Bootleg Turn first (p. 174). */
+  opposite?: boolean;
+  /** Terrain for its size, set by the GM (p. 181). */
+  sizeTerrain?: number;
+  /** It could not follow a Like a Glove: −2 on Catch Up / Break Away until the terrain changes (p. 176). */
+  gloved?: boolean;
+  /** Discreet Pursuit: more hits needed to notice it (p. 176). */
+  notice?: number;
+  /** Out of the pursuit without a crash (p. 173): pinned by a PIT until its author stops holding it. */
+  stuck?: { how: ChaseStuck; by?: string; round: number };
+  /** Acceleration lost to a Capsize (p. 179). */
+  accelLoss?: number;
+  /** Hanging on its outside, after a jump from another vehicle (p. 179). */
+  outside?: ActorId[];
+  /** The driver who jumped out: nobody at the wheel until somebody else takes it. */
+  leftBy?: ActorId;
+  /** Target size for an attack (p. 181): views only, a player has no NPC's vehicle. */
+  size?: number;
+  turn?: ChaseTurn;
+}
+/** Why a vehicle is out of the pursuit without a crash (R5 p. 173, 178-179). */
+export type ChaseStuck = 'pinned' | 'swamped' | 'stalled' | 'landed';
+/** What Rigger 5.0 maneuvers change for the rest of the Combat Turn. */
+export interface ChaseTurn {
+  /** Speed gained this turn (at most the Acceleration), and whether it braked (−1 at most). */
+  up?: number;
+  braked?: boolean;
+  /** Terrain, Handling; Speed taken away by others. */
+  terrain?: number;
+  handling?: number;
+  speed?: number;
+  shaken?: boolean;
+  /** Hold It Together Baby. */
+  hold?: boolean;
+  /** Crazy Ivan: hits that make its followers easier to notice. */
+  ivan?: number;
+  /** Driveby: dice of the passengers who fire at several targets. */
+  aid?: { total: number; to: Record<ActorId, number> };
+  /** Dice on Catch Up / Break Away (Drift). */
+  move?: number;
+  /** Strafe: no Catch Up / Break Away this turn. */
+  strafed?: boolean;
+  /** Dice of the mounted weapons (Strafe, Swarm); of every action of the vehicle (a failed Swarm). */
+  gun?: number;
+  dice?: number;
+  /** Stunts (p. 180): dice to resist damage, hits to dodge, dice on one Social Test. */
+  soak?: number;
+  dodge?: number;
+  social?: number;
+}
+/** A player's maneuver that changes the terrain, waiting for the GM (R5 p. 174). */
+export interface ChaseApproval {
+  id: string;
+  chaseVehicleId: string;
+  action: string;
+  /** Like a Glove: the new terrain; as an End Run, and what the GM adds to its threshold (0 or 2). */
+  terrain?: number;
+  endRun?: boolean;
+  extra?: number;
+  ok?: boolean;
 }
 export type ChaseShape = 'bike' | 'car' | 'truck' | 'drone' | 'air' | 'boat';
 /** A Vehicle Test a driver owes (a stunt to follow, a cut-off, a ram, regaining control). */
@@ -4624,7 +4692,15 @@ export interface ChasePending {
   /** Terrain modifier on top of the threshold (absent: none, or already counted in an older save). */
   terrain?: number;
   /** What a failure does. */
-  onFail: 'fallBack' | 'crash' | 'uncontrolled';
+  onFail: 'fallBack' | 'crash' | 'uncontrolled' | 'lost' | 'gloved' | 'land' | 'stall' | 'fall' | 'drop';
+  /** Dice added to or taken from the test; Handling given back (Leaf on the Wind). */
+  dice?: number;
+  handling?: number;
+  /** Test of a person: Strength to hang on ('fall'), or to keep a weapon ('drop'). */
+  personId?: ActorId;
+  weaponId?: string;
+  /** Rigger 5.0: ranges beyond the last one it has to win back (onFail 'lost'). */
+  over?: number;
   reason: I18nMessage;
 }
 /** One line of the chase history (newest first, max 30). */
@@ -4652,6 +4728,9 @@ export type ChaseRoadAhead = ChaseRoad & { shown?: boolean };
 
 export interface ChaseState {
   active: boolean;
+  /** 'r5': Rigger 5.0's Advanced Driving Rules, fixed when the chase starts (absent: the core rules). */
+  rules?: 'r5';
+  approvals?: ChaseApproval[];
   environment: ChaseEnvironment;
   /** Terrain threshold modifier (Terrain Modifiers Table, SR5 p. 201): 0 open, 1 light, 2 restricted, 4 tight. */
   terrain: number;
@@ -4892,6 +4971,8 @@ export interface HouseRuleDef {
   description: string;
   /** Default value: off = the rule as written. */
   default: HouseRuleValue;
+  /** 'optional': a rule a book offers as optional (absent: a house rule). */
+  kind?: 'optional';
   /** The book rule it overrides (book code as in the catalogue: 'SR5', 'SL', 'RG'…, and page). */
   source: string;
   page: number;

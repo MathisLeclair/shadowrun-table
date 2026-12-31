@@ -9,7 +9,7 @@ import type { ActorLike, Autosoft, AutosoftKind, ChaseEnvironment, ChaseRange, V
 /** Marks a dictionary key for the i18n checker (rendered with t() by the client). */
 const tk = (s: string): string => s;
 /** A vehicle as stored, or a partial one (sheet editor previews). */
-type VehicleLike = (Partial<Vehicle> & { swarmBonus?: number }) | null | undefined;
+type VehicleLike = (Partial<Vehicle> & { swarmBonus?: number; chaseHandling?: number }) | null | undefined;
 /** One line of a pool / limit / threshold breakdown: a dictionary key + value. */
 export interface PlanLine {
   label: string;
@@ -47,7 +47,7 @@ export function vehicleSkillId(v: VehicleLike): string {
   if (v?.skill && (VEHICLE_SKILLS as readonly string[]).includes(v.skill)) return v.skill;
   const s = `${v?.categoryEn || ''} ${v?.categoryFr || ''} ${v?.name || ''} ${v?.nameEn || ''} ${v?.notes || ''}`.toLowerCase();
   if (/aerospace|suborbital|semiballistic/.test(s)) return 'pilot_aerospace';
-  if (/type\s*:\s*air|aircraft|rotor|vtol|vstol|ltav|wing|copter|plane|blimp|zeppelin|dirigible|skimmer|fly|\bair\b|a[ée]rien|avion|h[ée]lico/.test(s)) return 'pilot_aircraft';
+  if (/type\s*:\s*air|aircraft|roto[r-]|vtol|vstol|ltav|wing|copter|plane|blimp|zeppelin|dirigible|skimmer|fly|\bair\b|a[ée]rien|avion|h[ée]lico/.test(s)) return 'pilot_aircraft';
   if (/type\s*:\s*(water|aquatic)|boat|submarine|ship|yacht|watercraft|hydrofoil|bateau|sous-marin/.test(s)) return 'pilot_watercraft';
   if (/anthro|walker|marcheur/.test(s)) return 'pilot_walker';
   return 'pilot_ground_craft';
@@ -182,8 +182,8 @@ export const TERRAINS: Array<{ value: number; label: string; hint: string }> = [
 
 /** Chase Ranges Table (SR5 p. 204): approximate metres per environment. */
 export const CHASE_RANGES: ChaseRange[] = ['short', 'medium', 'long', 'extreme'];
-export const CHASE_RANGE_LABELS: Record<ChaseRange, string> = { short: tk('chase::Short'), medium: tk('chase::Medium'), long: tk('chase::Long'), extreme: tk('chase::Extreme') };
-export const CHASE_RANGE_METERS: Record<ChaseEnvironment, Record<ChaseRange, string>> = {
+export const CHASE_RANGE_LABELS: Record<ChaseRange, string> = { close: tk('chase::Close'), spotter: tk('chase::Spotter'), short: tk('chase::Short'), medium: tk('chase::Medium'), long: tk('chase::Long'), extreme: tk('chase::Extreme') };
+export const CHASE_RANGE_METERS: Record<ChaseEnvironment, Partial<Record<ChaseRange, string>>> = {
   speed: { short: '0-10', medium: '11-50', long: '51-150', extreme: '151-300' },
   handling: { short: '0-5', medium: '6-20', long: '21-80', extreme: '81-150' },
 };
@@ -281,6 +281,8 @@ export function controlLimit(v: VehicleLike, control: VehicleControl, c: Control
   const dmg = vehicleDamageMod(v);
   // A damaged vehicle: its damage modifier lowers the Handling, minimum 1 (SR5 p. 201).
   const lines: PlanLine[] = dmg ? [{ label: tk('damage'), value: Math.max(dmg, 1 - base) }] : [];
+  // Maneuvers of a Rigger 5.0 chase this turn (server/lib/vehicles.ts effectiveVehicle).
+  if (v?.chaseHandling) lines.push({ label: tk('maneuver'), value: v.chaseHandling });
   const r = buildLimit({ label: tk('Handling'), value: base }, [...lines, ...interfaceLines(control, v, c)], control, c);
   return { ...r, label: 'handling' };
 }
@@ -537,7 +539,7 @@ export function riggerQualities(actor: ActorLike | null | undefined): Set<Rigger
  * Dice from the driver's rigger qualities: Chaser +2 on Chase Actions, Stunt Driver +2 on stunts, Speed Demon +1 on Pilot
  * tests at Speed 3+ (aircraft 4+) when aboard or jumped in, Too Much Data −2 on Pilot tests while directing 4+ moving vehicles.
  */
-export function qualityLines(driver: ActorLike | null | undefined, v: VehicleLike, o: { chaseAction?: string | null; atSpeed?: boolean; directing?: number } = {}): PlanLine[] {
+export function qualityLines(driver: ActorLike | null | undefined, v: VehicleLike, o: { chaseAction?: string | null; atSpeed?: boolean; directing?: number; speed?: number } = {}): PlanLine[] {
   if (!driver) return [];
   const q = riggerQualities(driver);
   const out: PlanLine[] = [];
@@ -545,7 +547,7 @@ export function qualityLines(driver: ActorLike | null | undefined, v: VehicleLik
   if (o.chaseAction === 'stunt' && q.has('stuntDriver')) out.push({ label: tk('Stunt Driver'), value: 2 });
   const control = controlOf(v);
   const aboard = control === 'manual' || control === 'rigged';
-  const fastEnough = vehicleStats(v).speed >= (vehicleSkillId(v) === 'pilot_aircraft' ? 4 : 3);
+  const fastEnough = (o.speed ?? vehicleStats(v).speed) >= (vehicleSkillId(v) === 'pilot_aircraft' ? 4 : 3);
   if (o.atSpeed && aboard && fastEnough && q.has('speedDemon')) out.push({ label: tk('Speed Demon'), value: 1 });
   if ((o.directing || 0) >= 4 && q.has('tooMuchData')) out.push({ label: tk('Too Much Data'), value: -2 });
   return out;
