@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectModifiers, lookupFromIndex, derivedWithModifiers, type EffectsIndex, type ModifierLookup } from '../../shared/modifiers.ts';
 import { actorMapId, zoneModifiers } from '../../shared/gear-actions.ts';
+import { unstableModifiers } from '../../shared/chase.ts';
 import type { Actor, Modifier, TableState } from '../../shared/types.ts';
 
 /** lookup(file, catalogId, name) → the catalog item's effects index entry (data/catalog/effects.json). */
@@ -29,12 +30,14 @@ export function effectsLookup(): EffectsLookup {
 
 /**
  * Every modifier of an actor (opts.weaponId adds that weapon's accessories). opts.state adds the device zones of the map the actor
- * stands on (a white noise generator: Perception −Rating behind its switch, shared/gear-actions.ts zoneModifiers).
+ * stands on (a white noise generator: Perception −Rating behind its switch, shared/gear-actions.ts zoneModifiers) and the −2 aboard
+ * an out-of-control vehicle (shared/chase.ts).
  */
 export function actorModifiers(actor: Actor, opts: { weaponId?: string; state?: TableState } = {}): Modifier[] {
   const { state, ...rest } = opts;
   const mods = collectModifiers(actor, effectsLookup(), rest);
   if (state?.gear?.zones?.length) mods.push(...zoneModifiers(state.gear.zones, actorMapId(state, actor.id)));
+  if (state?.chase?.active) mods.push(...unstableModifiers(state, actor.id));
   return mods;
 }
 

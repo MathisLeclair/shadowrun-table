@@ -24,7 +24,7 @@
 import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillKey } from './sr5.ts';
 import { spellInfo, powerInfo } from './advancement.ts';
 import { bonusFromEffects } from './modifiers.ts';
-import { hostProblem, wareCapacity, canHoldGear, holdsDevice, isDeviceGear, hasOwnCapacity, needsParent, oncePerHost, addsToParentCapacity, addsToParentEssence, customizes, builtInSubsystems } from './implants.ts';
+import { hostProblem, wareCapacity, canHoldGear, holdsDevice, isDeviceGear, hasOwnCapacity, needsParent, implantOnlyGear, oncePerHost, addsToParentCapacity, addsToParentEssence, customizes, builtInSubsystems } from './implants.ts';
 import { addFactoryMounts } from './mounts.ts';
 import { storeEnglish } from './names.ts';
 import { metavariantOf } from './metavariants.ts';
@@ -1030,8 +1030,8 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
         gearLines.push({ row: g, item: e.item, file: e.file, name: nfr, misfit: true });
         continue;
       }
-    } else if (e.file === 'cyberware' && needsParent(e.item)) {
-      // Only exists inside another implant (cyberlimb enhancements and accessories, ocular drone…).
+    } else if ((e.file === 'cyberware' && needsParent(e.item)) || (e.file === 'gear' && implantOnlyGear(e.item) && !isInImplantRow(g))) {
+      // Only exists inside another implant (cyberlimb enhancements and accessories, ocular drone, the Evo Sublime deck…).
       const [nfr, nen] = itemNames(e.item);
       err('gear', tk('{name} only goes into an implant: pick it in « Installed in ».'), { name: nfr }, { name: nen });
       gearLines.push({ row: g, item: e.item, file: e.file, name: nfr, misfit: true });

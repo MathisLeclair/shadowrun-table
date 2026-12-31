@@ -140,6 +140,8 @@ export interface EnvironmentInput {
   map?: Partial<Pick<GameMap, 'weather' | 'metersPerCell' | 'lighting' | 'width'>> | null;
   from?: Point | null;
   to?: Point | null;
+  /** Light level 0-3 when there is no map to read it from (a chase). */
+  light?: number | null;
   meters?: number | null;
   rangeIndex?: number | null;
   litRatio?: ArrayLike<number> | null;
@@ -860,12 +862,13 @@ function segDist(p: Point, a: Point, b: Point): number {
  * litRatio from createVisionContext (null = bright map), blasts = active blast markers of the map, senses = attackSenses().
  * Returns { value, levels (after compensation), raw (before), notes: [labels (UI keys) of what lowered a column], parts: [labels] }.
  */
-export function environmentFor({ map, from, to, meters = 0, rangeIndex = null, litRatio = null, blasts = [], senses = {}, blind = false }: EnvironmentInput): EnvironmentResult {
+export function environmentFor({ map, from, to, light = null, meters = 0, rangeIndex = null, litRatio = null, blasts = [], senses = {}, blind = false }: EnvironmentInput): EnvironmentResult {
   const weather: Partial<NonNullable<GameMap['weather']>> = map?.weather || {};
   const mpc = Number(map?.metersPerCell) || 1;
   const raw = { visibility: Math.max(0, Math.min(3, Number(weather.visibility) || 0)), light: 0, glare: 0, wind: Math.max(0, Math.min(3, Number(weather.wind) || 0)), range: rangeIndex ?? 0 };
   let thermalSmoke = false;
-  if (to) raw.light = lightLevelAt(map, litRatio, to.x, to.y);
+  if (light !== null) raw.light = Math.max(0, Math.min(3, light));
+  else if (to) raw.light = lightLevelAt(map, litRatio, to.x, to.y);
   for (const b of blasts || []) {
     const r = (Number(b.radius ?? b.reach) || 10) / mpc;
     const c = { x: b.x, y: b.y };

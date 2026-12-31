@@ -626,8 +626,8 @@ function makeEntry(state: TableState, actor: Actor, token: Token | null): Combat
   };
 }
 
-/** Initiative entry of a vehicle token on autopilot (kind 'drone', rolled like an NPC), null for a driven vehicle. */
-function droneEntry(state: TableState, owner: Actor, token: Token): CombatEntry | null {
+/** Initiative entry of a vehicle on autopilot (kind 'drone', rolled like an NPC), null for a driven vehicle. From its token, or without one (id null: a chase). */
+function droneEntry(state: TableState, owner: Actor, token: Pick<Token, 'vehicleId' | 'name' | 'hidden'> & { id: string | null; disposition?: Token['disposition'] }): CombatEntry | null {
   const v = vehicleOf(owner, token.vehicleId);
   if (!v || controlOf(v) !== 'auto') return null;
   return {
@@ -637,9 +637,12 @@ function droneEntry(state: TableState, owner: Actor, token: Token): CombatEntry 
   };
 }
 
+/** A vehicle to add without a token (addEntries). */
+export type AutopilotEntry = { actorId: ActorId; vehicleId: string; hidden?: boolean };
+
 /** Add entries for tokens/actors. NPCs are rolled immediately; PCs are « à lancer ». */
 /** Add tokens / actors to a fight (used by 47-magic for spirits joining combat). */
-export function addEntries(ctx: ActionContext, c: CombatState, { tokenIds, actorIds, rollNpcs = true }: { tokenIds?: unknown; actorIds?: unknown; rollNpcs?: boolean }): CombatEntry[] {
+export function addEntries(ctx: ActionContext, c: CombatState, { tokenIds, actorIds, vehicles, rollNpcs = true }: { tokenIds?: unknown; actorIds?: unknown; vehicles?: AutopilotEntry[]; rollNpcs?: boolean }): CombatEntry[] {
   const state = ctx.state;
   const added: CombatEntry[] = [];
   const has = (tok: Token | null, actorId?: ActorId) => c.entries.some((e) => (tok ? e.tokenId === tok.id : !e.tokenId && e.actorId === actorId));
@@ -661,6 +664,7 @@ export function addEntries(ctx: ActionContext, c: CombatState, { tokenIds, actor
       // swarm acts as one drone (Rigger 5.0 p. 31): one entry for all its drones.
       const sw = vehicleOf(state.actors[tok.actorId], tok.vehicleId)?.swarm;
       if (sw && c.entries.some((x) => x.kind === 'drone' && !x.out && x.ownerId === tok.actorId && vehicleOf(state.actors[tok.actorId], x.vehicleId)?.swarm === sw)) continue;
+      if (c.entries.some((x) => x.kind === 'drone' && !x.tokenId && x.vehicleId === tok.vehicleId)) continue; // already in through the chase
       const e = droneEntry(state, state.actors[tok.actorId], tok);
       if (e) {
         c.entries.push(e);
@@ -676,6 +680,16 @@ export function addEntries(ctx: ActionContext, c: CombatState, { tokenIds, actor
     const actor = state.actors[aid];
     if (!actor || has(null, aid)) continue;
     const e = makeEntry(state, actor, null);
+    c.entries.push(e);
+    added.push(e);
+  }
+  // Vehicles of a chase, without a token: those on autopilot that have no entry yet (34-vehicles).
+  for (const x of vehicles || []) {
+    const owner = state.actors[x.actorId];
+    const sw = vehicleOf(owner, x.vehicleId)?.swarm;
+    if (!owner || c.entries.some((y) => y.kind === 'drone' && (y.vehicleId === x.vehicleId || (sw && !y.out && y.ownerId === owner.id && vehicleOf(owner, y.vehicleId)?.swarm === sw)))) continue;
+    const e = droneEntry(state, owner, { id: null, vehicleId: x.vehicleId, name: '', hidden: !!x.hidden });
+    if (!e) continue;
     c.entries.push(e);
     added.push(e);
   }

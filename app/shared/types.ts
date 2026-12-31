@@ -4150,6 +4150,8 @@ export interface GearStats {
   dataProcessing?: number;
   firewall?: number;
   programs?: number;
+  /** Implant-only deck (Evo Sublime, KC p. 62): it goes inside the Cyberdeck headware (SR5 p. 452), never alone. */
+  implant?: boolean;
   /** Option categories it takes (Chummer <addoncategory>): 'Vision Enhancements', 'Audio Enhancements'… */
   addons?: string[];
 }
@@ -4530,10 +4532,20 @@ export interface ChaseVehicle {
   role: ChaseRole;
   /** Pursuers: range to the quarry. */
   range?: ChaseRange;
+  /** Pursuers: exact distance to the quarry in metres, set by the GM (else the middle of the range). Dropped when the range changes. */
+  meters?: number;
   /** Pursuer that lost the quarry (it broke away beyond Extreme range). */
   lost?: boolean;
   /** Out of control (failed test, rammed): −2 to everyone aboard until a Vehicle Test regains control (SR5 p. 202). */
   uncontrolled?: boolean;
+  /** Combat Turn it went out of control: not regained by the end of the next one, its autopilot takes over (SR5 p. 202). */
+  uncontrolledSince?: number;
+  /** Last Combat Turn somebody spent a Complex Action driving it (SR5 p. 202). */
+  droveRound?: number;
+  /** Range Categories it moved this Combat Turn, at most its Acceleration (SR5 p. 199). */
+  movedThisTurn?: number;
+  /** Its driver glitched: a crash, for the GM to confirm (critical: always, SR5 p. 203). */
+  glitch?: 'glitch' | 'critical';
   /** Crashed: out of the chase until the GM puts it back. */
   crashed?: boolean;
   /** GM only (an NPC vehicle the players have not seen yet). */
@@ -4544,6 +4556,8 @@ export interface ChasePending {
   id: string;
   chaseVehicleId: string;
   threshold: number;
+  /** Terrain modifier on top of the threshold (absent: none, or already counted in an older save). */
+  terrain?: number;
   /** What a failure does. */
   onFail: 'fallBack' | 'crash' | 'uncontrolled';
   reason: I18nMessage;
@@ -4561,6 +4575,14 @@ export interface ChaseState {
   environment: ChaseEnvironment;
   /** Terrain threshold modifier (Terrain Modifiers Table, SR5 p. 201): 0 open, 1 light, 2 restricted, 4 tight. */
   terrain: number;
+  /** Thresholds before the terrain, set by the GM (SR5 p. 199, 204): gaining or losing ground and regaining control; a stunt. */
+  maneuver?: number;
+  stunt?: number;
+  /** Light and visibility of the road, levels 0-3 of the Environmental Modifiers Table (SR5 p. 175, 201). */
+  light?: number;
+  visibility?: number;
+  /** Wind, same table: ranged attacks only. */
+  wind?: number;
   round: number;
   vehicles: ChaseVehicle[];
   pending: ChasePending[];

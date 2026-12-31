@@ -3,7 +3,8 @@
 // created by 34-vehicles (normalizeMap), its starting layout comes from shared/interiors.ts.
 import { appCatalog } from './chummer/data.ts';
 import { vehicleOf } from './vehicles.ts';
-import { isDrone, vehicleStats } from '../../shared/vehicles.ts';
+import { controlOf, isDrone, vehicleStats } from '../../shared/vehicles.ts';
+import { rideInChase } from '../../shared/chase.ts';
 import type { Actor, ActorId, GameMap, SessionUser, TableState, Token, Vehicle } from '../../shared/types.ts';
 
 /** Catalog category and seats of a vehicle the sheet lacks (Chummer imports keep only the catalog id). */
@@ -67,11 +68,14 @@ export function aboardOf(state: TableState, actorId: ActorId | null | undefined)
   return null;
 }
 
-/** People aboard a vehicle (actors with a token on its interior). */
+/** People aboard a vehicle: a token on its interior, and in a chase the one driving it by hand (no token needed). */
 export function occupantsOf(state: TableState, owner: Actor, v: Vehicle): Actor[] {
   const map = interiorMapOf(state, owner, v);
-  if (!map) return [];
-  return occupantTokens(map).map((t) => state.actors?.[t.actorId as ActorId]).filter((a): a is Actor => !!a);
+  const ids = new Set<ActorId>(map ? occupantTokens(map).map((t) => t.actorId as ActorId) : []);
+  const driver = controlOf(v) === 'manual' ? v.driverId || owner.id : null;
+  const ride = driver ? rideInChase(state, driver) : null;
+  if (driver && ride?.actorId === owner.id && ride.vehicleId === v.id) ids.add(driver);
+  return [...ids].map((id) => state.actors?.[id]).filter((a): a is Actor => !!a);
 }
 
 /** Is the vehicle moving (passengers +3 defense, SR5 p. 189)? Always in a running chase (not crashed), else its flag. */

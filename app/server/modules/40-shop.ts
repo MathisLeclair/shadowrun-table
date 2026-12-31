@@ -17,7 +17,7 @@ import {
 import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
 import { addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
 import { catalogWeapon } from '../lib/vehicles.ts';
-import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems, lacksIncluded } from '../../shared/implants.ts';
+import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, implantOnlyGear, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems, lacksIncluded } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
 import { HOME_LAYOUTS, homeLayout, homeMoveCost } from '../../shared/home.ts';
@@ -483,8 +483,8 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
     }
     return line;
   }
-  // Limb-only parts and cybergun accessories never go alone.
-  if (file === 'cyberware' && needsParent(item)) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: biName(item) });
+  // Limb-only parts, cybergun accessories and implant-only decks (Evo Sublime) never go alone.
+  if ((file === 'cyberware' && needsParent(item)) || (file === 'gear' && implantOnlyGear(item))) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: biName(item) });
   if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: biName(item) });
   const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : store.markup, price: raw.price });
   const line: OrderLine = {
