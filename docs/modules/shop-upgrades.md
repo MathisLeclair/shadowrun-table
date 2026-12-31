@@ -43,7 +43,7 @@ Pilot Sensor Seats Armor`; `stats.targetCost: true` flags them.
   subsystem uses, « [-Rating] » gives some back) and `stats.allowGear { categories?, names? }` (Chummer `<allowgear>`,
   « Custom » dropped: the deck in a cyberdeck implant, a commlink in a commlink implant, drugs in an auto-injector…);
   `subsystems` (`<allowsubsystems>` categories), `requireParent` (`<requireparent />`, kept since #224), `parent {
-  names?, contains?, categories? }` (`<required><parentdetails>`), `includes [{ id, name, rating? }]` (`<subsystems>`),
+  names?, contains?, categories?, optional? }` (`<required><parentdetails>`; `optional`: `<NONE />`, also without a host), `includes [{ id, name, rating? }]` (`<subsystems>`),
   `addToParentCapacity`, `addToParentEssence`, `customizes: 'STR'|'AGI'` (customization: rating 4 – 10 / 7,
   « MinRating » = 4); « +N » availability → `availRelative`. See « Implants » below.
 - `data/catalog/coverage.md` = items per source book, Chummer XML vs catalog, with the dropped entries and why

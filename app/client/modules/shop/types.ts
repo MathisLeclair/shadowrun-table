@@ -114,6 +114,8 @@ export interface ImplantPreview {
   /** Subsystems: capacity needed and left in the host. */
   need?: number;
   free?: number;
+  /** The host should have come with it (image link of cybereyes) and does not have it: free. */
+  included?: boolean;
   problem?: RulesMessage;
 }
 

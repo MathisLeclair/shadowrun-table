@@ -675,7 +675,7 @@
   {
    "name": "cyberware",
    "count": 296,
-   "bytes": 134662,
+   "bytes": 135110,
    "categories": [
     {
      "name": "Auto Injector Mods",
@@ -761,13 +761,13 @@
   },
   {
    "name": "bioware",
-   "count": 183,
-   "bytes": 71348,
+   "count": 191,
+   "bytes": 74436,
    "categories": [
     {
      "name": "Basic",
      "nameFr": "Standard",
-     "count": 40
+     "count": 48
     },
     {
      "name": "Bio-Weapons",

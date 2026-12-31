@@ -10,7 +10,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 |---|---|---:|---:|---:|---:|---:|---:|---|
 | Shadowrun 5th Edition | SR5 |  | 1021 | 58 | 882 | 35 | 92 % | weapons 87/134, accessories 26/30, armor 12/12, armormods 32/32, gear 308/391, cyberware 87/87, bioware 23/23, vehicles 41/42, vehiclemods 4/2, qualities 92/96, spells 93/93, powers 27/28, programs 33/33, lifestyles 8/9, lifestylequalities 9/9 |
 | Run Faster | RF |  | 606 | 15 | 575 | 15 | 97 % | weapons 0/13, armor 44/44, gear 182/197, vehiclemods 1/1, qualities 289/292, lifestyles 3/3, lifestylequalities 56/56 |
-| Chrome Flesh | CF |  | 501 | 28 | 456 | 32 | 96 % | weapons 0/19, accessories 1/1, gear 90/94, cyberware 158/168, bioware 152/163, qualities 46/47, lifestylequalities 9/9 |
+| Chrome Flesh | CF |  | 501 | 28 | 464 | 28 | 98 % | weapons 0/19, accessories 1/1, gear 90/94, cyberware 158/168, bioware 160/163, qualities 46/47, lifestylequalities 9/9 |
 | Run and Gun | RG |  | 408 | 23 | 370 | 15 | 96 % | weapons 86/110, accessories 37/41, armor 90/91, armormods 17/24, gear 81/83, qualities 16/16, martialarts 43/43 |
 | Rigger 5.0 | R5 |  | 366 | 24 | 326 | 11 | 95 % | weapons 0/6, gear 6/16, cyberware 1/1, vehicles 157/158, vehiclemods 147/170, qualities 9/9, programs 6/6 |
 | Shadowrun 2050 (German-Only) | 2050 |  | 360 | 14 | 0 | 346 | 0 % | weapons 0/72, accessories 0/16, armor 0/15, gear 0/149, cyberware 0/55, bioware 0/19, vehicles 0/32, vehiclemods 0/2 |
@@ -64,7 +64,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | Splintered State | SPS |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0803: 10 Block Tango | SRM0803 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
 | Shadowrun Missions 0804: Dirty Laundry | SRM0804 |  | 1 | 0 | 1 | 0 | 100 % | gear 1/1 |
-| **Total** | | | 5329 | 231 | 4513 | 511 | 89 % | |
+| **Total** | | | 5329 | 231 | 4521 | 507 | 89 % | |
 
 ## Per catalog file
 
@@ -77,7 +77,7 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 | gear | 1264 | 349 |
 | gearoptions | 21 | 6 |
 | cyberware | 296 | 132 |
-| bioware | 183 | 70 |
+| bioware | 191 | 73 |
 | vehicles | 346 | 108 |
 | vehiclemods | 173 | 51 |
 | qualities | 795 | 289 |
@@ -95,7 +95,6 @@ out (2050 books, placeholders, items only granted by a parent, duplicates, formu
 - **accessories: source 2050** (16): 16 items (Shadowrun 2050 conversions, never sold)
 - **armor: custom placeholder** (1): Custom Ballistic Mask (RG)
 - **armor: source 2050** (15): 15 items (Shadowrun 2050 conversions, never sold)
-- **bioware: cost formula** (4): Chemical Gland (Internal Release or Gradual Release) (CF), Chemical Gland (Exhalation Sprayer) (CF), Chemical Gland (Spitter) (CF), Chemical Gland (Weapon Reservoir) (CF)
 - **bioware: source 2050** (19): 19 items (Shadowrun 2050 conversions, never sold)
 - **cyberware: custom placeholder** (8): Cyberfinger (Custom) (CF), Custom Grenade Launcher (CF), Custom Heavy Pistol (CF), Custom Holdout Pistol (CF), Custom Light Pistol (CF), Custom Machine Pistol (CF), Custom Shotgun (CF), Custom Submachine Gun (CF)
 - **cyberware: source 2050** (55): 55 items (Shadowrun 2050 conversions, never sold)

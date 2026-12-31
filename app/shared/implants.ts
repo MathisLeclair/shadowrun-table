@@ -20,7 +20,7 @@ type ImplantStats = {
   allowGear?: AllowGear;
   subsystems?: string[];
   requireParent?: boolean;
-  parent?: { names?: string[]; contains?: string[]; categories?: string[] };
+  parent?: { names?: string[]; contains?: string[]; categories?: string[]; optional?: boolean };
   includes?: Array<{ id?: string; name: string; rating?: number }>;
   addToParentCapacity?: boolean;
   addToParentEssence?: boolean;
@@ -39,10 +39,12 @@ export const hasOwnCapacity = (item: CatalogItem | null | undefined): boolean =>
 export const isWareSubsystem = (item: CatalogItem | null | undefined): boolean => capOf(item).startsWith('[') || needsParent(item);
 /**
  * Only exists inside another implant (<requireparent />: cyberlimb enhancements and accessories, ocular drone…) or
- * names its parents (<required><parentdetails>: cybergun accessories, Digigrade Legs…): never bought alone.
+ * names its parents (<required><parentdetails>: cybergun accessories, Digigrade Legs…): never bought alone. Parents with
+ * <NONE /> are optional: hand razors, cyberfins… also go straight into the body, for Essence (SR5 p. 458).
  */
 export function needsParent(item: CatalogItem | null | undefined): boolean {
-  return !!st(item).requireParent || !!st(item).parent;
+  const { requireParent, parent } = st(item);
+  return !!requireParent || (!!parent && !parent.optional);
 }
 /** Attribute a cyberlimb customization raises (SR5 p. 456). */
 export const customizes = (item: CatalogItem | null | undefined): 'STR' | 'AGI' | undefined => st(item).customizes;
@@ -62,16 +64,24 @@ export const builtInSubsystems = (host: CatalogItem | null | undefined, lookup: 
 /**
  * Why `sub` cannot go into `host` (a message key, params: { item, host }), or null when it fits:
  * the host's subsystem categories (Chummer <allowsubsystems>), the parents `sub` names (<required><parentdetails>),
- * what the host already includes.
+ * what the host already includes (`missing`: an owned host without it, see lacksIncluded).
  */
-export function hostProblem(host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined): string | null {
+export function hostProblem(host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined, missing = false): string | null {
   if (!host || !sub || !isWareHost(host) || !isWareSubsystem(sub) || !st(host).subsystems!.includes(sub.category || '')) return tk('{item} cannot go into {host}');
   const p = st(sub).parent;
   if (p && !(p.names?.includes(host.name) || p.contains?.some((c) => host.name.includes(c)) || p.categories?.includes(host.category || ''))) return tk('{item} cannot go into {host}');
-  if (includedSubsystems(host).some((x) => x.name === sub.name)) return tk('{item} is already included in {host}.');
+  if (!missing && includedSubsystems(host).some((x) => x.name === sub.name)) return tk('{item} is already included in {host}.');
   return null;
 }
 export const canHostWare = (host: CatalogItem | null | undefined, sub: CatalogItem | null | undefined): boolean => !hostProblem(host, sub);
+
+/**
+ * An implant the character has that should have come with `sub` but does not have it (cybereyes from before included
+ * subsystems were delivered, or imported without them): it can still get it, for free.
+ */
+export function lacksIncluded<T extends OwnedWare>(host: T, hostCat: CatalogItem | null | undefined, sub: CatalogItem | null | undefined, augs: T[], catOf: (a: T) => CatalogItem | null | undefined): boolean {
+  return !!sub && includedSubsystems(hostCat).some((x) => x.name === sub.name) && !augs.some((a) => a.parentId === host.id && catOf(a)?.id === sub.id);
+}
 
 /** Capacity of a host at its rating, or used by a subsystem at its rating (« [Rating] »; « [*] » = 0; « [-Rating] » gives capacity back). */
 export function wareCapacity(evalFormula: Eval, item: CatalogItem | null | undefined, rating?: number | null): number {

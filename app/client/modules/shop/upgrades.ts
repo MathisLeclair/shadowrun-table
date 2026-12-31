@@ -3,7 +3,7 @@
 import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, installMount, manualChoices, mountQuote, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '/shared/lifestyle.ts';
 import { t, tk } from '../../lib/i18n.ts';
-import { canHostWare, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '/shared/implants.ts';
+import { hostProblem, lacksIncluded, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '/shared/implants.ts';
 import type { Actor, ShopSettings } from '../../../shared/types.ts';
 import type { ImplantPreview, OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
@@ -166,10 +166,18 @@ export function implantPreview(
   const ware = entry.file === 'cyberware';
   if (entry.special || !item || (!ware && entry.file !== 'gear')) return { hosts: [] };
   const catOf = (a: OwnedItem) => catalogItemOf(catalog, a);
-  const hosts = augs.filter((a) => (ware ? canHostWare(catOf(a), item) : canHoldGear(catOf(a), item)));
+  const missing = (a: OwnedItem) => lacksIncluded(a, catOf(a), item, augs, catOf);
+  const hosts = augs.filter((a) => (ware ? !hostProblem(catOf(a), item, missing(a)) : canHoldGear(catOf(a), item)));
   const host = hosts.find((a) => a.id === opts.targetId);
   if (!host) return { hosts, ...(opts.targetId ? { problem: tk('Target item not found') } : {}) };
   if (ware) {
+    // What the host should have come with: free, once (40-shop resolveLine).
+    if (missing(host)) {
+      const key = `inc:${host.id}:${item.id}`;
+      const twice = sim.has(key);
+      sim.set(key, { id: key, name: '' } as OwnedItem);
+      return { hosts, host, included: true, ...(twice ? { problem: { key: tk('{item} is already included in {host}.'), params: { item: item.nameFr || item.name, host: host.name } } } : {}) };
+    }
     // Same checks as 40-shop resolveLine: customization at purchase only, one enhancement per limb, capacity.
     if (customizes(item) && !opts.isGM) return { hosts, host, problem: tk('Customization is chosen when the limb is bought: ask the GM.') };
     if (oncePerHost(item)) {
@@ -204,6 +212,7 @@ export function implantPreview(
 export function implantQuote(q: PriceQuote, entry: ShopEntry, ip: ImplantPreview | null | undefined, catalog: ShopCatalog | null | undefined): PriceQuote {
   const item = entry.item as ShopItem | undefined;
   if (!ip?.host || entry.file !== 'cyberware' || !item) return q;
+  if (ip.included) return { ...q, essence: 0, unitCost: 0, availValue: 0, legality: '', avail: '0' };
   const essence = addsToParentEssence(item) && Number(ip.host.essence) > 0 ? Number(q.essence) || 0 : 0;
   let out: PriceQuote = { ...q, essence };
   const hostCat = catalogItemOf(catalog, ip.host);

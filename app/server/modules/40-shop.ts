@@ -16,7 +16,7 @@ import {
 import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
 import { addFactoryMounts, releaseWeapons } from '../../shared/mounts.ts';
 import { catalogWeapon } from '../lib/vehicles.ts';
-import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems } from '../../shared/implants.ts';
+import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems, lacksIncluded } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
 import { HOME_LAYOUTS, homeLayout, homeMoveCost } from '../../shared/home.ts';
@@ -446,6 +446,13 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
       essence: ware ? essence : undefined, variablePrice: item.costRange ? true : undefined, target: { list: 'augmentations', itemId: into.host.id, name: into.host.name },
     };
     if (ware) {
+      // What the host should have come with: free, once.
+      if (restoresIncluded(actor, into.host, into.cat, item)) {
+        const key = `inc:${into.host.id}:${item.id}`;
+        if (sim.has(key)) ctx.fail('{item} is already included in {host}.', { item: itemName(item), host: into.host.name });
+        sim.set(key, {});
+        Object.assign(line, { included: true, unitCost: 0, availValue: 0, legality: '' });
+      }
       // Customization is chosen when the limb is bought (SR5 p. 456): the GM can still give it.
       if (customizes(item) && !ctx.isGM) ctx.fail('Customization is chosen when the limb is bought: ask the GM.');
       if (oncePerHost(item)) {
@@ -490,6 +497,10 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
   return line;
 }
 
+/** The part an owned implant should have come with (image link of cybereyes) and does not have. */
+const restoresIncluded = (actor: ShopActor, host: Loose, cat: Cat | null, item: Cat): boolean =>
+  lacksIncluded(host as Loose & { id: string }, cat, item, (Array.isArray(actor.augmentations) ? actor.augmentations : []).filter(Boolean) as Array<Loose & { id: string }>, (a) => catalogOf(a)?.item);
+
 /**
  * Implant a cyberware / gear line goes into (cart line `target.itemId` = an augmentation of the character): a subsystem in
  * its host (cybereye enhancement in cybereyes, cyberdeck implant in a cyberarm), a device in its housing (the cyberdeck in
@@ -503,7 +514,7 @@ function implantTarget(ctx: ActionContext, actor: ShopActor, file: string, item:
   if (!host) return ctx.fail('Target item not found');
   const cat = catalogOf(host)?.item || null;
   if (file === 'cyberware') {
-    const problem = hostProblem(cat, item);
+    const problem = hostProblem(cat, item, restoresIncluded(actor, host, cat, item));
     if (problem) ctx.fail(problem, { item: itemName(item), host: host.name });
   } else if (!canHoldGear(cat, item)) ctx.fail('{item} cannot go into {host}', { item: itemName(item), host: host.name });
   return { host, cat };
@@ -817,6 +828,7 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
         ...base,
       };
       if (host) aug.parentId = host.id;
+      if (host && line.included) aug.included = true;
       if (line.rating) aug.rating = line.rating;
       // Essence loss (and Magic/Resonance loss for awakened/emerged characters).
       if (aug.essence > 0) {
