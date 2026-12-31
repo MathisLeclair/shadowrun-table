@@ -827,5 +827,12 @@
   "No room for {item} on {vehicle}: {used} of {max} weapon mounts used (Body ÷ 3, a heavy one counts as two)": "Pas de place pour {item} sur {vehicle} : {used} montures sur {max} utilisées (Structure ÷ 3, une lourde compte double)",
   "Customization is chosen when the limb is bought: ask the GM.": "La personnalisation se choisit à l’achat du membre : demandez au MJ.",
   "{item} only goes into an implant: pick it in « Installed in ».": "{item} ne s’installe que dans un implant : choisissez-le dans « Installé dans ».",
+  "Skill of the activesoft": "Compétence du réflexogiciel",
+  "Language of the linguasoft": "Langue du logiciel linguistique",
+  "Knowledge skill of the knowsoft": "Compétence de connaissance du logiciel",
+  "e.g. Japanese": "ex. Japonais",
+  "e.g. Corporate Security": "ex. Sécurité corporatiste",
+  "{item}: choose its skill": "{item} : choisissez sa compétence",
+  "{item}: an activesoft is an active skill, not a Magic or Resonance one": "{item} : un réflexogiciel est une compétence active, ni de Magie ni de Résonance",
   "Implant only: goes into the Cyberdeck headware (SR5 p. 452)": "Implant uniquement : va dans le céphaloware Cyberdeck (SR5 p. 452)"
 }

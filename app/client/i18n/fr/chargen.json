@@ -926,5 +926,7 @@
   "{name}: grade {grade}, GM exception.": "{name} : grade {grade}, exception du MJ.",
   "On vehicle": "Sur le véhicule",
   "— Add a vehicle first —": "— Ajoutez d’abord un véhicule —",
-  "{name}: choose the vehicle to install it on.": "{name} : choisissez le véhicule sur lequel l’installer."
+  "{name}: choose the vehicle to install it on.": "{name} : choisissez le véhicule sur lequel l’installer.",
+  "{name}: choose its skill.": "{name} : choisissez sa compétence.",
+  "{name}: an activesoft is an active skill, not a Magic or Resonance one.": "{name} : un réflexogiciel est une compétence active, ni de Magie ni de Résonance."
 }

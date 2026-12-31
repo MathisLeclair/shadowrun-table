@@ -21,9 +21,10 @@
 //     gear: [{ id, ref, file, name, qty, rating, grade }],
 //     lifestyle: { catalogId, months }, rollStartingNuyen, karmaToNuyen,
 //     contacts: [{ id, name, connection, loyalty, notes }], notes }
-import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillKey } from './sr5.ts';
+import { METATYPES, SKILLS, SKILL_BY_ID, SKILL_GROUPS, ATTR_LABELS, skillKey, isMagicSkill } from './sr5.ts';
 import { spellInfo, powerInfo } from './advancement.ts';
 import { bonusFromEffects } from './modifiers.ts';
+import { softKind } from './skillsofts.ts';
 import { hostProblem, wareCapacity, canHoldGear, holdsDevice, isDeviceGear, hasOwnCapacity, needsParent, implantOnlyGear, oncePerHost, addsToParentCapacity, addsToParentEssence, customizes, builtInSubsystems } from './implants.ts';
 import { addFactoryMounts } from './mounts.ts';
 import { storeEnglish } from './names.ts';
@@ -598,6 +599,7 @@ export function normalizeDraft(raw: unknown): DraftData {
         ...(str(g.mount, 20) ? { mount: str(g.mount, 20) } : {}),
         // GM exception (availability, grade): kept here, checked against the stored draft for players (15-chargen).
         ...(g.gmAllowed === true ? { gmAllowed: true } : {}),
+        ...(str(g.choice, 60).trim() ? { choice: str(g.choice, 60).trim() } : {}),
       };
     }),
     martialArt:
@@ -1058,7 +1060,13 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
       continue;
     }
     const name = e.item.nameFr || e.item.name;
-    const one = !!host || (!!holder && isDeviceGear(e.item));
+    // A skillsoft is one chip for one skill, picked with it (SR5 p. 442).
+    const softK = e.file === 'gear' ? softKind(e.item) : null;
+    if (softK) {
+      if (!g.choice) err('gear', tk('{name}: choose its skill.'), { name }, { name: e.item.name });
+      else if (softK === 'active' && (!(SKILL_BY_ID as Record<string, unknown>)[g.choice] || isMagicSkill(g.choice))) err('gear', tk('{name}: an activesoft is an active skill, not a Magic or Resonance one.'), { name }, { name: e.item.name });
+    }
+    const one = !!host || (!!holder && isDeviceGear(e.item)) || !!softK;
     // In a host: no Essence, except what adds to the parent's when the parent pays Essence (a clip port on a lone cybergun).
     const subEss = host ? (addsToParentEssence(e.item) && (host.essence || 0) > 0 ? round3(q.essence || 0) : 0) : null;
     const line: PricedLine = { row: g, item: e.item, file: e.file, name, quote: q, qty: one ? 1 : g.qty, total: q.unitCost * (one ? 1 : g.qty), essence: ware ? (subEss ?? round3((q.essence || 0) * g.qty)) : 0 };
@@ -1752,7 +1760,13 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
       // Held by an implant (the cyberdeck in its cyberdeck implant…).
       const holder = line.target ? builtAug.get(line.target.rowId) : undefined;
       if (holder) g.implantId = holder.id;
-      const same = !isDevice && !holder && actor.gear.find((x) => x.catalogId === item.id && !x.implantId && (x.rating ?? null) === (g.rating ?? null));
+      // A skillsoft: its skill, slotted (running) from the start (shared/skillsofts.ts).
+      const soft = softKind(item);
+      if (soft && line.row.choice) {
+        g.choice = line.row.choice;
+        g.active = true;
+      }
+      const same = !isDevice && !holder && !soft && actor.gear.find((x) => x.catalogId === item.id && !x.implantId && (x.rating ?? null) === (g.rating ?? null));
       if (same) same.qty += g.qty;
       else actor.gear.push(g);
       if (isDevice && (st.deviceRating !== undefined || st.attributeArray)) {

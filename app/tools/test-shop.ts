@@ -647,6 +647,18 @@ try {
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: deckImp.id, target: { itemId: impAug.id } }] }), /cannot go into/, 'a deck implant holds no subsystem');
   }
 
+  console.log('• skillsofts: skill picked at purchase (SR5 p. 442)');
+  {
+    const act = find('gear', 'Activesoft');
+    const lin = find('gear', 'Linguasoft');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: act.id, rating: 2 }] }), /choose its skill/, 'activesoft without a skill');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: act.id, rating: 2, choice: 'spellcasting' }] }), /not a Magic or Resonance/, 'no magic activesoft');
+    await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: act.id, rating: 2, choice: 'pistols', qty: 3 }, { ref: act.id, rating: 2, choice: 'blades' }, { ref: lin.id, rating: 3, choice: 'Japanese' }] });
+    await settle();
+    const softs = A(gm, 'pc_bricks').gear.filter((g) => g.catalogId === act.id || g.catalogId === lin.id);
+    ok(softs.length === 3 && softs.some((g) => g.choice === 'pistols' && g.qty === 1) && softs.some((g) => g.choice === 'blades') && softs.some((g) => g.choice === 'Japanese'), 'one chip per skill, its skill kept');
+  }
+
   console.log('• cyberlimb parts, cybergun accessories, included subsystems (issues #224, #225)');
   {
     const armCat = find('cyberware', 'Obvious Full Arm');

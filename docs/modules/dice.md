@@ -26,6 +26,8 @@ Payload `{ pool, label, actorId?, skillId?, attr?, attr2?, useSpec?, … }` plus
 - `bonus?: [{label, value}]` (players: only « WIL » (older clients « VOL ») of total defense and « Firewall » of Matrix defense /
   biofeedback, recomputed; any other line counts as « mod. »).
 - `explode?` (Edge: Push the Limit), `secret?` (GM only: gmOnly log), `modifier?`.
+- `skillId` also takes a knowsoft / linguasoft on its own: `soft:<gear id>`. A running skillsoft rated above the skill
+  replaces it and sets `roll.soft` (no Edge): [rules](../rules/dice-and-tests.md#skillsofts-sr5-p-442-452-455).
 - `fireMode?`, `ammoOverride?` (GM): firing a weapon with a magazine, see [inventory.md](inventory.md#firing).
 
 → logs `{ kind: 'roll', roll: {..., breakdown, limitLabel?, limitBreakdown?, mods?: [ModLine], conditions?} }` and

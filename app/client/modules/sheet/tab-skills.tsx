@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { Button, NumberInput, TextInput, Select, Toggle, IconButton, confirmAction } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
-import { SKILLS, SKILL_BY_ID, SKILL_CATEGORIES, attr, skillPool } from '/shared/sr5.ts';
+import { SKILLS, SKILL_BY_ID, SKILL_CATEGORIES, attr, skillPool, isMagicSkill } from '/shared/sr5.ts';
+import { softState, knowledgeRoll } from '/shared/skillsofts.ts';
 import { t, attrShort, skillLabel, skillGroupLabel, skillCategoryLabel, getLang, compare } from '../../lib/i18n.ts';
 import { ListEditor } from './editors.tsx';
 import { KNOWLEDGE_TYPES, knowledgeAttr } from './sheet-data.ts';
@@ -52,9 +53,11 @@ function SkillRow({ s, sk, def, ghost }: SkillRowProps) {
       {def?.group ? <>{' '}<span className="faint small">{skillGroupLabel(def.group)}</span></> : null}{sk?.notes ? <>{' '}<span className="badge badge-amber" title={sk.notes}>{sk.notes}</span></> : null}
     </td>
     <td className="muted small">{attrShort(at)}{' '}{attr(actor, at)}</td>
-    <td className="num-cell">{ghost ? '—' : sk?.rating}</td>
-    <td className="small">{sk?.spec ? <span className="badge badge-cyan" title={t('+2 dice with the specialization')}>{sk.spec}</span> : null}</td>
-    <td className="num-cell sh-pool">{disabled ? '—' : res.pool}{sk?.spec && !ghost ? <span className="faint"> ({res.pool + 2})</span> : null}</td>
+    <td className="num-cell">{res.soft
+      ? <span className="badge badge-cyan" title={t('Activesoft {n} (skilljack + skillwires): replaces the skill, no Edge (SR5 p. 442)', { n: res.soft.rating })}>{t('soft {n}', { n: res.soft.rating })}</span>
+      : ghost ? '—' : sk?.rating}</td>
+    <td className="small">{sk?.spec && !res.soft ? <span className="badge badge-cyan" title={t('+2 dice with the specialization')}>{sk.spec}</span> : null}</td>
+    <td className="num-cell sh-pool">{disabled ? '—' : res.pool}{sk?.spec && !ghost && !res.soft ? <span className="faint"> ({res.pool + 2})</span> : null}</td>
     <td className="sh-roll-cell">
       {social && <button type="button" className="sh-social-btn" title={t('Social test… (opposed, with the Social Modifiers table)')} onClick={(e) => { e.stopPropagation(); openSocial({ speakerId: actor.id, skill: skillId as SocialSkillId }); }}>💬</button>}{disabled ? null : <span className="sh-die-btn" aria-hidden="true">⚄</span>}
     </td>
@@ -92,13 +95,28 @@ export function SkillsTab({ s }: { s: SheetCtx }) {
     const cat = SKILL_BY_ID[sk.id]?.cat || 'custom';
     (groups[cat] ||= []).push({ sk, def: SKILL_BY_ID[sk.id] });
   }
-  if (showAll && !edit) {
+  // Running activesofts for skills the character doesn't have (shared/skillsofts.ts): rolled with the soft.
+  const softs = softState(actor, isMagicSkill);
+  if (!edit) {
     const have = new Set(skills.map((x) => x.id));
+    for (const w of softs.working) {
+      const def = w.kind === 'active' ? SKILL_BY_ID[w.skill] : undefined;
+      if (def && !have.has(def.id)) {
+        (groups[def.cat] ||= []).push({ def });
+        have.add(def.id);
+      }
+    }
+  }
+  if (showAll && !edit) {
+    const have = new Set([...skills.map((x) => x.id), ...Object.values(groups).flat().map((g) => g.def?.id)]);
     for (const def of SKILLS) if (!have.has(def.id) && def.def) (groups[def.cat] ||= []).push({ def, ghost: true });
   }
   const cats = [...Object.keys(SKILL_CATEGORIES), 'custom'].filter((c) => groups[c]?.length);
   for (const c of cats) groups[c].sort((a, b) => (a.ghost ? 1 : 0) - (b.ghost ? 1 : 0) || ((b.sk?.rating || 0) - (a.sk?.rating || 0)) || compare(skillName(a.sk, a.def?.id), skillName(b.sk, b.def?.id)));
   const knowledge = actor.knowledge || [];
+  // Running knowsofts / linguasofts with no matching knowledge skill: rows of their own (« soft:<gear id> »).
+  const fold = (x: string) => x.trim().toLowerCase();
+  const softRows = softs.working.filter((w) => w.kind !== 'active' && !knowledge.some((k) => fold(k.name) === fold(w.skill) && (k.type === 'language') === (w.kind === 'language')));
   return <div className="sh-skills">
     <div className="row spread wrap">
       <div className="muted small">
@@ -132,7 +150,7 @@ export function SkillsTab({ s }: { s: SheetCtx }) {
     <h4 className="section-title">{t('Knowledge & languages')}{' '}<RuleRef rule="knowledgeSkills" /></h4>
     {edit
       ? <ListEditor actor={actor} list="knowledge" />
-      : knowledge.length
+      : knowledge.length || softRows.length
         ? <div className="sh-table-wrap">
           <table className="sr">
             <thead>
@@ -143,15 +161,26 @@ export function SkillsTab({ s }: { s: SheetCtx }) {
               .sort((a, b) => (a.type === 'language' ? 1 : 0) - (b.type === 'language' ? 1 : 0) || (b.rating || 0) - (a.rating || 0))
               .map((k) => {
                 const at = knowledgeAttr(k.type);
-                const pool = (Number(k.rating) || 0) + attr(actor, at);
+                const kr = knowledgeRoll(actor, k.id);
+                const pool = (kr ? kr.rating : Number(k.rating) || 0) + attr(actor, at);
                 return <tr key={k.id} className={k.native ? '' : 'sh-skill'} onClick={k.native ? undefined : () => s.roll({ skillId: k.id })}>
                   <td>{k.name}{k.notes ? <>{' '}<span className="badge badge-amber" title={k.notes}>{k.notes}</span></> : null}</td>
                   <td className="muted small">{KNOWLEDGE_TYPES[k.type] ? t(KNOWLEDGE_TYPES[k.type]) : k.type}</td>
-                  <td className="num-cell">{k.native ? <span className="badge badge-cyan">{t('Native')}</span> : k.rating}</td>
+                  <td className="num-cell">{k.native ? <span className="badge badge-cyan">{t('Native')}</span> : kr?.viaSoft ? <span className="badge badge-cyan" title={t('Skillsoft in the skilljack: replaces the skill, no Edge (SR5 p. 442)')}>{t('soft {n}', { n: kr.rating })}</span> : k.rating}</td>
                   <td className="num-cell sh-pool">
                     {k.native ? '—' : `${pool}`}
                     <span className="faint small">{' '}{k.native ? '' : attrShort(at)}</span>
                   </td>
+                </tr>;
+              })}
+              {softRows.map((w) => {
+                const lang = w.kind === 'language';
+                const at = knowledgeAttr(lang ? 'language' : 'academic');
+                return <tr key={w.gearId} className="sh-skill" onClick={() => s.roll({ skillId: `soft:${w.gearId}` })} title={t('Roll {name}', { name: w.skill })}>
+                  <td>{w.skill}</td>
+                  <td className="muted small">{lang ? t('Linguasoft') : t('Knowsoft')}</td>
+                  <td className="num-cell"><span className="badge badge-cyan" title={t('Skillsoft in the skilljack: replaces the skill, no Edge (SR5 p. 442)')}>{t('soft {n}', { n: w.rating })}</span></td>
+                  <td className="num-cell sh-pool">{w.rating + attr(actor, at)}<span className="faint small">{' '}{attrShort(at)}</span></td>
                 </tr>;
               })}
             </tbody>
