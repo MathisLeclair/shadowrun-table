@@ -7,7 +7,7 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
 - SR5 Priority system, letters A–E for metatype, attributes, magic/resonance, skills, resources (priority table SR5
   65; each creator step carries its page, `CHARGEN_STEP_REFS`, SR5 62-100). Code: `shared/chargen.ts` (`compute(data,
   { lookup, rules, settings })`), the same check on the client (live) and on the server (submit / approval).
-- Creation limits on gear (SR5, Step Five: resources): availability 12 at most, cyberware / bioware in standard, alpha or used grade
+- Creation limits on gear (SR5 p. 94, p. 418): availability 12 at most, cyberware / bioware in standard, alpha or used grade
   (`LIMITS.maxAvail`, `CREATION_GRADES`). The GM can waive both for one item (« GM exception », `gear[].gmAllowed`,
   [modules/chargen.md](../modules/chargen.md)).
 - Gear prices and availability come from `client/modules/shop/rules.ts` (same authority as the shop,
