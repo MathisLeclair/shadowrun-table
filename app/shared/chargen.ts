@@ -33,7 +33,7 @@ import type {
   Accessory, Actor, AdeptPower, Armor, ArmorMod, ArmorModBonusKey, AttrKey, Augmentation, CatalogBonus, CatalogFile, CatalogItem,
   CatalogWeaponProfile, ChargenGearFile, ComplexForm, Contact, DraftData, Formula, Gear, I18nMessage, I18nParams, ItemBonus,
   KnowledgeSkill, KnowledgeType, Legality, Lifestyle, MagicType, MartialArt, MartialArtCatalogTechnique, MartialArtStats, MountPoint, PriorityColumn, PriorityLetter, Quality, Skill,
-  Weapon, WareGrade, WareKind, Vehicle
+  Weapon, WareGrade, WareKind, Vehicle, VehicleMod
 } from './types.ts';
 
 // ---------------------------------------------------------------------------
@@ -85,7 +85,18 @@ export interface UpgradeSim {
   accessories?: Array<{ catalogId?: string; name?: string; mount: string | null; included?: boolean }>;
   rating?: number;
   capacity?: Formula;
-  mods?: Array<{ catalogId: string; capacity: number }>;
+  mods?: Array<{ catalogId?: string; capacity?: number; slots?: number; category?: string; id?: string; mount?: unknown; included?: boolean }>;
+  /** Vehicles: id (factory mounts point at it). */
+  id?: string;
+}
+/** vehicleModFit() result (client/modules/shop/rules.ts VehicleFit). */
+export interface VehicleFitLike {
+  need: number;
+  used: number;
+  cap: number | null;
+  pool: string | null;
+  problem: { key: string; params: Record<string, string | number> } | null;
+  mountId?: string;
 }
 /** The pure shop rules (client/modules/shop/rules.js) this file uses; every one is optional. */
 export interface ChargenRules {
@@ -97,6 +108,13 @@ export interface ChargenRules {
   accessoryFit?: (weapon: UpgradeSim, weaponCat: CatalogItem, accItem: CatalogItem, opts: { mount?: string }) => { mount: string | null; problem: FitProblem | null };
   armorModFit?: (armor: UpgradeSim, armorCat: CatalogItem, modItem: CatalogItem, rating: number | null) => { need: number; problem: FitProblem | null };
   accessoryEffects?: (accItem: CatalogItem) => NonNullable<Accessory['effects']>;
+  // Vehicle modifications (same rules as the shop: client/modules/shop/rules.ts).
+  vehicleVars?: (vehicle: UpgradeSim, vehicleCat: CatalogItem, vehicleCost?: number) => Record<string, number>;
+  vehicleModFit?: (vehicle: UpgradeSim, vehicleCat: CatalogItem, modItem: CatalogItem, rating: number | null | undefined, vars: Record<string, number>, opts?: { mount?: string | null }) => VehicleFitLike;
+  vehicleModMaxRating?: (modItem: CatalogItem, vars: Record<string, number>) => number | null;
+  vehicleModEffects?: (modItem: CatalogItem, rating: number | null | undefined, vars: Record<string, number>) => Record<string, number>;
+  mountQuote?: (vehicle: UpgradeSim, modItem: CatalogItem, fit: VehicleFitLike) => { availValue: number; legality: string } | null;
+  installMount?: (vehicle: UpgradeSim, modItem: CatalogItem, fit: VehicleFitLike, opts: { id: string; cost?: number; paid?: number }) => boolean;
   DEVICE_GEAR?: Set<string>;
 }
 /** Context of compute() / buildActor(). */
@@ -217,6 +235,8 @@ export interface GearLine {
   misfit?: boolean;
   mount?: string | null;
   capacity?: number;
+  /** Vehicle modification rows: modification slots it takes (Rigger 5.0 p. 151). */
+  slots?: number;
 }
 /** A gear line with a price. */
 type PricedLine = GearLine & { item: CatalogItem; file: CatalogFile; quote: Quote; qty: number };
@@ -404,9 +424,14 @@ export const KNOWLEDGE_TYPES: Record<KnowledgeType, string> = { street: tk('Stre
 /** Qualities that come from the Magic priority (never bought separately at creation). */
 export const MAGIC_QUALITY_NAMES: Set<string> = new Set(['Magician', 'Adept', 'Mystic Adept', 'Aspected Magician', 'Technomancer']);
 export const CREATION_GRADES: WareGrade[] = ['standard', 'alpha', 'used'];
-export const GEAR_FILES: ChargenGearFile[] = ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'accessories', 'armormods'];
+export const GEAR_FILES: ChargenGearFile[] = ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'accessories', 'armormods', 'vehiclemods'];
 /** Upgrade catalogs offered at creation: installed on a weapon / armor row of the same draft (gear row `target` = that row's id). */
-export const CREATION_UPGRADES: Record<string, { file: 'weapons' | 'armor'; list: 'weapons' | 'armor'; sub: 'accessories' | 'mods' }> = { accessories: { file: 'weapons', list: 'weapons', sub: 'accessories' }, armormods: { file: 'armor', list: 'armor', sub: 'mods' } };
+export const CREATION_UPGRADES: Record<string, { file: 'weapons' | 'armor' | 'vehicles'; list: 'weapons' | 'armor' | 'vehicles'; sub: 'accessories' | 'mods' }> = {
+  accessories: { file: 'weapons', list: 'weapons', sub: 'accessories' },
+  armormods: { file: 'armor', list: 'armor', sub: 'mods' },
+  // Vehicle modifications (Rigger 5.0 p. 151-152: slots per category; SR5 p. 94: availability 12 at creation like any gear).
+  vehiclemods: { file: 'vehicles', list: 'vehicles', sub: 'mods' },
+};
 
 // Implant subsystems and gear held by implants: shared/implants.ts (also used by the shop).
 export { WARE_SUBSYSTEMS, isWareHost, isWareSubsystem, canHostWare, wareCapacity } from './implants.ts';
@@ -860,15 +885,56 @@ export function compute(rawData: unknown, ctx: ChargenCtx = {}) {
     if (g.gmAllowed) warn('gear', gmKey, params, en);
     else err('gear', key, params, en);
   };
+  /**
+   * Vehicle modification row: fitted with the shop rules (slots per category, weapon mounts, rating limited by Body /
+   * Seats), priced with the vehicle's values (VehicleCost, Body…), availability relative to the vehicle (« +1 »).
+   */
+  let simIds = 0;
+  const vehicleModLine = (g: DraftGearRow, e: { item: CatalogItem; file: CatalogFile }, tl: PricedLine & { sim?: UpgradeSim }, base: GearLine, nen: string): GearLine => {
+    if (!rules.vehicleVars || !rules.vehicleModFit || !rules.quote) return { ...base, missing: true };
+    if (!tl.sim) {
+      // The vehicle as delivered: its factory weapon mounts (SR5 p. 461-466) count for the mount mods.
+      const vst = stats(tl.item);
+      const v = {
+        id: 'sim-vehicle', name: tl.name, handling: vst.handling ?? 0, speed: vst.speed ?? 0, accel: vst.accel ?? 0, body: vst.body ?? 0,
+        armor: vst.armor ?? 0, pilot: vst.pilot ?? 0, sensor: vst.sensor ?? 0, seats: vst.seats ?? undefined, mods: [],
+      } as unknown as Vehicle;
+      addFactoryMounts({ weapons: [] }, v, tl.item as never, (p) => `sim-${p}-${++simIds}`);
+      tl.sim = v as unknown as UpgradeSim;
+    }
+    const sim = tl.sim;
+    const vars = rules.vehicleVars(sim, tl.item, tl.quote.unitCost || 0);
+    const max = rules.vehicleModMaxRating ? rules.vehicleModMaxRating(e.item, vars) : null;
+    const rating = g.rating === null || g.rating === undefined ? e.item.rating?.min ?? null : max !== null ? Math.min(g.rating, max) : g.rating;
+    let q: Quote | null = null;
+    try {
+      q = rules.quote(e.item, { rating, vars });
+    } catch {
+      q = null;
+    }
+    if (!q) return { ...base, missing: true };
+    const fit = rules.vehicleModFit(sim, tl.item, e.item, q.rating, vars, {});
+    if (rules.upgradeAvail) q = rules.upgradeAvail(q, e.item, (rules.mountQuote && rules.mountQuote(sim, e.item, fit)) as Quote | null || tl.quote);
+    const line: GearLine = { ...base, quote: q, qty: 1, total: q.unitCost, essence: 0, target: { rowId: tl.row.id, name: tl.name }, slots: fit.need };
+    if (fit.problem) {
+      const params = fit.problem.params || {};
+      err('gear', fit.problem.key, params, Object.fromEntries(Object.entries(params).map(([k, v]) => [k, k === 'item' ? nen : k === 'vehicle' ? tl.item.name : v])));
+      line.misfit = true;
+    } else if (!(rules.installMount && rules.installMount(sim, e.item, fit, { id: `sim-mod-${++simIds}` }))) {
+      sim.mods!.push({ catalogId: e.item.id, slots: fit.need, category: e.item.category || '' });
+    }
+    return line;
+  };
   const upgradeLine = (g: DraftGearRow, e: { item: CatalogItem; file: CatalogFile }): GearLine => {
     const u = CREATION_UPGRADES[e.file];
     const [nfr, nen] = itemNames(e.item);
     const base = { row: g, item: e.item, file: e.file, name: nfr, upgrade: true };
     const tl = gearLines.find((l) => l.row.id === g.target && l.file === u.file && l.item && l.quote && (!rules.targetList || rules.targetList(l.file, l.item) === u.list)) as (PricedLine & { sim?: UpgradeSim }) | undefined;
     if (!tl) {
-      err('gear', u.file === 'weapons' ? tk('{name}: choose the weapon to install it on.') : tk('{name}: choose the armor to install it on.'), { name: nfr }, { name: nen });
+      err('gear', u.file === 'weapons' ? tk('{name}: choose the weapon to install it on.') : u.file === 'vehicles' ? tk('{name}: choose the vehicle to install it on.') : tk('{name}: choose the armor to install it on.'), { name: nfr }, { name: nen });
       return base;
     }
+    if (u.file === 'vehicles') return vehicleModLine(g, e, tl, base, nen);
     const tst = stats(tl.item);
     if (!tl.sim) {
       tl.sim = u.file === 'weapons'
@@ -1576,6 +1642,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   let device: { rank: number; gear: Gear; st: CatStats; q: Quote } | null = null;
   const built = new Map<string, Weapon | Armor>(); // draft row id → first weapon / armor built from it (upgrade target)
   const builtAug = new Map<string, Augmentation>(); // draft row id → implant built from it (subsystem host)
+  const builtVehicle = new Map<string, { v: Vehicle; item: CatalogItem; cost: number }>(); // draft row id → first vehicle built from it
   const DEVICE = rules.DEVICE_GEAR || new Set(['Commlinks', 'Cyberdecks', 'Rigger Command Consoles', 'Cyberterminals']);
   for (const line of result.gearLines) {
     if (!line.quote) continue;
@@ -1625,6 +1692,7 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
         };
         actor.vehicles.push(v);
         addFactoryMounts(actor, v, item as never, makeId, ({ id }) => ctx.lookup?.(id)?.item as never);
+        if (!builtVehicle.has(line.row.id)) builtVehicle.set(line.row.id, { v, item, cost: q.unitCost });
       }
     } else {
       const per = Number(st.costFor) || 1;
@@ -1647,10 +1715,27 @@ export function buildActor(rawData: unknown, ctx: ChargenCtx = {}, opts: BuildAc
   // Weapon accessories / armor mods on their weapon / armor (fit already checked by compute())
   for (const line of result.gearLines) {
     if (!line.upgrade || !line.quote || !line.target || line.misfit) continue;
+    const { item, quote: q } = line as PricedLine;
+    if (line.file === 'vehiclemods') {
+      // Same install as a shop delivery (40-shop installUpgrade): weapon mounts, or a mod with its slots and effects.
+      const bv = builtVehicle.get(line.target.rowId);
+      if (!bv || !rules.vehicleVars || !rules.vehicleModFit) continue;
+      const vehicle = bv.v as unknown as UpgradeSim;
+      const vars = rules.vehicleVars(vehicle, bv.item, bv.cost);
+      const fit = rules.vehicleModFit(vehicle, bv.item, item, q.rating, vars, {});
+      if (fit.problem) continue;
+      if (rules.installMount && rules.installMount(vehicle, item, fit, { id: makeId('mod'), cost: q.unitCost, paid: q.unitCost })) continue;
+      const m: VehicleMod = { id: makeId('mod'), catalogId: item.id, name: item.name, slots: fit.need, category: item.category || '', cost: q.unitCost, paid: q.unitCost, avail: item.avail || '' };
+      if (item.nameFr) m.nameFr = item.nameFr;
+      if (q.rating) m.rating = q.rating;
+      const effects = rules.vehicleModEffects ? rules.vehicleModEffects(item, q.rating, vars) : {};
+      if (Object.keys(effects).length) m.effects = effects as VehicleMod['effects'];
+      (bv.v.mods ||= []).push(m);
+      continue;
+    }
     const parent = built.get(line.target.rowId) as { accessories?: Accessory[]; mods?: ArmorMod[] } | undefined;
     const u = CREATION_UPGRADES[line.file as string];
     if (!parent || !u) continue;
-    const { item, quote: q } = line as PricedLine;
     if (!Array.isArray(parent[u.sub])) parent[u.sub] = [];
     if (line.file === 'accessories') {
       parent.accessories!.push(accessoryFrom(makeId, ctx, { id: item.id, name: item.name }, { mount: (line.mount ?? '') as MountPoint, cost: q.unitCost, paid: q.unitCost, ...(q.rating ? { rating: q.rating } : {}) }, item));

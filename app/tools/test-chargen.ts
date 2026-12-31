@@ -47,7 +47,7 @@ const clone = (v: unknown) => JSON.parse(JSON.stringify(v));
 // Catalog context (same shape the server builds)
 // ---------------------------------------------------------------------------
 const INDEX = new Map<string, { item: CatalogItem; file: CatalogFile }>();
-for (const f of ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'lifestyles', 'qualities', 'spells', 'powers', 'martialarts'] as const) {
+for (const f of ['weapons', 'armor', 'gear', 'cyberware', 'bioware', 'vehicles', 'programs', 'lifestyles', 'qualities', 'spells', 'powers', 'martialarts', 'accessories', 'armormods', 'vehiclemods'] as const) {
   for (const it of JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'catalog', `${f}.json`), 'utf8'))) INDEX.set(it.id, { item: it, file: f });
 }
 const id = (file: string, name: string) => {
@@ -394,6 +394,38 @@ function unitTests() {
 }
 
 // Implant subsystems: cybereye enhancements in cybereyes (capacity, no Essence; SR5 p. 451-456)
+// Vehicle modifications at creation (Rigger 5.0 p. 151-152 slots; SR5 p. 94 availability 12), shop rules.
+function vehicleModTests() {
+  console.log('• vehicle modifications');
+  const car = { id: 'g-car', ref: id('vehicles', 'Ford Americar (Sedan)'), file: 'vehicles', qty: 1 };
+  const mod = (rowId: string, name: string, extra: Record<string, unknown> = {}) => ({ id: rowId, ref: id('vehiclemods', name), file: 'vehiclemods', qty: 1, target: 'g-car', ...extra });
+  const base = clone(legal);
+  const d = clone(legal);
+  d.gear = [base.gear[0], car, mod('g-ri', 'Rigger Interface'), mod('g-or', 'Off-Road Suspension'), mod('g-wm', 'Weapon Mount (Standard)'), mod('g-mo', 'Manual Operation')];
+  const r = compute(d, ctx);
+  const line = (rowId: string) => r.gearLines.find((l) => l.row.id === rowId)!;
+  ok(r.ok, `car + rigger interface + off-road + standard mount + manual operation: ${r.errors.map((e) => e.text).join(' | ')}`);
+  ok(line('g-or').total === 4000 && line('g-or').slots === 2, 'off-road suspension: 25% of the car (4,000¥), 2 slots');
+  ok(line('g-wm').quote!.avail === '8F' && line('g-mo').quote!.avail === '9F', `manual operation: +1 on the mount's availability (${line('g-mo').quote!.avail})`);
+  const { actor } = buildActor(d, ctx, {});
+  const v = actor.vehicles.find((x) => x.catalogId === id('vehicles', 'Ford Americar (Sedan)'))!;
+  const mounts = (v.mods || []).filter((m) => m.mount);
+  ok((v.mods || []).some((m) => m.catalogId === id('vehiclemods', 'Off-Road Suspension') && m.slots === 2 && m.effects?.handling === -1 && m.paid === 4000), 'built: off-road suspension on the car, with its effect');
+  ok(mounts.length === 1 && mounts[0].mount!.size === 'standard' && mounts[0].mount!.manual === true, 'built: a standard mount, manual');
+  ok((v.mods || []).some((m) => m.catalogId === id('vehiclemods', 'Rigger Interface')), 'built: rigger interface');
+  const heavy = clone(legal);
+  heavy.gear = [base.gear[0], car, mod('g-hm', 'Weapon Mount (Heavy)')];
+  ok(hasError(heavy, /availability 14F above 12/), 'heavy weapon mount 14F refused at creation');
+  heavy.gear[2].gmAllowed = true;
+  ok(!hasError(heavy, /availability/), 'unless the GM makes an exception');
+  const many = clone(legal);
+  many.gear = [base.gear[0], car, ...[1, 2, 3, 4].map((n) => mod(`g-m${n}`, 'Weapon Mount (Standard)'))];
+  ok(compute(many, ctx).errors.length > 0 && compute(many, ctx).gearLines.filter((l) => l.misfit).length === 1, 'fourth standard mount does not fit (Body 11)');
+  const lone = clone(legal);
+  lone.gear = [base.gear[0], { id: 'g-ri', ref: id('vehiclemods', 'Rigger Interface'), file: 'vehiclemods', qty: 1 }];
+  ok(hasError(lone, /choose the vehicle to install it on/), 'a mod needs a vehicle');
+}
+
 function subsystemTests() {
   console.log('• implant subsystems');
   const eyes = (rating: number) => ({ id: 'g-eyes', ref: id('cyberware', 'Cybereyes Basic System'), file: 'cyberware', qty: 1, rating, grade: 'alpha' });
@@ -640,6 +672,7 @@ async function serverTests() {
 
 unitTests();
 subsystemTests();
+vehicleModTests();
 metavariantTests();
 i18nTests();
 await serverTests();

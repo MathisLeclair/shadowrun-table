@@ -7,13 +7,17 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
 - SR5 Priority system, letters A–E for metatype, attributes, magic/resonance, skills, resources (priority table SR5
   65; each creator step carries its page, `CHARGEN_STEP_REFS`, SR5 62-100). Code: `shared/chargen.ts` (`compute(data,
   { lookup, rules, settings })`), the same check on the client (live) and on the server (submit / approval).
-- Creation limits on gear (SR5, Step Five: resources): availability 12 at most, cyberware / bioware in standard, alpha or used grade
+- Creation limits on gear (SR5 p. 94, p. 418): availability 12 at most, cyberware / bioware in standard, alpha or used grade
   (`LIMITS.maxAvail`, `CREATION_GRADES`). The GM can waive both for one item (« GM exception », `gear[].gmAllowed`,
   [modules/chargen.md](../modules/chargen.md)).
 - Gear prices and availability come from `client/modules/shop/rules.ts` (same authority as the shop,
   [availability-and-shop.md](availability-and-shop.md)); weapon accessories and armor mods are priced with their
   target's value (`WeaponCost`, `ArmorCost`, `Capacity`, « +2R » availability) and fitted with the shop rules (mount
   points incl. the weapon's included accessories, capacity, duplicates).
+- Vehicle modifications can be bought at creation (SR5 p. 94: any gear, availability 12, GM approval; Chummer does the
+  same): on a vehicle of the purchases, with the shop's rules — modification slots per category = Body (Rigger 5.0
+  p. 151), weapon mounts limited to Body ÷ 3, price and availability from the vehicle (`VehicleCost`, « +1 » of a
+  manual operation on its mount). Installing them (Rigger 5.0 p. 151: parts, tools, Mechanic test) is assumed done.
 - Implant subsystems (SR5 p. 451-456; Chummer `allowsubsystems`): cyberware with a bracketed capacity (`[2]`,
   `[Rating]`) bought into a host implant (cybereyes, cyberears, cyberlimbs) uses the host's capacity and costs no
   Essence; it takes the host's grade (price and availability). Hosts accept Eyeware → Eyeware, Earware → Earware,
