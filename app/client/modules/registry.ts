@@ -62,7 +62,7 @@ const pending = (list: Array<{ status: string }> | null | undefined) => (list ||
 
 /** Main tabs (top bar). roles: who sees it. badge(game) -> number|null. label: English UI key marked with tk(), rendered with t(label). */
 export const mainTabs: TabEntry[] = [
-  { id: 'map', label: tk('Map'), icon: '⌖', roles: ['gm', 'player'], component: MapView },
+  { id: 'map', label: tk('Map'), icon: '⌖', roles: ['gm', 'player'], component: MapView, badge: (g) => (g.chase?.active ? '🏁' : null) },
   { id: 'sheet', label: tk('My sheet'), icon: '☰', roles: ['player'], component: MySheet },
   { id: 'turn', label: tk('My turn'), icon: '◉', roles: ['player'], component: TurnPage, phoneOnly: true },
   { id: 'characters', label: tk('Characters'), icon: '☰', roles: ['gm'], component: CharactersPage },

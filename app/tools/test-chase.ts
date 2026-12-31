@@ -3,7 +3,7 @@
 // Run: node tools/test-chase.ts   (port 3297, SR_TEST_PORT overrides). Ranges, cut-off, ram, stunt: test-vehicles.ts.
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
-import { chaseField, chaseMeters, chaseTargetId, chaseThreshold, drivenThisTurn, endOfTurn, rangesLeft, rideInChase, roadLines, unstableModifiers } from '../shared/chase.ts';
+import { chaseField, chaseMeters, chaseTargetId, chaseThreshold, drivenThisTurn, endOfTurn, hitOdds, rangesLeft, rideInChase, roadLines, unstableModifiers, vehicleShape } from '../shared/chase.ts';
 import { poolModifiers } from '../shared/modifiers.ts';
 import { vehicleStats } from '../shared/vehicles.ts';
 import type { ChaseState, ChaseVehicle, GameMap, Vehicle } from '../shared/types.ts';
@@ -84,6 +84,20 @@ await test('distance: middle of the Chase Range, the GM\'s exact one first; none
   assert.deepEqual([f.to.x - f.from!.x, f.map.tokens.length, f.map.weather!.wind], [30, 2, 2]);
   assert.equal(chaseField({ environment: 'speed' } as ChaseState, { actorId: 'x', ride: null }, q).from, null);
   assert.equal(chaseField({ environment: 'speed' } as ChaseState, { actorId: 'x', ride: null }, q, 80).meters, 80);
+});
+await test('odds of a driving test: binomial, the limit makes a threshold impossible', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
+  near(hitOdds(1, 1), 1 / 3);
+  near(hitOdds(4, 3), 4 * (1 / 27) * (2 / 3) + 1 / 81);
+  near(hitOdds(3, 0), 1);
+  near(hitOdds(0, 1), 0);
+  near(hitOdds(20, 5, 4), 0);
+  assert.ok(hitOdds(20, 4, 4) > 0.9);
+});
+await test('shapes of the road', () => {
+  assert.equal(vehicleShape({ name: 'Dodge Scoot', categoryEn: 'Bikes', seats: 1, body: 4 }), 'bike');
+  assert.equal(vehicleShape({ name: 'GMC Bulldog', categoryEn: 'Trucks', seats: 8, body: 16 }), 'truck');
+  assert.equal(vehicleShape({ name: 'Doberman', drone: true, body: 4 }), 'drone');
 });
 await test('a passenger of another vehicle is not at the wheel of their own', () => {
   const inside = { id: 'm', tokens: [{ id: 't', actorId: 'a' }], interior: { actorId: 'b', vehicleId: 'w' } } as unknown as GameMap;
@@ -314,6 +328,22 @@ try {
     await gm.send('chase/set', { id: pursuer().id, patch: { lost: true } });
     await rejects(shoot({ targetTokenId: id }), /Target not found/);
     await gm.send('chase/set', { id: pursuer().id, patch: { lost: false } });
+  });
+  await test('views: every vehicle has its shape, an NPC\'s sheet stays unknown, a destroyed one shows', async () => {
+    await settle();
+    const seen = () => jane.state.chase!.vehicles.find((v) => v.actorId === NPC)!;
+    assert.ok(seen().shape);
+    assert.equal(seen().wrecked, undefined);
+    assert.ok(!('vehicles' in jane.state.actors[NPC]));
+    const before = npcCar().damage || 0;
+    await gm.send('vehicle/damage', { actorId: NPC, vehicleId: CAR, damage: 99 });
+    await settle();
+    assert.equal(seen().wrecked, true);
+    assert.ok(gm.state.chase!.vehicles.find((v) => v.actorId === NPC)!.wrecked);
+    await gm.send('vehicle/damage', { actorId: NPC, vehicleId: CAR, damage: before });
+    await gm.send('chase/set', { id: pursuer().id, patch: { crashed: false } });
+    await settle();
+    assert.equal(seen().wrecked, undefined);
   });
   await test('a target lock on a chase vehicle; gone with the chase', async () => {
     let r = await jane.send('vehicle/lock', { actorId: 'pc_jane', vehicleId: SAAB, targetTokenId: target(), modifier: 25 });

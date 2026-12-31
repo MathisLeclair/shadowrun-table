@@ -28,7 +28,7 @@ import { addFactoryMounts, freeMountsFor, mountMisfit, vehicleMounts, weaponOnMo
 import { placeChoices } from '../../shared/mount-places.ts';
 import { attackSenses } from '../../shared/combat.ts';
 import { tokenVision } from '../../shared/vision.ts';
-import { DEFAULT_MANEUVER, DEFAULT_STUNT, chaseThreshold, drivenThisTurn, endOfTurn, rangeBetween, rangesLeft, roadLines, unstableVehicle } from '../../shared/chase.ts';
+import { DEFAULT_MANEUVER, DEFAULT_STUNT, chaseThreshold, drivenThisTurn, endOfTurn, rangeBetween, rangesLeft, roadLines, vehicleShape, unstableVehicle } from '../../shared/chase.ts';
 import { armorTotal, attr, derive, rollDice, skillKey, skillPool } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
@@ -531,13 +531,19 @@ function addFittings(view: GameView, state: TableState): void {
   }
 }
 
+/** What the road shows of each vehicle (views only). */
+const onTheRoad = (state: TableState, list: ChaseVehicle[]): ChaseVehicle[] => list.map((cv) => {
+  const v = vehicleOf(state.actors?.[cv.actorId], cv.vehicleId);
+  return v ? { ...cv, shape: vehicleShape(v), ...(vehicleDestroyed(v) ? { wrecked: true } : {}) } : cv;
+});
+
 function filterView(view: GameView, user: SessionUser, state: TableState): void {
   filterRigging(view, user);
   view.interiors = interiorsFor(state, user);
   addFittings(view, state);
   const c = state.chase;
   if (!c) return;
-  const vehicles = (c.vehicles || []).filter((x) => !x.hidden);
+  const vehicles = onTheRoad(state, (c.vehicles || []).filter((x) => !x.hidden));
   const ids = new Set(vehicles.map((x) => x.id));
   view.chase = { ...c, vehicles, pending: (c.pending || []).filter((p) => ids.has(p.chaseVehicleId)), events: (c.events || []).filter((e) => !e.gmOnly) };
 }
@@ -1537,7 +1543,10 @@ const mod: ServerModule = {
   },
 
   filter: filterView,
-  gmFilter: (view: GameView, _user: SessionUser, state: TableState) => addFittings(view, state),
+  gmFilter(view: GameView, _user: SessionUser, state: TableState) {
+    addFittings(view, state);
+    if (state.chase) view.chase = { ...state.chase, vehicles: onTheRoad(state, state.chase.vehicles || []) };
+  },
 };
 
 export default mod;

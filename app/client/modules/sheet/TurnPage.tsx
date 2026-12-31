@@ -18,6 +18,7 @@ import { EffectIcons } from './effects.tsx';
 import { usesAmmo, isUnarmed } from './inventory.ts';
 import { rollPin, pinPreset, savePins } from './pinned.ts';
 import ActionCounter from '../combat/ActionCounter.tsx';
+import ChaseDock from '../chase/ChaseDock.tsx';
 import type { Actor, GameView, PinnedRoll, Weapon } from '../../../shared/types.ts';
 import type { RollPreset, ShownRoll } from './types.ts';
 import './turn.css';
@@ -43,6 +44,7 @@ export default function TurnPage({ game }: GameProps) {
           onChange={setSel}
         />
       )}
+      <ChaseDock game={game} />
       <Turn key={current} game={game} actor={game.actors[current] as Actor} />
     </div>
   );

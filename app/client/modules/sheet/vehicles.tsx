@@ -40,12 +40,12 @@ const fullActor = (game: GameView, id: string | null | undefined): Actor | null 
 const mine = (game: GameView, id: string | null | undefined): boolean => game.me?.role === 'gm' || (!!id && (game.me?.characterIds || []).includes(id));
 
 /** The one at the controls, as the server picks them (shared rules: driverId, else the owner; nobody on autopilot). */
-function driverOf(game: GameView, owner: Actor, v: Vehicle): Actor | null {
+export function driverOf(game: GameView, owner: Actor, v: Vehicle): Actor | null {
   if (controlOf(v) === 'auto') return null;
   return fullActor(game, v.driverId) || owner;
 }
 /** Controller info the server would compute (persona mode, control rig, Data Processing). */
-function controllerOf(game: GameView, driver: Actor | null): ControllerInfo {
+export function controllerOf(game: GameView, driver: Actor | null): ControllerInfo {
   if (!driver) return { rig: 0, vr: false, hot: false, dataProcessing: 0 };
   const persona = game.matrix?.personas?.[driver.id];
   const mode = persona?.online ? persona.mode : null;
@@ -266,7 +266,7 @@ function VehicleConfig({ actor, v }: { actor: Actor; v: Vehicle }) {
 
 const TEST_LABELS: Record<VehicleTestKind, string> = { control: tk('Vehicle Test'), perception: tk('Sensor Test'), stealth: tk('Vehicle stealth'), pilot: tk('Pilot program') };
 
-function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; owner: Actor; v: Vehicle; state: NonNullable<DialogState>; onClose: () => void }) {
+export function VehicleDialog({ game, owner, v, state, onClose }: { game: GameView; owner: Actor; v: Vehicle; state: NonNullable<DialogState>; onClose: () => void }) {
   const ui = useUI();
   const driver = driverOf(game, owner, v);
   const c = controllerOf(game, driver);
