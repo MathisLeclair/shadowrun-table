@@ -2320,6 +2320,8 @@ export interface OrderLine {
   monthlyDelta?: number;
   monthlyCost?: number;
   lowersRent?: boolean;
+  /** Part its host should have come with (image link of cybereyes): free, delivered as included. */
+  included?: boolean;
   /** Value of the installed part (resale). */
   price?: number;
   lifestyleName?: string;
@@ -4163,8 +4165,11 @@ export interface WareStats {
   subsystems?: string[];
   /** Only exists inside another implant (Chummer <requireparent />: cyberlimb enhancements, ocular drone…): never alone. */
   requireParent?: boolean;
-  /** The implants it fits in (Chummer <required><parentdetails>): exact names, name parts, categories. */
-  parent?: { names?: string[]; contains?: string[]; categories?: string[] };
+  /**
+   * The implants it fits in (Chummer <required><parentdetails>): exact names, name parts, categories.
+   * optional: it can also go straight into the body (<NONE />: hand razors, cyberfins…).
+   */
+  parent?: { names?: string[]; contains?: string[]; categories?: string[]; optional?: boolean };
   /** Subsystems it comes with (Chummer <subsystems>: the image link of cybereyes, the sound link of cyberears…). */
   includes?: Array<{ id?: string; name: string; rating?: number }>;
   /** Its capacity adds to its parent's in the host (cybergun accessories, Chummer <addtoparentcapacity />). */

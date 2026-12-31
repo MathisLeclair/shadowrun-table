@@ -658,6 +658,22 @@ try {
     const eyes = bx.augmentations.filter((x) => x.catalogId === eyesCat.id).pop()!;
     ok(bx.augmentations.some((x) => x.parentId === eyes.id && x.catalogId === imageLink.id && x.included && x.essence === 0), 'cybereyes come with their image link');
     await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: imageLink.id, target: { itemId: eyes.id } }] }), /already included in/, 'no second image link');
+    // Cybereyes from before the included subsystems were delivered: the image link can be added, free, once.
+    const link = bx.augmentations.find((x) => x.parentId === eyes.id && x.catalogId === imageLink.id)!;
+    await gm.send('actor/removeItem', { actorId: 'pc_bricks', list: 'augmentations', itemId: link.id });
+    await settle();
+    ok(!A(gm, 'pc_bricks').augmentations.some((x) => x.id === link.id), 'old cybereyes without their image link');
+    const essBefore = A(gm, 'pc_bricks').attributes.ESS;
+    const inEyes = { ref: imageLink.id, target: { itemId: eyes.id } };
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [inEyes, inEyes] }), /already included in/, 'only one, in one order too');
+    const freeLink = await bricks.send('shop/buy', { actorId: 'pc_bricks', items: [inEyes] });
+    await settle();
+    ok(freeLink.total === 0 && A(gm, 'pc_bricks').augmentations.some((x) => x.parentId === eyes.id && x.catalogId === imageLink.id && x.included && x.essence === 0) && A(gm, 'pc_bricks').attributes.ESS === essBefore, 'they get it for free, no Essence');
+    // Straight into the body: Essence, no host (SR5 p. 453, 458).
+    const razors = find('cyberware', 'Hand Razors');
+    await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: imageLink.id }, { ref: razors.id }] });
+    await settle();
+    ok(A(gm, 'pc_bricks').augmentations.some((x) => x.catalogId === imageLink.id && !x.parentId && x.essence === 0.1) && A(gm, 'pc_bricks').augmentations.some((x) => x.catalogId === razors.id && !x.parentId && x.essence === 0.2), 'image link and hand razors implanted without a host');
     await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: agi.id, rating: 1 }] }), /only goes into an implant/, 'limb-only part never alone');
     await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: agi.id, rating: 2, target: { itemId: arm.id } }, { ref: pistol.id, target: { itemId: arm.id } }] });
     await settle();

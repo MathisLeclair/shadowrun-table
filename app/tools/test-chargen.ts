@@ -492,6 +492,22 @@ function subsystemTests() {
     ok(errorsOf(t7).length === 1 && hasError(t7, /is already included in/), 'image link comes with the cybereyes; an ocular drone fits');
     t8.gear = [d.gear[0], row('g-ears', 'Cyberears', { rating: 3 }), row('g-drone', 'Ocular Drone', { target: 'g-ears' })];
     ok(hasError(t8, /cannot go into/), 'ocular drone: cybereyes only');
+    // Straight into the body, for Essence (SR5 p. 453-454, 458; Chrome Flesh p. 83-91): Chummer's <NONE /> parent.
+    const t9 = clone(legal);
+    t9.gear = [d.gear[0], row('g-il', 'Image Link'), row('g-snd', 'Sound Link'), row('g-raz', 'Hand Razors'), row('g-sh', 'Shock Hand'), row('g-fin', 'Cyberfins (Hands)')];
+    const r9 = compute(t9, ctx);
+    ok(r9.ok && [['g-il', 0.1], ['g-snd', 0.1], ['g-raz', 0.2], ['g-sh', 0.25], ['g-fin', 0.1]].every(([k, e]) => lineOf(r9, k as string).essence === e), `image link, hand razors… without a cyberlimb: ${r9.errors.map((e) => e.text).join(' | ')}`);
+    const t10 = clone(legal);
+    t10.gear = [d.gear[0], arm, row('g-raz', 'Hand Razors', { target: 'g-arm' }), row('g-jacks', 'Hydraulic Jacks', { rating: 1 })];
+    const r10 = compute(t10, ctx);
+    ok(lineOf(r10, 'g-raz').essence === 0 && lineOf(r10, 'g-raz').capacity === 2, 'hand razors in a cyberarm: capacity 2, no Essence');
+    ok(errorsOf(t10).length === 1 && hasError(t10, /only goes into an implant/), 'hydraulic jacks still need a cyberleg');
+    // Chrome Flesh bioware: chemical glands (p. 112, variable price), Type-O replacement limbs (p. 113).
+    const t11 = clone(legal);
+    const bio = (rowId: string, name: string) => ({ id: rowId, ref: id('bioware', name), file: 'bioware', qty: 1, grade: 'standard' });
+    t11.gear = [d.gear[0], bio('g-gland', 'Chemical Gland (Internal Release or Gradual Release)'), bio('g-hand', 'Replacement Limb, Type O (Hand/Foot)')];
+    const r11 = compute(t11, ctx);
+    ok(r11.ok && lineOf(r11, 'g-gland').total === 20000 && r11.warnings.some((w) => /variable price/.test(w.text)) && lineOf(r11, 'g-hand').essence === 0.1, `chemical gland and replacement hand: ${r11.errors.map((e) => e.text).join(' | ')}`);
   }
 
   // A cyberdeck in a cyberarm (SR5 p. 452-456): the deck implant in the arm's capacity, the deck in the implant, programs.

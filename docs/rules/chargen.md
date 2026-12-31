@@ -28,6 +28,9 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
     Cyber Holster, Cyberarm Slide, Large Smuggling Compartment, Ocular Drone…) or that name their parents
     (`<required><parentdetails>`: cybergun accessories, Digigrade Legs, Bulk Modification…) are never sold alone
     (`stats.requireParent`, `stats.parent`).
+  - Parents with Chummer's `<NONE />` are optional (`stats.parent.optional`): hand razors, hand blade, shock hand (SR5
+    p. 458), cyberfins, climbing claws, cyberfangs, cyberfingers, modular connectors… (Chrome Flesh p. 83-91) go in a
+    cyberlimb (capacity) or straight into the body (Essence).
   - One enhancement of each kind per limb (SR5 p. 456: category « Cyberlimb Enhancement »).
   - Customization (SR5 p. 456-457): rating = the attribute, from the limb's base 3 + 1 to the metatype's natural
     maximum; no capacity; (rating − 3) × 5,000¥ and + (rating − 3) to the limb's availability. Chosen when the limb is
@@ -39,6 +42,8 @@ Feature (drafts, approval, actions, UI): [modules/chargen.md](../modules/chargen
     gun's in its host; their Essence counts only on a gun that pays Essence (a clip port on a lone cybergun: +0.1).
   - What an implant comes with (`<subsystems>`: the image link of cybereyes SR5 p. 453, the sound link of cyberears
     p. 454) is built with it (free, no Essence) and can't be bought into it again.
+    An implant the character has without it (older cybereyes, imports) can still get it in the shop, free
+    (`lacksIncluded`). On its own, in natural eyes / ears, an image or sound link costs 0.1 Essence.
   - Vision enhancements stay possible both in cybereyes (capacity) and alone (Essence), as in Chummer. A cyberdeck or commlink implant (SR5 p. 451-452) holds the device itself, bought
   at its own price (Chummer `<allowgear>`); the shop follows the same rules
   ([availability-and-shop.md](availability-and-shop.md#legality-and-limits)).

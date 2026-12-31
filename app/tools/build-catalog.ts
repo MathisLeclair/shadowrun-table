@@ -169,6 +169,17 @@ function parseRating(maxRaw: XmlNode, minRaw: XmlNode): { ok: boolean; rating: R
   return { ok: true, rating: { min: Math.max(0, Math.min(min, max)), max } };
 }
 
+let doseCost = 0;
+/** Price of the dearest drug / toxin / chemical (one dose): what a chemical gland can produce. */
+function maxDoseCost(): number {
+  if (!doseCost) {
+    for (const g of arr(readXml(path.join(CHUMMER, 'gear.xml')).gears?.gear)) {
+      if (['Chemicals', 'Drugs', 'Toxins'].includes(txt(g.category)) && !SKIP_SOURCES.has(txt(g.source))) doseCost = Math.max(doseCost, num(txt(g.cost)) || 0);
+    }
+  }
+  return doseCost;
+}
+
 /** cost → { cost, costFormula?, costRange? } or null when unusable. */
 function parseCost(raw: XmlNode, rating: Rating | undefined): Pick<BuiltItem, 'cost' | 'costFormula' | 'costRange'> | null {
   let s = normFormula(txt(raw) || '0');
@@ -180,6 +191,10 @@ function parseCost(raw: XmlNode, rating: Rating | undefined): Pick<BuiltItem, 'c
     if (lo <= 0 && currentFile !== 'cyberware') return null; // placeholder / free-form custom item (Casemod: 0-10,000¥, kept)
     return { cost: lo, costRange: [lo, hi] };
   }
+  // Chemical glands (Chrome Flesh p. 112, 117: base price + 100 doses of the compound; Chummer « 20000 + (99 * Gear Cost) »):
+  // the compound is chosen at purchase, so the price is negotiated from the base up to 100 doses of the dearest one.
+  const doses = s.match(/^(\d+)\s*\+\s*\(99\s*\*\s*Gear ?Cost\)$/i);
+  if (doses) return { cost: Number(doses[1]), costRange: [Number(doses[1]), Number(doses[1]) + 100 * maxDoseCost()] };
   if (s.startsWith('+')) s = s.slice(1);
   if (!formulaOk(s, rating)) return null;
   if (!rating && /Rating/.test(s)) return null;
@@ -663,7 +678,9 @@ function buildWare(file: string, tag: string, kind: 'cyberware' | 'bioware'): Bu
       const names = nodes.filter((n) => (n?.['@operation'] || '') !== 'contains').map((n) => clean(txt(n))).filter(Boolean);
       const contains = nodes.filter((n) => n?.['@operation'] === 'contains').map((n) => clean(txt(n))).filter(Boolean);
       const categories = [...arr(pd.category), ...arr(pd.OR?.category)].map((n) => clean(txt(n))).filter(Boolean);
-      if (names.length || contains.length || categories.length) s.parent = lean({ names: names.length ? names : undefined, contains: contains.length ? contains : undefined, categories: categories.length ? categories : undefined });
+      // <NONE /> in the list: no parent is fine too (hand razors in a natural hand, SR5 p. 458).
+      const optional = pd.OR?.NONE !== undefined || pd.NONE !== undefined;
+      if (names.length || contains.length || categories.length) s.parent = lean({ names: names.length ? names : undefined, contains: contains.length ? contains : undefined, categories: categories.length ? categories : undefined, optional: optional || undefined });
     }
     const included = arr(c.subsystems?.cyberware).map((x) => lean({ name: clean(txt(x.name)), rating: num(txt(x.rating)) || undefined })).filter((x) => x.name);
     if (included.length) s.includes = included as Array<{ id?: string; name: string; rating?: number }>;
@@ -987,6 +1004,20 @@ function buildPowers(): BuiltItem[] {
 }
 
 // ---------------------------------------------------------------------------
+// Bioware of the books that Chummer does not have
+// ---------------------------------------------------------------------------
+/** Type-O replacement limbs (Chrome Flesh p. 113-114, table p. 117); Chummer only has the cultured ones (p. 118). */
+const TYPE_O_LIMBS: BuiltItem[] = ([
+  ['7d0f5b0e-3c52-4c0b-9a55-1f6c2f1b7a01', 'Finger/Toe', 'doigt/orteil', 0, 2, 1000],
+  ['7d0f5b0e-3c52-4c0b-9a55-1f6c2f1b7a02', 'Hand/Foot', 'main/pied', 0.1, 4, 10000],
+  ['7d0f5b0e-3c52-4c0b-9a55-1f6c2f1b7a03', 'Partial Arm/Leg', 'bras/jambe partiel', 0.2, 6, 20000],
+  ['7d0f5b0e-3c52-4c0b-9a55-1f6c2f1b7a04', 'Full Arm/Leg', 'bras/jambe complet', 0.4, 8, 40000],
+] as Array<[string, string, string, number, number, number]>).map(([id, part, partFr, essence, avail, cost]) => ({
+  id, name: `Replacement Limb, Type O (${part})`, nameFr: `Membre de remplacement, type O (${partFr})`, category: 'Basic', categoryFr: 'Standard',
+  cost, avail: String(avail), availValue: avail, legality: '', source: 'CF', page: 113, essence, stats: { kind: 'bioware' },
+}) as BuiltItem);
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 loadFrench();
@@ -1001,7 +1032,7 @@ const files: Record<string, BuiltItem[]> & Record<'weapons' | 'accessories' | 'v
   gear: buildGear(programNames),
   gearoptions: gearOptions, // filled by buildGear
   cyberware: buildWare('cyberware', 'cyberware', 'cyberware'),
-  bioware: buildWare('bioware', 'bioware', 'bioware'),
+  bioware: [...buildWare('bioware', 'bioware', 'bioware'), ...TYPE_O_LIMBS],
   vehicles: buildVehicles(),
   vehiclemods: buildVehicleMods(),
   qualities: buildQualities(),
