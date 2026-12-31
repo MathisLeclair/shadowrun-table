@@ -1044,7 +1044,7 @@ const mod: ServerModule = {
           const m = vehicleMounts(vehicle).find((y) => y.id === str(x.mount.id, 60));
           if (!m) ctx.fail('Weapon mount not found');
           // (An option of the core mounts; on a Rigger 5.0 one it is chosen with the mount, and takes slots.)
-          if (MOUNTS[m.mount!.size].family !== 'core') ctx.fail('This mount was built that way: fit another one instead');
+          if (MOUNTS[m.mount!.size].family !== 'core') ctx.fail('This mount was built that way: change it in the shop’s Garage');
           m.mount = { ...m.mount!, manual: !!x.mount.manual };
           if (!m.mount.manual) delete m.mount.manual;
         }

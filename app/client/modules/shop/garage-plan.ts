@@ -1,12 +1,12 @@
 // The Garage tab without its screens (Garage.tsx): the parts planned for each vehicle, the vehicle as it would be with them
 // and what is in the cart, and what each system still takes. The prices and checks are the cart's (upgrades.ts).
 import { useEffect, useState } from 'react';
-import { mountLimit, mountsUsed, mountFrom, mountMisfit, mountTotals, weaponClass, MOUNTS } from '../../../shared/mounts.ts';
+import { mountLimit, mountsUsed, mountFrom, mountMisfit, mountTotals, weaponClass, MOUNTS, type MountFamily } from '../../../shared/mounts.ts';
 import { systemOf, type SystemId } from '../../../shared/garage.ts';
 import { isDrone } from '../../../shared/vehicles.ts';
 import { quote, singleSlotPool, vehicleSlots, vehicleSlotsUsed } from './rules.ts';
 import { upgradePreview } from './upgrades.ts';
-import type { Actor, ShopSettings, MountSize, Vehicle, VehicleBook, VehicleMod, Weapon } from '../../../shared/types.ts';
+import type { Actor, ShopSettings, MountSize, Vehicle, VehicleBook, VehicleMod, VehicleMount, Weapon } from '../../../shared/types.ts';
 import type { CartLine, OwnedItem, PriceQuote, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
 /** A part to fit: a line of the cart it is not in yet (same fields as CartLine). */
@@ -18,6 +18,8 @@ export interface PlanLine {
   place?: string;
   /** Weapon for the mount: one of the runner's (its id), or one to buy (its catalog id). */
   gun?: string;
+  /** Id of the fitted part it changes (none: a new part). */
+  change?: string;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -66,13 +68,13 @@ export interface GarageCtx {
   catalog: ShopCatalog;
   vehicle: Vehicle;
 }
-type FitLine = Pick<CartLine, 'ref' | 'rating' | 'mount' | 'place'>;
+type FitLine = Pick<CartLine, 'ref' | 'rating' | 'mount' | 'place' | 'change' | 'gun'>;
 
 /** One upgrade tried on `sim`, a vehicle as it stands (changed when it fits). */
 function fit({ shop, r5, actor, catalog, vehicle }: GarageCtx, line: FitLine, sim: Map<string, OwnedItem>): UpgradePreview | null {
   const entry = catalog.byId.get(line.ref);
   return entry?.file === 'vehiclemods'
-    ? upgradePreview(entry, actor, catalog, shop, { targetId: vehicle.id, mount: line.mount, rating: line.rating, place: line.place, r5 }, sim)
+    ? upgradePreview(entry, actor, catalog, shop, { targetId: vehicle.id, mount: line.mount, rating: line.rating, place: line.place, change: line.change, gun: line.gun, r5 }, sim)
     : null;
 }
 const simOf = (v: Vehicle): Map<string, OwnedItem> => new Map([[`vehicles:${v.id}`, JSON.parse(JSON.stringify(v)) as OwnedItem]]);
@@ -90,7 +92,7 @@ export function fitAll(ctx: GarageCtx, start: Vehicle, lines: FitLine[]): Fitted
   const out = lines.map((l) => {
     const had = (now().mods || []).length;
     const pv = fit(ctx, l, sim);
-    return { pv, id: (now().mods || [])[had]?.id };
+    return { pv, id: l.change || (now().mods || [])[had]?.id };
   });
   return { vehicle: now(), lines: out };
 }
@@ -175,9 +177,24 @@ export function cartLines(l: PlanLine, vehicleId: string, catalog: ShopCatalog):
     ...(gun ? [{ ref: gun.ref, qty: 1, name: gun.name, uid: `${l.uid}-gun`, ...(gun.item?.rating ? { rating: gun.item.rating.min } : {}) }] : []),
     {
       ref: l.ref, qty: 1, name: catalog.byId.get(l.ref)?.name, uid: l.uid, target: { itemId: vehicleId }, ...(l.rating ? { rating: l.rating } : {}), ...(l.mount ? { mount: l.mount } : {}),
-      ...(l.place ? { place: l.place } : {}), ...(l.gun ? { gun: l.gun } : {}),
+      ...(l.place ? { place: l.place } : {}), ...(l.gun ? { gun: l.gun } : {}), ...(l.change ? { change: l.change } : {}),
     },
   ];
+}
+
+/**
+ * What a fitted mount can be changed into in the builder: itself, or for a core mount at a Rigger 5.0 table the closest one
+ * (a core mount covers a 90° arc). Null: it stays as it is (a model's special mount, a mount of a book not in use).
+ */
+export function editable(m: VehicleMod, family: MountFamily): VehicleMount | null {
+  const mt = m.mount;
+  if (!mt || mt.only) return null;
+  const { only, ...now } = mt;
+  if (MOUNTS[mt.size].family === family) return now;
+  if (MOUNTS[mt.size].family !== 'core') return null;
+  const heavy = mt.size === 'heavy';
+  if (family === 'drone') return { size: heavy ? 'drone-heavy' : 'drone-large' };
+  return { size: heavy ? 'r5-heavy' : 'r5-standard', turn: 'flexible', ...(mt.manual ? { manual: true } : {}), ...(mt.bins ? { bins: mt.bins } : {}) };
 }
 
 /** A mount being built, placed on the vehicle although there may be no room for it. */

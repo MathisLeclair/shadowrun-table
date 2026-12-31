@@ -45,7 +45,7 @@ export function pricedCart(lines: CartLine[], catalog: ShopCatalog | null, game:
     } else entry = catalog?.byId.get(l.ref) || null;
     if (!entry) return { line: l, missing: true, total: 0 };
     if (!entry.special && UPGRADE_FILES[entry.file as keyof typeof UPGRADE_FILES]) {
-      const pv = upgradePreview(entry, actor, catalog, shop, { targetId: l.target?.itemId, mount: l.mount, rating: l.rating, place: l.place, r5: usesR5(game) }, sim);
+      const pv = upgradePreview(entry, actor, catalog, shop, { targetId: l.target?.itemId, mount: l.mount, rating: l.rating, place: l.place, change: l.change, gun: l.gun, r5: usesR5(game) }, sim);
       const q = { ...pv.q, unitCost: pv.unitCost };
       let st: BuyStatus = buyStatus(shop, entry, q, isGM);
       if (st.ok && pv.problem) st = { ok: false, reason: msgText(pv.problem), approval: false };
@@ -175,6 +175,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
                     {p.line.grade && p.line.grade !== 'standard' ? <span>{gradeLabel(p.line.grade)}</span> : null}
                     {p.q?.essence ? <span>{t('Ess {n}', { n: Math.round(p.q.essence * p.line.qty * 1000) / 1000 })}</span> : null}
                     {p.line.setMatrix ? <Badge color="cyan">{t('Matrix device')}</Badge> : null}
+                    {p.line.change ? <Badge color="cyan">{t('changed')}</Badge> : null}
                     {mountWords(p) ? <span>{mountWords(p)}</span> : null}
                     {p.line.choice ? <Badge color="cyan">{SKILL_BY_ID[p.line.choice] ? skillLabel(p.line.choice) : p.line.choice}</Badge> : null}
                     {p.pv?.target ? (

@@ -154,8 +154,16 @@ export function partEffect(name: string, rating: number | null | undefined): str
   const w = PARTS[name]?.what;
   return !w ? '' : typeof w === 'string' ? w : at(w, rating || 1);
 }
-/** Fitting it yourself: hits of the Extended Test and tools; null when the book gives no threshold for it. */
-export function partWork(name: string, rating: number | null | undefined): { hits: number; tools: Tools } | null {
+/**
+ * Fitting it yourself: hits of the Extended Test and tools; null when the book gives no threshold for it. from: the rating
+ * of the one it replaces, which comes out first (half its hits, Rigger 5.0 p. 151).
+ */
+export function partWork(name: string, rating: number | null | undefined, from?: number | null): { hits: number; tools: Tools } | null {
+  const now = workAt(name, rating);
+  const old = from ? workAt(name, from) : null;
+  return now && old ? { hits: now.hits + Math.ceil(old.hits / 2), tools: bestTools([now.tools, old.tools]) } : now;
+}
+function workAt(name: string, rating: number | null | undefined): { hits: number; tools: Tools } | null {
   const p = PARTS[name];
   if (!p?.hits) return null;
   const r = rating || 1;
@@ -163,11 +171,17 @@ export function partWork(name: string, rating: number | null | undefined): { hit
 }
 /** Hits to fit each choice of a Rigger 5.0 mount (p. 162-163). */
 const MOUNT_HITS: Record<string, number> = { 'r5-light': 4, 'r5-standard': 6, 'r5-heavy': 10, internal: 6, concealed: 10, flexible: 4, turret: 12, manual: 4, armored: 6 };
-export function mountWork(m: VehicleMount): { hits: number; tools: Tools } | null {
+/** from: the mount it is made of. Only what differs is worked on, and what comes out takes half its hits (p. 151). */
+export function mountWork(m: VehicleMount, from?: VehicleMount): { hits: number; tools: Tools } | null {
   if (MOUNTS[m.size].family !== 'r5') return null;
-  const ids = mountOptionsOf(m).map(({ option }) => option.id).filter((id) => MOUNT_HITS[id]);
-  const hits = [m.size, ...ids].reduce((n, id) => n + (MOUNT_HITS[id] || 0), 0) + (m.bins || 0) * 4;
-  return { hits, tools: m.turn === 'turret' ? 'Facility' : m.size === 'r5-light' && !ids.length && !m.bins ? 'Kit' : 'Shop' };
+  const jobs = (x: VehicleMount | undefined): string[] => (x && MOUNTS[x.size].family === 'r5' ? [x.size, ...mountOptionsOf(x).map(({ option }) => option.id)].filter((id) => MOUNT_HITS[id]) : []);
+  const [now, old] = [jobs(m), jobs(from)];
+  const added = now.filter((id) => !old.includes(id)), out = old.filter((id) => !now.includes(id));
+  const sum = (ids: string[]) => ids.reduce((n, id) => n + MOUNT_HITS[id], 0);
+  const bins = (m.bins || 0) - (from?.bins || 0);
+  const hits = sum(added) + Math.max(0, bins) * 4 + Math.ceil((sum(out) + Math.max(0, -bins) * 4) / 2);
+  if (!hits) return null;
+  return { hits, tools: [...added, ...out].includes('turret') ? 'Facility' : [...added, ...out].every((id) => id === 'r5-light') && !bins ? 'Kit' : 'Shop' };
 }
 
 /** Short names of the mount sizes, and what each choice means (the builder says them in one line). */

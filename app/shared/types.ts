@@ -2359,6 +2359,8 @@ export interface OrderLine {
   traits?: string[];
   place?: string;
   gun?: string;
+  /** Vehicle part: the fitted one (its mod id) this line changes, instead of adding one. */
+  change?: string;
   capacity?: number;
   slots?: number;
   effects?: Partial<Record<VehicleStatKey, number>>;

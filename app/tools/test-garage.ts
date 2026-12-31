@@ -5,11 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer, login, client } from './test-client.ts';
 import type { TestClient } from './test-client.ts';
-import { cartLines, fitAll, gaugeOf, gunsFor, partsFor, tryPart } from '../client/modules/shop/garage-plan.ts';
+import { cartLines, editable, fitAll, gaugeOf, gunsFor, partsFor, tryPart } from '../client/modules/shop/garage-plan.ts';
 import type { GarageCtx, PlanLine } from '../client/modules/shop/garage-plan.ts';
 import type { ShopCatalog, ShopEntry, ShopItem } from '../client/modules/shop/types.ts';
 import { PARTS, mountWork, partEffect, partWork } from '../shared/garage.ts';
-import { MOUNTS, mountCode, mountFrom, mountTotals, vehicleMounts } from '../shared/mounts.ts';
+import { MOUNTS, addFactoryMounts, mountCode, mountFrom, mountTotals, newMount, vehicleMounts } from '../shared/mounts.ts';
 import { vehicleStats } from '../shared/vehicles.ts';
 import type { Actor, CatalogFile, Vehicle, Weapon } from '../shared/types.ts';
 
@@ -76,6 +76,63 @@ console.log('• weapon mounts with options (Rigger 5.0 p. 162-163)');
   eq(mountTotals(m), { slots: 4 + 2 + 2 + 2 + 2, cost: 4000 + 1500 + 5000 + 1500 + 400, avail: 12 + 2 + 6 + 4, legality: 'F' }, 'slots, price and availability add up');
   eq(mountTotals(mountFrom('drone-small', 'popout')).cost, 1600 + 100 * 3, 'drone pop-out: 100¥ per slot, its own included');
   eq(mountCode(mountFrom('standard', 'turret.bins3')), '', 'a core mount ignores them');
+}
+
+console.log('• changing fitted parts (rules.ts changePart)');
+{
+  const ak = { ...weapon('AK-97', 'w1'), vehicleId: 'v1', mountId: 'm1' } as Weapon;
+  const van = vehicleFrom(STEP_VAN, 'v1');
+  van.mods = [{ ...newMount('m1', mountFrom('r5-standard', '')), paid: 1500 }, { ...newMount('m2', mountFrom('standard', '')) }, { id: 'a1', catalogId: find('vehiclemods', 'Armor (Standard)').id, name: 'Armor (Standard)', category: 'Protection', rating: 2, slots: 2, cost: 1000, effects: { armor: 2 } }] as Vehicle['mods'];
+  const ctx: GarageCtx = { shop: { markup: 0 }, r5: true, actor: { id: 'a', name: 'A', nuyen: 1e6, vehicles: [van], weapons: [ak, weapon('Ares Predator V', 'w2')] } as unknown as Actor, catalog, vehicle: van };
+  const change = (size: keyof typeof MOUNTS, code: string, id = 'm1', more: Partial<PlanLine> = {}) => fitAll(ctx, van, [mount(size, code, { change: id, ...more })]);
+  const problem = (f: ReturnType<typeof fitAll>) => (f.lines[0].pv?.problem as { key?: string } | null)?.key || '';
+  const m = (f: ReturnType<typeof fitAll>, id = 'm1') => f.vehicle.mods!.find((x) => x.id === id)!;
+
+  let f = change('r5-standard', 'turret');
+  eq([f.lines[0].pv?.unitCost, f.lines[0].pv?.need, f.lines[0].pv?.q.avail, f.lines[0].id], [5000, 2, '14F', 'm1'], 'fixed → turret: 5,000¥ and 2 slots more, at the availability of the whole mount');
+  eq([mountCode(m(f).mount!), m(f).slots, m(f).cost, vehicleMounts(f.vehicle).length], ['turret', 4, 1500, 2], 'same mount, no new one (the price is added at delivery)');
+  eq([mountCode(van.mods![0].mount!), van.mods![0].slots], ['', 2], 'the real one is untouched');
+  f = fitAll(ctx, van, [mount('r5-standard', 'turret', { change: 'm1' }), mount('r5-standard', 'flexible', { change: 'm1' })]);
+  eq([f.lines[1].pv?.unitCost, f.lines[1].pv?.need, f.lines[1].pv?.q.avail], [0, -1, '0'], 'turret → 90°: nothing given back, a slot freed, nothing to look for');
+  eq(problem(change('r5-standard', '')), 'Nothing changes on {item}', 'the same mount again: refused');
+  eq(problem(change('r5-light', '')), '{weapon} does not fit on this kind of mount', 'the AK-97 on it does not fit a light mount');
+  eq(problem(change('r5-light', '', 'm1', { gun: 'w2' })), '', 'fine with a pistol in its place');
+  eq([problem(change('r5-standard', '', 'm1', { gun: 'w2' })), change('r5-standard', '', 'm1', { gun: 'w2' }).lines[0].pv?.unitCost], ['', 0], 'another weapon alone: free');
+  eq(problem(change('r5-standard', 'turret', 'gone')), 'This part is no longer on {vehicle}', 'a mount sold since');
+  eq(problem(change('drone-large', '')), '{item} is for drones, not {vehicle}', 'no drone mount on a van');
+  eq(problem(change('r5-heavy', 'concealed.turret.bins5')), 'Not enough slots on {vehicle}: {need} needed, {free} free', 'the slots still limit it');
+
+  // A core mount at a Rigger 5.0 table.
+  eq(editable(van.mods![1], 'r5'), { size: 'r5-standard', turn: 'flexible' }, 'a core mount opens as a 90° Rigger 5.0 one');
+  eq([editable(van.mods![0], 'core'), editable({ id: 'x', name: 'x', mount: { size: 'standard', only: 'Sword' } } as never, 'core')], [null, null], 'not a Rigger 5.0 mount without the book, not a model’s special mount');
+  f = change('r5-standard', 'turret', 'm2');
+  eq([f.lines[0].pv?.unitCost, f.lines[0].pv?.need, m(f, 'm2').catalogId], [6500 - 2500, 1, MOUNTS['r5-standard'].id], 'core → turret: the difference of the two prices');
+  const core = { ...ctx, r5: false };
+  const five = { ...van, mods: [newMount('m1', mountFrom('heavy', '')), newMount('m2', mountFrom('standard', '')), newMount('m3', mountFrom('standard', ''))] } as Vehicle;
+  const c2: GarageCtx = { ...core, vehicle: five, actor: { ...core.actor, vehicles: [five], weapons: [] } };
+  eq(fitAll(c2, five, [mount('heavy', '', { change: 'm2' }), mount('heavy', '', { change: 'm3' })]).lines.map((l) => [l.pv?.unitCost, !!l.pv?.problem]), [[2500, false], [2500, true]], 'core rules: one standard → heavy fits in Body ÷ 3 (5 of 5), not two');
+
+  // Mounts the vehicle came with.
+  const given = { ...van, mods: [newMount('g1', mountFrom('r5-standard', ''), true)] } as Vehicle;
+  const gctx: GarageCtx = { ...ctx, vehicle: given, actor: { ...ctx.actor, vehicles: [given], weapons: [] } };
+  const g = fitAll(gctx, given, [mount('r5-heavy', 'turret', { change: 'g1' })]);
+  eq([g.lines[0].pv?.unitCost, g.vehicle.mods![0].slots, g.vehicle.mods![0].cost, g.vehicle.mods![0].included], [9000 - 1500, 4, 0, true], 'a factory mount: only what is added takes slots, it stays built-in');
+  let ids = 0;
+  eq(addFactoryMounts({}, g.vehicle, { stats: { mounts: [{ size: 'r5-standard' }] } }, () => `n${++ids}`), 0, '…and is not delivered a second time');
+  eq(addFactoryMounts({}, g.vehicle, { stats: { mounts: [{ size: 'r5-standard' }, { size: 'r5-standard' }] } }, () => `n${++ids}`), 1, 'one that is really missing still is');
+
+  // Ratings.
+  const armor = (rating: number) => fitAll(ctx, van, [line('Armor (Standard)', { rating, change: 'a1' })]);
+  f = armor(5);
+  eq([f.lines[0].pv?.unitCost, vehicleStats(f.vehicle).armor - vehicleStats(van).armor], [1500, 3], 'armor 2 → 5: the difference in price, +3 armor');
+  ok(f.vehicle.mods!.length === 3 && m(f, 'a1').rating === 5 && f.lines[0].pv!.need! > 0, 'the same part, with a new rating and more slots');
+  eq([armor(1).lines[0].pv?.unitCost, vehicleStats(armor(1).vehicle).armor - vehicleStats(van).armor], [0, -1], 'armor 2 → 1: nothing given back');
+  eq(problem(armor(2)), 'Nothing changes on {item}', 'same rating: refused');
+  eq(problem(fitAll(ctx, van, [line('Sensor Enhancement', { rating: 4, change: 'a1' })])), '{item} cannot be changed into that', 'a part does not become another one');
+
+  eq(mountWork(mountFrom('r5-standard', 'turret'), mountFrom('r5-standard', '')), { hits: 12, tools: 'Facility' }, 'work: the turret alone');
+  eq(mountWork(mountFrom('r5-standard', 'turret'), mountFrom('r5-standard', 'flexible')), { hits: 14, tools: 'Facility' }, 'work: taking the old option out is half its hits');
+  eq(partWork('Armor (Standard)', 5, 2), { hits: 12, tools: 'Shop' }, 'work: 10 for the new armor, half of 4 for the old');
 }
 
 console.log('• planning (garage-plan.ts)');
@@ -181,6 +238,25 @@ try {
   const on = (m: string) => A().weapons.find((w) => w.mountId === m);
   eq([on(big.id)?.catalogId, on(small.id)?.id], [rpk.id, ak.id], 'the bought weapon and the runner’s own are on their mounts');
   eq(vehicleStats(veh(van.id)).sensor, 5, 'the sensor is 5');
+  // Changing what is fitted: a turret under the AK-97, a pistol instead of the heavy machine gun, a better sensor.
+  const pistol = find('weapons', 'Ares Predator V');
+  const purse = A().nuyen;
+  const sensor = veh(van.id).mods!.find((m) => m.name === 'Sensor Enhancement')!;
+  const changed = await buy([mount('r5-standard', 'turret.bins1', { change: small.id }), mount('r5-heavy', 'concealed.turret', { change: big.id, gun: pistol.id }), line('Sensor Enhancement', { rating: 6, change: sensor.id })], van.id);
+  const q6 = Number(tryPart({ shop: { markup: 0 }, r5: true, actor: A(), catalog, vehicle: veh(van.id) }, { ...veh(van.id), mods: [] }, line('Sensor Enhancement', { rating: 6 }))?.unitCost) - 25000;
+  eq([changed.status, changed.total], ['done', 5000 + Number(pistol.cost) + q6], 'price of the changes');
+  await until('changes', () => A().nuyen === purse - changed.total && vehicleStats(veh(van.id)).sensor === 6);
+  eq(vehicleMounts(veh(van.id)).map((m) => [m.id, mountCode(m.mount!), m.slots, m.cost, m.paid, m.place ?? null]), [[big.id, 'concealed.turret', 10, 13000, 13000, 'roof'], [small.id, 'turret.bins1', 5, 6700, 6700, null]], 'same mounts, with their new options, slots and value');
+  eq([on(small.id)?.id, on(big.id)?.catalogId], [ak.id, pistol.id], 'the AK-97 stayed on its mount, the pistol took the other');
+  ok(A().weapons.some((w) => w.catalogId === rpk.id && !w.vehicleId && !w.mountId), 'the machine gun is back in the runner’s hands');
+  eq(veh(van.id).mods!.filter((m) => m.name === 'Sensor Enhancement').map((m) => m.rating), [6], 'one sensor upgrade, at 6');
+  ok(g.state.log.some((l) => /, changed/.test(JSON.stringify(l))), 'the log says « changed »');
+  await rejects(buy([mount('r5-standard', 'turret.bins1', { change: small.id })], van.id), /Nothing changes/, 'no order for nothing');
+  await rejects(buy([mount('r5-standard', 'turret', { change: 'nope' })], van.id), /no longer on/, 'unknown mount refused');
+  await buy([mount('r5-standard', 'bins1', { change: small.id })], van.id);
+  await until('downgrade', () => vehicleMounts(veh(van.id))[1].slots === 3);
+  eq([A().nuyen, vehicleMounts(veh(van.id))[1].paid], [purse - changed.total, 1700], 'back to a fixed mount: no refund, and it is worth less');
+
   await rejects(buy([mount('r5-heavy')], van.id), /Not enough slots.*4 needed, 3 free/, 'the slots limit the mounts');
   await rejects(buy([line('Racing Tires', { rating: 4 }), line('Off-Road Tires', { rating: 4 })], van.id), /cannot be combined/, 'racing and off-road tires exclude each other');
 

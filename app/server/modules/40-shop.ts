@@ -11,7 +11,7 @@ import { nuyen, deepClone } from '../../shared/util.ts';
 import {
   SHOP_FILES, FILE_LABELS, GRADES, DEVICE_GEAR, UPGRADE_FILES, quote, targetList, parseAvailString, itemName,
   evalFormula, magicLoss, allowedGrades, fold, accessoryFit, accessoryMoveProblem, MOUNT_LABELS, accessoryEffects, armorCapacity, armorModFit, vehicleVars,
-  vehicleModFit, installMount, mountQuote, optionsQuote, vehicleModStats, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
+  vehicleModFit, changePart, putChange, installMount, mountQuote, optionsQuote, vehicleModStats, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
   AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge, applyDiscounts,
 } from '../../client/modules/shop/rules.ts';
 import { rollDice, skillPool, derive, SKILL_BY_ID, isMagicSkill } from '../../shared/sr5.ts';
@@ -78,6 +78,8 @@ interface CartLine {
   /** A new weapon mount (OrderLine). */
   place?: string;
   gun?: string;
+  /** Vehicle part: the fitted one to change (OrderLine). */
+  change?: string;
   /** New lifestyle (qty = months paid). */
   lifestyleName?: string;
   label?: string;
@@ -296,6 +298,7 @@ function lineText(l: Omit<Partial<OrderLine>, 'target'> & { target?: Named }): s
   if (l.traits?.length) v = { t: '{name} ({options})', params: { name: v, options: l.traits.map((x) => ({ t: x })) } };
   if (l.grade && l.grade !== 'standard') v = { t: '{name} [{grade}]', params: { name: v, grade: GRADES[l.grade] ? { t: GRADES[l.grade].label } : l.grade } };
   if ((l.qty ?? 0) > 1) v = { t: '{name} ×{n}', params: { name: v, n: l.qty! } };
+  if (l.change) v = { t: tk('{name}, changed'), params: { name: v } };
   if (l.target?.name) v = { t: tk('{name} → {target}'), params: { name: v, target: biName(l.target) } };
   return v;
 }
@@ -381,6 +384,25 @@ function priceUpgrade(ctx: ActionContext, actor: ShopActor, file: string, item: 
   }
   // vehiclemods
   const value = baseValue(t.real);
+  const change = str(raw.change, 60);
+  if (change) {
+    const gun = str(raw.gun, 80);
+    const code = str(raw.mount, 60);
+    const place = str(raw.place, 60);
+    const size = item.stats?.mount?.size;
+    const c = changePart(t.target, t.cat, item, change, {
+      rating: raw.rating, code, r5: vehicleBooks(ctx.state.shop, ctx.table).includes('R5'), markup: store.markup, value, weapon: weaponOnMount((actor as Actor).weapons, change), armed: !!gun, quoteOf: (o) => priced({ ...o, markup: store.markup }),
+      ...(PLACE_ID_RE.test(place) ? { place } : {}),
+    });
+    if (c.problem) failWith(ctx, c.problem);
+    putChange(t.target, c);
+    const mount = size ? mountFrom(size, code) : null;
+    const traits = mount ? mountTraits(mount) : [];
+    return {
+      ...out, q: { ...c.q, rating: item.rating ? c.next!.rating : null }, unitCost: c.q.unitCost, slots: c.need, change,
+      ...(mount && mountCode(mount) ? { mount: mountCode(mount) } : {}), ...(traits.length ? { traits } : {}), ...(PLACE_ID_RE.test(place) ? { place } : {}), ...(size && gun ? { gun } : {}),
+    };
+  }
   const vars = vehicleVars(t.target, t.cat, value ?? 0);
   if (/VehicleCost/.test(item.costFormula || '') && value === null) ctx.fail('Unknown price for {weapon}: cannot price {item}', { weapon: biName(t.real), item: biName(item) });
   const max = vehicleModMaxRating(item, vars);
@@ -453,7 +475,7 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
       ref, catalogId: item.id, file, ...storedNames(item), ...storedCategory(item), qty: 1, rating: p.q.rating,
       unitCost: p.unitCost, availValue: p.q.availValue, legality: p.q.legality, target: p.target,
     };
-    for (const k of ['mount', 'traits', 'place', 'gun', 'capacity', 'slots', 'effects', 'effectsOff', 'sets', 'monthlyDelta', 'monthlyCost', 'lowersRent']) if (p[k] !== undefined) line[k] = p[k];
+    for (const k of ['mount', 'traits', 'place', 'gun', 'change', 'capacity', 'slots', 'effects', 'effectsOff', 'sets', 'monthlyDelta', 'monthlyCost', 'lowersRent']) if (p[k] !== undefined) line[k] = p[k];
     if (file !== 'lifestylequalities') line.price = p.q.unitCost; // value of the installed part (resale)
     return line;
   }
@@ -798,6 +820,15 @@ function installUpgrade(ctx: ActionContext, actor: ShopActor, line: OrderLine, {
     }
     target.mods.push(m);
   } else {
+    if (line.change) {
+      const c = changePart(target, cat, item, line.change, {
+        rating: line.rating, code: line.mount, place: line.place, r5: vehicleBooks(ctx.state.shop, ctx.table).includes('R5'), value: baseValue(target), weapon: weaponOnMount((actor as Actor).weapons, line.change), armed: !!line.gun,
+        quoteOf: (o) => quote(item, o),
+      });
+      if (c.problem) failWith(ctx, c.problem);
+      putChange(target, c, line.price ?? line.unitCost ?? undefined);
+      return [];
+    }
     const vars = vehicleVars(target, cat, baseValue(target) ?? 0);
     const fit = vehicleModFit(target, cat, item, line.rating, vars, { mount: line.mount, r5: vehicleBooks(ctx.state.shop, ctx.table).includes('R5') });
     if (fit.problem) failWith(ctx, fit.problem);
@@ -966,7 +997,13 @@ function armMount(actor: ShopActor, line: OrderLine, mountId: string): void {
   const mount = vehicleMounts(vehicle).find((m) => m.id === mountId);
   const free = (actor.weapons || []).filter((w: Loose) => w && !w.vehicleId && !w.augId && !w.factory);
   const w = free.find((x: Loose) => x.id === line.gun) || free.filter((x: Loose) => x.catalogId === line.gun).at(-1);
-  if (!mount || !w || weaponOnMount(actor.weapons, mountId) || mountMisfit(mount, w)) return; // it can still be mounted from the sheet
+  if (!mount || !w || mountMisfit(mount, w)) return; // it can still be mounted from the sheet
+  const was = weaponOnMount((actor as Actor).weapons, mountId);
+  if (was && (!line.change || was.factory)) return;
+  if (was) {
+    delete was.vehicleId; // a changed mount: back in the runner's hands
+    delete was.mountId;
+  }
   w.vehicleId = vehicle.id;
   w.mountId = mountId;
 }
@@ -987,7 +1024,7 @@ function deliverLines(ctx: ActionContext, actor: ShopActor, order: ShopOrder, fr
       const sp = findSpecial(ctx.state.shop, line.specialId)?.sp;
       if (sp && sp.stock !== null && sp.stock !== undefined) sp.stock = Math.max(0, Number(sp.stock) - line.qty);
     }
-    const fitted = mounted && vehicleMounts((actor.vehicles || []).find((v: Loose) => v?.id === line.target?.itemId)).find((m) => !mounted.has(m.id));
+    const fitted = mounted && vehicleMounts((actor.vehicles || []).find((v: Loose) => v?.id === line.target?.itemId)).find((m) => (line.change ? m.id === line.change : !mounted.has(m.id)));
     if (fitted) arm.push([line, fitted.id]);
   }
   for (const [line, id] of arm) armMount(actor, line, id);

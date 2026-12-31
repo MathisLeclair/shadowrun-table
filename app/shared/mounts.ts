@@ -307,10 +307,15 @@ export function addFactoryMounts(
   if (!st?.mounts?.length) return 0;
   let added = 0;
   const have = vehicleMounts(v).filter((m) => m.included);
-  for (const f of st.mounts) {
-    const i = have.findIndex((m) => m.mount!.size === f.size && (m.mount!.only || '') === (f.only || ''));
+  const take = (test: (m: VehicleMod) => boolean): boolean => {
+    const i = have.findIndex(test);
     if (i >= 0) have.splice(i, 1);
-    else {
+    return i >= 0;
+  };
+  const missing = st.mounts.filter((f) => !take((m) => m.mount!.size === f.size && (m.mount!.only || '') === (f.only || '')));
+  for (const f of missing) {
+    // (One the runner had changed for another size still counts.)
+    if (f.only || !take((m) => !m.mount!.only)) {
       (v.mods ||= []).push(newMount(makeId('mod'), f, true));
       added++;
     }

@@ -1,11 +1,11 @@
 // Upgrade previews (client mirror of the server checks in server/modules/40-shop.js — the server stays the authority):
 // weapon accessories (mounts), armor modifications (capacity), vehicle modifications (slots), lifestyle options (monthly cost).
-import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModStats, installMount, manualChoices, binChoices, mountQuote, optionsQuote, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
+import { UPGRADE_FILES, quote, accessoryFit, armorCapacity, armorCapacityUsed, armorModFit, vehicleVars, vehicleModFit, vehicleModStats, installMount, manualChoices, binChoices, mountQuote, optionsQuote, changePart, putChange, vehicleModMaxRating, vehicleSlots, vehicleSlotsUsed, freeMounts, fold, upgradeAvail, evalFormula } from './rules.ts';
 import { monthlyCost, qualityFromCatalog, qualityProblem } from '../../../shared/lifestyle.ts';
 import { t, tk, tn } from '../../lib/i18n.ts';
 import { hostProblem, lacksIncluded, canHoldGear, isDeviceGear, wareCapacity, oncePerHost, customizes, capacityHost, ownedCapacityUsed, addsToParentEssence } from '../../../shared/implants.ts';
 import { biName } from '../../../shared/names.ts';
-import { mountTraits } from '../../../shared/mounts.ts';
+import { mountTraits, weaponOnMount } from '../../../shared/mounts.ts';
 import type { Actor, GameView, ShopSettings, VehicleMount } from '../../../shared/types.ts';
 import type { ImplantPreview, OwnedItem, PriceQuote, RulesMessage, ShopCatalog, ShopEntry, ShopItem, UpgradePreview } from './types.ts';
 
@@ -65,6 +65,9 @@ export interface UpgradeOpts {
   place?: string;
   /** The table uses Rigger 5.0 (game.shop.booksOn): the slots limit weapon mounts, not the vehicle's Body. */
   r5?: boolean;
+  /** Id of a fitted vehicle part to change instead of adding one (rules.ts changePart); gun: a weapon goes on that mount. */
+  change?: string;
+  gun?: string;
 }
 
 /**
@@ -135,6 +138,16 @@ export function upgradePreview(
     return { ...out, q, unitCost: q.unitCost, problem: fit.problem, need: fit.need, used: armorCapacityUsed(real), cap };
   }
   // vehiclemods
+  if (opts.change) {
+    const c = changePart(target, targetCat, item, opts.change, {
+      rating: opts.rating, code: opts.mount, place: opts.place, r5: !!opts.r5, markup, value, weapon: weaponOnMount(actor?.weapons, opts.change), armed: !!opts.gun, quoteOf: relQ,
+    });
+    if (c.next) putChange(target, c);
+    return {
+      ...out, q: c.q, unitCost: c.q.unitCost, problem: c.problem, need: c.need, pool: c.pool, maxRating: c.maxRating,
+      used: c.pool ? vehicleSlotsUsed(real, c.pool) : null, cap: c.pool ? vehicleSlots(real, targetCat, c.pool) : null,
+    };
+  }
   const vars = vehicleVars(target, targetCat, value ?? 0);
   const maxRating: number | null = vehicleModMaxRating(item, vars);
   const wanted = opts.rating === undefined || opts.rating === null ? item.rating?.min : Math.min(Number(opts.rating) || 1, maxRating ?? (Number(opts.rating) || 1));
