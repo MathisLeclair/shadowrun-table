@@ -412,5 +412,6 @@
   "Background count not found": "Bruit de fond introuvable",
   "Vehicle of the chase": "Véhicule de la poursuite",
   "It resists with 15 dice; Speed −1 per net hit while you sustain the spell.": "Il résiste avec 15 dés ; Vitesse −1 par succès net tant que vous maintenez le sort.",
-  "It passes a Vehicle Test or crashes.": "Il réussit un test de véhicule ou a un accident."
+  "It passes a Vehicle Test or crashes.": "Il réussit un test de véhicule ou a un accident.",
+  "The effect on the vehicle shows in the chase.": "L’effet sur le véhicule s’affiche dans la poursuite."
 }

@@ -811,6 +811,12 @@ const actions: Record<string, ActionDef> = {
         object = { pool: objPool, hits: r.hits, net: Math.max(0, c.hits - r.hits) };
         logMagic(ctx, c.actor, object.net ? tk('{spell} overcomes the object: {n} net hit(s).') : tk('The object resists {spell}.'), { spell: biName(c.spell), n: object.net }, { event: 'cast', actorId: c.actor.id, spellId: c.spell.id }, hiddenCaster(c.actor));
       }
+      // The chase vehicle resisted: nothing to sustain.
+      if (aimed && sustainedId && object && !object.net) {
+        delete slice(ctx.state).sustained[sustainedId];
+        syncSustained(ctx.state);
+        sustainedId = null;
+      }
       if (aimed && c.hits > 0) chaseSpells.done?.(ctx, p.chaseVehicleId, { caster: c.actor, spell: c.spell, hits: c.hits, net: object ? object.net : null, sustainedId });
       return { ...c.result, sustainedId, attackIds, object };
     },

@@ -168,7 +168,7 @@ export default function CastModal({ game, actor, spellId, chaseVehicleId, onClos
             </div>
           )}
           {result.sustainedId && <div className="mg-cast-drain">{t('Sustained: −{n} dice on all your tests until you drop it (Magic tab).', { n: SUSTAIN_PENALTY })}</div>}
-          <p className="faint small">{t('Apply the spell’s effect: the log keeps the hits.')}</p>
+          <p className="faint small">{chased ? t('The effect on the vehicle shows in the chase.') : t('Apply the spell’s effect: the log keeps the hits.')}</p>
         </div>
         <div className="row spread">
           <span />

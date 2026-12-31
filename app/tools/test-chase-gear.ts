@@ -227,6 +227,18 @@ try {
     await start();
     await rejects(cast('Light'), /no effect on a chase vehicle/);
     let r = { object: null } as { object: { pool: number; net: number } | null; sustainedId?: string };
+    // One die of spellcasting against 15: resisted, so nothing is left to sustain.
+    for (let i = 0; i < 40; i++) {
+      const weak = await gm.send('magic/cast', { actorId: 'pc_jane', spellId: spell('Slow Vehicle'), force: 1, chaseVehicleId: p().id });
+      if (!weak.object || weak.object.net) {
+        if (weak.sustainedId) await gm.send('magic/drop', { id: weak.sustainedId });
+        continue;
+      }
+      await settle();
+      assert.equal(weak.sustainedId, null);
+      assert.ok(!Object.keys(gm.state.magic?.sustained || {}).length && !p().magic?.length);
+      break;
+    }
     for (let i = 0; i < 40 && !r.object?.net; i++) r = await cast('Slow Vehicle');
     await settle();
     assert.equal(r.object!.pool, 15);

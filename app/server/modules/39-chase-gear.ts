@@ -157,6 +157,7 @@ chaseSpells.done = (ctx, id, { caster, spell, hits, net, sustainedId }) => {
     return;
   }
   const n = net ?? hits;
+  if (n <= 0) note(ctx, tk('{name}: {target} resists the spell.'), { name: caster.name, target }, hidden);
   if (n <= 0 || !sustainedId) return; // resisted, or let go at once
   (x.cv.magic ||= []).push({ id: uid('chm'), kind: 'slow', by: caster.id, name: hidden ? '' : caster.name, speed: n, sustainedId });
   if (x.cv.speed !== undefined) x.cv.speed = Math.min(x.cv.speed, topSpeed(x.cv, x.vehicle));

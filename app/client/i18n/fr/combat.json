@@ -1678,5 +1678,6 @@
   "A stealth tag sticks to the vehicle.": "Une puce furtive se colle au véhicule.",
   "Magic + Willpower against the driver's Reaction + Intuition: a glitch at the wheel, a critical one with 4 net hits.": "Magie + Volonté contre Réaction + Intuition du conducteur : une complication au volant, un échec critique avec 4 succès nets.",
   "Magic + Willpower, threshold half the vehicle's Body: Speed ± hits × Acceleration from the next turn, in the spirit's own domain.": "Magie + Volonté, seuil égal à la moitié de la Constitution du véhicule : Vitesse ± succès × Accélération à partir du prochain tour, dans le domaine de l'esprit.",
-  "magic": "magie"
+  "magic": "magie",
+  "{name}: {target} resists the spell.": "{name} : {target} résiste au sort."
 }
