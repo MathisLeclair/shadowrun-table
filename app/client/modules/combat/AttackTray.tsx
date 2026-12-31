@@ -48,7 +48,7 @@ function attackSummary(a: Attack): string {
     bits.push(t('{toxin}, power {n}', { toxin: t((a.toxinId && TOXIN_BY_ID[a.toxinId]?.name) || ''), n: a.dv }));
     return bits.join(' · ');
   }
-  if (a.kind === 'blast') bits.push(t('blast at {m} m', { m: a.meters }));
+  if (a.kind === 'blast' && a.meters !== undefined && a.meters !== null) bits.push(t('blast at {m} m', { m: a.meters }));
   else bits.push(tn(a.hits, 'one::{n} hit', 'other::{n} hits'));
   if (a.kind === 'spell' && a.spell?.mode === 'direct') {
     const attrs = [a.spell.resist, a.spell.resist2].filter(Boolean).map((k) => attrShort(k)).join(' + ');

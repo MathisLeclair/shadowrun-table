@@ -3,7 +3,9 @@ import { useMemo } from 'react';
 import { Button, NumberInput, Select, TextInput, Toggle } from '../../lib/ui.tsx';
 import { useCatalog } from '../../lib/net.ts';
 import { compare, getLang, t } from '../../lib/i18n.ts';
-import { CHASE_RANGES, CHASE_RANGE_LABELS } from '/shared/vehicles.ts';
+import { CHASE_RANGE_LABELS } from '/shared/vehicles.ts';
+import { chaseRanges } from '/shared/chase.ts';
+import { usesR5 } from './chase-common.tsx';
 import { ARCHETYPES, TIERS, randomSeed } from '/shared/npcgen.ts';
 import type { CatalogItem, GameView, VehicleStats } from '../../../shared/types.ts';
 
@@ -58,6 +60,7 @@ export function QuickNpcs({ game, lines, onChange }: { game: GameView; lines: Qu
     last = keep;
     return next;
   }));
+  const ranges = chaseRanges(usesR5(game) ? { rules: 'r5' } : {});
   const drivers = [
     ...(ARCHETYPES as Array<{ id: string; label: string; kind?: string }>).filter((a) => a.kind !== 'critter').map((a) => ({ value: `gen:${a.id}`, label: t(a.label) })),
     ...Object.values(game.bestiary || {}).filter((x) => x.npc?.kind !== 'critter').sort((a, b) => compare(a.name, b.name)).map((x) => ({ value: `tpl:${x.id}`, label: `${t('Bestiary')} · ${x.name}` })),
@@ -73,7 +76,7 @@ export function QuickNpcs({ game, lines, onChange }: { game: GameView; lines: Qu
             <label><span>{t('Driver')}</span><Select value={l.driver} onChange={(driver) => set(l.key, { driver })} options={drivers} /></label>
             {l.driver.startsWith('gen:') && <label title={t((TIERS[l.tier] as { text: string }).text)}><span>{t('Professional Rating')}</span><Select value={String(l.tier)} onChange={(x) => set(l.key, { tier: Number(x) })} options={(TIERS as Array<{ pr: number; label: string }>).map((x) => ({ value: String(x.pr), label: `${x.pr} · ${t(x.label)}` }))} /></label>}
             <label className="wide"><span>{t('Vehicle')}</span><Select value={l.vehicle} onChange={(vehicle) => set(l.key, { vehicle })} options={[{ value: '', label: t('— choose —') }, ...vehicles.map((x) => ({ value: x.id, label: entryLabel(x) }))]} /></label>
-            <label><span>{t('Role')}</span><Select value={l.role} onChange={(role) => set(l.key, { role })} options={[{ value: 'quarry', label: t('quarry') }, ...CHASE_RANGES.map((r) => ({ value: r, label: t('pursuer · {range}', { range: t(CHASE_RANGE_LABELS[r]) }) }))]} /></label>
+            <label><span>{t('Role')}</span><Select value={l.role} onChange={(role) => set(l.key, { role })} options={[{ value: 'quarry', label: t('quarry') }, ...ranges.map((r) => ({ value: r, label: t('pursuer · {range}', { range: t(CHASE_RANGE_LABELS[r]) }) }))]} /></label>
             <label><span>{t('Vehicles')}</span><NumberInput small value={l.count} min={1} max={10} onChange={(count) => set(l.key, { count })} /></label>
             <label title={v?.stats?.seats ? t('{n} seats', { n: v.stats.seats }) : undefined}><span>{t('People in each')}</span><NumberInput small value={l.crew} min={1} max={seats} onChange={(crew) => set(l.key, { crew })} /></label>
             <label title={t('Rating of the driver in the skill this vehicle needs, when their own is lower')}><span>{t('Driving skill')}</span><NumberInput small value={l.skill} min={0} max={12} onChange={(skill) => set(l.key, { skill })} /></label>

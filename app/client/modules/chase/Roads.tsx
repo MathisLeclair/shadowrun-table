@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, IconButton, Modal, Select, TextInput, confirmAction } from '../../lib/ui.tsx';
 import { t } from '../../lib/i18n.ts';
 import { DEFAULT_MANEUVER, DEFAULT_STUNT, STARTER_ROADS } from '/shared/chase.ts';
-import { RoadFields, act, roadName, roadText, type Road } from './chase-common.tsx';
+import { RoadFields, act, roadName, roadText, usesR5, type Road } from './chase-common.tsx';
 import type { ChaseRoad, GameView } from '../../../shared/types.ts';
 
 /** The table's roads first, then the ready-made ones. */
@@ -34,7 +34,7 @@ export function RoadPlan({ game }: { game: GameView }) {
         const r = c.ahead?.[slot];
         return (
           <div className="chase-plan-slot" key={slot}>
-            <label title={r ? roadText(r) : t('Nothing planned: the road stays the same')}><span>{label}</span><RoadSelect game={game} label={label} value={r?.id} empty={t('— same road —')} onChange={(id) => pick(slot, id)} /></label>
+            <label title={r ? roadText(r, usesR5(game)) : t('Nothing planned: the road stays the same')}><span>{label}</span><RoadSelect game={game} label={label} value={r?.id} empty={t('— same road —')} onChange={(id) => pick(slot, id)} /></label>
             <IconButton icon="🎲" title={t('A road at random')} onClick={() => random(slot)} />
             {r && <Button small variant={r.shown ? 'accent' : 'ghost'} aria-pressed={!!r.shown} title={r.shown ? t('The players see it: click to hide it') : t('Hidden from the players: click to show it')} onClick={() => act('chase/road', { op: 'show', slot, shown: !r.shown })}>👁 {r.shown ? t('shown') : t('hidden')}</Button>}
           </div>
@@ -52,7 +52,7 @@ export function RoadsAhead({ game }: { game: GameView }) {
   if (!ahead.some((r) => r?.shown)) return null;
   return (
     <div className="chase-roadline">
-      {ahead.map((r, i) => (r?.shown || i === 0 ? <div key={i}>{i ? t('The turn after') : t('Next turn')}: {r?.shown ? <><b>{roadName(r)}</b> — {roadText(r)}</> : t('unknown')}</div> : null))}
+      {ahead.map((r, i) => (r?.shown || i === 0 ? <div key={i}>{i ? t('The turn after') : t('Next turn')}: {r?.shown ? <><b>{roadName(r)}</b> — {roadText(r, usesR5(game))}</> : t('unknown')}</div> : null))}
     </div>
   );
 }
@@ -74,7 +74,7 @@ export function RoadsDialog({ game, onClose }: { game: GameView; onClose: () => 
               <TextInput className="grow" value={r.name} aria-label={t('Name')} onChange={(name) => save({ ...r, name })} />
               <IconButton icon="🗑" title={t('Delete')} onClick={async () => { if (await confirmAction(t('Delete the road {name}?', { name: r.name }))) act('chase/roads', { op: 'delete', id: r.id }); }} />
             </div>
-            <RoadFields road={r} onChange={(patch) => save({ ...r, ...patch })} />
+            <RoadFields road={r} r5={usesR5(game)} onChange={(patch) => save({ ...r, ...patch })} />
           </div>
         ))}
         <div className="row wrap gap-s">

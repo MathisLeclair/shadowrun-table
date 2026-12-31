@@ -29,7 +29,7 @@ import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor,
   maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
-import { targetCandidates, attackMap, tokenOfActor, turnInfo, candidateOf, chaseRide, chaseRoad, isChaseTarget, peopleInside } from '../combat/attack-common.ts';
+import { targetCandidates, attackMap, tokenOfActor, turnInfo, candidateOf, chaseAttackLines, chaseRide, chaseRoad, isChaseTarget, peopleInside } from '../combat/attack-common.ts';
 import { isLauncherProfile, launcherRounds } from './inventory.ts';
 import type { Actor, FireInfo, GameView, KnowledgeType, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
@@ -430,6 +430,8 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // Multiple Opponent Combat (Run & Gun p. 139): +1 / +2 before the split.
   const opponentsBonus = multi ? multipleOpponentBonus(sheet, multi.length) : 0;
   if (opponentsBonus) extraParts.push(['Multiple Opponent Combat', opponentsBonus]);
+  // A Rigger 5.0 chase: size and Speed of the target, dice of the maneuvers (the server's rule).
+  if (attackRoll && sheet) for (const l of chaseAttackLines(game, { actorId: sheet.id, actor: sheet, weapon, token: passengerId || multi ? null : target?.token, multi: !!multi })) extraParts.push([t(l.label), l.value]);
   if (superior) extraParts.push([t('Superior Position'), SUPERIOR_POSITION]);
   const extra = extraParts.reduce((n, [, v]) => n + v, 0);
   const total = Math.max(0, prev.pool + pm.total + soakArmor + modifier + woundMod + extra + (explode ? edgeMax : 0));

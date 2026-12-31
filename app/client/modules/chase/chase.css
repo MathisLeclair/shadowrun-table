@@ -46,6 +46,9 @@
 .chase-card small { color: var(--dim); font-size: 12px; line-height: 1.35; }
 .chase-odds { white-space: nowrap; font-weight: 600; }
 .chase-odds.high { color: var(--green); } .chase-odds.mid { color: var(--amber); } .chase-odds.low { color: var(--red); }
+.chase-not summary, .chase-stunt summary { color: var(--dim); cursor: pointer; font-size: 13px; }
+.chase-not[open] summary, .chase-stunt[open] summary { margin-bottom: 8px; }
+.chase-speed { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid var(--line2); border-radius: 6px; font-size: 13px; }
 .chase-shots { display: flex; flex-wrap: wrap; gap: 6px; }
 .chase-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .chase-inside .vi-bar, .chase-inside .vi-people { padding: 0; border: 0; }
@@ -100,6 +103,8 @@ button.chr-car { cursor: pointer; }
 .chr-state.dim { background: #46525e; }
 .chr-hp { width: 70px; height: 4px; background: #000; border-radius: 2px; overflow: hidden; }
 .chr-hp i { display: block; height: 100%; background: var(--green); } .chr-hp i.mid { background: var(--amber); } .chr-hp i.low { background: var(--red); }
+.chr-speed { padding: 0 5px; font-size: 11px; color: var(--dim); background: #0b0e12d9; border-radius: 4px; }
+.chr-zone.front { border-right: 0; border-left: 1px dashed #44505c; }
 .chr-idle { position: absolute; top: -4px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
 .chr-car.out { opacity: .45; } .chr-car.ghost { opacity: .6; }
 .chr-car.spin img, .chr-car.spin .chr-shape { transform: rotate(24deg); }

@@ -4,7 +4,7 @@
 // « Internal magazine fills in one Complex Action » rule (SR5 p. 163: AGI rounds per Complex Action when off).
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
-import { HOUSE_RULES, HR_INTERNAL_MAGAZINE_FULL, activeHouseRules, houseRule, houseRuleDef, sanitizeHouseRules } from '../shared/house-rules.ts';
+import { HOUSE_RULES, HR_INTERNAL_MAGAZINE_FULL, OR_ADVANCED_DRIVING, activeHouseRules, houseRule, houseRuleDef, sanitizeHouseRules } from '../shared/house-rules.ts';
 import { attr } from '../shared/sr5.ts';
 import type { Actor } from '../shared/types.ts';
 
@@ -82,6 +82,18 @@ try {
     await settle();
     assert.deepEqual(gm.state.houseRules, {}, 'back to the book: entry removed');
     assert.ok(gm.state.log.some((e) => e.i18n?.key?.startsWith('House rule off:')));
+  });
+
+  await test('an optional rule of a book: same switch, its own log line', async () => {
+    assert.equal(houseRuleDef(OR_ADVANCED_DRIVING)?.kind, 'optional');
+    assert.equal(houseRule({}, OR_ADVANCED_DRIVING), false);
+    await gm.send('houserules/set', { id: OR_ADVANCED_DRIVING, value: true });
+    await settle();
+    assert.equal(jane.state.houseRules?.[OR_ADVANCED_DRIVING], true);
+    assert.ok(jane.state.log.some((e) => e.i18n?.key?.startsWith('Optional rule on:')));
+    await gm.send('houserules/set', { id: OR_ADVANCED_DRIVING, value: false });
+    await settle();
+    assert.deepEqual(gm.state.houseRules, {});
   });
 
   await test('weapon/reload of an internal magazine follows the house rule (a shotgun with more than 2 × AGI rounds)', async () => {

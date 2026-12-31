@@ -43,3 +43,12 @@ the default. Pass `ctx.state.houseRules` on the server and `game.houseRules` in 
 | id | label | default | overrides | what changes |
 |---|---|---|---|---|
 | `internalMagazineFull` | Internal magazine fills in one Complex Action | off | SR5 p. 163 (internal magazine: Agility rounds per Complex Action) | A firearm's internal magazine (m) is full after one Complex Action. Crossbows and heavy weapons (assault cannons, grenade and missile launchers) keep the book rule. [rules/combat.md](../rules/combat.md#fire-modes-ammunition-and-reloading) |
+
+## Optional rules of the books
+
+An entry with `kind: 'optional'` is a rule printed in a book that the table may use, not a change to one. It has the same storage and
+action; the panel lists it under « Optional rules », and the log says « Optional rule on / off » with the page.
+
+| id | label | default | rule | what changes |
+|---|---|---|---|---|
+| `advancedDriving` | Advanced driving in chases | off | R5 p. 173-182 | Chases started while it is on follow Rigger 5.0. A running chase keeps the rules it started with (`chase.rules`). [chase.md](chase.md#rigger-50-advanced-driving) |

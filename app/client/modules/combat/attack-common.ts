@@ -3,8 +3,10 @@
 import { setUI, getUI, type UIState } from '../../lib/ui-store.ts';
 import { cellDistance, rangeFor } from '/shared/combat.ts';
 import { CHASE_TARGET, chaseField, chaseTarget, chaseToken, rideInChase, type ChaseField } from '/shared/chase.ts';
-import { controlOf } from '/shared/vehicles.ts';
-import type { ActorId, AttackStatus, AttackTurnRecord, ChaseVehicle, GameMap, GameView, MapId, Token, ViewActor, Weapon } from '../../../shared/types.ts';
+import { attackLines } from '/shared/chase-r5.ts';
+import { skillRating } from '/shared/advancement.ts';
+import { controlOf, type PlanLine } from '/shared/vehicles.ts';
+import type { ActorId, ActorLike, AttackStatus, AttackTurnRecord, ChaseVehicle, GameMap, GameView, MapId, Token, ViewActor, Weapon } from '../../../shared/types.ts';
 
 /** Map the user is looking at: players the shown map, the GM their viewed map (falls back to the active one). */
 export function currentMap(game: GameView, ui: UIState = getUI()): GameMap | null {
@@ -45,6 +47,15 @@ export function chaseRide(game: GameView, actorId: ActorId, weapon?: Weapon | nu
   if (!game.chase?.active) return null;
   if (weapon?.vehicleId) return game.chase.vehicles.find((cv) => cv.actorId === actorId && cv.vehicleId === weapon.vehicleId) || null;
   return rideInChase({ chase: game.chase, actors: game.actors, maps: { ...game.maps, ...game.interiors } }, actorId);
+}
+/** Lines of a Rigger 5.0 chase on this attack, as the server adds them (33-attacks): size and Speed of the vehicle aimed at, dice of the turn's maneuvers. */
+export function chaseAttackLines(game: GameView, o: { actorId: ActorId; actor: ActorLike | null; weapon: Weapon | null; token: Token | null | undefined; multi?: boolean }): PlanLine[] {
+  const { weapon, token } = o;
+  if (!game.chase?.active || !weapon) return [];
+  const target = token?.vehicleId ? game.chase.vehicles.find((cv) => cv.actorId === token.actorId && cv.vehicleId === token.vehicleId) || null : null;
+  return attackLines(game.chase, {
+    ride: chaseRide(game, o.actorId, weapon), target, size: target?.size, mounted: !!weapon.vehicleId, multi: o.multi, ranged: weapon.kind === 'ranged', actorId: o.actorId, skill: skillRating(o.actor, weapon.skill),
+  });
 }
 /** The road to a chase target (distance, light, weather), null for a map token. `meters`: typed by the GM. */
 export function chaseRoad(game: GameView, actorId: ActorId, weapon: Weapon | null | undefined, targetId: string, meters: number | null = null): ChaseField | null {

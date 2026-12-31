@@ -1,14 +1,14 @@
 // The road of the chase: the quarry in front (right), the pursuers behind it at their Chase Range. Plain HTML, used by the
 // chase view and by the shared screens. Vehicles use their pack picture (view.vehicleLooks), else a drawn shape.
-import { CHASE_RANGES, CHASE_RANGE_LABELS, CHASE_RANGE_METERS, vehicleDamage, vehicleMonitor } from '/shared/vehicles.ts';
-import { chaseTargetId } from '/shared/chase.ts';
+import { CHASE_RANGE_LABELS, vehicleDamage, vehicleMonitor } from '/shared/vehicles.ts';
+import { chaseRanges, chaseTargetId, rangeMeters } from '/shared/chase.ts';
+import { isR5, speedOf } from '/shared/chase-r5.ts';
 import { t } from '../../lib/i18n.ts';
 import { RoadsAhead } from './Roads.tsx';
-import { needsDriving, roadName, roadText, vehicleIn } from './chase-common.tsx';
+import { STUCK_LABEL, needsDriving, roadName, roadText, vehicleIn } from './chase-common.tsx';
 import type { ChaseRange, ChaseShape, ChaseVehicle, GameView } from '../../../shared/types.ts';
 import './chase.css';
 
-const ORDER: ChaseRange[] = [...CHASE_RANGES].reverse(); // Extreme on the left, Short next to the quarry
 const QUARRY = 22; // % of the width
 
 /** Seen from above, facing right (100 × 50). */
@@ -30,13 +30,15 @@ function Vehicle({ game, cv, x, y, big, selected, targeted, onPick }: { game: Ga
   const max = v ? vehicleMonitor(v) : 0;
   const left = v ? Math.max(0, max - vehicleDamage(v)) : 0;
   const part = max ? left / max : 1;
-  const state = cv.crashed ? t('crashed') : cv.wrecked ? t('destroyed') : cv.lost ? t('lost') : cv.uncontrolled ? t('out of control') : '';
+  const r5 = isR5(game.chase);
+  const state = cv.crashed ? t('crashed') : cv.wrecked ? t('destroyed') : cv.lost ? t('lost') : cv.stuck ? t(STUCK_LABEL[cv.stuck.how]) : cv.opposite ? t('going the other way') : cv.uncontrolled ? t('out of control') : '';
   const cls = ['chr-car', cv.shape || 'car', big && 'big', selected && 'sel', targeted && 'aim', (cv.crashed || cv.wrecked || cv.lost) && 'out', (cv.crashed || cv.wrecked) && 'spin', cv.uncontrolled && 'sway', cv.hidden && 'ghost'].filter(Boolean).join(' ');
-  const label = [cv.name, state, cv.role === 'quarry' ? t('quarry') : t(CHASE_RANGE_LABELS[cv.range || 'medium']), v ? t('{n} of {max} boxes left', { n: left, max }) : ''].filter(Boolean).join(', ');
+  const label = [cv.name, state, cv.role === 'quarry' ? t('quarry') : t(CHASE_RANGE_LABELS[cv.range || 'medium']), cv.front ? t('in front') : '', r5 ? t('Speed {n}', { n: speedOf(cv) }) : '', v ? t('{n} of {max} boxes left', { n: left, max }) : ''].filter(Boolean).join(', ');
   const inner = <>
     {pic ? <img src={pic} alt="" draggable={false} /> : <Shape shape={cv.shape || 'car'} />}
     <span className="chr-name">{targeted ? '🎯 ' : ''}{cv.name}</span>
     {state && <span className="chr-state">{state}</span>}
+    {r5 && !cv.crashed && !cv.wrecked && !cv.lost && <span className="chr-speed">{t('Speed {n}', { n: speedOf(cv) })}{cv.front && cv.range ? ` · ${t(CHASE_RANGE_LABELS[cv.range])}` : ''}</span>}
     {cv.hidden && <span className="chr-state dim">{t('hidden')}</span>}
     {v && <span className="chr-hp"><i className={part <= 0.34 ? 'low' : part <= 0.67 ? 'mid' : ''} style={{ width: `${Math.round(part * 100)}%` }} /></span>}
     {!state && needsDriving(game, cv) && <span className="chr-idle" title={t('Not driven yet this turn')} />}
@@ -55,13 +57,17 @@ export function RoadStrip({ game, selectedId, targetId, onPick, moving, onMove }
   onPick?: (cv: ChaseVehicle) => void;
   /** GM: the pursuer a click on a range moves. */
   moving?: ChaseVehicle | null;
-  onMove?: (range: ChaseRange) => void;
+  onMove?: (range: ChaseRange, front?: boolean) => void;
 }) {
   const c = game.chase!;
   const quarry = c.vehicles.filter((x) => x.role === 'quarry');
-  const at = (r: ChaseRange) => c.vehicles.filter((x) => x.role === 'pursuer' && (x.lost ? 'extreme' : x.range || 'medium') === r);
-  const w = (100 - QUARRY) / ORDER.length;
-  const deep = Math.max(quarry.length, ...ORDER.map((r) => at(r).length));
+  const at = (r: ChaseRange) => c.vehicles.filter((x) => x.role === 'pursuer' && (x.lost || !x.front) && (x.lost ? 'extreme' : x.range || 'medium') === r);
+  // Extreme on the left, the nearest next to the quarry; Rigger 5.0: Spotter for aircraft, and those in front of the quarry.
+  const ORDER = [...chaseRanges(c), ...(c.vehicles.some((x) => x.range === 'spotter') ? ['spotter' as const] : [])].reverse();
+  const front = c.vehicles.filter((x) => x.role === 'pursuer' && !x.lost && x.front);
+  const FRONT = front.length ? 16 : 0;
+  const w = (100 - QUARRY - FRONT) / ORDER.length;
+  const deep = Math.max(quarry.length, front.length, ...ORDER.map((r) => at(r).length));
   const place = (list: ChaseVehicle[], x: number, big?: boolean) => list.map((cv, i) => (
     <Vehicle key={cv.id} game={game} cv={cv} x={x} y={19 + ((i + 0.5) * 80) / list.length} big={big && list.length < 3} selected={cv.id === selectedId} targeted={chaseTargetId(cv) === targetId} onPick={onPick} />
   ));
@@ -70,15 +76,17 @@ export function RoadStrip({ game, selectedId, targetId, onPick, moving, onMove }
       <div className="chr-dash" style={{ top: '40%' }} />
       <div className="chr-dash" style={{ top: '72%' }} />
       {ORDER.map((r, i) => {
-        const inner = <><b>{t(CHASE_RANGE_LABELS[r])}</b><span>{CHASE_RANGE_METERS[c.environment][r]} m</span></>;
+        const inner = <><b>{t(CHASE_RANGE_LABELS[r])}</b><span>{rangeMeters(c, r)} m</span></>;
         const style = { left: `${i * w}%`, width: `${w}%` };
-        return moving && onMove && (moving.range !== r || moving.lost)
+        return moving && onMove && (moving.range !== r || moving.lost || moving.front)
           ? <button key={r} type="button" className="chr-zone can" style={style} onClick={() => onMove(r)} title={t('Move {vehicle} to this range', { vehicle: moving.name })} aria-label={`${t(CHASE_RANGE_LABELS[r])}: ${t('Move {vehicle} to this range', { vehicle: moving.name })}`}>{inner}</button>
           : <div key={r} className="chr-zone" style={style}>{inner}</div>;
       })}
-      <div className="chr-zone quarry" style={{ left: `${100 - QUARRY}%`, width: `${QUARRY}%` }}><b>{t('Quarry')}</b></div>
+      <div className="chr-zone quarry" style={{ left: `${100 - QUARRY - FRONT}%`, width: `${QUARRY}%` }}><b>{t('Quarry')}</b></div>
+      {FRONT > 0 && <div className="chr-zone front" style={{ left: `${100 - FRONT}%`, width: `${FRONT}%` }}><b>{t('In front')}</b></div>}
       {ORDER.map((r, i) => place(at(r), (i + 0.5) * w))}
-      {place(quarry, 100 - QUARRY / 2, true)}
+      {place(quarry, 100 - FRONT - QUARRY / 2, true)}
+      {place(front, 100 - FRONT / 2)}
     </div>
   );
 }
@@ -89,7 +97,7 @@ export function ChaseBoard({ game }: { game: GameView }) {
   return (
     <div className="chase-board">
       <h2>🏁 {t('Chase — turn {n}', { n: c.round })}</h2>
-      <div className="chase-roadline">{c.road && <><b>{roadName(c.road)}</b> — </>}{roadText(c)}</div>
+      <div className="chase-roadline">{c.road && <><b>{roadName(c.road)}</b> — </>}{roadText(c, isR5(c))}</div>
       <RoadsAhead game={game} />
       <RoadStrip game={game} />
       <ul className="chase-log">{(c.events || []).slice(0, 4).map((e) => <li key={e.id}>{t(e.text.t, e.text.params)}</li>)}</ul>

@@ -23,7 +23,8 @@ import { rollContext, derivedWithModifiers } from '/shared/modifiers.ts';
 import { MOUNTS, MOUNT_HOLDS, MOUNT_SIZE_LABELS, freeMountsFor, mountMisfit, mountOf, vehicleMounts, weaponOnMount } from '/shared/mounts.ts';
 import { fireOptions, usesAmmo } from './inventory.ts';
 import { fireSelectOptions } from './weapon-ui.tsx';
-import { attackMap, candidateOf, chaseTokens, isChaseTarget, targetCandidates } from '../combat/attack-common.ts';
+import { R5_TERRAINS, isR5 } from '/shared/chase-r5.ts';
+import { attackMap, candidateOf, chaseAttackLines, chaseTokens, isChaseTarget, targetCandidates } from '../combat/attack-common.ts';
 import { SubChips, vehicleSlotsText } from './sublists.tsx';
 import { aboardList, interiorMap, openInterior } from './interior.tsx';
 import { ItemRef, BookRef } from '../books/BookRef.tsx';
@@ -276,6 +277,7 @@ export function VehicleDialog({ game, owner, v, state, onClose }: { game: GameVi
   const chase = game.chase?.active ? game.chase : null;
   const chaseEnv: ChaseEnvironment = chase ? chase.environment : 'handling';
   const cv = chase?.vehicles.find((x) => x.actorId === owner.id && x.vehicleId === v.id) || null;
+  const terrains = isR5(chase) ? R5_TERRAINS : TERRAINS;
   const lookup = useEffectsLookup();
   const [test, setTest] = useState<VehicleTestKind>(state.mode === 'test' ? state.test : 'control');
   const [ownThreshold, setThreshold] = useState<number | null>(test === 'control' ? (chase && cv ? chaseThreshold(chase, 'catchUp') : 2) : null);
@@ -339,6 +341,9 @@ export function VehicleDialog({ game, owner, v, state, onClose }: { game: GameVi
   const targetTok = candidates.find((x) => x.token.id === targetId)?.token || null;
   const shot = state.mode === 'fire' && targetTok?.vehicleId ? CALLED_SHOT_BY_ID[calledShot] || null : null;
   if (shot) pool += shot.mod;
+  // A Rigger 5.0 chase: size and Speed of the target, strafe and swarm.
+  const chaseLines = state.mode === 'fire' ? chaseAttackLines(game, { actorId: owner.id, actor: owner, weapon, token: targetTok }) : [];
+  pool += chaseLines.reduce((n, l) => n + l.value, 0);
   const modLines = roller.kind === 'driver' && driver
     ? poolModsOf(driverMods, rollContext(driver, { skillId: roller.skillId || null, attr: roller.attr, attr2: roller.skillId ? null : 'INT', weaponId: state.mode === 'fire' ? weaponId : null }), { conditions: [], ignore: [], isGM: game.me?.role === 'gm' }).lines.filter((l) => l.state === 'applied')
     : [];
@@ -408,7 +413,7 @@ export function VehicleDialog({ game, owner, v, state, onClose }: { game: GameVi
           <span className="field-label">{t('Threshold')}</span>
           <Select disabled={ruled} title={ruled ? t('Set by the GM in a chase') : undefined} value={String(threshold ?? '')} onChange={(x) => setThreshold(x === '' ? null : Number(x))} options={[{ value: '', label: t('— none —') }, ...VEHICLE_THRESHOLDS.map((x) => ({ value: String(x.value), label: `${t(x.label)} (${x.value})` })), { value: '5', label: '5' }, { value: '6', label: '6' }]} />
           <span className="field-label">{t('Terrain')}</span>
-          <Select disabled={ruled} value={String(terrain)} onChange={(x) => setTerrain(Number(x))} options={TERRAINS.map((x) => ({ value: String(x.value), label: `${t(x.label)} (+${x.value})` }))} title={t(TERRAINS.find((x) => x.value === terrain)?.hint || '')} />
+          <Select disabled={ruled} value={String(terrain)} onChange={(x) => setTerrain(Number(x))} options={terrains.map((x) => ({ value: String(x.value), label: `${t(x.label)} (+${x.value})` }))} title={t(terrains.find((x) => x.value === terrain)?.hint || '')} />
         </>}
         {test !== 'perception' && <>
           <span className="field-label">{t('Limit')}</span>
@@ -423,6 +428,7 @@ export function VehicleDialog({ game, owner, v, state, onClose }: { game: GameVi
         {plan?.roller.kind === 'driver' && !plan.roller.skillId && <span className="sh-rd-part"><span>REA + INT</span></span>}
         {(plan?.bonus || []).map((l) => <span key={l.label} className={'sh-rd-part mod' + (l.value < 0 ? ' bad' : '')}><span>{t(l.label)}</span><b>{l.value >= 0 ? '+' : ''}{l.value}</b></span>)}
         {shot ? <span className="sh-rd-part bad"><span>{t(shot.label)}</span><b>{shot.mod}</b></span> : null}
+        {chaseLines.map((l) => <span key={l.label} className={'sh-rd-part mod' + (l.value < 0 ? ' bad' : '')}><span>{t(l.label)}</span><b>{l.value >= 0 ? '+' : ''}{l.value}</b></span>)}
         {modLines.map((l) => <span key={l.mod.id} className={'sh-rd-part mod' + ((l.value ?? 0) < 0 ? ' bad' : '')}><span>{sourceName(l.mod.source)}</span><b>{(l.value ?? 0) >= 0 ? '+' : ''}{l.value}</b></span>)}
         {wounds ? <span className="sh-rd-part bad"><span>{t('wounds')}</span><b>{wounds}</b></span> : null}
         {state.mode === 'ram' && meters > walk ? <span className="sh-rd-part bad"><span>{t('running rate')}</span><b>−3</b></span> : null}

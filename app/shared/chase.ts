@@ -1,7 +1,7 @@
 // Chase Combat rules shared by the server and the browser (SR5 p. 201-205): the GM's difficulty of the turn, driving every
 // Combat Turn, losing control, the Acceleration cap, light and visibility. Vehicle Tests themselves: shared/vehicles.ts.
 // Server: server/modules/34-vehicles.ts. UI: client/modules/chase/.
-import { CHASE_RANGE_METERS, controlOf, isDrone, vehicleSkillId, vehicleStats, type ChaseActionId, type PlanLine } from './vehicles.ts';
+import { CHASE_RANGES, CHASE_RANGE_METERS, controlOf, isDrone, vehicleSkillId, vehicleStats, type ChaseActionId, type PlanLine } from './vehicles.ts';
 import { interiorKind } from './interiors.ts';
 import { environmentFor, type AttackSenses } from './combat.ts';
 import type { Actor, ActorId, ChaseRoad, ChaseShape, ChaseState, ChaseRange, ChaseVehicle, GameMap, Modifier, Token } from './types.ts';
@@ -39,7 +39,7 @@ export const rangesLeft = (cv: Pick<ChaseVehicle, 'movedThisTurn'>, accel: numbe
 
 /** Has somebody (or its Pilot) driven this vehicle in this Combat Turn (one Complex Action, SR5 p. 202)? Out of the chase: nothing to do. */
 export const drivenThisTurn = (cv: ChaseVehicle, round: number, vehicle: Parameters<typeof controlOf>[0]): boolean =>
-  !!cv.crashed || !!cv.lost || controlOf(vehicle) === 'auto' || cv.droveRound === round;
+  !!cv.crashed || !!cv.lost || !!cv.stuck || controlOf(vehicle) === 'auto' || cv.droveRound === round;
 
 /**
  * What the end of Combat Turn `round` does to a vehicle (SR5 p. 202):
@@ -50,7 +50,7 @@ export const drivenThisTurn = (cv: ChaseVehicle, round: number, vehicle: Paramet
  */
 export type TurnEnd = 'loses' | 'autopilot' | 'adrift' | null;
 export function endOfTurn(cv: ChaseVehicle, round: number, v: { vehicle: Parameters<typeof controlOf>[0]; pilot: number; still?: boolean }): TurnEnd {
-  if (cv.crashed || cv.lost || v.still) return null;
+  if (cv.crashed || cv.lost || cv.stuck || v.still) return null;
   if (cv.uncontrolled) return (cv.uncontrolledSince ?? round) >= round ? null : v.pilot > 0 ? 'autopilot' : 'adrift';
   return drivenThisTurn(cv, round, v.vehicle) ? null : 'loses';
 }
@@ -97,11 +97,13 @@ type ChaseWorld = {
  */
 export function rideInChase(w: ChaseWorld, actorId: ActorId | null | undefined): ChaseVehicle | null {
   if (!actorId || !w.chase?.active) return null;
+  const outside = w.chase.vehicles.find((cv) => cv.outside?.includes(actorId));
+  if (outside) return outside;
   const inside = Object.values(w.maps || {}).find((m) => m?.interior && (m.tokens || []).some((x) => x.actorId === actorId && !x.vehicleId));
   if (inside) return w.chase.vehicles.find((cv) => cv.actorId === inside.interior!.actorId && cv.vehicleId === inside.interior!.vehicleId) || null;
   return w.chase.vehicles.find((cv) => {
     const v = (w.actors?.[cv.actorId] as Actor | undefined)?.vehicles?.find((x) => x?.id === cv.vehicleId);
-    return !!v && controlOf(v) === 'manual' && (v.driverId || cv.actorId) === actorId;
+    return !!v && cv.leftBy !== actorId && controlOf(v) === 'manual' && (v.driverId || cv.actorId) === actorId;
   }) || null;
 }
 /** The out-of-control vehicle an actor is in. */
@@ -133,17 +135,23 @@ export function rangeBetween(a: ChaseVehicle, b: ChaseVehicle): ChaseRange | nul
   const p = a.role === 'pursuer' && b.role === 'quarry' ? a : b.role === 'pursuer' && a.role === 'quarry' ? b : null;
   return p && !p.lost ? p.range || 'medium' : null;
 }
+/** Rigger 5.0's single range table (p. 174); core has one per environment (SR5 p. 204). */
+export const R5_RANGE_METERS: Record<ChaseRange, string> = { close: '0-2', short: '2-10', medium: '11-50', long: '51-150', extreme: '151-300', spotter: '301-500' };
+type Rules = Pick<ChaseState, 'environment' | 'rules'>;
+/** The Chase Ranges of this chase, nearest first. */
+export const chaseRanges = (c: Pick<ChaseState, 'rules'>): ChaseRange[] => (c.rules === 'r5' ? ['close', 'short', 'medium', 'long', 'extreme'] : CHASE_RANGES);
+export const rangeMeters = (c: Rules, r: ChaseRange): string => (c.rules === 'r5' ? R5_RANGE_METERS[r] : CHASE_RANGE_METERS[c.environment][r]) || R5_RANGE_METERS[r];
 /** Middle of a Chase Range in metres: what a shot is measured with when the GM gave no exact distance. */
-export function middleOfRange(environment: ChaseState['environment'], range: ChaseRange): number {
-  const [lo, hi] = CHASE_RANGE_METERS[environment][range].split('-').map(Number);
+export function middleOfRange(c: Rules, range: ChaseRange): number {
+  const [lo, hi] = rangeMeters(c, range).split('-').map(Number);
   return Math.floor((lo + hi) / 2);
 }
 /** Metres between two chase vehicles: the GM's exact distance, else the middle of the range; null when the chase gives none. */
-export function chaseMeters(c: Pick<ChaseState, 'environment'>, a: ChaseVehicle | null | undefined, b: ChaseVehicle): number | null {
+export function chaseMeters(c: Rules, a: ChaseVehicle | null | undefined, b: ChaseVehicle): number | null {
   if (!a) return null;
   if (a.id === b.id) return 0;
   const range = rangeBetween(a, b);
-  return range ? (a.role === 'pursuer' ? a : b).meters ?? middleOfRange(c.environment, range) : null;
+  return range ? (a.role === 'pursuer' ? a : b).meters ?? middleOfRange(c, range) : null;
 }
 
 /** The stand-in token of a chase vehicle. */
