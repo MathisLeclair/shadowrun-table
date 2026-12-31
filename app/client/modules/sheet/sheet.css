@@ -394,6 +394,10 @@ tr.sh-skill:hover .sh-die-btn { color: var(--pc); }
 .sh-subeditor { display: flex; flex-direction: column; gap: 6px; border-left: 2px solid var(--pc); padding-left: 10px; }
 .sh-sub-title { font: 600 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
 .sh-edit-table td.nowrap { white-space: nowrap; }
+/* The row buttons (✕, sub-list) stay in view when a wide table scrolls (augmentations, gear). */
+.sh-edit-table td:last-child, .sh-edit-table th:last-child { position: sticky; right: 0; background: var(--panel); z-index: 1; }
+.sh-edit-sub td:first-child { white-space: nowrap; }
+.sh-edit-sub td:first-child .input { display: inline-block; width: auto; }
 .sh-lifestyle-actions { margin-top: 2px; }
 .sh-lifestyle.primary { border-left-color: var(--amber); }
 .sh-lifestyle-head { align-items: flex-start; row-gap: 4px; }

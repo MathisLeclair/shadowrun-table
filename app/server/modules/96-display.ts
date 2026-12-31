@@ -40,6 +40,7 @@ function normalize(d: DisplayLink, id: string): DisplayLink {
     rotation: DISPLAY_ROTATIONS.includes(d.rotation) ? d.rotation : 0,
     blank: !!d.blank,
     initiative: d.initiative !== false,
+    chase: d.chase !== false,
     audio: !!d.audio,
     handoutId: typeof d.handoutId === 'string' && d.handoutId ? d.handoutId : null,
     layout: sanitizeDisplayLayout(d.layout),
@@ -75,7 +76,7 @@ const mod: ServerModule = {
       },
     },
 
-    // { displayId, patch: { name?, vision?, rotation?, blank?, initiative?, audio?, handoutId?, layout? } }
+    // { displayId, patch: { name?, vision?, rotation?, blank?, initiative?, chase?, audio?, handoutId?, layout? } }
     'display/update': {
       handler(ctx: ActionContext, { displayId, patch }: UpdatePayload = {}) {
         const d = findDisplay(ctx, displayId);
@@ -97,6 +98,7 @@ const mod: ServerModule = {
         }
         if ('blank' in p) d.blank = !!p.blank;
         if ('initiative' in p) d.initiative = !!p.initiative;
+        if ('chase' in p) d.chase = !!p.chase;
         if ('audio' in p) d.audio = !!p.audio;
         if ('handoutId' in p) {
           const h = p.handoutId;

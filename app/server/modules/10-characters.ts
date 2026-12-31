@@ -2237,12 +2237,26 @@ const mod: ServerModule<ExpressApp> = {
           a.nuyen = (Number(a.nuyen) || 0) - lost;
           if (lost) addHistory(a, { text: formatSource(tk('Credstick removed: {item}'), { item: it.name }), i18n: { key: tk('Credstick removed: {item}'), params: { item: biName(it) } }, nuyen: -lost }, ctx.now, { account: CASH });
         }
-        if (list === 'augmentations') detachAugmentation(a, it); // its attribute/initiative bonus and implant weapon
+        let essence = Number(it.essence) || 0;
+        if (list === 'augmentations') {
+          // An implant goes with its subsystems, at any depth (cybereye enhancements, the cybergun in a cyberarm…), and
+          // the gear it held is no longer in it (the cyberdeck of a cyberdeck implant stays in the gear, loose).
+          const gone = [it];
+          for (let i = 0; i < gone.length; i++) {
+            for (let j = a.augmentations.length - 1; j >= 0; j--) {
+              if (a.augmentations[j]?.parentId === gone[i].id) gone.push(...a.augmentations.splice(j, 1));
+            }
+          }
+          for (const x of gone) detachAugmentation(a, x); // its attribute/initiative bonus and implant weapon
+          for (const x of gone.slice(1)) essence += Number(x.essence) || 0;
+          const ids = new Set(gone.map((x) => x.id));
+          for (const g of a.gear || []) if (g.implantId && ids.has(g.implantId)) delete g.implantId;
+        }
         if (list === 'powers' || list === 'qualities') removeBonus(a, it.bonus); // e.g. Improved Reflexes, Lightning Reflexes
         if (list === 'vehicles') releaseWeapons(a);
         if (list === 'lifestyles') settleLifestyles(a);
-        if (adjustEssence && list === 'augmentations' && it.essence) {
-          a.attributes.ESS = Math.min(6, Math.round((a.attributes.ESS + Number(it.essence)) * 1000) / 1000);
+        if (adjustEssence && list === 'augmentations' && essence) {
+          a.attributes.ESS = Math.min(6, Math.round((a.attributes.ESS + essence) * 1000) / 1000);
         }
         return true;
       },

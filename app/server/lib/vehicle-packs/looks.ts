@@ -1,6 +1,7 @@
 // What a view shows of the 3D vehicle packs (module 92-vehicle-packs): the top-down picture of each vehicle token and
 // the model of each vehicle on a sheet. Worked out here, not in the browser: a player's view holds no sheet for an
 // NPC's vehicle, only its token, and a table display has no login to ask for the list of packs.
+import { chaseTargetId } from '../../../shared/chase.ts';
 import { appCatalog } from '../chummer/data.ts';
 import { matchVehicle } from '../../../shared/vehicle-match.ts';
 import type { VehicleEntry } from '../../../shared/vehicle-match.ts';
@@ -109,6 +110,12 @@ export function addVehicleLooks(view: GameView, state: TableState): void {
       const url = v && find(c, v)?.token;
       if (url) out.tokens[t.id] = url;
     }
+  }
+  // The vehicles of the chase this user sees: on the road without a token, an NPC's too.
+  for (const cv of view.chase?.active ? view.chase.vehicles : []) {
+    const v = state.actors?.[cv.actorId]?.vehicles?.find((x) => x?.id === cv.vehicleId);
+    const url = v && find(c, v)?.token;
+    if (url) out.tokens[chaseTargetId(cv)] = url;
   }
   if (Object.keys(out.vehicles).length || Object.keys(out.tokens).length) view.vehicleLooks = out;
 }

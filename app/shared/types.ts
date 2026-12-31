@@ -4556,7 +4556,11 @@ export interface ChaseVehicle {
   crashed?: boolean;
   /** GM only (an NPC vehicle the players have not seen yet). */
   hidden?: boolean;
+  /** Views only: what it looks like on the road without a picture, and whether it is destroyed (an NPC's vehicle is on no sheet a player has). */
+  shape?: ChaseShape;
+  wrecked?: boolean;
 }
+export type ChaseShape = 'bike' | 'car' | 'truck' | 'drone' | 'air' | 'boat';
 /** A Vehicle Test a driver owes (a stunt to follow, a cut-off, a ram, regaining control). */
 export interface ChasePending {
   id: string;
@@ -4712,7 +4716,7 @@ export interface VehicleLooks {
   models: Record<string, VehicleLook>;
   /** `<actorId>/<vehicleId>` → key in `models`. */
   vehicles: Record<string, string>;
-  /** Token id → its top-down picture, facing right. Not given for tokens with a picture of their own. */
+  /** Token id, or `chase:<id>` of a vehicle in the chase → its top-down picture, facing right. Not given for tokens with a picture of their own. */
   tokens: Record<string, string>;
 }
 
@@ -5030,6 +5034,8 @@ export interface DisplaySettings {
   blank: boolean;
   /** Initiative strip under the panes while a combat runs. */
   initiative: boolean;
+  /** The chase takes the place of the map while it runs. */
+  chase: boolean;
   /** Plays the table's ambience and sound effects. */
   audio: boolean;
   /** Handout shown full screen over the panes (only one revealed to every player). */
