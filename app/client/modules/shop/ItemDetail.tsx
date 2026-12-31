@@ -7,7 +7,7 @@ import { t, tk, attrShort, skillLabel, fmtNumber } from '../../lib/i18n.ts';
 import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { GRADES, allowedGrades, evalFormula, magicLoss, DEVICE_GEAR, LEGALITY_LABEL, UPGRADE_FILES, MOUNT_LABELS } from './rules.ts';
 import { targetsFor, upgradePreview, implantPreview, implantQuote, msgText } from './upgrades.ts';
-import { isDeviceGear, needsParent } from '/shared/implants.ts';
+import { isDeviceGear, needsParent, implantOnlyGear } from '/shared/implants.ts';
 import { softKind } from '/shared/skillsofts.ts';
 import { SoftSkillPicker } from './SoftSkillPicker.tsx';
 import { MOUNT_HOLDS, MOUNT_SIZE_LABELS } from '/shared/mounts.ts';
@@ -143,6 +143,7 @@ export function statRows(file: string, item: ShopItem | null | undefined, stats:
     if (s.dataProcessing !== undefined) push(t('Data Processing'), s.dataProcessing);
     if (s.firewall !== undefined) push(t('Firewall'), s.firewall);
     if (s.programs) push(t('Programs'), s.programs);
+    if (s.implant) push(t('Implant'), t('Implant only: goes into the Cyberdeck headware (SR5 p. 452)'));
     if (s.costFor) push(t('Pack'), `×${s.costFor}`);
     if (s.capacity) push(t('Capacity'), s.capacity);
     if (s.weapon) weapon(s.weapon);
@@ -191,7 +192,8 @@ export default function ItemDetail({ entry, game, actor, catalog, compact, targe
   const [account, setAccount] = useAccount(actor);
   // Into one of the character's implants (a cybereye enhancement in the cybereyes, the cyberdeck in its implant…).
   const hostsOf = implantPreview(entry, actor, catalog).hosts;
-  const onlyIn = entry.file === 'cyberware' && needsParent(item); // limb-only parts, cybergun accessories: never alone
+  // Limb-only parts, cybergun accessories, the Evo Sublime deck (its Cyberdeck implant): never alone.
+  const onlyIn = (entry.file === 'cyberware' && needsParent(item)) || (entry.file === 'gear' && implantOnlyGear(item));
   const autoHost = (entry.file === 'cyberware' || isDeviceGear(item)) && hostsOf[0] ? hostsOf[0].id : '';
   const [implantId, setImplantId] = useState<string>(autoHost);
 

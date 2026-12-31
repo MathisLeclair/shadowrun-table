@@ -2019,5 +2019,10 @@
   "Knowsoft": "Logiciel de connaissance",
   "{item} is not running in a skilljack": "{item} n’est pas actif dans un skilljack",
   "No Edge on a test made with a skillsoft (SR5 p. 442)": "Pas de Chance sur un test fait avec un logiciel de compétence (SR5 p. 442)",
-  "The skilljack is full: {used} of {cap} rating points running": "Le skilljack est plein : {used} points d’indice sur {cap} actifs"
+  "The skilljack is full: {used} of {cap} rating points running": "Le skilljack est plein : {used} points d’indice sur {cap} actifs",
+  "{v} dice: every action aboard": "{v} dés : toutes les actions à bord",
+  "Set by the GM in a chase": "Fixé par le MJ dans une poursuite",
+  "the driver": "le conducteur",
+  "From the Chase Range": "D’après la portée de poursuite",
+  "The chase gives no distance between these two: the range modifier is up to the GM.": "La poursuite ne donne pas de distance entre ces deux-là : le modificateur de portée est au choix du MJ."
 }

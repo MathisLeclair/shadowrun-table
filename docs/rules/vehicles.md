@@ -81,6 +81,8 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
   added (rams: AP −6). A crash hits the occupants with DV = Body, AP −6, without the vehicle's Armor (p. 201).
 - Firing a handheld (non-mounted) weapon out of a vehicle in a chase at someone outside: −2 (p. 205). Mounted weapons use
   Gunnery instead.
+- The driver of a vehicle in a chase can be shot without being placed on an interior map: same rules as someone aboard. They
+  are hit with the others by area attacks and crashes.
 
 ## Ramming (SR5 p. 203)
 
@@ -95,7 +97,7 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
 
 ## Drones (SR5 p. 269-270)
 
-- A vehicle on autopilot placed on the combat map has its own initiative entry: Pilot × 2 + 4D6. A driven, rigged or
+- A vehicle on autopilot on the combat map, or in the running chase, has its own initiative entry: Pilot × 2 + 4D6. A driven, rigged or
   remote-controlled vehicle acts on its driver's initiative.
 - Autosofts (Maneuvering, Targeting, Clearsight, Evasion, Stealth, Electronic Warfare) are set on the vehicle by the GM;
   RCC sharing is not modelled (give the drone the shared autosoft).
@@ -109,14 +111,26 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
 
 - Environment per Combat Turn: Speed (tests limited by Speed) or Handling. Ranges Short / Medium / Long / Extreme
   (0-10 / 11-50 / 51-150 / 151-300 m in Speed, 0-5 / 6-20 / 21-80 / 81-150 m in Handling), measured pursuer → quarry.
-- Catch-up / Break away (any range): REA + Vehicle skill [env] against the maneuver threshold + terrain; each hit over the
-  threshold moves one range, at most the vehicle's Acceleration. Beyond Extreme: the pursuer owes a test to keep the quarry
+- Catch-up / Break away (any range): REA + Vehicle skill [env] against the GM's threshold + terrain; each hit over the
+  threshold moves one range, at most the vehicle's Acceleration over the whole Combat Turn (p. 199). Beyond Extreme: the pursuer owes a test to keep the quarry
   in sight (failed = lost).
 - Cut-off (Short): opposed REA + skill [Handling]; net hits = the threshold of the target's Vehicle Test, failed = crash.
 - Ram (Short): opposed skill + REA [env]; the target takes the rammer's Body + net hits, the rammer half its Body.
 - Stunt (quarry, any range): threshold set by the GM + terrain; failed = out of control (crash or the pursuers gain a range:
   GM's call); passed = every pursuer owes a test at the same threshold, failed = falls back one range (from Extreme: escaped).
-- Out of control: −2 to everything done aboard until a Vehicle Test regains control (p. 202).
+- Attacks during a chase use the Chase Range, not the map: the GM's exact distance if set, else the middle of the range (5 / 30 /
+  100 / 225 m in Speed, 2 / 13 / 50 / 115 m in Handling; the book gives only the brackets). Between two pursuers it gives none:
+  no range modifier unless the GM types a distance. Light, visibility and wind of the road apply (p. 175).
+- The GM sets the thresholds (driving: gain or lose ground, regain control; stunt), the terrain, the light and the visibility
+  of the road. Light and visibility apply to Vehicle Tests (p. 201, table p. 175), lowered by the driver's senses.
+- Driving (p. 202-203): each Combat Turn somebody spends a Complex Action on it (chase action, Vehicle Test, ram, or Control
+  Vehicle, no test), or the vehicle is out of control at the end of the turn. A vehicle on autopilot drives itself.
+- Out of control: −2 to every action of everyone aboard (not defense or resistance) until a Vehicle Test regains control. Not
+  regained by the end of the next Combat Turn: the autopilot takes over; without a Pilot rating the GM decides (p. 202). A chase
+  action keeps the wheel but does not regain control (the text asks for a Vehicle Test to do so).
+- Glitch on a Vehicle Test in a chase: nearly always a crash, critical: always (p. 203). The GM confirms it on the panel, which
+  leaves room for Edge. A test owed (stunt, cut-off) is no action: it is not driving.
+- A vehicle that joins in the middle of a Combat Turn counts as driven for that turn.
 - The other side of an opposed chase test is rolled for the acting player from the target's skill + attribute + wounds
   (no Edge, no sheet modifiers) so the action resolves at once (« vehicle scenes … resolve fast », p. 199).
 - Passengers firing a non-mounted weapon at a target outside the vehicle: −2 (p. 205), applied (see Passengers).

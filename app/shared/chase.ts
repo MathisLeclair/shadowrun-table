@@ -1,0 +1,139 @@
+// Chase Combat rules shared by the server and the browser (SR5 p. 201-205): the GM's difficulty of the turn, driving every
+// Combat Turn, losing control, the Acceleration cap, light and visibility. Vehicle Tests themselves: shared/vehicles.ts.
+// Server: server/modules/34-vehicles.ts. UI: client/modules/combat/ChasePanel.tsx.
+import { CHASE_RANGE_METERS, controlOf, type ChaseActionId, type PlanLine } from './vehicles.ts';
+import { environmentFor, type AttackSenses } from './combat.ts';
+import type { Actor, ActorId, ChaseState, ChaseRange, ChaseVehicle, GameMap, Modifier, Token } from './types.ts';
+
+const tk = (s: string): string => s;
+
+/** Default difficulties of a new chase (Vehicle Test Threshold Table, SR5 p. 199): Easy to gain ground, Average for a stunt. */
+export const DEFAULT_MANEUVER = 1;
+export const DEFAULT_STUNT = 2;
+
+/** Threshold of a chase action before the terrain, set by the GM (SR5 p. 204). */
+export const chaseThreshold = (c: Pick<ChaseState, 'maneuver' | 'stunt'>, action: ChaseActionId): number =>
+  action === 'stunt' ? c.stunt ?? DEFAULT_STUNT : c.maneuver ?? DEFAULT_MANEUVER;
+
+/** Range Categories a vehicle may still move this Combat Turn: at most its Acceleration over the whole turn (SR5 p. 199). */
+export const rangesLeft = (cv: Pick<ChaseVehicle, 'movedThisTurn'>, accel: number): number => Math.max(0, accel - (cv.movedThisTurn || 0));
+
+/** Has somebody (or its Pilot) driven this vehicle in this Combat Turn (one Complex Action, SR5 p. 202)? Out of the chase: nothing to do. */
+export const drivenThisTurn = (cv: ChaseVehicle, round: number, vehicle: Parameters<typeof controlOf>[0]): boolean =>
+  !!cv.crashed || !!cv.lost || controlOf(vehicle) === 'auto' || cv.droveRound === round;
+
+/**
+ * What the end of Combat Turn `round` does to a vehicle (SR5 p. 202):
+ * - 'loses': nobody drove it → out of control;
+ * - 'autopilot': out of control since an earlier turn and not regained → its Pilot takes over;
+ * - 'adrift': the same without a Pilot program → it goes straight on, slows down or crashes (GM);
+ * - null: nothing changes. `still`: wrecked or disabled, it does not move.
+ */
+export type TurnEnd = 'loses' | 'autopilot' | 'adrift' | null;
+export function endOfTurn(cv: ChaseVehicle, round: number, v: { vehicle: Parameters<typeof controlOf>[0]; pilot: number; still?: boolean }): TurnEnd {
+  if (cv.crashed || cv.lost || v.still) return null;
+  if (cv.uncontrolled) return (cv.uncontrolledSince ?? round) >= round ? null : v.pilot > 0 ? 'autopilot' : 'adrift';
+  return drivenThisTurn(cv, round, v.vehicle) ? null : 'loses';
+}
+
+/** Light and visibility of the road on Vehicle Tests, lowered by the driver's senses as anywhere else (SR5 p. 201, 175). */
+export function roadLines(c: Pick<ChaseState, 'light' | 'visibility'>, senses: Partial<AttackSenses> = {}): PlanLine[] {
+  if (!c.light && !c.visibility) return [];
+  const env = environmentFor({ map: { weather: { visibility: c.visibility || 0 } } as Partial<GameMap>, light: c.light || 0, senses });
+  return env.value ? [{ label: env.levels.light && env.levels.visibility ? tk('light and visibility') : env.levels.light ? tk('light') : tk('visibility'), value: env.value }] : [];
+}
+
+type ChaseWorld = {
+  chase?: ChaseState | null;
+  actors?: Record<ActorId, Pick<Actor, 'id' | 'name'> & { vehicles?: Actor['vehicles'] } | unknown> | null;
+  /** Vehicle interiors (the server: every map; a player: the ones they see). */
+  maps?: Record<string, GameMap> | null;
+};
+/**
+ * The chase vehicle an actor is in: the one whose interior holds their token, else the one they drive by hand (a driver needs
+ * no token). Someone sitting in another vehicle is not at the wheel of their own.
+ */
+export function rideInChase(w: ChaseWorld, actorId: ActorId | null | undefined): ChaseVehicle | null {
+  if (!actorId || !w.chase?.active) return null;
+  const inside = Object.values(w.maps || {}).find((m) => m?.interior && (m.tokens || []).some((x) => x.actorId === actorId && !x.vehicleId));
+  if (inside) return w.chase.vehicles.find((cv) => cv.actorId === inside.interior!.actorId && cv.vehicleId === inside.interior!.vehicleId) || null;
+  return w.chase.vehicles.find((cv) => {
+    const v = (w.actors?.[cv.actorId] as Actor | undefined)?.vehicles?.find((x) => x?.id === cv.vehicleId);
+    return !!v && controlOf(v) === 'manual' && (v.driverId || cv.actorId) === actorId;
+  }) || null;
+}
+/** The out-of-control vehicle an actor is in. */
+export function unstableVehicle(w: ChaseWorld, actorId: ActorId | null | undefined): ChaseVehicle | null {
+  const cv = rideInChase(w, actorId);
+  return cv?.uncontrolled && !cv.crashed ? cv : null;
+}
+/** −2 on every action of everyone aboard an out-of-control vehicle (SR5 p. 202); not on resistance or defense tests. */
+export function unstableModifiers(w: ChaseWorld, actorId: ActorId | null | undefined): Modifier[] {
+  const cv = unstableVehicle(w, actorId);
+  if (!cv) return [];
+  return [{
+    id: `vehicle:${cv.id}`, source: { list: 'vehicle', itemId: cv.vehicleId, name: 'Vehicle out of control', nameFr: 'Véhicule hors de contrôle', book: 'SR5', page: 202 },
+    type: 'actionTests', target: null, value: -2, condition: null,
+  } as Modifier];
+}
+
+// ---------------------------------------------------------------------------
+// Fighting from vehicle to vehicle, without a map
+// ---------------------------------------------------------------------------
+/** A chase vehicle as a target: this prefix + its id, wherever a map token's id is expected (attack/roll, vehicle/lock, vehicle/ew). */
+export const CHASE_TARGET = 'chase:';
+export const chaseTargetId = (cv: Pick<ChaseVehicle, 'id'>): string => CHASE_TARGET + cv.id;
+export const chaseTarget = (c: ChaseState | null | undefined, id: unknown): ChaseVehicle | null =>
+  (c?.active && typeof id === 'string' && id.startsWith(CHASE_TARGET) ? c.vehicles.find((cv) => chaseTargetId(cv) === id) : null) || null;
+
+/** Range between two chase vehicles: from a pursuer to the quarry only, the book gives none between two pursuers. */
+export function rangeBetween(a: ChaseVehicle, b: ChaseVehicle): ChaseRange | null {
+  const p = a.role === 'pursuer' && b.role === 'quarry' ? a : b.role === 'pursuer' && a.role === 'quarry' ? b : null;
+  return p && !p.lost ? p.range || 'medium' : null;
+}
+/** Middle of a Chase Range in metres: what a shot is measured with when the GM gave no exact distance. */
+export function middleOfRange(environment: ChaseState['environment'], range: ChaseRange): number {
+  const [lo, hi] = CHASE_RANGE_METERS[environment][range].split('-').map(Number);
+  return Math.floor((lo + hi) / 2);
+}
+/** Metres between two chase vehicles: the GM's exact distance, else the middle of the range; null when the chase gives none. */
+export function chaseMeters(c: Pick<ChaseState, 'environment'>, a: ChaseVehicle | null | undefined, b: ChaseVehicle): number | null {
+  if (!a) return null;
+  if (a.id === b.id) return 0;
+  const range = rangeBetween(a, b);
+  return range ? (a.role === 'pursuer' ? a : b).meters ?? middleOfRange(c.environment, range) : null;
+}
+
+/** The stand-in token of a chase vehicle. */
+export const chaseToken = (cv: ChaseVehicle, x = 0, y = 0): Token => ({
+  id: chaseTargetId(cv), actorId: cv.actorId, vehicleId: cv.vehicleId, name: cv.name, x, y, size: 1, disposition: 'neutral', hidden: !!cv.hidden,
+});
+export interface ChaseField {
+  /** A bare road, 1 m per cell, with the shooter's vehicle and the target on it. */
+  map: GameMap;
+  /** Null: the shooter is in no vehicle of the chase and the GM gave no distance. */
+  from: Token | null;
+  to: Token;
+  meters: number | null;
+  /** Light of the road (level 0-3): the road has no lamps to compute it from. */
+  light: number;
+}
+/** Room around the two vehicles, in metres: blasts and scatter stay on the road. */
+const FIELD_MARGIN = 300;
+/**
+ * The road between a shooter and a chase vehicle, as a map: range, visibility, wind, scatter and blasts are then computed by the
+ * same code as on a table map. `meters`: a distance given by the GM.
+ */
+export function chaseField(c: ChaseState, shooter: { actorId: ActorId; ride: ChaseVehicle | null }, target: ChaseVehicle, meters: number | null = null): ChaseField {
+  const dist = meters ?? chaseMeters(c, shooter.ride, target);
+  const y = FIELD_MARGIN;
+  const to = chaseToken(target, FIELD_MARGIN + (dist ?? 0), y);
+  const own = shooter.ride?.id === target.id;
+  const from: Token | null = dist === null ? null : own ? to : shooter.ride ? chaseToken(shooter.ride, FIELD_MARGIN, y)
+    : { id: `${CHASE_TARGET}shooter`, actorId: shooter.actorId, name: '', x: FIELD_MARGIN, y, size: 1, disposition: 'neutral', hidden: false };
+  const map = {
+    id: 'chase', name: '', width: 2 * FIELD_MARGIN + (dist ?? 0) + 1, height: 2 * FIELD_MARGIN + 1, metersPerCell: 1, lighting: 'bright', tiles: [],
+    tokens: from && !own ? [from, to] : [to], weather: { visibility: c.visibility || 0, wind: c.wind || 0 },
+  } as unknown as GameMap;
+  return { map, from, to, meters: dist, light: c.light || 0 };
+}

@@ -150,7 +150,7 @@ export default function ActionModal({ game, actor, persona, action, preset = {},
   const [result, setResult] = useState<{ who: string; res: MatrixActionReply } | null>(null); // { who, res }
   const [assistRes, setAssistRes] = useState<MatrixActionReply | null>(null);
   // Modifiers of the decker's gear / qualities / implants (Codeslinger, skill bonuses…) and the situational switches (shared with the roll dialog).
-  const mods = useModifiers(actor);
+  const mods = useModifiers(actor, { game });
   const [conds, setConds] = useState<string[]>(() => loadRollToggles(actor.id));
   const setCond = (k: string, on: boolean) => {
     const next = on ? [...new Set([...conds, k])] : conds.filter((x) => x !== k);

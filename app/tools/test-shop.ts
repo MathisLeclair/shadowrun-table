@@ -639,6 +639,9 @@ try {
     ok(dk?.implantId === impAug.id && jx.matrix?.gearId === dk.id, 'the deck is in its implant and is the Matrix device');
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: impAug.id } }] }), /already holds a device/, 'one deck per implant');
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: armAug.id } }] }), /cannot go into/, 'a deck needs a deck implant');
+    // Evo Sublime (Kill Code p. 62): implant only, never carried alone.
+    const evo = find('gear', 'Evo Sublime');
+    await rejects(gm.send('shop/give', { actorId: 'pc_jane', ref: evo.id }), /only goes into an implant/, 'Evo Sublime alone: refused');
     // Obvious Full Arm: capacity 15, the deck implant uses 4 → 11 left; three more deck implants (12) do not fit.
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [0, 1, 2].map(() => ({ ref: deckImp.id, target: { itemId: armAug.id } })) }), /Not enough capacity in .*: 4 needed, 3 free/, 'capacity of the arm, cart lines counted together');
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: deckImp.id, target: { itemId: impAug.id } }] }), /cannot go into/, 'a deck implant holds no subsystem');

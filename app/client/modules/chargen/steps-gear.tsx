@@ -4,7 +4,7 @@ import { Button, Select, NumberInput, Panel, IconButton, Toggle, SearchBox, Empt
 import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, evalFormula, vehicleVars, vehicleModMaxRating, type Quote } from '../shop/rules.ts';
 import { statRows } from '../shop/ItemDetail.tsx';
 import { CREATION_GRADES, CREATION_UPGRADES, LIMITS, rowId, canHostWare, isWareSubsystem, wareCapacity, type GearLine } from '/shared/chargen.ts';
-import { canHoldGear, isDeviceGear, needsParent, hasOwnCapacity } from '/shared/implants.ts';
+import { canHoldGear, isDeviceGear, needsParent, implantOnlyGear, hasOwnCapacity } from '/shared/implants.ts';
 import { softKind } from '/shared/skillsofts.ts';
 import { SoftSkillPicker } from '../shop/SoftSkillPicker.tsx';
 import { t, itemName, compare, fmtNumber, skillLabel } from '../../lib/i18n.ts';
@@ -369,6 +369,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false, 
   const holders = entry.file === 'gear' ? lines.filter((l) => l.file === 'cyberware' && l.quote && !l.misfit && canHoldGear(l.item, item) && !(device && lines.some((x) => x.target?.rowId === l.row.id && x.file === 'gear' && isDeviceGear(x.item)))) : [];
   const [holderRow, setHolderRow] = useState(holders[0]?.row.id || '');
   const hd = holders.find((l) => l.row.id === holderRow) || null;
+  const gearOnlyIn = entry.file === 'gear' && implantOnlyGear(item); // the Evo Sublime: only inside its Cyberdeck implant
   const grades: string[] = ware ? allowedGrades(item).filter((g) => isGM || (CREATION_GRADES as string[]).includes(g)) : [];
   const [gmOk, setGmOk] = useState(false);
   const [rating, setRating] = useState<number | null>(item.rating ? item.rating.min : null);
@@ -435,7 +436,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false, 
               <Select
                 value={holderRow}
                 onChange={setHolderRow}
-                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: ((x) => (x?.item ? itemName(x.item) : l.target!.name))(lines.find((y) => y.row.id === l.target!.rowId)) })})` : '') })), { value: '', label: t('Carried (not implanted)') }]}
+                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: ((x) => (x?.item ? itemName(x.item) : l.target!.name))(lines.find((y) => y.row.id === l.target!.rowId)) })})` : '') })), ...(gearOnlyIn ? [] : [{ value: '', label: t('Carried (not implanted)') }])]}
               />
             </Field>
           )}
@@ -491,14 +492,14 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false, 
             <strong className="mono amber">{item.costRange ? t('Variable price') : nuyen(qt.unitCost * qty)}</strong>
           </div>
         )}
-        {onlyIn && !hosts.length && <div className="cg-note warn">{t('Only goes into an implant: add the implant it fits in first.')}</div>}
+        {((onlyIn && !hosts.length) || (gearOnlyIn && !holders.length)) && <div className="cg-note warn">{t('Only goes into an implant: add the implant it fits in first.')}</div>}
         {over && qt && <div className={'cg-note ' + (excepted ? 'warn' : 'err')}>{t('Availability {avail}: above {max}, not allowed at creation.', { avail: qt.avail, max: LIMITS.maxAvail })}</div>}
         {isGM && (over || badGrade) && (
           <Toggle value={gmOk} onChange={setGmOk} label={t('GM exception')} title={t('Allow this item above the creation limits (availability, grade)')} />
         )}
         <Button
           variant="primary"
-          disabled={!qt || ((over || badGrade) && !excepted) || (!!up && !tl) || (capped && need > hostFree) || (onlyIn && !hl) || (!!soft && !softSkill.trim())}
+          disabled={!qt || ((over || badGrade) && !excepted) || (!!up && !tl) || (capped && need > hostFree) || (onlyIn && !hl) || (gearOnlyIn && !hd) || (!!soft && !softSkill.trim())}
           onClick={() =>
             onAdd({
               ref: item.id,
