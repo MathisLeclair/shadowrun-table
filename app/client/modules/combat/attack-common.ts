@@ -6,7 +6,7 @@ import { CHASE_TARGET, chaseField, chaseTarget, chaseToken, rideInChase, type Ch
 import { attackLines } from '/shared/chase-r5.ts';
 import { skillRating } from '/shared/advancement.ts';
 import { controlOf, type PlanLine } from '/shared/vehicles.ts';
-import type { ActorId, ActorLike, AttackStatus, AttackTurnRecord, ChaseVehicle, GameMap, GameView, MapId, Token, ViewActor, Weapon } from '../../../shared/types.ts';
+import type { ActorId, ActorLike, AttackStatus, AttackTurnRecord, ChaseVehicle, GameMap, GameView, MapId, Token, Vehicle, ViewActor, Weapon } from '../../../shared/types.ts';
 
 /** Map the user is looking at: players the shown map, the GM their viewed map (falls back to the active one). */
 export function currentMap(game: GameView, ui: UIState = getUI()): GameMap | null {
@@ -75,6 +75,14 @@ export function peopleInside(game: GameView, token: Token | null | undefined): A
   if (v && controlOf(v) !== 'manual') return list;
   const driver = v ? v.driverId || token.actorId : null;
   return driver && list.some((x) => x.actorId === driver) ? list : [...list, { actorId: 'driver', name: '' }];
+}
+
+/** The vehicle a character is in, aboard or by the chase, when this user has its sheet (server: chase-targets rideOf). */
+export function vehicleAround(game: GameView, actorId: ActorId): Vehicle | null {
+  const inside = interiorsOf(game).find((m) => (m.tokens || []).some((t) => t.actorId === actorId && !t.vehicleId))?.interior;
+  const at = inside || rideInChase({ chase: game.chase, actors: game.actors, maps: { ...game.maps, ...game.interiors } }, actorId);
+  const owner = at ? game.actors?.[at.actorId] : null;
+  return at && owner && 'vehicles' in owner ? (owner.vehicles || []).find((x) => x.id === at.vehicleId) || null : null;
 }
 
 /** Where a character stands on a map: their token, else the token of the vehicle they are aboard (server: 33-attacks). */

@@ -129,3 +129,4 @@ button.chr-car { cursor: pointer; }
   .chr-dash, .chr-car.sway img, .chr-car.sway .chr-shape { animation: none; }
   .chr-car { transition: none; }
 }
+.chase-x { margin-left: 4px; padding: 0 2px; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }

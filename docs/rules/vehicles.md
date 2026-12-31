@@ -199,3 +199,18 @@ Off by default, per table. Rules applied and choices: [modules/chase.md](../modu
 ### Not applied
 
 Run & Gun's explosive damage thresholds for vehicles (p. 179) are for demolition charges, which the app does not model.
+
+## Gear and powers in a chase (R5 p. 152-161, SR5 p. 293, 394, 399, SG p. 118)
+
+- Oil slick sprayer (R5 p. 161): ground vehicles in pursuit at Short range pass a Vehicle Test (2) or crash; 6 charges.
+- Road strips (R5 p. 152-153, ejector p. 161): spikes flatten tires that are not run flat (test or crash, then −2 dice), a zapper does 10 DV
+  of electricity, a tracking strip leaves a stealth tag.
+- Smoke projector (R5 p. 161-163): moderate smoke (SR5 p. 175) for the vehicles up to 100 m behind.
+- Ram plate (R5 p. 161): the damage done, not the damage taken, is one row higher on the ramming table.
+- Passenger protection system (R5 p. 159): its rating in dice against crashes and rams, not weapons. Rigger cocoon (p. 155-156): +6 for the
+  jumped-in rigger inside. Personal armor (p. 159): its rating on the armor of the people aboard. Gun port (p. 160): +4 recoil compensation.
+- Accident (SR5 p. 394): Magic + WIL vs REA + INT, a glitch, critical with 4 net hits. Movement (p. 399): Magic + WIL, threshold half the
+  Body (2 at least), Speed ± hits × Acceleration from the next Combat Turn, one at a time on a target.
+- Slow Vehicle (SG p. 118): Speed −1 per net hit over the Object Resistance. Ice Sheet (SR5 p. 293): an immediate crash test.
+
+Choices where the books are silent: [modules/chase.md](../modules/chase.md#gear-magic-and-deckers).

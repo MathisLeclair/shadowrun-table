@@ -7,7 +7,7 @@ import { completeItemNames, performRoll, removeActor } from './10-characters.ts'
 import chargen from './15-chargen.ts';
 import { catalogLootItems } from './40-shop.ts';
 import combat, { addEntries, combatHooks, combatTurnKey } from './30-combat.ts';
-import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack } from './33-attacks.ts';
+import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack, safetyOf } from './33-attacks.ts';
 import { normalizeMap, placeActorToken, putTokenNear, refreshFog } from './20-maps.ts';
 import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior } from '../lib/interiors.ts';
 import { t as tr } from '../lib/i18n.ts';
@@ -33,13 +33,14 @@ import { attackSenses } from '../../shared/combat.ts';
 import { tokenVision } from '../../shared/vision.ts';
 import { DEFAULT_MANEUVER, DEFAULT_STUNT, STARTER_ROADS, isStarterRoad, chaseRanges, chaseThreshold, drivenThisTurn, endOfTurn, rangeBetween, rangesLeft, roadLines, vehicleShape, unstableVehicle } from '../../shared/chase.ts';
 import { OR_ADVANCED_DRIVING, houseRule } from '../../shared/house-rules.ts';
+import { hasRamPlate } from '../../shared/chase-gear.ts';
 import { isR5, sizeModifier, speedClass, speedOf, startSpeed } from '../../shared/chase-r5.ts';
 import { SKILL_BY_ID, armorTotal, attr, derive, rollDice, skillKey, skillPool } from '../../shared/sr5.ts';
 import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, Autosoft, ChaseEnvironment, ChasePending, ChaseRange, ChaseRoad, ChaseRoadAhead, ChaseState, ChaseVehicle, GameMap, GameView, I18nMessage, I18nParams,
-  MapDoor, RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo,
+  MapDoor, RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo, Spell,
 } from '../../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,14 +62,19 @@ const TERRAIN_VALUES = [0, 1, 2, 3, 4, 6];
 /** Core has no +3 and +6: high traffic and street-level flight are Tight there (SR5 p. 201). */
 const terrainIn = (c: ChaseState, n: number): number => (isR5(c) || n < 3 ? n : 4);
 
-/** What the Rigger 5.0 module (38-chase-r5.ts) adds to the turn and to the owed tests. */
+/** What the Rigger 5.0 module (38-chase-r5.ts) and the gear (39-chase-gear.ts) add to the turn and to the owed tests. */
 export const chaseExt: {
   /** The turn that ends, before the counters start over. */
-  endTurn?: (ctx: ActionContext, c: ChaseState) => void;
+  endTurn: Array<(ctx: ActionContext, c: ChaseState) => void>;
   /** An owed test was rolled: true when it was one of its own. */
   resolved?: (ctx: ActionContext, c: ChaseState, p: ChasePending, x: ChaseUnit, roll: PerformedRoll) => boolean;
   /** An owed test of a person (hanging outside, keeping a weapon). */
   person?: (ctx: ActionContext, c: ChaseState, p: ChasePending, opts: ChaseResolvePayload) => unknown;
+} = { endTurn: [] };
+/** What 39-chase-gear.ts does with a spell cast at a chase vehicle (47-magic 'magic/cast' { chaseVehicleId }). */
+export const chaseSpells: {
+  check?: (ctx: ActionContext, id: unknown, spell: Spell) => void;
+  done?: (ctx: ActionContext, id: unknown, o: { caster: Actor; spell: Spell; hits: number; net: number | null; sustainedId: string | null }) => void;
 } = {};
 export interface ChaseUnit { cv: ChaseVehicle; owner: Actor; vehicle: Vehicle }
 
@@ -139,7 +145,7 @@ export function chaseLines(state: TableState, owner: Actor, v: Vehicle, plain = 
   const counted = !plain && !!driver && !!unstableVehicle(state, driver.id);
   return [
     ...(cv.uncontrolled && !counted ? [{ label: 'uncontrolled', value: -2 }] : []),
-    ...roadLines(state.chase!, driver ? attackSenses(driver, tokenVision(null, driver, effectsLookup())) : {}),
+    ...roadLines(state.chase!, driver ? attackSenses(driver, tokenVision(null, driver, effectsLookup())) : {}, cv),
     ...(cv.turn?.dice ? [{ label: tk('Failed swarm'), value: cv.turn.dice }] : []),
   ];
 }
@@ -294,7 +300,7 @@ function syncDroneEntry(ctx: ActionContext, owner: Actor, v: Vehicle): void {
  */
 function nextChaseTurn(ctx: ActionContext, c: ChaseState): void {
   pruneChase(ctx.state);
-  chaseExt.endTurn?.(ctx, c);
+  for (const fn of chaseExt.endTurn) fn(ctx, c);
   const round = c.round || 1;
   for (const cv of c.vehicles) {
     const { owner, vehicle } = getVehicle(ctx, cv.actorId, cv.vehicleId);
@@ -396,7 +402,7 @@ export function crash(ctx: ActionContext, c: ChaseState | null, cv: ChaseVehicle
     pushAttack(ctx, {
       mapId: null, kind: 'blast', attackerId: null, attackerName: v.name, targetId: a.id, targetTokenId: null, targetName: a.name,
       weaponName: { fr: `Accident (${v.name})`, en: `Crash (${v.name})` }, hits: 0, dv, modifiedDv: dv, type: dv < armorTotal(a) ? 'S' : 'P', ap: -6,
-      status: 'soak', ...((a.type === 'npc' && a.hidden) || cv?.hidden ? { gmOnly: true } : {}),
+      status: 'soak', ...safetyOf(ctx.state, owner, v, a.id), ...((a.type === 'npc' && a.hidden) || cv?.hidden ? { gmOnly: true } : {}),
     });
   }
   return ids.length;
@@ -626,8 +632,8 @@ function withoutSecrets(cv: ChaseVehicle): ChaseVehicle {
   const { notice: _notice, turn, sizeTerrain: _size, ...open } = cv;
   const x: ChaseVehicle = open;
   if (turn) {
-    const { terrain, handling, speed, hold } = turn; // the rest: its dice
-    x.turn = { ...(terrain ? { terrain } : {}), ...(handling ? { handling } : {}), ...(speed ? { speed } : {}), ...(hold ? { hold } : {}) };
+    const { terrain, handling, speed, hold, smoke } = turn; // the rest: its dice
+    x.turn = { ...(terrain ? { terrain } : {}), ...(handling ? { handling } : {}), ...(speed ? { speed } : {}), ...(hold ? { hold } : {}), ...(smoke ? { smoke } : {}) };
   }
   return x;
 }
@@ -1129,12 +1135,12 @@ const mod: ServerModule = {
         });
         drive(ctx, owner, vehicle, { t: tk('Ram — {vehicle}'), params: { vehicle: biName(vehicle) } });
         checkGlitch(ctx, chaseVehicleOf(ctx.state, owner.id, vehicle.id), vehicle, roll);
-        const dv = ramDamage(st.body, meters);
+        const dv = ramDamage(st.body, meters, hasRamPlate(vehicle));
         const gmOnly = (owner.type === 'npc' && !!owner.hidden) || (target.type === 'npc' && !!target.hidden) || !!roll.secret;
         const atk = pushAttack(ctx, {
           mapId: map?.id || null, kind: 'melee', attackerId: owner.id, attackerName: vehicle.name, attackLogId: roll.logId, targetId: target.id, targetTokenId: tok.id,
           targetName: targetVehicle?.name || target.name, weaponName: { fr: `Éperonnage (${vehicle.name})`, en: `Ram (${vehicle.name})` }, hits: roll.hits,
-          dv, type: 'P', ap: targetVehicle ? 0 : -6, ram: { vehicleId: vehicle.id, name: vehicle.name, metersPerTurn: meters },
+          dv, type: 'P', ap: targetVehicle ? 0 : -6, ram: { vehicleId: vehicle.id, name: vehicle.name, metersPerTurn: meters, self: Math.ceil(ramDamage(st.body, meters) / 2) },
           ...(targetVehicle ? { vehicle: { vehicleId: targetVehicle.id, name: targetVehicle.name } } : {}),
           status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }), ...(gmOnly ? { gmOnly: true } : {}),
         });
@@ -1589,7 +1595,6 @@ const mod: ServerModule = {
             if (x[k]) cv[k] = true;
             else delete cv[k];
           }
-          if (x.stuck === false) delete cv.stuck;
           if (x.accelLoss === 0) delete cv.accelLoss;
           if (x.notice === null) delete cv.notice;
         }
@@ -1602,6 +1607,7 @@ const mod: ServerModule = {
           else regainControl(cv);
         }
         if (x.glitch === false) delete cv.glitch;
+        if (x.stuck === false) delete cv.stuck;
         for (const k of ['lost', 'crashed', 'hidden'] as const) if (x[k] !== undefined) {
           if (x[k]) cv[k] = true;
           else delete cv[k];
@@ -1688,6 +1694,7 @@ const mod: ServerModule = {
         if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
         if (vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: biName(vehicle) });
         if (cv.lost && !ctx.isGM) ctx.fail('{vehicle} has lost the quarry', { vehicle: biName(vehicle) });
+        if (cv.stuck) ctx.fail('{vehicle} is stuck', { vehicle: biName(vehicle) });
         const action = (CHASE_ACTIONS as readonly string[]).includes(str(p.action, 20)) ? (p.action as ChaseActionId) : null;
         if (!action) ctx.fail('Unknown action');
         if (action === 'stunt' && cv.role !== 'quarry') ctx.fail('Only the quarry can attempt a stunt');
@@ -1730,12 +1737,14 @@ const mod: ServerModule = {
           } else {
             // Ram: the target takes the rammer's Body + net hits, the rammer half its Body (SR5 p. 204).
             const body = vehicleStats(vehicle).body;
-            addVehicleSoak(ctx, { owner: target.owner, vehicle: target.vehicle, dv: body + net, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
+            // Ram plate: one row higher on the table (Rigger 5.0 p. 161); a core chase has no Speed, the Body is its row [open].
+            const dv = (hasRamPlate(vehicle) ? body * 2 : body) + net;
+            addVehicleSoak(ctx, { owner: target.owner, vehicle: target.vehicle, dv, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
             addVehicleSoak(ctx, { owner, vehicle, dv: Math.ceil(body / 2), attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
             // Everyone aboard both vehicles takes it too (SR5 p. 205), AP −6 against characters (p. 203).
-            addPassengerSoaks(ctx, { owner: target.owner, vehicle: target.vehicle, dv: body + net, ap: -6, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
-            addPassengerSoaks(ctx, { owner, vehicle, dv: Math.ceil(body / 2), ap: -6, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
-            note(ctx, tk('{vehicle} rams {target}: {dv} DV to {target}, {self} DV to itself.'), { vehicle: biName(vehicle), target: biName(target.vehicle), dv: body + net, self: Math.ceil(body / 2) }, hidden);
+            addPassengerSoaks(ctx, { owner: target.owner, vehicle: target.vehicle, dv, ap: -6, crash: true, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
+            addPassengerSoaks(ctx, { owner, vehicle, dv: Math.ceil(body / 2), ap: -6, crash: true, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
+            note(ctx, tk('{vehicle} rams {target}: {dv} DV to {target}, {self} DV to itself.'), { vehicle: biName(vehicle), target: biName(target.vehicle), dv, self: Math.ceil(body / 2) }, hidden);
           }
           const { entry, ...out } = roll;
           return { ...out, vehicle: vinfo };
@@ -1798,7 +1807,7 @@ const mod: ServerModule = {
         if (!mayControl(ctx, owner, vehicle)) ctx.fail('That is not your vehicle');
         const driver = driverOf(ctx.state, owner, vehicle);
         const ev = effectiveVehicle(ctx.state, owner, vehicle) as Vehicle & { chaseHandling?: number };
-        const plan = vehicleTestPlan(pend.handling ? { ...ev, chaseHandling: (ev.chaseHandling || 0) + pend.handling } : ev, 'control', controllerInfo(ctx.state, driver), driver, { env: c.environment, threshold: pend.threshold, terrain: pend.terrain || 0 });
+        const plan = vehicleTestPlan(pend.handling ? { ...ev, chaseHandling: (ev.chaseHandling || 0) + pend.handling } : ev, 'control', controllerInfo(ctx.state, driver), driver, { env: pend.env || c.environment, threshold: pend.threshold, terrain: pend.terrain || 0 });
         const roll = rollPlan(ctx, owner, vehicle, plan, {
           label: tk('Vehicle Test'), info: { vehicleId: vehicle.id, name: vehicle.name, test: 'follow' }, modifier: p.modifier, explode: p.explode,
           extra: [...chaseLines(ctx.state, owner, vehicle), ...(pend.dice ? [{ label: 'maneuver', value: pend.dice }] : [])], quality: { atSpeed: true },

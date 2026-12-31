@@ -21,6 +21,8 @@ import { essenceSpellModifier } from '../../shared/healing.ts';
 import { checkMagicHeal, checkMagicStabilize, healSpellKind, magicHeal, magicStabilize } from './34-heal.ts';
 import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
+import { chaseSpells } from './34-vehicles.ts';
+import { chaseSpellKind } from '../../shared/chase-gear.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
 import { effectHooks } from '../lib/gear-effects.ts';
 import { timeHooks } from '../lib/clock.ts';
@@ -67,7 +69,7 @@ function logMagic(ctx: ActionContext, a: Actor, key: string, params: I18nParams,
 // targets) so the modifiers (shared/modifiers.ts collectModifiers) see it in every roll, on the server and the sheet.
 // ---------------------------------------------------------------------------
 
-/** Rewrite the actors' mirrors from state.magic.sustained (drops the spells of deleted casters). */
+/** Rewrite the actors' mirrors from state.magic.sustained (drops the spells of deleted casters), and what a dropped spell did to a chase vehicle. */
 export function syncSustained(state: TableState): void {
   const m = slice(state);
   const sustaining: Record<ActorId, SustainingEntry[]> = {};
@@ -90,6 +92,10 @@ export function syncSustained(state: TableState): void {
       if (!state.actors?.[tid]) continue;
       (effects[tid] ||= []).push({ id: s.id, name: s.name, force: s.force, hits: s.hits, casterId: caster.id, casterName: caster.name, effects: fx });
     }
+  }
+  for (const cv of state.chase?.vehicles || []) {
+    if (!cv.magic?.some((x) => x.sustainedId && !m.sustained[x.sustainedId])) continue;
+    cv.magic = cv.magic.filter((x) => !x.sustainedId || m.sustained[x.sustainedId]);
   }
   for (const a of Object.values(state.actors || {})) {
     const want = sustaining[a.id];
@@ -165,6 +171,8 @@ type CastPayload = {
   aidSpiritId?: unknown;
   /** A sustaining focus (gear id) sustains the spell instead of the caster (SR5 p. 320). */
   sustainFocusId?: unknown;
+  /** Cast at a vehicle of the chase: Slow Vehicle, Ice Sheet (39-chase-gear). */
+  chaseVehicleId?: unknown;
   /** Spell Shaping (SR5 p. 326): metres added to (or taken from) an area spell's radius, −1 die each. */
   shape?: unknown;
   /** The spell targets an object: its Object Resistance dice pool (3, 6, 9, 15: SR5 p. 295). */
@@ -734,6 +742,9 @@ const actions: Record<string, ActionDef> = {
         if (healKind === 'heal') checkMagicHeal(ctx, t);
         else checkMagicStabilize(ctx, t, Math.round(Number(p.force)) || 0);
       }
+      // At a vehicle of the chase (39-chase-gear): checked before the drain.
+      const aimed = p.chaseVehicleId ? (caster?.spells || []).find((x) => x.id === str(p.spellId, 80)) : null;
+      if (aimed) chaseSpells.check?.(ctx, p.chaseVehicleId, aimed);
       const c = castSpell(ctx, p);
       if (healKind && c.hits > 0) {
         for (const t of c.targets) {
@@ -790,7 +801,8 @@ const actions: Record<string, ActionDef> = {
         }
       }
       // An object resists with its Object Resistance (SR5 p. 295): rolled at once.
-      const objPool = Math.round(Number(isObj(p.object) ? p.object.resistance : p.object));
+      // A vehicle: 15 dice (SR5 p. 295), for the spell that has to beat it.
+      const objPool = Math.round(Number(isObj(p.object) ? p.object.resistance : p.object ?? (aimed && chaseSpellKind(aimed) === 'slow' ? 15 : undefined)));
       if (Number.isFinite(objPool) && objPool > 0) {
         if (!OBJECT_RESISTANCE.some((o) => o.value === objPool) && !ctx.isGM) ctx.fail('Unknown Object Resistance');
         const r = performRoll(ctx, { pool: Math.min(30, objPool), label: tk('Object Resistance'), limit: null, ...(hiddenCaster(c.actor) ? { secret: true } : {}) }, {
@@ -799,6 +811,7 @@ const actions: Record<string, ActionDef> = {
         object = { pool: objPool, hits: r.hits, net: Math.max(0, c.hits - r.hits) };
         logMagic(ctx, c.actor, object.net ? tk('{spell} overcomes the object: {n} net hit(s).') : tk('The object resists {spell}.'), { spell: biName(c.spell), n: object.net }, { event: 'cast', actorId: c.actor.id, spellId: c.spell.id }, hiddenCaster(c.actor));
       }
+      if (aimed && c.hits > 0) chaseSpells.done?.(ctx, p.chaseVehicleId, { caster: c.actor, spell: c.spell, hits: c.hits, net: object ? object.net : null, sustainedId });
       return { ...c.result, sustainedId, attackIds, object };
     },
   },

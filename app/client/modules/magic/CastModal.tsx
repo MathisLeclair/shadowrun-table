@@ -12,6 +12,7 @@ import {
   drainValue, drainOffset, drainAttr, maxForce, spellReach, isAreaSpell, isSustainable, spellCategory, spellResistance, combatSpellProfile,
   RECKLESS_DV, SUSTAIN_PENALTY, OBJECT_RESISTANCE, aidSpiritType, focusKind, focusForce, focusCategory, focusWorks, hasMetamagic, spellShapingMax, type SpellCatalogInfo,
 } from '/shared/magic.ts';
+import { chaseSpellKind } from '/shared/chase-gear.ts';
 import { itemLabel, categoryLabel } from '../sheet/common.tsx';
 import { ItemRef, RuleRef } from '../books/BookRef.tsx';
 import { isGM } from './common.tsx';
@@ -51,7 +52,7 @@ function currentMap(game: GameView, viewMapId: string | null): GameMap | null {
 
 const skillRating = (a: Actor, id: string): number => (a.skills || []).find((s) => s.id === id)?.rating || 0;
 
-export default function CastModal({ game, actor, spellId, onClose }: { game: GameView; actor: Actor; spellId?: string; onClose: () => void }) {
+export default function CastModal({ game, actor, spellId, chaseVehicleId, onClose }: { game: GameView; actor: Actor; spellId?: string; /** Cast at this vehicle of the chase. */ chaseVehicleId?: string; onClose: () => void }) {
   const ui = useUI();
   const gm = isGM(game);
   const spells = actor.spells || [];
@@ -67,6 +68,7 @@ export default function CastModal({ game, actor, spellId, onClose }: { game: Gam
   const [sustain, setSustain] = useState(true);
   const [shape, setShape] = useState(0);
   const [objectPool, setObjectPool] = useState('');
+  const [chaseId, setChaseId] = useState(chaseVehicleId || '');
   const [aidId, setAidId] = useState('');
   const [focusId, setFocusId] = useState('');
   const catalog = useCatalog<CatalogSpell>('spells');
@@ -95,6 +97,10 @@ export default function CastModal({ game, actor, spellId, onClose }: { game: Gam
   const second = drainAttr(actor);
   const sustainable = !!spell && isSustainable(spell.duration);
   const info = catalogInfo(catalog, spell);
+  // Slow Vehicle, Ice Sheet at a vehicle of the chase: the server applies the effect.
+  const chaseKind = game.chase?.active ? chaseSpellKind(spell) : null;
+  const onRoad = chaseKind ? game.chase!.vehicles.filter((x) => !x.crashed) : [];
+  const chased = onRoad.find((x) => x.id === chaseId) || null;
   const combat = spellCategory(spell?.category) === 'combat';
   const profile = combat && spell ? combatSpellProfile(spell, info) : null;
   const resistance = !combat && spell ? spellResistance(spell, info) : null;
@@ -120,7 +126,7 @@ export default function CastModal({ game, actor, spellId, onClose }: { game: Gam
     setBusy(true);
     try {
       const r = await send<CastResult>('magic/cast', {
-        actorId: actor.id, spellId: spell.id, force, reckless, explode, modifier, mapId: map?.id, targetIds, sustain: sustainable && sustain, ...(objectPool ? { object: Number(objectPool) } : {}), ...(aid ? { aidSpiritId: aid.id } : {}), ...(area && shape ? { shape } : {}), ...(sustainable && sustain && sustainer ? { sustainFocusId: sustainer.id } : {}),
+        actorId: actor.id, spellId: spell.id, force, reckless, explode, modifier, mapId: map?.id, targetIds, sustain: sustainable && sustain, ...(objectPool ? { object: Number(objectPool) } : {}), ...(chased ? { chaseVehicleId: chased.id } : {}), ...(aid ? { aidSpiritId: aid.id } : {}), ...(area && shape ? { shape } : {}), ...(sustainable && sustain && sustainer ? { sustainFocusId: sustainer.id } : {}),
         ...(area && center ? { area: { x: center.x, y: center.y } } : {}), ...(offset === null ? { drainDv: manualDv } : {}),
       });
       setResult(r);
@@ -240,7 +246,14 @@ export default function CastModal({ game, actor, spellId, onClose }: { game: Gam
             {resistance ? <>{t(resistance.rule)} <span className="faint">(SR5 p. {resistance.page})</span></> : t('No resistance test: the hits alone count.')}
           </div>
         )}
-        {resistance?.objects && (
+        {onRoad.length > 0 && (
+          <div className="mg-cast-row">
+            <label className="field-label">{t('Vehicle of the chase')}</label>
+            <Select value={chased?.id || ''} onChange={setChaseId} options={[{ value: '', label: t('— none —') }, ...onRoad.map((x) => ({ value: x.id, label: x.name }))]} />
+            <span className="faint small">{chaseKind === 'slow' ? t('It resists with 15 dice; Speed −1 per net hit while you sustain the spell.') : t('It passes a Vehicle Test or crashes.')}</span>
+          </div>
+        )}
+        {resistance?.objects && !chased && (
           <div className="mg-cast-row">
             <label className="field-label">{t('Object target')}</label>
             <Select value={objectPool} onChange={setObjectPool} options={[{ value: '', label: t('— not an object —') }, ...OBJECT_RESISTANCE.map((o) => ({ value: String(o.value), label: t(o.name) }))]} />

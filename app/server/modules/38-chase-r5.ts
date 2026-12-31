@@ -8,6 +8,7 @@ import {
 } from './34-vehicles.ts';
 import { addPassengerSoaks, addVehicleSoak, pushAttack } from './33-attacks.ts';
 import { performRoll } from './10-characters.ts';
+import { hasRamPlate } from '../../shared/chase-gear.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl } from '../lib/vehicles.ts';
 import { aboardOf, occupantsOf } from '../lib/interiors.ts';
 import { DEFAULT_MANEUVER, rangeBetween, rangesLeft, rideInChase } from '../../shared/chase.ts';
@@ -15,7 +16,7 @@ import { attr } from '../../shared/sr5.ts';
 import { skillRating } from '../../shared/advancement.ts';
 import {
   R5_ACTION, R5_TERRAINS, RAM_SIDES, STUNT_BENEFITS, STUNT_MAX, accelOf, baseTotal, handlingLeft, followers, isAhead, isR5, lastPlace, moveLines, movePlace, opponents, opposedNet, placeOf, r5Check,
-  r5RamDamage, ramSpeed, rangeAt, speedClass, speedOf, swarmOf, terrainOf, type StuntBenefit, type R5ActionId, type R5World, type RamSide,
+  r5RamDamage, ramSpeed, rangeAt, speedClass, speedOf, swarmOf, terrainOf, topSpeed, type StuntBenefit, type R5ActionId, type R5World, type RamSide,
 } from '../../shared/chase-r5.ts';
 import { controlOf, isDrone, vehicleDamageMod, vehicleDestroyed, vehicleDisabled, vehicleSkillId, vehicleStats, vehicleTestPlan, type PlanLine } from '../../shared/vehicles.ts';
 import { vehicleOf } from '../lib/vehicles.ts';
@@ -62,7 +63,7 @@ function collide(ctx: ActionContext, x: ChaseUnit, dv: number, by: ChaseUnit, we
   const o = { owner: x.owner, vehicle: x.vehicle, dv, attacker: by.owner, attackerName: by.vehicle.name, weaponName, gmOnly };
   if (dv <= 0) return;
   addVehicleSoak(ctx, o);
-  addPassengerSoaks(ctx, { ...o, ap: -6 });
+  addPassengerSoaks(ctx, { ...o, ap: -6, crash: true });
 }
 
 /** Damage of the road on somebody: their Damage Resistance waits in the fight's list. */
@@ -343,8 +344,12 @@ function wins(ctx: ActionContext, w: R5World, x: ChaseUnit, t: ChaseUnit, id: R5
   } else if (id === 'ram') {
     // Vehicles of a chase go the same way: head-on is for the GM.
     const side: RamSide = p.side === 'side' || (p.side === 'front' && ctx.isGM) ? p.side : 'behind';
-    const dv = r5RamDamage(vehicleStats(x.vehicle).body, ramSpeed(w, x.cv, t.cv, side)) + net;
-    const self = side === 'front' ? dv : Math.ceil(dv / 2);
+    const { body } = vehicleStats(x.vehicle);
+    const speed = ramSpeed(w, x.cv, t.cv, side);
+    const own = r5RamDamage(body, speed) + net;
+    // Ram plate: one row higher for the other one only (R5 p. 161).
+    const dv = r5RamDamage(body, speed, hasRamPlate(x.vehicle)) + net;
+    const self = side === 'front' ? own : Math.ceil(own / 2);
     note(ctx, tk('{vehicle} rams {target} {side}: {dv} DV to {target}, {self} DV to itself.'), { vehicle, target, side: { t: RAM_SIDES[side] }, dv, self }, gm);
     collide(ctx, t, dv, x, RAM, gm);
     collide(ctx, x, self, x, RAM, gm);
@@ -512,7 +517,7 @@ chaseExt.person = (ctx, c, p, opts) => {
   return { ...out, success: ok };
 };
 
-chaseExt.endTurn = (ctx, c) => {
+chaseExt.endTurn.push((ctx, c) => {
   if (!isR5(c)) return;
   c.approvals = [];
   for (const cv of c.vehicles) {
@@ -523,7 +528,7 @@ chaseExt.endTurn = (ctx, c) => {
       note(ctx, tk('{vehicle} is no longer pinned.'), { vehicle: cv.name }, !!cv.hidden);
     }
   }
-};
+});
 chaseExt.resolved = (ctx, c, p, { cv, vehicle }, roll) => {
   const gm = !!cv.hidden;
   const net = roll.vehicle?.net ?? 0;
@@ -589,7 +594,7 @@ const mod: ServerModule = {
         const x = driven(ctx, c, p.id);
         const st = vehicleStats(x.vehicle);
         const was = x.cv.speed ?? 0;
-        const to = int(p.speed, 0, Math.max(0, st.speed), was);
+        const to = int(p.speed, 0, topSpeed(x.cv, x.vehicle), was);
         if (to === was) return { speed: was };
         const turn = turnOf(x.cv);
         if (to > was) {

@@ -90,12 +90,12 @@ export interface RecoilComp {
   /** [label, value]: « free point » 1, « STR/3 » n — or the mount's Body — then the weapon's RC parts. */
   parts: Array<[string, number]>;
 }
-export function recoilComp(actor: ActorLike | null | undefined, w: WeaponRcLike | null | undefined, opts: { deployed?: boolean; mount?: { label: string; value: number } | null } = {}): RecoilComp {
+export function recoilComp(actor: ActorLike | null | undefined, w: WeaponRcLike | null | undefined, opts: { deployed?: boolean; mount?: { label: string; value: number } | null; extra?: { label: string; value: number } | null } = {}): RecoilComp {
   const rc = weaponRc(w, opts.deployed ?? !!w?.deployed);
   const head: Array<[string, number]> = opts.mount
     ? [[opts.mount.label, Math.max(0, Math.round(opts.mount.value))]]
     : [['free point', 1], ['STR/3', Math.ceil(Math.max(0, attr(actor, 'STR')) / 3)]];
-  const parts = [...head, ...rc.parts.filter(([, v]) => v)];
+  const parts: Array<[string, number]> = [...head, ...rc.parts.filter(([, v]) => v), ...(opts.extra?.value ? [[opts.extra.label, opts.extra.value] as [string, number]] : [])];
   return { total: parts.reduce((n, [, v]) => n + v, 0), parts };
 }
 

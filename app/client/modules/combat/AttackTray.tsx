@@ -684,7 +684,7 @@ export function SoakDialog({ game, atk, onClose }: DialogProps) {
   const modArmor = Math.max(0, armor + vehArmor + ap);
   const dv = atk.modifiedDv ?? atk.dv ?? 0;
   const edgeMax: number = attr(actor, 'EDG');
-  const total = Math.max(0, attr(actor, atk.astral?.soak || 'BOD') + modArmor + modifier + (explode ? edgeMax : 0));
+  const total = Math.max(0, attr(actor, atk.astral?.soak || 'BOD') + modArmor + (atk.safety || 0) + modifier + (explode ? edgeMax : 0));
   const type = finalDamageType(atk.type, dv, modArmor);
   const go = async () => {
     setBusy(true);
@@ -726,6 +726,12 @@ export function SoakDialog({ game, atk, onClose }: DialogProps) {
                 <span className="sh-rd-part">
                   <span>{t('vehicle armor')}</span>
                   <b>+{vehArmor}</b>
+                </span>
+              ) : null}
+              {atk.safety ? (
+                <span className="sh-rd-part" title={t('Passenger protection system, rigger cocoon: crashes and rams (Rigger 5.0 p. 156, 159)')}>
+                  <span>{t('safety systems')}</span>
+                  <b>+{atk.safety}</b>
                 </span>
               ) : null}
               {ap ? (

@@ -61,6 +61,37 @@ Vehicles of the same model are numbered. Everything is checked before anything i
 `chase.made` (GM only) lists them: « End the chase » offers to delete them with their vehicles (`chase/end { deleteNpcs: true }`). The
 inside of a vehicle where somebody else still sits is kept as an ordinary map.
 
+## Gear, magic and deckers
+
+Core and Rigger 5.0 chases alike. Rules: `shared/chase-gear.ts` (gear recognised by its catalogue name). Server:
+`server/modules/39-chase-gear.ts`. Client: `chase/Gear.tsx`. Test: `node tools/test-chase-gear.ts` (port 3300).
+
+- **Dropped behind** (Free Action), `chaseGear/drop { id, modId, strip? }`: oil slick (6 uses: Vehicle Test 2 + terrain, or a crash), road
+  strip (6: spike, zapper or tracking, one type until the refill), smoke (moderate visibility for the vehicles up to 100 m behind,
+  `cv.turn.smoke`, on their Vehicle Tests and attacks). Oil and strips catch ground vehicles behind at Short range. Uses are counted
+  on the mod (`used`, `strip`); `chaseGear/refill` from the vehicle's sheet, out of a chase, without taking the money.
+- **Always on**: run flat (and off-road) tires against spikes, ram plate, passenger protection system and rigger cocoon (`attack.safety`,
+  dice on the soak of a crash or a ram), personal armor (on the armor of the people aboard), gun port (+4 recoil compensation).
+- **Accident, Movement** of a spirit or a critter (`actor.powers`), `chaseGear/power { actorId, power, targetId, dir? }`: its player or the
+  GM. Accident sets `cv.glitch`: the GM confirms the crash. Movement is an entry of `cv.magic`, from the next turn, until ended
+  (`chaseGear/endMagic`).
+- **Slow Vehicle, Ice Sheet**: `magic/cast { chaseVehicleId }`. Slow Vehicle has 15 dice of Object Resistance against it and ends with
+  the sustained spell. Ice Sheet asks for a Vehicle Test or a crash.
+- **GM** `chaseGear/effect { id, effect }`: a test or a crash, a glitch, a reboot (`cv.stuck.how = 'offline'`, until the end of the next turn).
+  Matrix actions keep their own rules: the GM applies the result. For « Control Device » or « Spoof Command » the GM plays that
+  vehicle's own card.
+
+| the books leave open | here |
+|---|---|
+| ram plate in a core chase, which has no Speed | the row after « Body »: twice the Body |
+| terrain on the oil slick's threshold (2) | added, as on any Vehicle Test |
+| how long the smoke lasts | the Combat Turn |
+| threshold of the spike strip and Ice Sheet tests | the road's « Recovery difficulty » + terrain |
+| Movement in a core chase, which has no current Speed | on the Speed limit of the Vehicle Tests |
+| who the ice catches | the vehicle aimed at; « Test or crash » for the others |
+| Accident on a vehicle on autopilot | Pilot × 2 resists |
+| line of sight, the spirit's domain, the port's 90° | the GM's call |
+
 ## Shared screens
 
 A display shows `ChaseBoard` in its map pane while a chase runs, unless its `chase` setting is off

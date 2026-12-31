@@ -84,6 +84,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 | `34-heal.ts` | `sheet/HealDialog.tsx`, `sheet/HealBadges.tsx` | [modules/healing.md](modules/healing.md), [rules/healing.md](rules/healing.md) |
 | `34-vehicles.ts` | `sheet/vehicles.tsx`, `chase/` | [modules/vehicles.md](modules/vehicles.md), [modules/chase.md](modules/chase.md) |
 | `38-chase-r5.ts` | `chase/R5Actions.tsx` | [modules/chase.md](modules/chase.md#rigger-50-advanced-driving) |
+| `39-chase-gear.ts` | `chase/Gear.tsx` | [modules/chase.md](modules/chase.md#gear-magic-and-deckers) |
 | `35-gear.ts` | `sheet/gear-actions.tsx`, `sheet/effects.tsx` | [modules/gear-actions.md](modules/gear-actions.md) |
 | `36-demolitions.ts` | `sheet/` (charges.tsx) | [modules/demolitions.md](modules/demolitions.md), [rules/demolitions.md](rules/demolitions.md) |
 | `37-social.ts` | `social/` | [modules/social.md](modules/social.md), [rules/social.md](rules/social.md) |

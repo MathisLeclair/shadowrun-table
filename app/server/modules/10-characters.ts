@@ -1378,6 +1378,8 @@ export type RollInternal = {
   limitBonus?: RollBonusLine[];
   /** A mounted weapon's recoil compensation base instead of 1 + STR/3: the vehicle's Body (SR5 p. 176, 33-attacks gunneryOptions). */
   recoilMount?: { label: string; value: number };
+  /** Recoil compensation on top of the weapon's and the shooter's (a vehicle's gun port, 33-attacks). */
+  recoilExtra?: { label: string; value: number };
   /** The tracker entry for the recoil count and Take Aim: a drone firing by itself uses its own (33-attacks gunneryOptions). */
   recoilEntryId?: string;
   /**
@@ -1606,7 +1608,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     }
     const entry = trackEntry();
     const count = recoilCount({ before: Number(entry?.recoil) || 0, rounds: shot.rounds, single: shot.mode === 'SS', of: internal.split?.of, index: internal.split?.index });
-    const comp = recoilComp(actor, own || weapon, { deployed: !!(own || weapon).deployed, mount: internal.recoilMount || null });
+    const comp = recoilComp(actor, own || weapon, { deployed: !!(own || weapon).deployed, mount: internal.recoilMount || null, extra: internal.recoilExtra || null });
     recoil = { comp: comp.total, fired: count.fired, penalty: recoilPenalty(comp.total, count.fired), parts: comp.parts };
     if (entry) recoilAfter = count.after;
     if (recoil.penalty) {

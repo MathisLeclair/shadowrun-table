@@ -107,6 +107,7 @@ run at the same time.
 | `test-vehicles.ts` | 3295 | [vehicles](modules/vehicles.md) |
 | `test-chase.ts` | 3297 | [vehicles](modules/vehicles.md) (chase rules) |
 | `test-chase-r5.ts` | 3299 | [chase](modules/chase.md#rigger-50-advanced-driving) (Rigger 5.0 rules) |
+| `test-chase-gear.ts` | 3300 | [chase](modules/chase.md#gear-magic-and-deckers) (oil, strips, smoke, powers) |
 | `test-vehicle-packs.ts` | 3990 (`SR_TEST_PORT`) — same as `test-assistant.ts` | [vehicle-packs](modules/vehicle-packs.md) |
 | `test-interiors.ts` | 3296 | [vehicles](modules/vehicles.md#interiors) |
 | `test-wireless.ts` | 3717 | [matrix](modules/matrix.md#wireless-icons-sheet-summary) |
