@@ -97,8 +97,8 @@ function SocialModal({ game, draft }: { game: GameView; draft: SocialDraft }) {
   const sp = def.speaker;
   const preset: RollPreset = sp.skillId ? { skillId: sp.skillId } : { attr: sp.attr, attr2: sp.attr2, test: def.test };
   const prev = previewPool(speaker, preset, { useSpec });
-  const smods = useModifiers(speaker);
-  const tmods = useModifiers(target);
+  const smods = useModifiers(speaker, { game });
+  const tmods = useModifiers(target, { game });
   const dm = useMemo(() => (speaker ? derivedWithModifiers(speaker, smods) : null), [speaker, smods]);
   const rctx = speaker ? rollContext(speaker, { skillId: sp.skillId, attr: sp.skillId ? undefined : sp.attr, attr2: sp.attr2, test: def.test }) : {};
   const opts = { conditions: [...toggles], ignore: [...ignored], isGM: gm };

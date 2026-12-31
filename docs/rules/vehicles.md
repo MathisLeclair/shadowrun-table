@@ -109,14 +109,23 @@ Someone aboard is a character token on the vehicle's interior map ([vehicles](..
 
 - Environment per Combat Turn: Speed (tests limited by Speed) or Handling. Ranges Short / Medium / Long / Extreme
   (0-10 / 11-50 / 51-150 / 151-300 m in Speed, 0-5 / 6-20 / 21-80 / 81-150 m in Handling), measured pursuer → quarry.
-- Catch-up / Break away (any range): REA + Vehicle skill [env] against the maneuver threshold + terrain; each hit over the
-  threshold moves one range, at most the vehicle's Acceleration. Beyond Extreme: the pursuer owes a test to keep the quarry
+- Catch-up / Break away (any range): REA + Vehicle skill [env] against the GM's threshold + terrain; each hit over the
+  threshold moves one range, at most the vehicle's Acceleration over the whole Combat Turn (p. 199). Beyond Extreme: the pursuer owes a test to keep the quarry
   in sight (failed = lost).
 - Cut-off (Short): opposed REA + skill [Handling]; net hits = the threshold of the target's Vehicle Test, failed = crash.
 - Ram (Short): opposed skill + REA [env]; the target takes the rammer's Body + net hits, the rammer half its Body.
 - Stunt (quarry, any range): threshold set by the GM + terrain; failed = out of control (crash or the pursuers gain a range:
   GM's call); passed = every pursuer owes a test at the same threshold, failed = falls back one range (from Extreme: escaped).
-- Out of control: −2 to everything done aboard until a Vehicle Test regains control (p. 202).
+- The GM sets the thresholds (driving: gain or lose ground, regain control; stunt), the terrain, the light and the visibility
+  of the road. Light and visibility apply to Vehicle Tests (p. 201, table p. 175), lowered by the driver's senses.
+- Driving (p. 202-203): each Combat Turn somebody spends a Complex Action on it (chase action, Vehicle Test, ram, or Control
+  Vehicle, no test), or the vehicle is out of control at the end of the turn. A vehicle on autopilot drives itself.
+- Out of control: −2 to every action of everyone aboard (not defense or resistance) until a Vehicle Test regains control. Not
+  regained by the end of the next Combat Turn: the autopilot takes over; without a Pilot rating the GM decides (p. 202). A chase
+  action keeps the wheel but does not regain control (the text asks for a Vehicle Test to do so).
+- Glitch on a Vehicle Test in a chase: nearly always a crash, critical: always (p. 203). The GM confirms it on the panel, which
+  leaves room for Edge. A test owed (stunt, cut-off) is no action: it is not driving.
+- A vehicle that joins in the middle of a Combat Turn counts as driven for that turn.
 - The other side of an opposed chase test is rolled for the acting player from the target's skill + attribute + wounds
   (no Edge, no sheet modifiers) so the action resolves at once (« vehicle scenes … resolve fast », p. 199).
 - Passengers firing a non-mounted weapon at a target outside the vehicle: −2 (p. 205), applied (see Passengers).

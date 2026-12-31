@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | server | `server/modules/34-vehicles.ts` (vehicle actions, owner of `state.chase`); vehicle targets in `33-attacks.ts` |
-| shared | `shared/vehicles.ts` (rules and test plans), `server/lib/vehicles.ts` (driver, controller, catalog drone flag), `shared/vehicle-match.ts` (which catalogue entry a vehicle is) |
+| shared | `shared/vehicles.ts` (rules and test plans), `shared/chase.ts` (driving every turn, losing control, difficulties, light), `server/lib/vehicles.ts` (driver, controller, catalog drone flag), `shared/vehicle-match.ts` (which catalogue entry a vehicle is) |
 | client | `client/modules/sheet/vehicles.tsx` (vehicle card + dialog, the sheet's Vehicles tab; wide two-sided card `.sh-cards-wide` / `.sh-card-split` from `sheet.css`: state on the left, controls / tests / weapons on the right), `combat/ChasePanel.tsx` (Initiative dock), `combat/VehicleAttack.tsx` (attack tray), `sheet/interior.tsx` (interior window) |
 | interiors | `shared/interiors.ts` (layouts, passenger defense lines), `server/lib/interiors.ts` (who is aboard, driver's seat, player views) |
-| tests | `node tools/test-vehicles.ts` (port 3295, `SR_TEST_PORT` overrides), `node tools/test-interiors.ts` (port 3296) |
+| tests | `node tools/test-vehicles.ts` (port 3295, `SR_TEST_PORT` overrides), `node tools/test-chase.ts` (port 3297), `node tools/test-interiors.ts` (port 3296) |
 
 Vehicles stay items of their owner's sheet (`actor.vehicles`). The SR5 rules applied: [rules/vehicles.md](../rules/vehicles.md).
 
@@ -31,7 +31,7 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
   `damageVehicle`: log, marker, rigger biofeedback).
 - `vehicle/roll { actorId, vehicleId, test: 'control'|'perception'|'stealth'|'pilot', threshold?, terrain?, env?, offRoad?, modifier?, explode?, secret? }`
   → the roll with `roll.vehicle { threshold, success, net }`. A Vehicle Test records a Complex Action and regains control of
-  an uncontrolled chase vehicle.
+  an uncontrolled chase vehicle. In a chase a player's `threshold`, `terrain` and `env` are ignored: the GM's apply.
 - `vehicle/mount { actorId, weaponId, vehicleId | null, mountId? }` (owner or GM): put a weapon on a mount (without `mountId`:
   the first free one that fits) or take it off. The GM can also put a ranged weapon on a vehicle without a mount.
 - `vehicle/paint { actorId, vehicleId, paint: '#rrggbb' | null }` (owner or GM): paint of its 3D model ([vehicle-packs.md](vehicle-packs.md)).
@@ -52,11 +52,13 @@ Who may act for a vehicle (`mayControl`): the GM, the owner's player, the driver
 - `vehicle/repair { actorId, vehicleId, mechanicId, boxes, conditions, tools, partsShort, skillId? }` → `{ success, rolls, hours, cost }`.
 - `vehicle/swarm { actorId, vehicleId, swarm }` (owner or GM), `vehicle/breakdown { actorId, vehicleId, patch }` (GM).
 - `attack/roll` takes `calledShot` (a `VEHICLE_CALLED_SHOTS` id) against a vehicle token.
-- Chase (GM): `chase/start { environment, terrain, vehicles: [{ actorId, vehicleId, role, range?, hidden? }] }`,
-  `chase/update { environment?, terrain? }`, `chase/add`, `chase/set { id, patch: { role?, range?, lost?, uncontrolled?, crashed?, hidden? } }`,
-  `chase/remove`, `chase/round`, `chase/end`, `chase/dismiss { pendingId }`.
-- Chase (drivers): `chase/action { id, action: 'catchUp'|'breakAway'|'cutOff'|'ram'|'stunt', targetId?, threshold?, modifier?, explode? }`
-  and `chase/resolve { pendingId }` for a Vehicle Test the chase gave them (follow a stunt, keep the quarry in sight, a cut-off).
+- Chase (GM): `chase/start { environment, terrain, maneuver?, stunt?, light?, visibility?, vehicles: [{ actorId, vehicleId, role, range?, hidden? }] }`,
+  `chase/update { environment?, terrain?, maneuver?, stunt?, light?, visibility? }` (`maneuver`, `stunt`: thresholds before the
+  terrain; `light`, `visibility`: levels 0-3), `chase/add`, `chase/set { id, patch: { role?, range?, lost?, uncontrolled?, crashed?, hidden?, glitch?: false } }`,
+  `chase/remove`, `chase/end`, `chase/dismiss { pendingId }`, `chase/round` (next Combat Turn; refused while a fight runs: a
+  `combatHooks` entry turns the chase with the initiative tracker).
+- Chase (drivers): `chase/action { id, action: 'catchUp'|'breakAway'|'cutOff'|'ram'|'stunt', targetId?, modifier?, explode? }`,
+  `chase/drive { ids }` (Control Vehicle, no test; the GM may send several) and `chase/resolve { pendingId }` for a Vehicle Test the chase gave them (follow a stunt, keep the quarry in sight, a cut-off).
 
 ## Weapon mounts
 
@@ -129,5 +131,7 @@ attack whose target token has `vehicleId` carries `vehicle`; `attack/defend` and
   (Fire / mount / dismount, hand-fired), autosofts (GM editor). The dialog previews the pool (driver's sheet modifiers and wounds
   included), the limit and the threshold with the same `shared/vehicles.ts` plans.
 - Map: a vehicle token shows the vehicle's damage bar (amber) instead of its owner's tracks, and the « détruit » marker.
-- Initiative dock: `ChasePanel` (GM: start / environment / terrain / next turn / per-vehicle flags; drivers: chase actions,
-  pending tests). Attack tray: `VehicleAttackDialog` (defense with evasive driving, vehicle soak) and `FeedbackDialog`.
+- The −2 aboard an out-of-control vehicle is an `actionTests` modifier (`shared/chase.ts` `unstableModifiers`), added by
+  `actorModifiers(actor, { state })` on the server and `useModifiers(actor, { game })` in the previews.
+- Initiative dock: `ChasePanel` (GM: start / road of the turn / who has not driven yet / glitches / per-vehicle flags; drivers:
+  chase actions, control, pending tests). Attack tray: `VehicleAttackDialog` (defense with evasive driving, vehicle soak) and `FeedbackDialog`.

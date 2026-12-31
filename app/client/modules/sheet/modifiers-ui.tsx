@@ -6,6 +6,7 @@ import { lookupFromIndex, collectModifiers, derivedWithModifiers, qualityAutomat
 import { t, tk, getLang, limitLabel, skillLabel, skillGroupLabel, skillCategoryLabel, attrLabel } from '../../lib/i18n.ts';
 import { KNOWLEDGE_TYPES } from './sheet-data.ts';
 import { actorMapId, zoneModifiers } from '/shared/gear-actions.ts';
+import { unstableModifiers } from '/shared/chase.ts';
 import { connectionOf, wirelessOn, panMaster, panDevices } from '/shared/matrix.ts';
 import type { Actor, ConditionState, GameView, Weapon } from '../../../shared/types.ts';
 import type { Derived, DerivedMods, EffectsLookup, SheetModifier, SourceLine } from './types.ts';
@@ -58,11 +59,16 @@ export function useModifiers(actor: Actor | null | undefined, opts: { weaponId?:
   const game = opts.game || null;
   const zones = game?.gear?.zones;
   const mapId = actor && zones?.length ? actorMapId(game!, actor.id) : null;
+  // Aboard an out-of-control vehicle of the chase: −2 on every action (shared/chase.ts).
+  const chase = game?.chase?.active ? game.chase : null;
+  const maps = chase ? game!.maps : null;
+  const interiors = chase ? game!.interiors : null;
+  const actors = chase ? game!.actors : null;
   return useMemo<SheetModifier[]>(() => {
     if (!actor || !actor.attributes) return [];
     const mods = collectModifiers(actor, lookup, wid ? { weaponId: wid } : {});
-    return mapId ? [...mods, ...zoneModifiers(zones, mapId)] : mods;
-  }, [actor, lookup, wid, zones, mapId]);
+    return [...mods, ...(mapId ? zoneModifiers(zones, mapId) : []), ...(chase ? unstableModifiers({ chase, actors, maps: { ...maps, ...interiors } }, actor.id) : [])];
+  }, [actor, lookup, wid, zones, mapId, chase, maps, interiors, actors]);
 }
 
 /**
@@ -159,7 +165,7 @@ export function effectText(m: SheetModifier): string {
     case 'allTests':
       return t('{v} dice: every test', { v: v(m) });
     case 'actionTests':
-      return t('{v} dice: next action', { v: v(m) });
+      return m.source.list === 'vehicle' ? t('{v} dice: every action aboard', { v: v(m) }) : t('{v} dice: next action', { v: v(m) });
     case 'personaAttribute':
       return t('{v} {attr} (living persona)', { v: v(m), attr: MATRIX_ATTR_LABELS[tg] ? t(MATRIX_ATTR_LABELS[tg]) : tg });
     case 'accuracy':
