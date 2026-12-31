@@ -7,7 +7,7 @@ import { Button, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, goTab, openSheet } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
-import { itemLabel } from './common.tsx';
+import { categoryLabel, itemLabel } from './common.tsx';
 import { MapCanvas, type MapHandlers } from '../map/MapCanvas.tsx';
 import { seatAt } from '/shared/interiors.ts';
 import type { MapRenderer, MapScene } from '../map/renderer.ts';
@@ -58,7 +58,7 @@ function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; veh
   const driver = driverId ? game.actors?.[driverId] : null;
   // Its upgrades: the mods when this user has the vehicle, else what its interior shows.
   const upgrades = (vehicle.mods || []).length
-    ? (vehicle.mods || []).map((m) => ({ id: m.id, label: itemLabel(m) + (m.rating ? ` ${m.rating}` : ''), title: m.category }))
+    ? (vehicle.mods || []).map((m) => ({ id: m.id, label: itemLabel(m) + (m.rating ? ` ${m.rating}` : ''), title: categoryLabel(m) }))
     : (map?.interior?.fittings || []).map((f) => ({ id: f.kind, label: f.name, title: '' }));
   const [busy, setBusy] = useState(false);
   const [gmPick, setGmPick] = useState('');
@@ -108,9 +108,9 @@ function Panel({ game, owner, vehicle }: { game: GameView; owner: ViewActor; veh
     return ids.filter((id) => !aboardIds.has(id) && game.actors?.[id]).map((id) => game.actors[id]);
   }, [gm, game.actors, game.maps, game.scene?.activeMapId, aboard.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div className="vi-window" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label={t('{vehicle} — interior', { vehicle: vehicle.name })}>
+  return <div className="vi-window" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label={t('{vehicle} — interior', { vehicle: itemLabel(vehicle) })}>
     <div className="vi-head" onPointerDown={drag}>
-      <b className="vi-title">🚘 {vehicle.name}</b>
+      <b className="vi-title">🚘 {itemLabel(vehicle)}</b>
       <span className="muted small">{owner.name}</span>
       <button className="vi-close" title={t('Close')} onClick={close}>✕</button>
     </div>

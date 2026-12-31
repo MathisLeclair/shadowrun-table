@@ -2,6 +2,7 @@
 // vehicle tokens on the map, ramming, crashes, mounted weapons, and Chase Combat (SR5 p. 199-205, 264-270).
 // Rules: shared/vehicles.ts. Rolls: the characters module's performRoll. Attacks against vehicles: 33-attacks.
 // State: chase: ChaseState (types.ts). Vehicles live on their owner's sheet (actor.vehicles), their tokens carry vehicleId.
+import { biName } from '../../shared/names.ts';
 import { performRoll } from './10-characters.ts';
 import { addEntries, combatTurnKey } from './30-combat.ts';
 import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack } from './33-attacks.ts';
@@ -236,16 +237,16 @@ function failPending(ctx: ActionContext, c: ChaseState, p: ChasePending, cv: Cha
   if (p.onFail === 'fallBack') {
     if (cv.range === 'extreme' || cv.lost) {
       cv.lost = true;
-      note(ctx, tk('{vehicle} loses the quarry: escaped!'), { vehicle: v.name }, gm);
+      note(ctx, tk('{vehicle} loses the quarry: escaped!'), { vehicle: biName(v) }, gm);
     } else {
       const next = shiftRange(cv.range, 1);
       cv.range = next === 'lost' ? 'extreme' : next;
-      note(ctx, tk('{vehicle} falls back to {range} range.'), { vehicle: v.name, range: { t: rangeKey(cv.range) } }, gm);
+      note(ctx, tk('{vehicle} falls back to {range} range.'), { vehicle: biName(v), range: { t: rangeKey(cv.range) } }, gm);
     }
   } else if (p.onFail === 'crash') crash(ctx, c, cv, owner, v);
   else {
     cv.uncontrolled = true;
-    note(ctx, tk('{vehicle} is out of control.'), { vehicle: v.name }, gm);
+    note(ctx, tk('{vehicle} is out of control.'), { vehicle: biName(v) }, gm);
   }
 }
 
@@ -262,7 +263,7 @@ function crash(ctx: ActionContext, c: ChaseState | null, cv: ChaseVehicle | null
   }
   const { dv, ap } = crashDamage(v);
   addVehicleSoak(ctx, { owner, vehicle: v, dv, ap, weaponName: { fr: 'Accident', en: 'Crash' }, gmOnly: !!cv?.hidden });
-  note(ctx, tk('{vehicle} crashes! Vehicle and passengers resist {dv}P, AP −6; Composure (4) for everyone aboard.'), { vehicle: v.name, dv }, !!cv?.hidden);
+  note(ctx, tk('{vehicle} crashes! Vehicle and passengers resist {dv}P, AP −6; Composure (4) for everyone aboard.'), { vehicle: biName(v), dv }, !!cv?.hidden);
   if (c) c.pending = c.pending.filter((p) => p.chaseVehicleId !== cv?.id);
   const ids = [...new Set([...occupantsOf(ctx.state, owner, v).map((a) => a.id), ...extraIds])];
   for (const id of ids) {
@@ -294,7 +295,7 @@ interface InteriorPlan {
 function interiorPlan(ctx: ActionContext, v: Vehicle, cab: Cabin | null): InteriorPlan {
   if (cab && !isDrone(v)) return { width: cab.tiles[0].length, height: cab.tiles.length, tiles: [...cab.tiles], cell: cab.cell, driverSeat: { ...cab.driver }, doors: cab.doors, cabin: true };
   const lay = interiorLayout(interiorInput(v));
-  if (!lay) ctx.fail('{vehicle} has no seats', { vehicle: v.name });
+  if (!lay) ctx.fail('{vehicle} has no seats', { vehicle: biName(v) });
   return { width: lay.width, height: lay.height, tiles: lay.tiles, cell: 1, driverSeat: lay.driverSeat, doors: lay.doors, cabin: false };
 }
 const planDoors = (p: InteriorPlan): MapDoor[] => p.doors.map((d) => ({ id: uid('door'), x: d.x, y: d.y, state: 'closed', kind: 'door' }));
@@ -302,7 +303,7 @@ const planDoors = (p: InteriorPlan): MapDoor[] => p.doors.map((d) => ({ id: uid(
 /** Makes an interior again, with or without the real cabin: what the GM added to it goes, the people aboard are seated again. */
 function remakeInterior(ctx: ActionContext, map: GameMap, v: Vehicle, real: boolean): void {
   const cab = real ? cabinOf(ctx.table, v) : null;
-  if (real && !cab) ctx.fail('No 3D pack has the inside of {vehicle}', { vehicle: v.name });
+  if (real && !cab) ctx.fail('No 3D pack has the inside of {vehicle}', { vehicle: biName(v) });
   const p = interiorPlan(ctx, v, cab);
   const room = p.tiles.join('').replace(/[^h.]/g, '').length;
   if (map.tokens.length > room) ctx.fail('{vehicle} is full', { vehicle: map.name });
@@ -330,7 +331,7 @@ function ensureInterior(ctx: ActionContext, owner: Actor, v: Vehicle): GameMap {
   const lay = interiorPlan(ctx, v, cabinOf(ctx.table, v));
   const lang = ctx.state.config?.lang;
   const map = normalizeMap({
-    id: uid('map'), name: tr(lang, '{vehicle} — interior', { vehicle: v.name }), folder: tr(lang, 'Vehicles'),
+    id: uid('map'), name: tr(lang, '{vehicle} — interior', { vehicle: biName(v) }), folder: tr(lang, 'Vehicles'),
     width: lay.width, height: lay.height, tiles: lay.tiles, metersPerCell: lay.cell, lighting: 'bright', theme: 'vehicle', fog: false,
     doors: planDoors(lay),
     lights: [], regions: [], notes: [], tokens: [], walls: [], explored: {},
@@ -503,7 +504,7 @@ const rangeOf = (v: unknown, d: ChaseRange = 'medium'): ChaseRange => (CHASE_RAN
 
 function newChaseVehicle(ctx: ActionContext, c: ChaseState, x: ChaseVehicleIn): ChaseVehicle {
   const { owner, vehicle } = getVehicle(ctx, x.actorId, x.vehicleId);
-  if (c.vehicles.some((cv) => cv.actorId === owner.id && cv.vehicleId === vehicle.id)) ctx.fail('{vehicle} is already in the chase', { vehicle: vehicle.name });
+  if (c.vehicles.some((cv) => cv.actorId === owner.id && cv.vehicleId === vehicle.id)) ctx.fail('{vehicle} is already in the chase', { vehicle: biName(vehicle) });
   settleDrone(vehicle);
   const role = x.role === 'quarry' ? 'quarry' : 'pursuer';
   return {
@@ -554,10 +555,10 @@ const mod: ServerModule = {
           const driver = ctx.state.actors[vehicle.driverId || ''] || owner;
           if (control === 'rigged' && !ctx.isGM) {
             if (!controlRigRating(driver)) ctx.fail('{name} has no control rig', { name: driver.name });
-            if (!hasRiggerInterface(vehicle)) ctx.fail('{vehicle} has no rigger interface', { vehicle: vehicle.name });
+            if (!hasRiggerInterface(vehicle)) ctx.fail('{vehicle} has no rigger interface', { vehicle: biName(vehicle) });
           }
-          if (control === 'auto' && !vehicleStats(vehicle).pilot && !ctx.isGM) ctx.fail('{vehicle} has no Pilot program', { vehicle: vehicle.name });
-          if (control === 'remote' && vehicle.breakdowns?.antenna && !ctx.isGM) ctx.fail('{vehicle} has lost its antenna: no wireless link', { vehicle: vehicle.name });
+          if (control === 'auto' && !vehicleStats(vehicle).pilot && !ctx.isGM) ctx.fail('{vehicle} has no Pilot program', { vehicle: biName(vehicle) });
+          if (control === 'remote' && vehicle.breakdowns?.antenna && !ctx.isGM) ctx.fail('{vehicle} has lost its antenna: no wireless link', { vehicle: biName(vehicle) });
           vehicle.control = control;
           if (control === 'manual') delete vehicle.control;
           syncDroneEntry(ctx, owner, vehicle);
@@ -565,8 +566,8 @@ const mod: ServerModule = {
           ctx.log({
             kind: 'combat', userId: ctx.user.id, author: vehicle.name, ...(hidden ? { gmOnly: true } : {}),
             i18n: control === 'auto'
-              ? { key: tk('{vehicle} switches to autopilot.'), params: { vehicle: vehicle.name } }
-              : { key: tk('{driver} takes {vehicle}: {mode}.'), params: { driver: driver.name, vehicle: vehicle.name, mode: { t: { manual: 'Manual', remote: 'Remote control', rigged: 'Jumped in', auto: 'Autopilot' }[control] } } },
+              ? { key: tk('{vehicle} switches to autopilot.'), params: { vehicle: biName(vehicle) } }
+              : { key: tk('{driver} takes {vehicle}: {mode}.'), params: { driver: driver.name, vehicle: biName(vehicle), mode: { t: { manual: 'Manual', remote: 'Remote control', rigged: 'Jumped in', auto: 'Autopilot' }[control] } } },
           });
         }
         return { control: controlOf(vehicle), driverId: vehicle.driverId || null };
@@ -610,10 +611,10 @@ const mod: ServerModule = {
       handler(ctx: ActionContext, p: RollPayload = {}) {
         const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
         if (!mayControl(ctx, owner, vehicle)) ctx.fail('That is not your vehicle');
-        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
+        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
         settleDrone(vehicle);
         const test: VehicleTestKind = (['control', 'perception', 'stealth', 'pilot'] as const).find((x) => x === p.test) || 'control';
-        if (test === 'control' && vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: vehicle.name });
+        if (test === 'control' && vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: biName(vehicle) });
         const driver = driverOf(ctx.state, owner, vehicle);
         const c = controllerInfo(ctx.state, driver);
         const chase = ctx.state.chase?.active ? ctx.state.chase : null;
@@ -628,12 +629,12 @@ const mod: ServerModule = {
           extra: uncontrolledLines(ctx.state, owner, vehicle),
           quality: test === 'control' ? { atSpeed: !!p.atSpeed || !!chaseVehicleOf(ctx.state, owner.id, vehicle.id) } : undefined,
         });
-        if (test === 'control') spendComplex(ctx, owner, vehicle, { t: tk('Vehicle Test — {vehicle}'), params: { vehicle: vehicle.name } });
+        if (test === 'control') spendComplex(ctx, owner, vehicle, { t: tk('Vehicle Test — {vehicle}'), params: { vehicle: biName(vehicle) } });
         // Regaining control of an uncontrolled vehicle in a chase.
         const cv = chaseVehicleOf(ctx.state, owner.id, vehicle.id);
         if (cv?.uncontrolled && test === 'control' && roll.vehicle?.success !== false && roll.hits > 0) {
           cv.uncontrolled = false;
-          note(ctx, tk('{vehicle} is back under control.'), { vehicle: vehicle.name }, !!cv.hidden);
+          note(ctx, tk('{vehicle} is back under control.'), { vehicle: biName(vehicle) }, !!cv.hidden);
         }
         const { entry, ...out } = roll;
         return out;
@@ -650,7 +651,7 @@ const mod: ServerModule = {
         if (!ctx.isGM && !ctx.owns(owner.id)) ctx.fail('That is not your character');
         const w = (owner.weapons || []).find((x) => x?.id === str(p.weaponId, 60));
         if (!w) ctx.fail('Weapon not found');
-        if (w.factory) ctx.fail('{weapon} is part of {vehicle}', { weapon: w.name, vehicle: vehicleOf(owner, w.vehicleId)?.name || '?' });
+        if (w.factory) ctx.fail('{weapon} is part of {vehicle}', { weapon: biName(w), vehicle: biName(vehicleOf(owner, w.vehicleId)) || '?' });
         if (p.vehicleId) {
           const v = vehicleOf(owner, p.vehicleId);
           if (!v) ctx.fail('Vehicle not found');
@@ -667,7 +668,7 @@ const mod: ServerModule = {
             // Without a mount: the GM's call (a homebrew vehicle, an NPC's truck).
             if (!mount && (!ctx.isGM || w.kind === 'melee')) {
               if (w.kind === 'melee') ctx.fail('Only a ranged weapon can be mounted');
-              ctx.fail(vehicleMounts(v).length ? '{vehicle} has no free weapon mount for {weapon}' : '{vehicle} has no weapon mount', { vehicle: v.name, weapon: w.name });
+              ctx.fail(vehicleMounts(v).length ? '{vehicle} has no free weapon mount for {weapon}' : '{vehicle} has no weapon mount', { vehicle: biName(v), weapon: biName(w) });
             }
           }
           w.vehicleId = v.id;
@@ -688,7 +689,7 @@ const mod: ServerModule = {
       handler(ctx: ActionContext, p: { actorId?: unknown; vehicleId?: unknown } = {}) {
         const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
         const added = addFactoryMounts(owner, vehicle, catalogVehicle(vehicle), ctx.uid, catalogWeapon);
-        if (!added) ctx.fail('{vehicle} has no factory mount missing', { vehicle: vehicle.name });
+        if (!added) ctx.fail('{vehicle} has no factory mount missing', { vehicle: biName(vehicle) });
         return { added };
       },
     },
@@ -718,7 +719,7 @@ const mod: ServerModule = {
         if (p.place === null || p.place === '') delete m.place;
         else {
           const places = placesOf(ctx.table, vehicle);
-          if (!places) ctx.fail('No 3D pack has places for the weapon mounts of {vehicle}', { vehicle: vehicle.name });
+          if (!places) ctx.fail('No 3D pack has places for the weapon mounts of {vehicle}', { vehicle: biName(vehicle) });
           const to = placeChoices(vehicle.mods || [], places, m.id).find((x) => x.place.id === p.place);
           if (!to?.part) ctx.fail('This weapon mount cannot go there');
           m.place = to.place.id;
@@ -760,7 +761,7 @@ const mod: ServerModule = {
         const mapId = ctx.isGM && p.mapId ? str(p.mapId, 60) : ctx.state.scene?.activeMapId;
         const map = mapId ? ctx.state.maps?.[mapId] : null;
         if (!map) ctx.fail('Map not found');
-        if (map.tokens.some((t) => t.actorId === owner.id && t.vehicleId === vehicle.id)) ctx.fail('{vehicle} is already on the map', { vehicle: vehicle.name });
+        if (map.tokens.some((t) => t.actorId === owner.id && t.vehicleId === vehicle.id)) ctx.fail('{vehicle} is already on the map', { vehicle: biName(vehicle) });
         settleDrone(vehicle);
         const near = map.tokens.find((t) => t.actorId === (vehicle.driverId || owner.id) && !t.vehicleId) || map.tokens.find((t) => t.actorId === owner.id && !t.vehicleId);
         if (!near && !ctx.isGM) ctx.fail('Your character must be on the map');
@@ -804,8 +805,8 @@ const mod: ServerModule = {
       handler(ctx: ActionContext, p: RamPayload = {}) {
         const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
         if (!mayControl(ctx, owner, vehicle)) ctx.fail('That is not your vehicle');
-        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
-        if (vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: vehicle.name });
+        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
+        if (vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: biName(vehicle) });
         const mapId = ctx.isGM && p.mapId ? str(p.mapId, 60) : ctx.state.scene?.activeMapId;
         const map = mapId ? ctx.state.maps?.[mapId] || null : null;
         const tok = (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60));
@@ -826,7 +827,7 @@ const mod: ServerModule = {
           label: tk('Ram'), info: { vehicleId: vehicle.id, name: vehicle.name, test: 'ram' }, modifier: p.modifier, explode: p.explode,
           extra: [...(running ? [{ label: 'running rate', value: -3 }] : []), ...uncontrolledLines(ctx.state, owner, vehicle)],
         });
-        spendComplex(ctx, owner, vehicle, { t: tk('Ram — {vehicle}'), params: { vehicle: vehicle.name } });
+        spendComplex(ctx, owner, vehicle, { t: tk('Ram — {vehicle}'), params: { vehicle: biName(vehicle) } });
         const dv = ramDamage(st.body, meters);
         const gmOnly = (owner.type === 'npc' && !!owner.hidden) || (target.type === 'npc' && !!target.hidden) || !!roll.secret;
         const atk = pushAttack(ctx, {
@@ -870,8 +871,8 @@ const mod: ServerModule = {
         if (!who) ctx.fail('Character not found');
         if (!ctx.isGM && !ctx.owns(who.id)) ctx.fail('That is not your character');
         const existing = interiorMapOf(ctx.state, owner, vehicle);
-        if (!ctx.isGM && !mayControl(ctx, owner, vehicle) && !(existing ? interiorShownTo(ctx.state, existing, ctx.user) : owner.type === 'pc')) ctx.fail('You can\'t board {vehicle}', { vehicle: vehicle.name });
-        if (vehicleDestroyed(vehicle) && !ctx.isGM) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
+        if (!ctx.isGM && !mayControl(ctx, owner, vehicle) && !(existing ? interiorShownTo(ctx.state, existing, ctx.user) : owner.type === 'pc')) ctx.fail('You can\'t board {vehicle}', { vehicle: biName(vehicle) });
+        if (vehicleDestroyed(vehicle) && !ctx.isGM) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
         const map = ensureInterior(ctx, owner, vehicle);
         const was = aboardOf(ctx.state, who.id);
         if (was?.map.id === map.id) ctx.fail('{name} is already aboard', { name: who.name });
@@ -888,7 +889,7 @@ const mod: ServerModule = {
         else token = placeActorToken(ctx.state, map, who, cell.x, cell.y);
         syncDriverSeat(ctx.state, map);
         const hidden = (who.type === 'npc' && !!who.hidden) || (owner.type === 'npc' && !!owner.hidden);
-        ctx.log({ kind: 'combat', userId: ctx.user.id, author: who.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{name} gets into {vehicle}.'), params: { name: who.name, vehicle: vehicle.name } } });
+        ctx.log({ kind: 'combat', userId: ctx.user.id, author: who.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{name} gets into {vehicle}.'), params: { name: who.name, vehicle: biName(vehicle) } } });
         return { mapId: map.id, tokenId: token.id, driverId: vehicle.driverId || owner.id };
       },
     },
@@ -932,7 +933,7 @@ const mod: ServerModule = {
       handler(ctx: ActionContext, p: LockPayload = {}) {
         const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
         if (!mayControl(ctx, owner, vehicle)) ctx.fail('That is not your vehicle');
-        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
+        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
         const map = ctx.state.scene?.activeMapId ? ctx.state.maps?.[ctx.state.scene.activeMapId] : null;
         const tok = (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60));
         if (!tok || (!ctx.isGM && tok.hidden) || !tok.actorId || !ctx.state.actors[tok.actorId]) ctx.fail('Target not found on the map');
@@ -968,14 +969,14 @@ const mod: ServerModule = {
         const net = roll.hits - opp.hits;
         const info = { vehicleId: vehicle.id, name: vehicle.name, test: 'lock', opposed: opp.hits, net, success: net > 0 };
         if (roll.entry.roll) roll.entry.roll.vehicle = info;
-        spendSimple(ctx, owner, vehicle, { t: tk('Target lock — {vehicle}'), params: { vehicle: vehicle.name } });
+        spendSimple(ctx, owner, vehicle, { t: tk('Target lock — {vehicle}'), params: { vehicle: biName(vehicle) } });
         const rig = riggingOf(ctx.state);
         rig.locks = rig.locks.filter((l) => !(l.actorId === owner.id && l.vehicleId === vehicle.id));
         const hidden = (owner.type === 'npc' && !!owner.hidden);
         if (net > 0) {
           rig.locks.push({ id: uid('lock'), actorId: owner.id, vehicleId: vehicle.id, vehicleName: vehicle.name, targetTokenId: tok.id, targetName: tv?.name || tok.name || target.name, net, ts: ctx.now });
-          ctx.log({ kind: 'combat', userId: ctx.user.id, author: vehicle.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{vehicle} locks on {target} ({n} net hit(s)).'), params: { vehicle: vehicle.name, target: tv?.name || tok.name, n: net } } });
-        } else ctx.log({ kind: 'combat', userId: ctx.user.id, author: vehicle.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{vehicle} fails to lock on {target}.'), params: { vehicle: vehicle.name, target: tv?.name || tok.name } } });
+          ctx.log({ kind: 'combat', userId: ctx.user.id, author: vehicle.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{vehicle} locks on {target} ({n} net hit(s)).'), params: { vehicle: biName(vehicle), target: tv?.name || tok.name, n: net } } });
+        } else ctx.log({ kind: 'combat', userId: ctx.user.id, author: vehicle.name, ...(hidden ? { gmOnly: true } : {}), i18n: { key: tk('{vehicle} fails to lock on {target}.'), params: { vehicle: biName(vehicle), target: tv?.name || tok.name } } });
         const { entry, ...out } = roll;
         return { ...out, vehicle: info };
       },
@@ -1099,7 +1100,7 @@ const mod: ServerModule = {
       handler(ctx: ActionContext, p: RepairPayload = {}) {
         const { owner, vehicle } = getVehicle(ctx, p.actorId, p.vehicleId);
         if (!ctx.isGM && !ctx.owns(owner.id)) ctx.fail('That is not your vehicle');
-        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is totaled: it cannot be repaired', { vehicle: vehicle.name });
+        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is totaled: it cannot be repaired', { vehicle: biName(vehicle) });
         const mech = ctx.state.actors[str(p.mechanicId, 60) || owner.id];
         if (!mech) ctx.fail('Character not found');
         if (!ctx.owns(mech.id)) ctx.fail('That is not your character');
@@ -1133,8 +1134,8 @@ const mod: ServerModule = {
         ctx.log({
           kind: 'roll', userId: ctx.user.id, author: mech.name, ...(hidden ? { gmOnly: true } : {}),
           i18n: res.success
-            ? { key: tk('{name} repairs {vehicle}: {n} box(es) in {h} h (hits {rolls}); parts {cost}¥.'), params: { name: mech.name, vehicle: vehicle.name, n: boxes, h: hours, rolls: res.rolls.join(' + '), cost } }
-            : { key: tk('{name} cannot repair {vehicle}: {total}/{n} hits after {h} h ({rolls}).'), params: { name: mech.name, vehicle: vehicle.name, n: threshold, total: res.rolls.reduce((a, b) => a + b, 0), h: hours, rolls: res.rolls.join(' + ') } },
+            ? { key: tk('{name} repairs {vehicle}: {n} box(es) in {h} h (hits {rolls}); parts {cost}¥.'), params: { name: mech.name, vehicle: biName(vehicle), n: boxes, h: hours, rolls: res.rolls.join(' + '), cost } }
+            : { key: tk('{name} cannot repair {vehicle}: {total}/{n} hits after {h} h ({rolls}).'), params: { name: mech.name, vehicle: biName(vehicle), n: threshold, total: res.rolls.reduce((a, b) => a + b, 0), h: hours, rolls: res.rolls.join(' + ') } },
         });
         return { success: res.success, rolls: res.rolls, hours, pool, threshold, cost };
       },
@@ -1279,10 +1280,10 @@ const mod: ServerModule = {
         pruneChase(ctx.state);
         const { cv, owner, vehicle } = getChaseVehicle(ctx, c, p.id);
         if (!mayControl(ctx, owner, vehicle)) ctx.fail('That is not your vehicle');
-        if (cv.crashed) ctx.fail('{vehicle} has crashed', { vehicle: vehicle.name });
-        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
-        if (vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: vehicle.name });
-        if (cv.lost && !ctx.isGM) ctx.fail('{vehicle} has lost the quarry', { vehicle: vehicle.name });
+        if (cv.crashed) ctx.fail('{vehicle} has crashed', { vehicle: biName(vehicle) });
+        if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
+        if (vehicleDisabled(vehicle)) ctx.fail('{vehicle} is disabled', { vehicle: biName(vehicle) });
+        if (cv.lost && !ctx.isGM) ctx.fail('{vehicle} has lost the quarry', { vehicle: biName(vehicle) });
         const action = (CHASE_ACTIONS as readonly string[]).includes(str(p.action, 20)) ? (p.action as ChaseActionId) : null;
         if (!action) ctx.fail('Unknown action');
         if (action === 'stunt' && cv.role !== 'quarry') ctx.fail('Only the quarry can attempt a stunt');
@@ -1293,14 +1294,14 @@ const mod: ServerModule = {
         const label = { catchUp: tk('Catch-up'), breakAway: tk('Break away'), cutOff: tk('Cut-off'), ram: tk('Ram'), stunt: tk('Stunt') }[action];
         const info = { vehicleId: vehicle.id, name: vehicle.name, test: action };
         const extra = uncontrolledLines(ctx.state, owner, vehicle);
-        spendComplex(ctx, owner, vehicle, { t: tk('{action} — {vehicle}'), params: { action: { t: label }, vehicle: vehicle.name } });
+        spendComplex(ctx, owner, vehicle, { t: tk('{action} — {vehicle}'), params: { action: { t: label }, vehicle: biName(vehicle) } });
         // Opposed actions at Short range: Cut-off, Ram.
         let target: { cv: ChaseVehicle; owner: Actor; vehicle: Vehicle } | null = null;
         if (p.targetId) target = getChaseVehicle(ctx, c, p.targetId);
         if (chaseActionNeedsShort(action)) {
           if (!target) ctx.fail('Choose the target vehicle');
           if (rangeBetween(c, cv, target.cv) !== 'short') ctx.fail('{action}: Short range only', { action: { t: label } });
-          if (target.cv.crashed) ctx.fail('{vehicle} has crashed', { vehicle: target.vehicle.name });
+          if (target.cv.crashed) ctx.fail('{vehicle} has crashed', { vehicle: biName(target.vehicle) });
           const tDriver = driverOf(ctx.state, target.owner, target.vehicle);
           const tCtrl = controllerInfo(ctx.state, tDriver);
           const limitEnv = action === 'ram' ? env : 'handling';
@@ -1313,11 +1314,11 @@ const mod: ServerModule = {
           if (roll.entry.roll) roll.entry.roll.vehicle = vinfo;
           const hidden = gm || !!target.cv.hidden;
           if (net <= 0) {
-            note(ctx, tk('{vehicle} fails to {action} {target}.'), { vehicle: vehicle.name, action: { t: label }, target: target.vehicle.name }, hidden);
+            note(ctx, tk('{vehicle} fails to {action} {target}.'), { vehicle: biName(vehicle), action: { t: label }, target: biName(target.vehicle) }, hidden);
           } else if (action === 'cutOff') {
-            const pend: ChasePending = { id: uid('chp'), chaseVehicleId: target.cv.id, threshold: net, onFail: 'crash', reason: { t: tk('Cut off by {vehicle}'), params: { vehicle: vehicle.name } } };
+            const pend: ChasePending = { id: uid('chp'), chaseVehicleId: target.cv.id, threshold: net, onFail: 'crash', reason: { t: tk('Cut off by {vehicle}'), params: { vehicle: biName(vehicle) } } };
             c.pending.push(pend);
-            note(ctx, tk('{vehicle} cuts off {target}: Vehicle Test ({n}) or crash.'), { vehicle: vehicle.name, target: target.vehicle.name, n: net }, hidden);
+            note(ctx, tk('{vehicle} cuts off {target}: Vehicle Test ({n}) or crash.'), { vehicle: biName(vehicle), target: biName(target.vehicle), n: net }, hidden);
           } else {
             // Ram: the target takes the rammer's Body + net hits, the rammer half its Body (SR5 p. 204).
             const body = vehicleStats(vehicle).body;
@@ -1326,7 +1327,7 @@ const mod: ServerModule = {
             // Everyone aboard both vehicles takes it too (SR5 p. 205), AP −6 against characters (p. 203).
             addPassengerSoaks(ctx, { owner: target.owner, vehicle: target.vehicle, dv: body + net, ap: -6, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
             addPassengerSoaks(ctx, { owner, vehicle, dv: Math.ceil(body / 2), ap: -6, attacker: owner, attackerName: vehicle.name, weaponName: { fr: 'Éperonnage', en: 'Ram' }, gmOnly: hidden });
-            note(ctx, tk('{vehicle} rams {target}: {dv} DV to {target}, {self} DV to itself.'), { vehicle: vehicle.name, target: target.vehicle.name, dv: body + net, self: Math.ceil(body / 2) }, hidden);
+            note(ctx, tk('{vehicle} rams {target}: {dv} DV to {target}, {self} DV to itself.'), { vehicle: biName(vehicle), target: biName(target.vehicle), dv: body + net, self: Math.ceil(body / 2) }, hidden);
           }
           const { entry, ...out } = roll;
           return { ...out, vehicle: vinfo };
@@ -1339,14 +1340,14 @@ const mod: ServerModule = {
         if (action === 'stunt') {
           if (net < 0) {
             cv.uncontrolled = true;
-            note(ctx, tk('{vehicle} botches the stunt and goes out of control (crash, or the pursuers gain a range: GM\'s call).'), { vehicle: vehicle.name }, gm);
+            note(ctx, tk('{vehicle} botches the stunt and goes out of control (crash, or the pursuers gain a range: GM\'s call).'), { vehicle: biName(vehicle) }, gm);
           } else {
             const followers = c.vehicles.filter((x) => x.role === 'pursuer' && !x.lost && !x.crashed);
-            for (const f of followers) c.pending.push({ id: uid('chp'), chaseVehicleId: f.id, threshold: base + c.terrain, onFail: 'fallBack', reason: { t: tk('Follow the stunt of {vehicle}'), params: { vehicle: vehicle.name } } });
-            note(ctx, tk('{vehicle} pulls off a stunt: the pursuers must pass a Vehicle Test ({n}) or fall back.'), { vehicle: vehicle.name, n: base + c.terrain }, gm);
+            for (const f of followers) c.pending.push({ id: uid('chp'), chaseVehicleId: f.id, threshold: base + c.terrain, onFail: 'fallBack', reason: { t: tk('Follow the stunt of {vehicle}'), params: { vehicle: biName(vehicle) } } });
+            note(ctx, tk('{vehicle} pulls off a stunt: the pursuers must pass a Vehicle Test ({n}) or fall back.'), { vehicle: biName(vehicle), n: base + c.terrain }, gm);
           }
         } else if (net < 0) {
-          note(ctx, tk('{vehicle} fails to {action}.'), { vehicle: vehicle.name, action: { t: label } }, gm);
+          note(ctx, tk('{vehicle} fails to {action}.'), { vehicle: biName(vehicle), action: { t: label } }, gm);
         } else {
           const shift = Math.min(net, Math.max(0, vehicleStats(vehicle).accel));
           const dir = action === 'catchUp' ? -1 : 1;
@@ -1360,12 +1361,12 @@ const mod: ServerModule = {
               // Out of Extreme range: the pursuer gets a test to keep the quarry in sight (SR5 p. 204).
               m.range = 'extreme';
               c.pending.push({ id: uid('chp'), chaseVehicleId: m.id, threshold: base + c.terrain, onFail: 'fallBack', reason: { t: tk('Keep {vehicle} in sight'), params: { vehicle: cv.role === 'quarry' ? vehicle.name : '—' } } });
-              note(ctx, tk('{vehicle} breaks away beyond Extreme range: {other} must keep it in sight (Vehicle Test {n}).'), { vehicle: vehicle.name, other: m.name, n: base + c.terrain }, gm || !!m.hidden);
+              note(ctx, tk('{vehicle} breaks away beyond Extreme range: {other} must keep it in sight (Vehicle Test {n}).'), { vehicle: biName(vehicle), other: m.name, n: base + c.terrain }, gm || !!m.hidden);
             } else {
               m.range = next;
               note(ctx, shift
                 ? tk('{vehicle}: {action} ({n} range(s)) — {other} now at {range} range.')
-                : tk('{vehicle}: {action} — no ground gained ({other} at {range} range).'), { vehicle: vehicle.name, action: { t: label }, n: shift, other: m.name, range: { t: rangeKey(m.range) } }, gm || !!m.hidden);
+                : tk('{vehicle}: {action} — no ground gained ({other} at {range} range).'), { vehicle: biName(vehicle), action: { t: label }, n: shift, other: m.name, range: { t: rangeKey(m.range) } }, gm || !!m.hidden);
             }
           }
         }
@@ -1391,7 +1392,7 @@ const mod: ServerModule = {
         });
         c.pending = c.pending.filter((x) => x.id !== pend.id);
         if (roll.vehicle?.success) {
-          note(ctx, tk('{vehicle} keeps control ({hits} hit(s) vs {n}).'), { vehicle: vehicle.name, hits: roll.hits, n: plan.threshold ?? pend.threshold }, !!cv.hidden);
+          note(ctx, tk('{vehicle} keeps control ({hits} hit(s) vs {n}).'), { vehicle: biName(vehicle), hits: roll.hits, n: plan.threshold ?? pend.threshold }, !!cv.hidden);
         } else failPending(ctx, c, pend, cv, owner, vehicle);
         const { entry, ...out } = roll;
         return out;

@@ -586,12 +586,12 @@ try {
     assert.equal(r1.pool, 14);
     assert.equal(r1.limit, 9);
     assert.equal(r1.limitLabel, 'social');
-    const off = r1.mods.find((m) => m.name === 'Zoé : Heritage 12')!;
+    const off = r1.mods.find((m) => m.name === 'Zoé: Heritage 12')!;
     assert.equal(off.state, 'off');
     const r2 = await jane.send<Roll>('dice/roll', { actorId: 'pc_jane', skillId: 'con', useSpec: true, conditions: ['visible'] });
     assert.equal(r2.pool, 16);
     assert.equal(r2.limit, 11);
-    const on = r2.mods.find((m) => m.name === 'Zoé : Heritage 12')!;
+    const on = r2.mods.find((m) => m.name === 'Zoé: Heritage 12')!;
     assert.deepEqual([on.kind, on.state, on.value, on.condition, on.book, on.page], ['limit', 'applied', 2, 'visible', 'RG', 62]);
     assert.match(r2.limitBreakdown, /Heritage 12 \+2/);
     await settle();
@@ -827,7 +827,7 @@ try {
 
 /** Id of the Heritage limit line of a roll result (helper of the « player may drop her own bonus » check). */
 function on11(r: Roll) {
-  return r.mods.find((m) => m.name === 'Zoé : Heritage 12')!.id;
+  return r.mods.find((m) => m.name === 'Zoé: Heritage 12')!.id;
 }
 
 console.log(failures ? `\n${failures} failed` : '\nAll green.');

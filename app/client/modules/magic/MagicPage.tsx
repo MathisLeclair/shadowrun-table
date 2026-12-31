@@ -151,7 +151,7 @@ function SpiritsPanel({ game, actor, own, onSummon, onBanish }: { game: GameView
     const ws = (sp.weapons || []).filter((w) => w.natural);
     const w = ws.find((x) => x.natural?.power === 'elementalAttack') || ws[0];
     if (!w) return openSheet(sp.id);
-    setRolling({ spiritId: sp.id, preset: { skillId: w.skill, weaponId: w.id, label: `Attack — ${w.nameFr || w.name}`, _k: Date.now() } }); // i18n-ignore: stored label, shown with rollLabel()
+    setRolling({ spiritId: sp.id, preset: { skillId: w.skill, weaponId: w.id, label: `Attack — ${w.name}`, _k: Date.now() } }); // i18n-ignore: stored label, shown with rollLabel()
   };
   const rollingSpirit = rolling ? list.find((x) => x.id === rolling.spiritId) || null : null;
   const bind = async (sp: SpiritActor) => {

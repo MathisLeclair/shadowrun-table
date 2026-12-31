@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { completeItemNames } from './10-characters.ts';
 import { currentTable, currentTableId, currentDocsDir, TMP_DIR } from '../store.ts';
 import { readWorldSync, detectWorldPath, listWorlds, worldFingerprint, checkWorld, COLLECTIONS, dataRootOf, type FoundryWorld } from '../lib/foundry/world.ts';
 import { buildBundle, scanBundle, applyImport, type Bundle as FoundryBundle } from '../lib/foundry/importer.ts';
@@ -199,6 +200,8 @@ const mod: ServerModule<HttpApp> = {
           console.error('[foundry] import', err);
           ctx.fail('Import aborted: {error}', { error: errorParam(err) });
         }
+        // The converter writes the table's names (its hashes tell what changed in Foundry): English stored, from here on.
+        for (const p of res.summary.pcs) if (ctx.state.actors[p.id]) completeItemNames(ctx.state.actors[p.id]);
         const copied = bundle.assets.copySync({ kinds: ['img', 'scene', 'thumb', 'journal'], urls: res.urls.sync });
         const audio = startAudioCopy(ctx, bundle, res.urls.audio);
         const f = ensureSlice(ctx.state);

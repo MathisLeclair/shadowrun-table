@@ -159,7 +159,7 @@ export function StepQualities({ data, update, result, issues, rc }: StepProps) {
               return `${it.stats?.maxLevels ? t('{n} karma per level (max {max})', { n: Math.abs(it.stats?.karma || 0), max: it.stats.maxLevels }) : t('{n} karma', { n: Math.abs(it.stats?.karma || 0) })} · ${it.source} p.${it.page}${it.stats?.chargenOnly ? ` · ${t('creation only')}` : ''}${tagText ? ` · ${tagText}` : ''}`;
             }}
             selected={selected}
-            onAdd={(it) => update((d) => d.qualities.push({ id: rowId('q'), catalogId: it.id, name: it.nameFr || it.name, level: 1, choice: '', notes: '' }))}
+            onAdd={(it) => update((d) => d.qualities.push({ id: rowId('q'), catalogId: it.id, name: it.name, level: 1, choice: '', notes: '' }))}
           />
         )}
       </Panel>

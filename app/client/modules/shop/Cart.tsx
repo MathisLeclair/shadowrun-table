@@ -205,7 +205,7 @@ export default function Cart({ game, actor, catalog, lines, onClose }: CartProps
               )}
             </div>
           ))}
-          {actor && <CartDeals game={game} actorId={actor.id} priced={priced} applied={new Map(deals.applied.map((a) => [a.id, a.amount]))} />}
+          {actor && <CartDeals catalog={catalog} game={game} actorId={actor.id} priced={priced} applied={new Map(deals.applied.map((a) => [a.id, a.amount]))} />}
         </div>
         {lines.length > 0 && (
           <footer className="shop-drawer-foot">

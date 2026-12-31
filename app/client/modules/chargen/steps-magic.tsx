@@ -27,7 +27,7 @@ function TraditionSelect({ value, onChange }: { value: string; onChange: (v: str
 const spellCats = () => (Object.entries(SPELL_CATEGORIES) as Array<[string, string]>).map(([value, label]) => ({ value, label: getLang() === 'fr' ? label : value }));
 /** Spell category of a catalog item (or a spellInfo() row) in the UI language. */
 const spellCat = (item: LooseCatalogItem | null | undefined, fallback?: string): string =>
-  getLang() === 'fr' ? (fallback ?? (item?.categoryFr || item?.category || '')) : item?.category || fallback || '';
+  getLang() === 'fr' ? item?.categoryFr || SPELL_CATEGORIES[item?.category || fallback || ''] || fallback || '' : item?.category || fallback || '';
 const TYPE_TEXT: Record<MagicType, string> = {
   none: tk('No magic or resonance: all the potential goes into body, skills and gear (cyberware costs nothing extra).'),
   magician: tk('Casts spells, summons spirits, perceives the astral plane. The tradition sets Drain and spirits.'),
@@ -217,7 +217,7 @@ function Spells({ data, update, result, rc }: SubProps) {
         category={(it) => it.category}
         selected={selected}
         disabled={() => (data.spells.length >= max ? t('Maximum {max} spells', { max }) : null)}
-        onAdd={(it) => update((d) => d.spells.push({ id: rowId('s'), catalogId: it.id, name: it.nameFr || it.name }))}
+        onAdd={(it) => update((d) => d.spells.push({ id: rowId('s'), catalogId: it.id, name: it.name }))}
       />
     </Panel>
   );
@@ -308,7 +308,7 @@ function Powers({ data, update, result, rc }: SubProps) {
           return `${i.levels ? t('{pp} PP per level', { pp: i.pp }) : t('{pp} PP', { pp: i.pp })}${i.maxLevel ? ` ${t('(max {n})', { n: i.maxLevel })}` : ''}`;
         }}
         selected={selected}
-        onAdd={(it) => update((d) => d.powers.push({ id: rowId('p'), catalogId: it.id, name: it.nameFr || it.name, level: 1, choice: '' }))}
+        onAdd={(it) => update((d) => d.powers.push({ id: rowId('p'), catalogId: it.id, name: it.name, level: 1, choice: '' }))}
       />
     </Panel>
   );

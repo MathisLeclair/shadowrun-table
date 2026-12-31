@@ -270,7 +270,7 @@ export function castSpell(ctx: ActionContext, p: CastPayload) {
     if (v) bonus.push({ label: `Essence ${targets[0].name}`.slice(0, 40), value: v });
   }
   const roll = performRoll(ctx, {
-    actorId: a.id, skillId: 'spellcasting', label: spellRollLabel(spell.nameFr || spell.name), limit: force, explode: !!p.explode,
+    actorId: a.id, skillId: 'spellcasting', label: spellRollLabel(spell.name), limit: force, explode: !!p.explode,
     modifier: p.modifier, conditions, ignore: p.ignore, ...(secret ? { secret: true } : {}),
   }, { rng: loadedRng('caster'), bonus: [...bonus, ...(shape ? [{ label: 'spell shaping', value: -Math.abs(shape) }] : [])], logExtra: { labelI18n: { key: tk('Spell — {spell} (Force {force})'), params: { spell: biName(spell), force } } } });
   if (aid?.spirit) {
@@ -424,7 +424,7 @@ function summon(ctx: ActionContext, p: SummonPayload) {
   const opts = wanted.filter((n) => def.optionalPowers.some((o) => o.name === n)).slice(0, optionalPowerCount(force));
   const secret = hiddenCaster(a);
   const roll = performRoll(ctx, {
-    actorId: a.id, skillId: 'summoning', label: `Invocation — ${def.nameFr || def.name}`, limit: force, explode: !!p.explode, modifier: p.modifier, // i18n-ignore: stored label
+    actorId: a.id, skillId: 'summoning', label: `Summoning — ${def.name}`, limit: force, explode: !!p.explode, modifier: p.modifier, // i18n-ignore: stored label
     ...(secret ? { secret: true } : {}),
   }, { logExtra: { labelI18n: { key: tk('Summoning — {spirit} (Force {force})'), params: { spirit: { fr: def.nameFr || def.name, en: def.name }, force } } } });
   // The spirit resists with its Force (GM-only roll).
@@ -596,14 +596,14 @@ function sealRitual(ctx: ActionContext, p: RitualPayload) {
   const assists = participants.map((a) => {
     const other = trad(a) !== trad(leader);
     const r = performRoll(ctx, {
-      actorId: a.id, skillId: 'ritual_spellcasting', label: `Rituel — ${ritual.nameFr || ritual.name}`, limit: force, ...(other ? { modifier: -2 } : {}), // i18n-ignore: stored label
+      actorId: a.id, skillId: 'ritual_spellcasting', label: `Ritual — ${ritual.name}`, limit: force, ...(other ? { modifier: -2 } : {}), // i18n-ignore: stored label
     }, { logExtra: { labelI18n: { key: tk('Ritual teamwork — {ritual}'), params: { ritual: biName(ritual) } } } });
     return { id: a.id, hits: r.hits, glitch: r.glitch, critGlitch: r.critGlitch };
   });
   const skill = (leader.skills || []).find((s) => s.id === 'ritual_spellcasting')?.rating || 0;
   const tw = teamwork(assists, skill);
   const roll = performRoll(ctx, {
-    actorId: leader.id, skillId: 'ritual_spellcasting', label: `Rituel — ${ritual.nameFr || ritual.name}`, limit: force + tw.limit, // i18n-ignore: stored label
+    actorId: leader.id, skillId: 'ritual_spellcasting', label: `Ritual — ${ritual.name}`, limit: force + tw.limit, // i18n-ignore: stored label
   }, { bonus: tw.dice ? [{ label: 'teamwork', value: tw.dice }] : [], logExtra: { labelI18n: { key: tk('Ritual — {ritual} (Force {force})'), params: { ritual: biName(ritual), force } } } });
   const opp = rollDice(force * 2);
   ctx.log({ kind: 'roll', userId: ctx.user.id, author: biName(ritual).fr, text: `${force * 2}`, gmOnly: true, roll: { ...opp, label: `${force * 2}`, labelI18n: { key: tk('The ritual resists ({n} dice)'), params: { n: force * 2 } }, actorId: null } });

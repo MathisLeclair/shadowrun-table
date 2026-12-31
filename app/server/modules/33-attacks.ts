@@ -850,7 +850,7 @@ export function addPassengerSoaks(ctx: ActionContext, o: { owner: Actor; vehicle
       passenger: { ownerId: o.owner.id, vehicleId: o.vehicle.id, name: o.vehicle.name, armor, moving }, status: 'soak', ...(hidden ? { gmOnly: true } : {}),
     }, MAX_ATTACKS));
   }
-  if (out.length) logAttack(ctx, tk('Everyone aboard {vehicle} takes it too ({n}).'), { vehicle: o.vehicle.name, n: out.length }, o.gmOnly);
+  if (out.length) logAttack(ctx, tk('Everyone aboard {vehicle} takes it too ({n}).'), { vehicle: biName(o.vehicle), n: out.length }, o.gmOnly);
   return out;
 }
 
@@ -878,8 +878,8 @@ export function damageVehicle(ctx: ActionContext, owner: Actor, v: Vehicle, boxe
   ctx.log({
     kind: 'combat', userId: ctx.user.id, author: v.name, ...(hidden ? { gmOnly: true } : {}),
     i18n: now && !was
-      ? { key: tk('{vehicle} takes {n} box(es) of damage — destroyed!'), params: { vehicle: v.name, n } }
-      : { key: tk('{vehicle} takes {n} box(es) of damage ({d}/{max}).'), params: { vehicle: v.name, n, d: v.damage, max } },
+      ? { key: tk('{vehicle} takes {n} box(es) of damage — destroyed!'), params: { vehicle: biName(v), n } }
+      : { key: tk('{vehicle} takes {n} box(es) of damage ({d}/{max}).'), params: { vehicle: biName(v), n, d: v.damage, max } },
   });
   if (now !== was) {
     for (const m of Object.values<GameMap>(ctx.state.maps || {})) {
@@ -895,7 +895,7 @@ export function damageVehicle(ctx: ActionContext, owner: Actor, v: Vehicle, boxe
   if (!rigger) return;
   addFeedback(ctx, rigger, Math.ceil(n / 2), { fr: `Biofeedback (${v.name})`, en: `Biofeedback (${v.name})` }, hidden);
   if (now && !was) addFeedback(ctx, rigger, 6, { fr: `Choc de déconnexion (${v.name})`, en: `Dumpshock (${v.name})` }, hidden);
-  logAttack(ctx, tk('{rigger} is jumped into {vehicle}: biofeedback to resist.'), { rigger: rigger.name, vehicle: v.name }, hidden);
+  logAttack(ctx, tk('{rigger} is jumped into {vehicle}: biofeedback to resist.'), { rigger: rigger.name, vehicle: biName(v) }, hidden);
 }
 
 /**
@@ -907,11 +907,11 @@ function applyCalledShot(ctx: ActionContext, owner: Actor, v: Vehicle, atk: Atta
   if (!shot) return;
   v.breakdowns = withBreakdown(v.breakdowns, shot);
   const hidden = atk.gmOnly || (owner.type === 'npc' && !!owner.hidden);
-  logAttack(ctx, tk('{vehicle}: {part} hit — {effect}'), { vehicle: v.name, part: { t: shot.label }, effect: { t: shot.note } }, hidden);
+  logAttack(ctx, tk('{vehicle}: {part} hit — {effect}'), { vehicle: biName(v), part: { t: shot.label }, effect: { t: shot.note } }, hidden);
   if (shot.effect === 'antenna' && controlOf(v) === 'remote') {
     v.control = vehicleStats(v).pilot > 0 ? 'auto' : 'manual';
     if (v.control === 'manual') delete v.control;
-    logAttack(ctx, tk('{vehicle} loses its remote control link.'), { vehicle: v.name }, hidden);
+    logAttack(ctx, tk('{vehicle} loses its remote control link.'), { vehicle: biName(v) }, hidden);
   }
 }
 
@@ -1067,11 +1067,11 @@ function doFeedbackSoak(ctx: ActionContext, atk: Attack, target: Actor, { modifi
 function gunneryOptions(ctx: ActionContext, owner: Actor, weapon: Loose, passive: boolean): { payload: Partial<RollPayload>; internal: RollInternal; vehicle: Vehicle } {
   const vehicle = vehicleOf(owner, weapon.vehicleId);
   if (!vehicle) ctx.fail('Vehicle not found');
-  if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: vehicle.name });
+  if (vehicleDestroyed(vehicle)) ctx.fail('{vehicle} is destroyed', { vehicle: biName(vehicle) });
   const driver = driverOf(ctx.state, owner, vehicle);
   const c = driver ? controllerInfo(ctx.state, driver) : NO_CONTROLLER;
   const plan = gunneryPlan(effectiveVehicle(ctx.state, owner, vehicle), weapon as { name: string }, c, driver, { passive });
-  if (plan.impossible) ctx.fail('{vehicle} has no Targeting autosoft for {weapon}', { vehicle: vehicle.name, weapon: weapon.name });
+  if (plan.impossible) ctx.fail('{vehicle} has no Targeting autosoft for {weapon}', { vehicle: biName(vehicle), weapon: biName(weapon) });
   const internal: RollInternal = {
     bonus: bonusOf(plan.bonus),
     // A mounted weapon: the vehicle's Body instead of 1 + STR/3 for recoil (SR5 p. 176).
@@ -1089,7 +1089,7 @@ function gunneryOptions(ctx: ActionContext, owner: Actor, weapon: Loose, passive
   } else {
     payload.attr = plan.roller.attr;
     // Someone else remote-controls / rigs the vehicle: its weapons are theirs to fire (the owner may still man a mount aboard).
-    if (driver && driver.id !== owner.id && controlOf(vehicle) !== 'manual') ctx.fail('{driver} controls {vehicle}: only they can fire its weapons', { driver: driver.name, vehicle: vehicle.name });
+    if (driver && driver.id !== owner.id && controlOf(vehicle) !== 'manual') ctx.fail('{driver} controls {vehicle}: only they can fire its weapons', { driver: driver.name, vehicle: biName(vehicle) });
   }
   return { payload, internal, vehicle };
 }

@@ -414,7 +414,7 @@ function mergeInto(a: FieldRec, fresh: FieldRec, snap: PcSnapshot, { legacy = fa
   if (snap.items && !snap.items.lifestyles) {
     snap.items.lifestyles = {};
     for (const fl of fresh.lifestyles || []) {
-      const mine = (a.lifestyles || []).find((x: FieldRec) => !String(x.id).startsWith('fvtt_') && String(x.name || '').startsWith(fl.name));
+      const mine = (a.lifestyles || []).find((x: FieldRec) => !String(x.id).startsWith('fvtt_') && [x.name, x.nameFr].some((n) => String(n || '').startsWith(fl.name)));
       if (mine) {
         mine.id = fl.id;
         snap.items.lifestyles[fl.id] = stableHash(fl);

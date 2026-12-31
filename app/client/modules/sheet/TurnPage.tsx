@@ -69,7 +69,7 @@ function Turn({ game, actor }: { game: GameView; actor: Actor }) {
   const all = actor.weapons || [];
   const armed = all.filter((w) => isReady(w) && !isUnarmed(w));
   const weapons = armed.length ? armed : all.filter(isUnarmed);
-  const attack = (w: Weapon) => setPreset({ skillId: w.skill || 'exotic_weapon', weaponId: w.id, label: `Attack — ${w.nameFr || w.name}`, _k: Date.now() }); // i18n-ignore: stored label, shown with rollLabel()
+  const attack = (w: Weapon) => setPreset({ skillId: w.skill || 'exotic_weapon', weaponId: w.id, label: `Attack — ${w.name}`, _k: Date.now() }); // i18n-ignore: stored label, shown with rollLabel()
 
   const pins = actor.pinnedRolls || [];
   const tapPin = async (p: PinnedRoll) => {

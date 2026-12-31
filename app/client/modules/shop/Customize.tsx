@@ -11,6 +11,7 @@ import { mountLabel } from '../sheet/sublists.tsx';
 import WeaponSlots from './WeaponSlots.tsx';
 import ItemDetail from './ItemDetail.tsx';
 import { ItemRef } from '../books/BookRef.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, GameView, ShopStore } from '../../../shared/types.ts';
 import type { ShopCatalog } from './types.ts';
 
@@ -90,14 +91,14 @@ export default function Customize({ game, actor, catalog }: CustomizeProps) {
       <div className="shop-custom-weapons">
         {weapons.map((w) => (
           <button key={w.id} className={'shop-sec' + (w.id === weaponId ? ' active' : '')} onClick={() => setWeapon(w.id)}>
-            <span className="grow">{w.name}</span>
+            <span className="grow">{itemLabel(w)}</span>
             {(w.accessories || []).length ? <span className="shop-sec-count">{(w.accessories || []).length}</span> : null}
           </button>
         ))}
       </div>
       <div className="shop-main">
         {weapon && (
-          <Panel title={weapon.name} actions={<ItemRef item={weapon} />} pad={false}>
+          <Panel title={itemLabel(weapon)} actions={<ItemRef item={weapon} />} pad={false}>
             <WeaponSlots actor={actor} weapon={weapon} catalog={catalog} canEdit selected={mount} reserved={reserved} onPick={(m) => (setMount(m), setSelected(null))} />
           </Panel>
         )}

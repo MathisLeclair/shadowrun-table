@@ -72,7 +72,7 @@ function enrichFromCatalog(req: AdvancementRequest): boolean {
       if (!item) return false;
       const qi = qualityInfo(item);
       req.name = keepExtra(req.name, catalogName(item));
-      req.altName = String(item.name || '').slice(0, 80);
+      req.altName = String(item.nameFr || '').slice(0, 80);
       req.karma = qi.karma;
       req.positive = qi.positive;
       return true;
@@ -81,7 +81,7 @@ function enrichFromCatalog(req: AdvancementRequest): boolean {
       const item = findCatalog('spells', req.catalogId);
       if (!item) return false;
       req.name = keepExtra(req.name, catalogName(item));
-      req.altName = String(item.name || '').slice(0, 80);
+      req.altName = String(item.nameFr || '').slice(0, 80);
       req.data = spellInfo(item);
       return true;
     }
@@ -90,7 +90,7 @@ function enrichFromCatalog(req: AdvancementRequest): boolean {
       if (!item) return false;
       const pi = powerInfo(item);
       req.name = keepExtra(req.name, catalogName(item));
-      req.altName = String(item.name || '').slice(0, 80);
+      req.altName = String(item.nameFr || '').slice(0, 80);
       req.pp = pi.pp;
       req.levels = pi.levels;
       req.maxLevel = pi.maxLevel;
@@ -99,7 +99,10 @@ function enrichFromCatalog(req: AdvancementRequest): boolean {
     }
     case 'complexForm': {
       const item = findCatalog('complexforms', req.catalogId);
-      if (item) req.name = catalogName(item);
+      if (item) {
+        req.name = catalogName(item);
+        req.altName = String(item.nameFr || '').slice(0, 80);
+      }
       return true; // fixed cost, nothing to cheat on
     }
     case 'martialArt':
@@ -118,8 +121,8 @@ function enrichMartialArt(req: AdvancementRequest): boolean {
   const all = style.stats?.techniques || [];
   const techs = req.techniques.map((t) => all.find((x) => x.id === t.id));
   if (techs.some((t) => !t)) return false;
-  req.name = style.nameFr || style.name;
-  req.altName = String(style.name || '').slice(0, 80);
+  req.name = style.name;
+  req.altName = String(style.nameFr || '').slice(0, 80);
   req.karma = Math.max(0, Math.round(Number(style.stats?.karma) || MARTIAL_RULES.styleKarma));
   req.techniques = techs.map((t) => ({ id: t!.id, name: t!.name, ...(t!.nameFr ? { nameFr: t!.nameFr } : {}) }));
   return true;

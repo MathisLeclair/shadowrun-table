@@ -10,6 +10,7 @@ import { t, tk } from '../../lib/i18n.ts';
 import { fold } from './rules.ts';
 import { nuyen, ownedValue, timeAgo, useShopActors } from './common.tsx';
 import { AccountSelect, useAccount } from '../sheet/bank.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, GameView, LootLine, LootList, LootPool } from '../../../shared/types.ts';
 import type { OwnedItem, ShopCatalog } from './types.ts';
 
@@ -17,7 +18,7 @@ const LIST_LABEL: Record<LootList, string> = { weapons: tk('Weapon'), armor: tk(
 const LOOT_FILES = new Set(['weapons', 'armor', 'gear', 'vehicles', 'programs']);
 
 const stackable = (l: LootLine) => l.kind === 'nuyen' || l.list === 'gear' || (l.list === 'weapons' && l.item && 'qty' in l.item && l.item.qty !== undefined);
-const lineName = (l: LootLine) => (l.kind === 'nuyen' ? t('Nuyen') : l.item?.name || '?');
+const lineName = (l: LootLine) => (l.kind === 'nuyen' ? t('Nuyen') : itemLabel(l.item) || '?');
 
 /** Listed value of a line (for the GM's eye: what it is worth before fencing). */
 function lineValue(l: LootLine, catalog: ShopCatalog | null): number | null {

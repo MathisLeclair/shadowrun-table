@@ -2,6 +2,8 @@
 // Checks that server messages of 10-characters.ts and 20-maps.ts carry translatable keys (log entries + error replies),
 // that the stored / sent text is the English source, that the French dictionaries render them, and that the area
 // dictionaries are sane.
+import { biName, storeEnglish } from '../shared/names.ts';
+import type { ItemBase } from '../shared/types.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { startServer, login, client, settle } from './test-client.ts';
@@ -209,15 +211,15 @@ try {
   await test('items stored in French get their English name and category (fillItemNames)', async () => {
     const A = (id: string) => gm.state.actors[id] as unknown as Record<string, Array<Record<string, unknown>>>;
     for (const id of ['pc_anthony', 'pc_bricks', 'pc_jane', 'pc_christopher']) {
-      const u = A(id).weapons.find((w) => w.name === 'Mains nues');
+      const u = A(id).weapons.find((w) => w.nameFr === 'Mains nues');
       assert.ok(u, id + ' has Mains nues');
-      assert.deepEqual([u!.nameEn, u!.nameFr, u!.categoryEn, u!.categoryFr], ['Unarmed', 'Mains nues', 'Melee', 'Corps à corps'], id);
+      assert.deepEqual([u!.name, u!.nameEn, u!.nameFr, u!.category, u!.categoryFr], ['Unarmed', 'Unarmed', 'Mains nues', 'Melee', 'Corps à corps'], id);
     }
     const fich = A('pc_bricks').weapons.find((w) => w.name === 'Fichetti Security 600')!;
     assert.equal(fich.categoryEn, 'Light Pistols', 'catalog category in English');
-    const iv = A('pc_christopher').augmentations.find((x) => x.name === 'Interface visuelle')!;
+    const iv = A('pc_christopher').augmentations.find((x) => x.nameFr === 'Interface visuelle')!;
     assert.ok(iv.nameEn && !/[éè]/.test(String(iv.nameEn)), `augmentation named in English (${iv.nameEn})`);
-    const clip = A('pc_christopher').gear.find((g) => g.name === 'Chargeur supplémentaire (Colt Government 2066)')!;
+    const clip = A('pc_christopher').gear.find((g) => g.nameFr === 'Chargeur supplémentaire (Colt Government 2066)')!;
     assert.deepEqual([clip.nameEn, clip.nameFr], ['Spare Clip (Colt Government 2066)', 'Chargeur supplémentaire (Colt Government 2066)'], 'catalog name + the stored suffix');
   });
 
@@ -226,8 +228,31 @@ try {
     const mods = collectModifiers(jane as never, () => null);
     const sub = mods.find((m) => m.source.subId && m.source.nameFr === 'Protection chimique');
     if (sub) assert.equal(sub.source.nameEn, 'Chemical Protection');
-    const power = mods.find((m) => m.source.list === 'powers' && m.source.name === 'Réflexes améliorés');
-    if (power) assert.ok(!power.source.nameEn || !/é/.test(power.source.nameEn), 'power named in English when known');
+    const power = mods.find((m) => m.source.list === 'powers' && m.source.nameFr === 'Réflexes améliorés');
+    if (power) assert.equal(power.source.name, 'Improved Reflexes', 'power stored in English');
+  });
+
+  await test('English is the stored text: French names and categories converted once, typed ones kept', async () => {
+    const it = (x: Record<string, string>) => (storeEnglish(x), x);
+    const pistol = it({ name: 'Pistolet', nameEn: 'Pistol', nameFr: 'Pistolet', category: 'Pistolets lourds', categoryEn: 'Heavy Pistols', categoryFr: 'Pistolets lourds' });
+    assert.deepEqual([pistol.name, pistol.category, pistol.nameFr, pistol.categoryFr], ['Pistol', 'Heavy Pistols', 'Pistolet', 'Pistolets lourds']);
+    assert.deepEqual(it({ ...pistol }), pistol, 'idempotent');
+    assert.equal(it({ name: 'La Vengeance', nameEn: 'Pistol', nameFr: 'Pistolet' }).name, 'La Vengeance', 'a typed name stays');
+    assert.deepEqual(biName(pistol), { fr: 'Pistolet', en: 'Pistol' });
+    // Every item of the seed's runners: no French name or category left where the English one is known.
+    for (const a of Object.values(gm.state.actors)) {
+      for (const list of ['weapons', 'armor', 'augmentations', 'gear', 'vehicles', 'qualities', 'spells', 'powers', 'lifestyles'] as const) {
+        for (const x of (a[list] || []) as ItemBase[]) {
+          if (x.nameEn && x.nameFr !== x.nameEn) assert.notEqual(x.name, x.nameFr, `${a.id} ${list}: ${x.name}`);
+          if (x.categoryEn && x.categoryFr !== x.categoryEn) assert.notEqual((x as { category?: string }).category, x.categoryFr, `${a.id} ${list}: ${x.categoryFr}`);
+        }
+      }
+    }
+    // Typing the French category on the sheet stores the English one.
+    const g = gm.state.actors.pc_jane.gear.find((x) => x.categoryEn === 'Ammunition')!;
+    await gm.send('actor/updateItem', { actorId: 'pc_jane', list: 'gear', itemId: g.id, patch: { category: 'Munitions' } });
+    await settle();
+    assert.equal(gm.state.actors.pc_jane.gear.find((x) => x.id === g.id)!.category, 'Ammunition');
   });
 
   await test('localizeNote: the importers’ fragments in the UI language, free text untouched', async () => {

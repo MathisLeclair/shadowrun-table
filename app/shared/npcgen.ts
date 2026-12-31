@@ -8,6 +8,7 @@ import { METATYPES, SKILL_BY_ID, attr } from './sr5.ts';
 import { METATYPE_MIN, fill } from './chargen.ts';
 import { bonusFromEffects } from './modifiers.ts';
 import { addFactoryMounts } from './mounts.ts';
+import { storedCategory, storedNames } from './names.ts';
 import type { ChargenRules } from './chargen.ts';
 import type {
   ActorVision, AdeptPower, Armor, AttrKey, Attributes, Augmentation, CatalogBonus, CatalogFile, CatalogItem, CatalogWeaponProfile, Disposition, Formula,
@@ -469,8 +470,9 @@ function catalogWeapon(item: CatalogItem, id: string, extra: Partial<Weapon> = {
   const w = st.weapon && !st.type ? st.weapon : st;
   return {
     id,
-    name: item.nameFr || item.name,
-    category: item.categoryFr || item.category || '',
+    category: '',
+    ...storedNames(item),
+    ...storedCategory(item),
     kind: w.type === 'melee' ? 'melee' : 'ranged',
     skill: w.skill || (w.type === 'melee' ? 'clubs' : 'pistols'),
     accuracy: w.accuracy === 'Physical' ? '' : w.accuracy ?? '', // '' = physical limit (stat block)
@@ -662,7 +664,7 @@ function buildMetahuman(
     const item = find('armor', aname);
     if (!item) continue;
     const st = (item.stats || {}) as { armor?: Formula; stack?: boolean };
-    const row: Armor = { id: id('a'), name: item.nameFr || item.name, rating: evalAt(rules, st.armor ?? 0, 1), equipped: true, catalogId: item.id };
+    const row: Armor = { id: id('a'), ...storedNames(item), rating: evalAt(rules, st.armor ?? 0, 1), equipped: true, catalogId: item.id };
     if (st.stack) row.stack = true;
     tpl.armor.push(row);
   }
@@ -675,7 +677,7 @@ function buildMetahuman(
     const q: { rating: number | null; grade: WareGrade | null; essence?: number } = rules.quote ? rules.quote(item, { rating, grade: g }) : { rating, grade: g, essence: Number(item.essence) || 0 };
     // 'ware stats; `bonus.armor` = Dermal Plating's armor (data/catalog/cyberware.json).
     const st = (item.stats || {}) as { kind?: WareKind; bonus?: CatalogBonus & { armor?: Formula }; weapon?: CatalogWeaponProfile };
-    const aug: Augmentation = { id: id('x'), name: item.nameFr || item.name, kind: st.kind || (file === 'bioware' ? 'bioware' : 'cyberware'), grade: q.grade || g, essence: q.essence || 0, catalogId: item.id };
+    const aug: Augmentation = { id: id('x'), ...storedNames(item), kind: st.kind || (file === 'bioware' ? 'bioware' : 'cyberware'), grade: q.grade || g, essence: q.essence || 0, catalogId: item.id };
     if (q.rating) aug.rating = q.rating;
     ess.total += aug.essence;
     // Catalog effects (initiative score of Move-by-Wire…) else stats.bonus; recorded on aug.bonus (shared/modifiers.js « baked »).
@@ -708,7 +710,7 @@ function buildMetahuman(
       if (bonus.armor) aug.notes = tr(tk('Armor +{n}'), { n: String(bonus.armor) });
     }
     if (st.weapon) tpl.weapons.push(catalogWeapon({ ...item, stats: { weapon: st.weapon } }, id('w'), { augId: aug.id }));
-    if (/Dermal Plating/.test(item.name) && q.rating) tpl.armor.push({ id: id('a'), name: `${item.nameFr || item.name} ${q.rating}`, rating: q.rating, equipped: true, stack: true, natural: true, notes: tr(tk('Implant')) });
+    if (/Dermal Plating/.test(item.name) && q.rating) tpl.armor.push({ id: id('a'), ...storedNames(item, ` ${q.rating}`), rating: q.rating, equipped: true, stack: true, natural: true, notes: tr(tk('Implant')) });
     if (/Smartlink/.test(item.name)) aug.notes = tr(tk('Accuracy +2 with a smart weapon'));
     tpl.augmentations.push(aug);
   }
@@ -732,7 +734,7 @@ function buildMetahuman(
       if (!tpl.skills.some((s) => s.id === w.skill)) addSkill(tpl, w.skill, Math.max(1, top - 2));
       continue;
     }
-    const row: Gear = { id: id('g'), name: item.nameFr || item.name, category: item.categoryFr || item.category || '', qty: qty || 1, catalogId: item.id };
+    const row: Gear = { id: id('g'), ...storedNames(item), category: '', ...storedCategory(item), qty: qty || 1, catalogId: item.id };
     if (rating) row.rating = rating;
     tpl.gear.push(row);
   }
@@ -744,7 +746,7 @@ function buildMetahuman(
       const item = find('spells', sname);
       if (!item) continue;
       const st = (item.stats || {}) as Partial<SpellStats>;
-      tpl.spells.push({ id: id('s'), name: item.nameFr || item.name, category: item.categoryFr || item.category || '', type: st.type || '', range: st.range || '', duration: st.duration || '', drain: st.dv || '', catalogId: item.id });
+      tpl.spells.push({ id: id('s'), ...storedNames(item), category: '', ...storedCategory(item), type: st.type || '', range: st.range || '', duration: st.duration || '', drain: st.dv || '', catalogId: item.id });
     }
     tpl.qualities.push({ id: id('q'), name: tr(tk('Magician')), karma: 0, positive: true, notes: tr(a.toxic ? tk('Toxic tradition') : a.id === 'shaman' ? tk('Shamanic tradition') : tk('Hermetic tradition')) });
     if (a.toxic) tpl.qualities.push({ id: id('q'), name: tr(tk('Toxic mentor')), karma: 0, positive: false, notes: tr(tk('Fanaticism: never surrenders')) });
@@ -759,21 +761,21 @@ function buildMetahuman(
     const arr = Array.isArray(st.attributeArray) ? [...st.attributeArray] : [4, 3, 2, 1];
     // English program names (shared/matrix.ts PROGRAMS): matched in both languages, shown translated by programLabel().
     const progs = ['Browse', 'Configurator', 'Edit', 'Signal Scrub', 'Toolbox', 'Armor', 'Biofeedback Filter', 'Exploit', 'Stealth', 'Hammer', 'Lockdown', 'Fork', 'Decryption', 'Biofeedback'].slice(0, 2 + t * 2);
-    tpl.matrix = { device: item ? item.nameFr || item.name : deck, rating: Number(st.deviceRating) || 1, attack: arr[0], sleaze: arr[1], dataProcessing: arr[2], firewall: arr[3], programs: progs };
-    if (item) tpl.gear.push({ id: id('g'), name: item.nameFr || item.name, category: item.categoryFr || item.category || '', qty: 1, catalogId: item.id });
+    tpl.matrix = { device: item ? item.name : deck, rating: Number(st.deviceRating) || 1, attack: arr[0], sleaze: arr[1], dataProcessing: arr[2], firewall: arr[3], programs: progs };
+    if (item) tpl.gear.push({ id: id('g'), ...storedNames(item), category: '', ...storedCategory(item), qty: 1, catalogId: item.id });
     tpl.npc.initMode = t >= 4 ? 'hot' : 'cold';
   } else if (a.matrix === 'rcc') {
     const rcc = ['Scratch-Built Junk', 'Scratch-Built Junk', 'Radio Shack Remote Controller', 'Essy Motors DroneMaster', 'Maersk Spider', 'Vulcan Liegelord', 'Proteus Poseidon'][t];
     const item = find('gear', rcc);
     const st = (item?.stats || {}) as { deviceRating?: Formula; dataProcessing?: number; firewall?: number };
-    tpl.matrix = { device: item ? item.nameFr || item.name : rcc, rating: Number(st.deviceRating) || 1, attack: 0, sleaze: 0, dataProcessing: Number(st.dataProcessing) || 1, firewall: Number(st.firewall) || 1, programs: [tk('Targeting autosoft (weapon)'), tk('Maneuvering autosoft'), tk('Evasion autosoft')].slice(0, 1 + Math.floor(t / 2)).map((p) => tr(p)) };
-    if (item) tpl.gear.push({ id: id('g'), name: item.nameFr || item.name, category: item.categoryFr || item.category || '', qty: 1, catalogId: item.id });
+    tpl.matrix = { device: item ? item.name : rcc, rating: Number(st.deviceRating) || 1, attack: 0, sleaze: 0, dataProcessing: Number(st.dataProcessing) || 1, firewall: Number(st.firewall) || 1, programs: [tk('Targeting autosoft (weapon)'), tk('Maneuvering autosoft'), tk('Evasion autosoft')].slice(0, 1 + Math.floor(t / 2)).map((p) => tr(p)) };
+    if (item) tpl.gear.push({ id: id('g'), ...storedNames(item), category: '', ...storedCategory(item), qty: 1, catalogId: item.id });
   }
   for (const vname of kit.vehicles || []) {
     const item = find('vehicles', vname);
     if (!item) continue;
     const st = (item.stats || {}) as Partial<VehicleStats>;
-    const v = { id: id('v'), name: item.nameFr || item.name, handling: st.handling ?? 0, speed: st.speed ?? 0, accel: st.accel ?? 0, body: st.body ?? 0, armor: st.armor ?? 0, pilot: st.pilot ?? 0, sensor: st.sensor ?? 0, notes: item.categoryFr || item.category || '', catalogId: item.id } as Vehicle;
+    const v = { id: id('v'), ...storedNames(item), ...storedCategory(item), handling: st.handling ?? 0, speed: st.speed ?? 0, accel: st.accel ?? 0, body: st.body ?? 0, armor: st.armor ?? 0, pilot: st.pilot ?? 0, sensor: st.sensor ?? 0, notes: item.category || '', catalogId: item.id } as Vehicle;
     tpl.vehicles.push(v);
     addFactoryMounts(tpl as { weapons?: Weapon[] }, v, item as never, id, (w) => find('weapons', w.name) as never);
   }

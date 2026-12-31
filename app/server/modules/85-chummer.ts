@@ -157,6 +157,7 @@ function prepareUpdate(actor: Actor, rawXml: string | undefined, fileName: strin
     if (!merged.portrait) merged.portrait = det.urls[det.mainIndex] || det.urls[0];
   }
   normalizeActor(merged, uid);
+  completeItemNames(merged); // new items: names in both languages, also in the diff
   fillActorRefs(merged); // 📖 items added in the app since the last sync, items without <source> in the file
   return { merged, diff: diffActors(actor, merged), warnings: parsed.warnings, warningsI18n: parsed.warningsI18n, info: parsed.info, linked: !!base, xml: det.xml, mugshots: det.urls };
 }

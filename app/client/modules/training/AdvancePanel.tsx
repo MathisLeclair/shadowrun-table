@@ -12,6 +12,7 @@ import {
 import { slug } from '/shared/util.ts';
 import { makeQuoter, Rule, CostCell, MAGIC_TYPES, errorOf, warningsOf, msgText } from './common.tsx';
 import ConfirmModal from './ConfirmModal.tsx';
+import { itemLabel } from '../sheet/common.tsx';
 import type { Actor, AttrKey, CatalogItem, GameView, ItemBase, PowerStats, QualityStats, SpellStats } from '../../../shared/types.ts';
 import type { TrainingDraft, TrainingQuote } from './types.ts';
 import { ItemRef, SkillRef } from '../books/BookRef.tsx';
@@ -26,7 +27,7 @@ const ATTR_ORDER = ['physical', 'mental', 'special'];
 const ATTR_KIND: Record<string, string> = { BOD: 'physical', AGI: 'physical', REA: 'physical', STR: 'physical', WIL: 'mental', LOG: 'mental', INT: 'mental', CHA: 'mental', EDG: 'special', MAG: 'special', RES: 'special' };
 const ATTR_KIND_LABEL: Record<string, string> = { physical: tk('attributes::Physical'), mental: tk('Mental'), special: tk('pl::Special') };
 /** Spell category in the UI language (the French name comes from spellInfo()). */
-const spellCategory = (item: CatalogItem<SpellStats> | null | undefined, info: { category?: string }) => (getLang() === 'en' ? String(item?.category || info.category || '') : info.category);
+const spellCategory = (item: CatalogItem<SpellStats> | null | undefined, info: { category?: string }) => (getLang() === 'fr' && item?.categoryFr) || String(item?.category || info.category || '');
 
 interface AdvancePanelProps {
   game: GameView;
@@ -409,12 +410,12 @@ function QualitiesTab({ actor, q, open }: TabProps) {
   const [manualName, setManualName] = useState('');
   const [manualKarma, setManualKarma] = useState(5);
   const owned = actor.qualities || [];
-  // `name` (French when known) is what gets stored on the sheet; `shown` is the label in the UI language.
+  // `name` (English) is what gets stored on the sheet; `shown` is the label in the UI language.
   const positives = (Array.isArray(catalog) ? catalog : [])
     .map((item) => ({ item, info: qualityInfo(item), name: catalogName(item), label: itemName(item) }))
-    .filter((x) => x.info.positive && x.info.karma > 0 && matches(search, x.name, x.item.name));
+    .filter((x) => x.info.positive && x.info.karma > 0 && matches(search, x.name, x.item.nameFr));
   const shown = positives.sort((a, b) => compare(a.label, b.label)).slice(0, 60);
-  const has = (x: (typeof positives)[number]) => owned.some((o) => o.catalogId === x.item.id || norm(o.name) === norm(x.name) || norm(o.name) === norm(x.item.name));
+  const has = (x: (typeof positives)[number]) => owned.some((o) => o.catalogId === x.item.id || norm(o.name) === norm(x.name) || norm(o.name) === norm(x.item.nameFr));
   const manualReq: TrainingDraft | null = manualName.trim() ? { kind: 'quality', name: manualName.trim(), karma: manualKarma } : null;
   const manualQt = manualReq ? q(manualReq) : null;
   const other = (item: CatalogItem) => (getLang() === 'en' ? item.nameFr : item.name);
@@ -431,7 +432,7 @@ function QualitiesTab({ actor, q, open }: TabProps) {
               <li key={o.id || o.name}>
                 <Badge color={negative ? 'red' : 'green'}>{negative ? '−' : '+'}</Badge>
                 <span className="grow">
-                  {o.name} <span className="faint small mono">{Math.abs(Number(o.karma) || 0) || ''}</span>
+                  {itemLabel(o)} <span className="faint small mono">{Math.abs(Number(o.karma) || 0) || ''}</span>
                 </span>
                 {negative && (
                   <span className="row gap-s">
@@ -566,7 +567,7 @@ function KnownList({ items }: { items: ItemBase[] }) {
       {items.map((s, i) => (
         <Fragment key={s.id || `${s.name}-${i}`}>
           {i ? ' · ' : ''}
-          {s.name} <ItemRef item={s} />
+          {itemLabel(s)} <ItemRef item={s} />
         </Fragment>
       ))}
     </div>
@@ -578,9 +579,9 @@ function SpellsSection({ actor, q, open }: SectionProps) {
   const [search, setSearch] = useState('');
   const [manual, setManual] = useState('');
   const known = actor.spells || [];
-  const list = (Array.isArray(catalog) ? catalog : []).filter((s) => matches(search, catalogName(s), s.name, s.category));
+  const list = (Array.isArray(catalog) ? catalog : []).filter((s) => matches(search, catalogName(s), s.nameFr, s.category, s.categoryFr));
   const shown = [...list].sort((a, b) => compare(itemName(a), itemName(b))).slice(0, 50);
-  const knows = (s: CatalogItem<SpellStats>) => known.some((k) => k.catalogId === s.id || norm(k.name) === norm(catalogName(s)) || norm(k.name) === norm(s.name));
+  const knows = (s: CatalogItem<SpellStats>) => known.some((k) => k.catalogId === s.id || norm(k.name) === norm(catalogName(s)) || norm(k.name) === norm(s.nameFr));
   const manualReq: TrainingDraft | null = manual.trim() ? { kind: 'spell', name: manual.trim() } : null;
   const manualQt = manualReq ? q(manualReq) : null;
   return (
@@ -643,8 +644,8 @@ function PowersSection({ actor, q, open, prof }: SectionProps & { prof: Profile 
   const pp = powerPoints(actor);
   const owned = actor.powers || [];
   const findItem = (p: { catalogId?: string; name: string }) =>
-    items.find((i) => (p.catalogId && i.id === p.catalogId) || norm(catalogName(i)) === norm(p.name) || norm(i.name) === norm(p.name));
-  const list = items.filter((i) => matches(search, catalogName(i), i.name));
+    items.find((i) => (p.catalogId && i.id === p.catalogId) || norm(catalogName(i)) === norm(p.name) || norm(i.nameFr) === norm(p.name));
+  const list = items.filter((i) => matches(search, catalogName(i), i.nameFr));
   const shown = [...list].sort((a, b) => compare(itemName(a), itemName(b))).slice(0, 50);
   const ppQt = prof.type === 'mystic' ? q({ kind: 'powerPoint' }) : null;
   return (
@@ -680,7 +681,7 @@ function PowersSection({ actor, q, open, prof }: SectionProps & { prof: Profile 
             return (
               <li key={p.id || p.name}>
                 <div className="grow">
-                  <strong>{p.name}</strong>
+                  <strong>{itemLabel(p)}</strong>
                   {p.level ? <span className="mono"> {t('lvl {n}', { n: p.level })}</span> : ''} <span className="faint small mono">{t('{pp} PP', { pp: p.pp })}</span>{' '}
                   <ItemRef item={p.source ? p : item} />
                 </div>
@@ -698,7 +699,7 @@ function PowersSection({ actor, q, open, prof }: SectionProps & { prof: Profile 
           <ul className="training-catalog">
             {shown.map((i) => {
               const info = powerInfo(i);
-              const has = owned.some((p) => p.catalogId === i.id || norm(p.name) === norm(catalogName(i)) || norm(p.name) === norm(i.name));
+              const has = owned.some((p) => p.catalogId === i.id || norm(p.name) === norm(catalogName(i)) || norm(p.name) === norm(i.nameFr));
               const req: TrainingDraft = { kind: 'power', catalogId: i.id, name: catalogName(i), pp: info.pp, levels: info.levels, maxLevel: info.maxLevel, to: 1 };
               const qt = has ? null : q(req);
               const cost = info.levels ? t('{pp} PP per level', { pp: info.pp }) : t('{pp} PP', { pp: info.pp });

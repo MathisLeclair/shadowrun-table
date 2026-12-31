@@ -64,11 +64,11 @@ export const markName = (m: { name?: string; nameI18n?: MsgLike } | null | undef
 /** IC holding a link-lock (older saves only stored the French name). */
 export const linkLockName = (ll: Partial<LinkLock> | null | undefined): string =>
   ll?.icType ? t('{ic} ({host})', { ic: { t: IC_TYPES[ll.icType]?.fr || 'IC' }, host: ll.hostName || '' }) : ll?.name || '';
-/** Program name: stored as typed (French UI), official English name of a known program in English. */
+/** Program name (matrix.programs, stored in either language) in the UI language; a name we do not know as typed. */
 export function programLabel(name: string): string {
-  if (getLang() === 'fr') return name;
   const def = PROGRAM_BY_ID[programId(name) || ''];
   if (!def) return name;
+  if (getLang() === 'fr') return def.id === 'agent' || String(name).trim().toLowerCase() !== def.en.toLowerCase() ? name : def.fr;
   const m = String(name).match(/\((\d+)\)\s*$|\s(\d+)\s*$/);
   return def.id === 'agent' && m ? `${def.en} (${m[1] || m[2]})` : def.en;
 }

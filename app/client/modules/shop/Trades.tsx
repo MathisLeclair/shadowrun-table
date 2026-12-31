@@ -22,7 +22,7 @@ const TAKE_LISTS: Array<{ id: 'weapons' | 'armor' | 'augmentations' | 'gear' | '
 ];
 
 /** « Commlink ×2, Knife » */
-const linesText = (lines: OrderLine[]) => lines.map((l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ');
+const linesText = (lines: OrderLine[]) => lines.map((l) => `${itemLabel(l)}${l.qty > 1 ? ` ×${l.qty}` : ''}`).join(', ');
 
 /** The runner pays (> 0), is paid (< 0) or a straight swap (0), as a short label. */
 export function tradeCost(n: number, name: string): string {
@@ -104,7 +104,7 @@ export function TradeComposer({ game, actor, catalog, lines, priced, onClose, on
             {priced.map((p, i) => (
               <li key={i}>
                 <span className="grow">
-                  {p.line.name}
+                  {itemLabel(p.line)}
                   {p.line.qty > 1 ? <span className="muted"> ×{p.line.qty}</span> : null}
                 </span>
                 <span className="mono small faint">{nuyen(p.total)}</span>

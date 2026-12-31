@@ -491,7 +491,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
             onAdd({
               ref: item.id,
               file: entry.file as GearLineInput['file'],
-              name: item.nameFr || item.name,
+              name: item.name,
               qty: ware || up || (hd && device) ? 1 : qty,
               rating: item.rating ? rating : null,
               grade: ware ? (grade as GearLineInput['grade']) : null,

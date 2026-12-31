@@ -15,7 +15,7 @@ import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overP
 import { recordAction } from '../lib/combat-actions.ts';
 import { vehicleOf } from '../lib/vehicles.ts';
 import { controlOf, droneInitiative, vehicleDestroyed } from '../../shared/vehicles.ts';
-import { thrownGearToWeapons, performRoll } from './10-characters.ts';
+import { nameTemplateItems, thrownGearToWeapons, performRoll } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, ActorMagic, ActorTradition, CombatEntry, CombatState, Disposition, GameMap, GameView, I18nMessage, I18nParams, I18nParamValue,
   InitMode, InitOptions, MapId, PhaseActionType, Point, ServerModule, SessionUser, SpentAction, TableState, Template, Token, UserId,
@@ -221,6 +221,7 @@ export function sanitizeTemplate(raw: unknown, { id }: { id?: string } = {}): Te
   if (magic) out.magic = magic;
   if (Array.isArray(t.tags)) out.tags = t.tags.map((x: unknown) => str(x, 40)).filter(Boolean).slice(0, 20);
   fillActorRefs(out); // 📖 rulebook references of the items (catalog id / name), shown in the stat blocks
+  nameTemplateItems(out); // names and categories in both languages, English stored
   return out as Template;
 }
 
@@ -945,7 +946,11 @@ const mod: ServerModule = {
         }
       }
     }
-    for (const t of Object.values(state.bestiary)) if (isObj(t)) fillActorRefs(t); // templates stored before item.source (idempotent)
+    for (const t of Object.values(state.bestiary)) {
+      if (!isObj(t)) continue;
+      fillActorRefs(t); // templates stored before item.source (idempotent)
+      nameTemplateItems(t); // … and before English was the stored language (idempotent)
+    }
     if (!isObj(state.combat)) state.combat = emptyCombat();
     const c = state.combat;
     if (!Array.isArray(c.entries)) c.entries = [];

@@ -7,6 +7,7 @@
 //             base cost only: Chummer <multiplierbaseonly>, Extra Secure), lp?, notes? }
 //
 // i18n: static messages are English UI keys (tk), dynamic ones { key, params } — see docs/i18n.md.
+import { biName } from './names.ts';
 import type { ActorLike, CatalogItem, I18nEntry, Lifestyle, LifestyleQuality, LifestyleQualityStats, LifestyleStats } from './types.ts';
 
 /** Run Faster point category. */
@@ -158,7 +159,7 @@ export function lifestyleFromCatalog(
   // id may be undefined until the caller assigns one; monthlyCost is filled below
   const l: Omit<Lifestyle, 'id' | 'monthlyCost'> & { id: string | undefined; monthlyCost?: number } = {
     id: opts.id,
-    name: String(opts.name || item?.nameFr || item?.name || 'Lifestyle').slice(0, 120), // fallback is a UI key (shown with tIfKnown)
+    name: String(opts.name || item?.name || item?.nameFr || 'Lifestyle').slice(0, 120), // fallback is a UI key (shown with tIfKnown)
     base: baseOf(item?.name),
     catalogId: item?.id,
     baseCost: Math.max(0, Math.round(num(item?.cost))),
@@ -211,23 +212,23 @@ export function qualityProblem(
   if (!l || !item) return tk('Unknown option');
   const st: LifestyleQualityStats = (item.stats as LifestyleQualityStats | undefined) || {};
   if (Array.isArray(st.allowed) && st.allowed.length && l.base && !st.allowed.includes(l.base)) {
-    return { key: tk('{item}: only for {allowed} lifestyles'), params: { item: item.nameFr || item.name, allowed: st.allowed.join(', ') } };
+    return { key: tk('{item}: only for {allowed} lifestyles'), params: { item: biName(item), allowed: st.allowed.join(', ') } };
   }
   if (!st.multiple && (l.qualities || []).some((q) => q.catalogId && q.catalogId === item.id)) {
-    return { key: tk('{item} is already on this lifestyle'), params: { item: item.nameFr || item.name } };
+    return { key: tk('{item} is already on this lifestyle'), params: { item: biName(item) } };
   }
   if (Array.isArray(st.requiresLifestyle) && st.requiresLifestyle.length && l.base && !st.requiresLifestyle.includes(l.base)) {
-    return { key: tk('{item}: only for {allowed} lifestyles'), params: { item: item.nameFr || item.name, allowed: st.requiresLifestyle.join(', ') } };
+    return { key: tk('{item}: only for {allowed} lifestyles'), params: { item: biName(item), allowed: st.requiresLifestyle.join(', ') } };
   }
   // Options of the same lifestyle: Chummer <forbidden>/<required> <oneof><lifestylequality> (by English name).
   const names = new Set((l.qualities || []).map((q) => String(q?.name || '')));
   const clash = (Array.isArray(st.forbids) ? st.forbids : []).find((n) => names.has(n));
-  if (clash) return { key: tk('{item} cannot be combined with {other}'), params: { item: item.nameFr || item.name, other: clash } };
+  if (clash) return { key: tk('{item} cannot be combined with {other}'), params: { item: biName(item), other: clash } };
   // …and the reverse: an option already there whose catalog entry forbids this one (lookup(catalogId) → catalog item).
   const reverse = typeof lookup === 'function' ? (l.qualities || []).find((q) => q?.catalogId && ((lookup(q.catalogId)?.stats as LifestyleQualityStats | undefined)?.forbids || []).includes(item.name)) : null;
-  if (reverse) return { key: tk('{item} cannot be combined with {other}'), params: { item: item.nameFr || item.name, other: reverse.nameFr || reverse.name } };
+  if (reverse) return { key: tk('{item} cannot be combined with {other}'), params: { item: biName(item), other: biName(reverse) } };
   if (Array.isArray(st.requiresOneOf) && st.requiresOneOf.length && !st.requiresOneOf.some((n) => names.has(n))) {
-    return { key: tk('{item} first requires: {list}'), params: { item: item.nameFr || item.name, list: st.requiresOneOf.join(', ') } };
+    return { key: tk('{item} first requires: {list}'), params: { item: biName(item), list: st.requiresOneOf.join(', ') } };
   }
   return null;
 }

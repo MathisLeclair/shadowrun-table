@@ -169,7 +169,8 @@ check(/one grade at a time/.test(validate(mage(), { kind: 'initiation', to: 2 })
   const krav = { kind: 'martialArt', catalogId: 'st_krav', name: 'Krav Maga', karma: 7, techniques: [{ id: 'tq_a', name: 'Kick Attack', nameFr: 'Coup de pied' }, { id: 'tq_b', name: 'Sweep' }] };
   const q1 = quote(a, { ...krav, instructor: true });
   eq([q1.error, q1.karmaCost, q1.daysBase, q1.days, q1.nuyenCost, q1.from, q1.to], [null, 12, 44, 33, 4000, 0, 2], 'martial quote: new style + 2 techniques, instructor −25 %, 2,500 + 1,500¥');
-  eq(q1.label, 'Martial art: Krav Maga (Coup de pied, Sweep)', 'martial quote label');
+  eq(q1.label, 'Martial art: Krav Maga (Kick Attack, Sweep)', 'martial quote label');
+  eq((q1.labelI18n?.params?.techniques as unknown[])?.[0], { fr: 'Coup de pied', en: 'Kick Attack' }, 'martial label: each reader in their language');
   eq(quote(a, krav, { useTime: false }).days, 0, 'martial: useTime false → immediate');
   check(/Already in progress/.test(validate(a, krav, undefined, { active: [{ label: 'Krav', request: { ...krav, techniques: [] } }] })!), 'martial: one training per style');
   check(/Choose a martial art style/.test(validate(a, { kind: 'martialArt' })!), 'martial: style required');
@@ -323,7 +324,7 @@ try {
     eq(r12.status, 'done', 'catalog quality auto-approved');
     await settle();
     const q = gm.state.actors.pc_t_sam.qualities.find((x) => x.catalogId === amb.id);
-    eq([q?.name, q?.karma, gm.state.actors.pc_t_sam.karma], [amb.nameFr || amb.name, 4, 11], 'catalog quality: French name, karma ×2 = 8');
+    eq([q?.name, q?.karma, gm.state.actors.pc_t_sam.karma], [amb.name, 4, 11], 'catalog quality: English name stored, karma ×2 = 8');
     await rejects(p1.send('training/request', { actorId: 'pc_t_sam', kind: 'quality', name: amb.nameFr || amb.name, karma: 4 }), /already owned/, 'duplicate detected');
   } else console.warn('(quality catalog missing: test skipped)');
 
@@ -374,7 +375,7 @@ try {
     await settle();
     const reqM = gm.state.training.requests.find((r) => r.id === rm.requestId)!;
     eq([reqM.kind, reqM.karmaCost, reqM.days, reqM.manual], ['martialArt', 12, 44, false], 'martial: 7 + 5 karma, 1 month + 2 weeks, verified');
-    check(reqM.label.includes(ma.nameFr || ma.name) && reqM.label.includes(t1.nameFr || t1.name) && !/Fake|Cheat/.test(reqM.label), 'martial: catalog names in the label', reqM.label);
+    check(reqM.label.includes(ma.name) && reqM.label.includes(t1.name) && !/Fake|Cheat/.test(reqM.label), 'martial: catalog names in the label', reqM.label);
     await rejects(p1.send('training/request', { actorId: 'pc_t_sam', kind: 'martialArt', catalogId: ma.id, techniques: [{ id: t3.id }] }), /Already in progress or pending/, 'martial: one request per style');
     await gm.send('training/resolve', { requestId: rm.requestId, approve: true });
     await settle();
