@@ -489,6 +489,16 @@ try {
     same(tv.state.vehicleLooks, { models: {}, vehicles: {}, tokens: looks.tokens }, 'table display: pictures of the map only');
     same(await status(looks.tokens[mine]), 200, 'the picture opens');
 
+    // In a chase: a picture for each vehicle the user sees on the road, with no need of a token.
+    await gm.send('chase/start', { vehicles: [{ actorId: pc, vehicleId: vid(pc, 0), role: 'quarry' }, { actorId: npc, vehicleId: vid(npc, 0), role: 'pursuer', range: 'long', hidden: true }] });
+    await settle();
+    const road = gm.state.chase!.vehicles.map((x) => `chase:${x.id}`);
+    const onRoad = (s: typeof gm.state) => Object.keys(s.vehicleLooks!.tokens).filter((k) => k.startsWith('chase:'));
+    same([onRoad(gm.state), onRoad(player.state), onRoad(tv.state)], [road, [road[0]], [road[0]]], 'chase: pictures of the road, the hidden vehicle for the GM only');
+    same(gm.state.vehicleLooks!.tokens[road[0]], `${base}tokens/truck.webp`, 'chase: the picture from above');
+    await gm.send('chase/end', {});
+    await settle();
+
     // Turned by its moves; the GM's own picture wins; the owner's portrait is not a picture of the car.
     const tok = (id: string) => gm.state.maps[mapId].tokens.find((x) => x.id === id)!;
     same(tok(mine).facing, undefined, 'not moved yet');

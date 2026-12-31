@@ -34,6 +34,7 @@ Settings, all pushed live (the display has no input):
   would follow the unrotated axes).
 - `blank`: black screen (during a reveal).
 - `initiative`: an initiative strip along the bottom while a combat runs.
+- `chase` (default on): while a chase runs, the map pane shows the road ([chase.md](chase.md)).
 - `handoutId`: a handout shown full screen (in the `handout` pane when the layout has one). Only a handout revealed to
   every player (`revealedTo: 'all'`): that is what the display's player-side view holds.
 - `audio`: this screen plays the ambience and sound effects (`AudioEngine`), off by default (the GM's laptop or the

@@ -1,9 +1,10 @@
 // Chase Combat rules shared by the server and the browser (SR5 p. 201-205): the GM's difficulty of the turn, driving every
 // Combat Turn, losing control, the Acceleration cap, light and visibility. Vehicle Tests themselves: shared/vehicles.ts.
-// Server: server/modules/34-vehicles.ts. UI: client/modules/combat/ChasePanel.tsx.
-import { CHASE_RANGE_METERS, controlOf, type ChaseActionId, type PlanLine } from './vehicles.ts';
+// Server: server/modules/34-vehicles.ts. UI: client/modules/chase/.
+import { CHASE_RANGE_METERS, controlOf, isDrone, vehicleSkillId, vehicleStats, type ChaseActionId, type PlanLine } from './vehicles.ts';
+import { interiorKind } from './interiors.ts';
 import { environmentFor, type AttackSenses } from './combat.ts';
-import type { Actor, ActorId, ChaseState, ChaseRange, ChaseVehicle, GameMap, Modifier, Token } from './types.ts';
+import type { Actor, ActorId, ChaseShape, ChaseState, ChaseRange, ChaseVehicle, GameMap, Modifier, Token } from './types.ts';
 
 const tk = (s: string): string => s;
 
@@ -41,6 +42,29 @@ export function roadLines(c: Pick<ChaseState, 'light' | 'visibility'>, senses: P
   if (!c.light && !c.visibility) return [];
   const env = environmentFor({ map: { weather: { visibility: c.visibility || 0 } } as Partial<GameMap>, light: c.light || 0, senses });
   return env.value ? [{ label: env.levels.light && env.levels.visibility ? tk('light and visibility') : env.levels.light ? tk('light') : tk('visibility'), value: env.value }] : [];
+}
+
+/** Chance (0-1) of at least `need` hits with `pool` dice under a limit (5 or 6 on a die, SR5 p. 44-46). */
+export function hitOdds(pool: number, need: number, limit: number | null = null): number {
+  if (need <= 0) return 1;
+  if (limit !== null && need > limit) return 0;
+  let sum = 0;
+  let comb = 1; // C(pool, k)
+  for (let k = 0; k <= pool; k++) {
+    if (k >= need) sum += comb * (1 / 3) ** k * (2 / 3) ** (pool - k);
+    comb = (comb * (pool - k)) / (k + 1);
+  }
+  return Math.min(1, sum);
+}
+
+/** Drawing of a vehicle on the road when no pack has its picture. */
+export function vehicleShape(v: Parameters<typeof isDrone>[0]): ChaseShape {
+  if (isDrone(v)) return 'drone';
+  const skill = vehicleSkillId(v);
+  if (skill === 'pilot_aircraft' || skill === 'pilot_aerospace') return 'air';
+  if (skill === 'pilot_watercraft') return 'boat';
+  const kind = interiorKind((v || {}) as Parameters<typeof interiorKind>[0]);
+  return kind === 'bike' ? 'bike' : vehicleStats(v).body >= 14 ? 'truck' : 'car';
 }
 
 type ChaseWorld = {

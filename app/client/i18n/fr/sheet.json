@@ -2009,5 +2009,7 @@
   "Set by the GM in a chase": "Fixé par le MJ dans une poursuite",
   "the driver": "le conducteur",
   "From the Chase Range": "D’après la portée de poursuite",
-  "The chase gives no distance between these two: the range modifier is up to the GM.": "La poursuite ne donne pas de distance entre ces deux-là : le modificateur de portée est au choix du MJ."
+  "The chase gives no distance between these two: the range modifier is up to the GM.": "La poursuite ne donne pas de distance entre ces deux-là : le modificateur de portée est au choix du MJ.",
+  "Click someone then a seat, or drag them; whoever sits in the driver’s seat drives.": "Clique sur quelqu’un puis sur un siège, ou fais-le glisser ; celui qui est à la place du conducteur conduit.",
+  "Click a seat to move there, or drag your runner; whoever sits in the driver’s seat drives.": "Clique sur un siège pour t’y déplacer, ou fais glisser ton runner ; celui qui est à la place du conducteur conduit."
 }

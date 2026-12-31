@@ -48,6 +48,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/combat.md](modules/combat.md) | bestiary templates, spawning, initiative tracker, Matrix entries |
 | [modules/attacks.md](modules/attacks.md) | targeted attacks, grenades and blasts, defense / soak flow, afflictions, map marks |
 | [modules/vehicles.md](modules/vehicles.md) | vehicles & drones: control modes, Vehicle Tests, mounted weapons, vehicle tokens, ramming, chase combat |
+| [modules/chase.md](modules/chase.md) | the chase screen in the Map tab: road, actions with odds, vehicle interior, shared screens |
 | [modules/vehicle-packs.md](modules/vehicle-packs.md) | 3D vehicle packs: format, checks and limits, `/admin` card, order, access per table, file addresses, which model a vehicle uses, pictures on the card and the map, weapon mounts on the model, the « View in 3D » window, `tools/vehicle-pack.ts` |
 | [modules/shop.md](modules/shop.md) | shop settings, availability tests, contact search, orders, fencing, catalog files |
 | [modules/loot.md](modules/loot.md) | GM loot pools from NPCs: edit, hand out, party claims, item origin |
