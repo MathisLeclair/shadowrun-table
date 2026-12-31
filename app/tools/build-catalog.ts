@@ -571,7 +571,10 @@ function buildGear(programNames: Set<string>): BuiltItem[] {
       drop('gear', `category ${cat}`);
       continue;
     }
-    if (g.requireparent !== undefined) {
+    // Implant-only decks (Evo Sublime, Kill Code p. 62) also carry <requireparent /> in Chummer (they only go inside the
+    // Cyberdeck headware, SR5 p. 452), but they are full decks: kept in gear.json, flagged `implant` (shared/implants.ts).
+    const implantDeck = g.requireparent !== undefined && cat === 'Cyberdecks';
+    if (g.requireparent !== undefined && !implantDeck) {
       const opt = buildGearOption(g);
       if (opt) gearOptions.push(opt);
       continue;
@@ -604,6 +607,7 @@ function buildGear(programNames: Set<string>): BuiltItem[] {
       s.weapon = w;
     }
     if (s.deviceRating !== undefined && typeof s.deviceRating === 'string' && !it.rating) delete s.deviceRating;
+    if (implantDeck) s.implant = true;
     it.stats = s;
     withEffects('gear', it, g);
     out.push(it);

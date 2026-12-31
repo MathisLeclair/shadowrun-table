@@ -124,9 +124,27 @@ export function ListEditor({ actor, list, fields = LIST_FIELDS[list] }: { actor:
   const sub: string | undefined = (SUB_LISTS as Record<string, string>)[list];
   const items: AnyItem[] = (actor as unknown as Record<string, AnyItem[] | undefined>)[list] || [];
   const up = (it: AnyItem, i: number, k: string, v: unknown) => send('actor/updateItem', { actorId: actor.id, list, itemId: it.id, index: i, patch: { [k]: v } }).catch(() => {});
+  // Implants: each one under the implant it is in (parentId), indented; removing one takes its subsystems with it.
+  const nested = list === 'augmentations';
+  const kidsOf = (id: string): AnyItem[] => items.filter((x) => x.parentId === id && x.id !== id);
+  const subtree = (it: AnyItem, n = 0): AnyItem[] => (n > 5 ? [] : kidsOf(it.id).flatMap((k) => [k, ...subtree(k, n + 1)]));
+  const rows: Array<{ it: AnyItem; i: number; depth: number }> = [];
+  if (nested) {
+    const ids = new Set(items.map((x) => x.id));
+    const walk = (it: AnyItem, depth: number) => {
+      rows.push({ it, i: items.indexOf(it), depth });
+      if (depth < 5) for (const k of kidsOf(it.id)) walk(k, depth + 1);
+    };
+    for (const it of items) if (!it.parentId || !ids.has(it.parentId)) walk(it, 0);
+  } else items.forEach((it, i) => rows.push({ it, i, depth: 0 }));
   const remove = async (it: AnyItem, i: number) => {
-    if (!(await confirmAction(t('Remove “{name}”?', { name: itemLabel(it) })))) return;
-    const essence = list === 'augmentations' && it.essence ? await confirmAction(t('Give {n} Essence point(s) back to {name}?', { n: it.essence, name: actor.name })) : false;
+    const subs = nested ? subtree(it) : [];
+    const question = subs.length
+      ? t('Remove “{name}” and its {n} subsystem(s) ({list})?', { name: itemLabel(it), n: subs.length, list: subs.map((x) => itemLabel(x)).join(', ') })
+      : t('Remove “{name}”?', { name: itemLabel(it) });
+    if (!(await confirmAction(question))) return;
+    const ess = Math.round([it, ...subs].reduce((n, x) => n + (Number(x.essence) || 0), 0) * 1000) / 1000;
+    const essence = list === 'augmentations' && ess ? await confirmAction(t('Give {n} Essence point(s) back to {name}?', { n: ess, name: actor.name })) : false;
     send('actor/removeItem', { actorId: actor.id, list, itemId: it.id, index: i, adjustEssence: essence }).catch(() => {});
   };
   const addBlank = () => {
@@ -138,10 +156,13 @@ export function ListEditor({ actor, list, fields = LIST_FIELDS[list] }: { actor:
       <table className="sr sh-edit-table">
         <thead><tr>{fields.map((f) => <th key={f.k}>{t(f.label)}</th>)}<th /></tr></thead>
         <tbody>
-          {items.map(
-            (it, i) => <Fragment key={it.id || i}>
-              <tr>
-                {fields.map((f) => <td key={f.k}><FieldInput f={f} value={shownValue(it, f.k)} onChange={(v) => up(it, i, f.k, v)} /></td>)}
+          {rows.map(
+            ({ it, i, depth }) => <Fragment key={it.id || i}>
+              <tr className={depth ? 'sh-edit-sub' : undefined}>
+                {fields.map((f, n) => <td key={f.k} style={n === 0 && depth ? { paddingLeft: `${4 + depth * 16}px` } : undefined}>
+                  {n === 0 && depth ? <span className="faint" title={t('Subsystem')}>↳ </span> : null}
+                  <FieldInput f={f} value={shownValue(it, f.k)} onChange={(v) => up(it, i, f.k, v)} />
+                </td>)}
                 <td className="nowrap">
                   {sub && <Button small variant={open === it.id ? 'accent' : 'ghost'} onClick={() => setOpen(open === it.id ? null : it.id)}>
                   {t((SUB_LABELS as Record<string, string>)[sub])} ({(it[sub] || []).length})

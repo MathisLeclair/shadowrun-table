@@ -1323,7 +1323,7 @@ function performAction(ctx: ActionContext, actor: Actor, persona: Persona, actio
   const marksWanted = action.placesMarks ? clampInt(p.marks, 1, 3, 1) : 0;
   // Decker's modifiers (skill / linked attribute / Codeslinger dice: shared/modifiers.js), computed here; the client only says which
   // situational switches are on (checked against the actor's own modifiers). The agent rolls its Rating: no modifier.
-  const mods = agent ? null : actorModifiers(actor);
+  const mods = agent ? null : actorModifiers(actor, { state: ctx.state });
   const conditions = mods ? cleanConditions(mods, p.conditions) : [];
   const jam = jamFor(ctx, actor, target);
   const pc = actionPool(actor, persona, action, { useSpec: !!p.useSpec && !agent, marks: marksWanted, modifier: clampInt(p.modifier, -30, 30, 0), assist, edge, agent, jam, ...(mods ? { mods, conditions } : {}) });

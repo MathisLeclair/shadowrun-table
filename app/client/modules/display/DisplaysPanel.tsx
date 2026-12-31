@@ -110,6 +110,7 @@ function DisplayCard({ game, d, online }: { game: GameView; d: DisplayLink; onli
         <div className="row wrap">
           <Toggle label={t('Blank screen')} title={t('Black screen, e.g. while you prepare a reveal')} value={d.blank} onChange={(v) => update(d.id, { blank: v })} />
           <Toggle label={t('Initiative strip')} title={t('Initiative order along the bottom while a combat runs')} value={d.initiative} onChange={(v) => update(d.id, { initiative: v })} />
+          <Toggle label={t('Chase instead of the map')} title={t('While a chase runs, the map pane shows the road')} value={d.chase} onChange={(v) => update(d.id, { chase: v })} />
           <Toggle label={t('Sound')} title={t('This screen plays the ambience and sound effects')} value={d.audio} onChange={(v) => update(d.id, { audio: v })} />
         </div>
         <div className="row wrap">

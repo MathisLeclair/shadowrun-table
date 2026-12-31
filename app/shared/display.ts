@@ -13,7 +13,7 @@ export const DISPLAY_USER_PREFIX = 'display:';
 export const DEFAULT_DISPLAY_LAYOUT: DisplayLayout = { main: 'map', split: null, splitDir: 'row', splitRatio: DISPLAY_RATIO.def };
 
 export function defaultDisplaySettings(name = 'Display'): DisplaySettings {
-  return { name, vision: 'party', rotation: 0, blank: false, initiative: true, audio: false, handoutId: null, layout: { ...DEFAULT_DISPLAY_LAYOUT } };
+  return { name, vision: 'party', rotation: 0, blank: false, initiative: true, chase: true, audio: false, handoutId: null, layout: { ...DEFAULT_DISPLAY_LAYOUT } };
 }
 
 const isPane = (v: unknown): v is DisplayPane => typeof v === 'string' && (DISPLAY_PANES as readonly string[]).includes(v);

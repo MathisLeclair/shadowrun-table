@@ -8,6 +8,7 @@ import { t } from '../../lib/i18n.ts';
 import { layoutPanes } from '/shared/display.ts';
 import AudioEngine from '../audio/AudioEngine.tsx';
 import DisplayMap from './DisplayMap.tsx';
+import { ChaseBoard } from '../chase/RoadStrip.tsx';
 import { InitiativePane, InitiativeStrip, RollsPane, HandoutView, shownHandout } from './panes.tsx';
 import type { DisplayPane, DisplayView, GameView } from '../../../shared/types.ts';
 import './display.css';
@@ -44,6 +45,7 @@ function CornerTools() {
 }
 
 function Pane({ pane, game, display }: { pane: DisplayPane; game: GameView; display: DisplayView }) {
+  if (pane === 'map' && display.chase && game.chase?.active) return <div className={`chase-screen rot-${display.rotation || 0}`}><ChaseBoard game={game} /></div>;
   if (pane === 'map') return <DisplayMap game={game} rotation={display.rotation} />;
   if (pane === 'initiative') return <InitiativePane game={game} />;
   if (pane === 'rolls') return <RollsPane game={game} />;

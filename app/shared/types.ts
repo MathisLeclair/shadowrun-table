@@ -331,6 +331,8 @@ export interface RollRecord extends RollResult {
   /** Condition switch keys that were on. */
   conditions?: string[];
   secondChance?: { before: number[] };
+  /** Made with a skillsoft (shared/skillsofts.ts): no Edge, Second Chance included (SR5 p. 442). */
+  soft?: boolean;
   sinCheck?: SinCheckInfo;
   contactRoll?: ContactRollInfo;
   /** Social test rolls (37-social). */
@@ -2365,6 +2367,8 @@ export interface OrderLine {
   lifestyleName?: string;
   primary?: boolean;
   setMatrix?: boolean;
+  /** Skillsoft: its skill, picked at purchase (shared/skillsofts.ts). */
+  choice?: string;
   /** Sell lines: list and id of the sold item, and the sold sub-item. */
   list?: string;
   itemId?: string;
@@ -4020,6 +4024,8 @@ export interface DraftData {
     mount?: string;
     /** GM exception: availability above 12 and beta / delta grade allowed for this row (only the GM sets it: chargen/saveDraft). */
     gmAllowed?: boolean;
+    /** Skillsoft: its skill (active skill id, knowledge / language skill name: shared/skillsofts.ts). */
+    choice?: string;
   }>;
   /** Martial art style bought at creation (Run & Gun p. 128: one style), with its technique catalog ids. */
   martialArt: { catalogId: string; techniques: string[] } | null;
@@ -4188,6 +4194,8 @@ export interface GearStats {
   dataProcessing?: number;
   firewall?: number;
   programs?: number;
+  /** Implant-only deck (Evo Sublime, KC p. 62): it goes inside the Cyberdeck headware (SR5 p. 452), never alone. */
+  implant?: boolean;
   /** Option categories it takes (Chummer <addoncategory>): 'Vision Enhancements', 'Audio Enhancements'… */
   addons?: string[];
 }
@@ -4585,20 +4593,36 @@ export interface ChaseVehicle {
   role: ChaseRole;
   /** Pursuers: range to the quarry. */
   range?: ChaseRange;
+  /** Pursuers: exact distance to the quarry in metres, set by the GM (else the middle of the range). Dropped when the range changes. */
+  meters?: number;
   /** Pursuer that lost the quarry (it broke away beyond Extreme range). */
   lost?: boolean;
   /** Out of control (failed test, rammed): −2 to everyone aboard until a Vehicle Test regains control (SR5 p. 202). */
   uncontrolled?: boolean;
+  /** Combat Turn it went out of control: not regained by the end of the next one, its autopilot takes over (SR5 p. 202). */
+  uncontrolledSince?: number;
+  /** Last Combat Turn somebody spent a Complex Action driving it (SR5 p. 202). */
+  droveRound?: number;
+  /** Range Categories it moved this Combat Turn, at most its Acceleration (SR5 p. 199). */
+  movedThisTurn?: number;
+  /** Its driver glitched: a crash, for the GM to confirm (critical: always, SR5 p. 203). */
+  glitch?: 'glitch' | 'critical';
   /** Crashed: out of the chase until the GM puts it back. */
   crashed?: boolean;
   /** GM only (an NPC vehicle the players have not seen yet). */
   hidden?: boolean;
+  /** Views only: what it looks like on the road without a picture, and whether it is destroyed (an NPC's vehicle is on no sheet a player has). */
+  shape?: ChaseShape;
+  wrecked?: boolean;
 }
+export type ChaseShape = 'bike' | 'car' | 'truck' | 'drone' | 'air' | 'boat';
 /** A Vehicle Test a driver owes (a stunt to follow, a cut-off, a ram, regaining control). */
 export interface ChasePending {
   id: string;
   chaseVehicleId: string;
   threshold: number;
+  /** Terrain modifier on top of the threshold (absent: none, or already counted in an older save). */
+  terrain?: number;
   /** What a failure does. */
   onFail: 'fallBack' | 'crash' | 'uncontrolled';
   reason: I18nMessage;
@@ -4611,11 +4635,40 @@ export interface ChaseEvent {
   gmOnly?: boolean;
 }
 /** `state.chase`. */
+/** A road of a chase: what the GM sets for a Combat Turn (SR5 p. 199-204). Prepared ones: `state.chaseRoads`; ready-made ones: shared/chase.ts STARTER_ROADS. */
+export interface ChaseRoad {
+  id: string;
+  name: string;
+  environment: ChaseEnvironment;
+  terrain: number;
+  maneuver: number;
+  stunt: number;
+  light: number;
+  visibility: number;
+  wind: number;
+}
+/** A road lined up for a coming turn; players only have it once `shown`. */
+export type ChaseRoadAhead = ChaseRoad & { shown?: boolean };
+
 export interface ChaseState {
   active: boolean;
   environment: ChaseEnvironment;
   /** Terrain threshold modifier (Terrain Modifiers Table, SR5 p. 201): 0 open, 1 light, 2 restricted, 4 tight. */
   terrain: number;
+  /** Thresholds before the terrain, set by the GM (SR5 p. 199, 204): gaining or losing ground and regaining control; a stunt. */
+  maneuver?: number;
+  stunt?: number;
+  /** Light and visibility of the road, levels 0-3 of the Environmental Modifiers Table (SR5 p. 175, 201). */
+  light?: number;
+  visibility?: number;
+  /** Wind, same table: ranged attacks only. */
+  wind?: number;
+  /** The prepared or ready-made road this turn's settings came from. */
+  road?: { id: string; name: string } | null;
+  /** Roads of the next turn and of the one after (null: nothing planned; for players also: not shown yet). */
+  ahead?: (ChaseRoadAhead | null)[];
+  /** NPCs created for this chase (GM only): the GM may delete them when it ends. */
+  made?: ActorId[];
   round: number;
   vehicles: ChaseVehicle[];
   pending: ChasePending[];
@@ -4689,6 +4742,8 @@ export interface TableState {
   city: CityState;
   /** Chase combat (34-vehicles). */
   chase?: ChaseState;
+  /** The table's prepared roads (34-vehicles). */
+  chaseRoads?: ChaseRoad[];
   /** Explosive charges (36-demolitions). */
   demolitions?: DemolitionsState;
   /** Target locks and designations (34-vehicles). */
@@ -4739,7 +4794,7 @@ export interface VehicleLooks {
   models: Record<string, VehicleLook>;
   /** `<actorId>/<vehicleId>` → key in `models`. */
   vehicles: Record<string, string>;
-  /** Token id → its top-down picture, facing right. Not given for tokens with a picture of their own. */
+  /** Token id, or `chase:<id>` of a vehicle in the chase → its top-down picture, facing right. Not given for tokens with a picture of their own. */
   tokens: Record<string, string>;
 }
 
@@ -4793,6 +4848,8 @@ export interface GameView {
   interiors?: Record<MapId, GameMap>;
   /** Chase combat (34-vehicles); players: without hidden vehicles. */
   chase?: ChaseState;
+  /** GM only: the table's prepared roads. */
+  chaseRoads?: ChaseRoad[];
   /** Players: the charges of their own characters, without the GM's secret shift. */
   demolitions?: DemolitionsState;
   /** Players: their own locks and designations only. */
@@ -5057,6 +5114,8 @@ export interface DisplaySettings {
   blank: boolean;
   /** Initiative strip under the panes while a combat runs. */
   initiative: boolean;
+  /** The chase takes the place of the map while it runs. */
+  chase: boolean;
   /** Plays the table's ambience and sound effects. */
   audio: boolean;
   /** Handout shown full screen over the panes (only one revealed to every player). */

@@ -1054,5 +1054,13 @@
   "mount::Its own": "Les siennes",
   "mount::Second bin": "Second caisson",
   "mount::Belt, 100": "Bande de 100",
-  "{weapon} does not fit on this kind of mount": "{weapon} ne va pas sur ce type de monture"
+  "{weapon} does not fit on this kind of mount": "{weapon} ne va pas sur ce type de monture",
+  "Skill of the activesoft": "Compétence du réflexogiciel",
+  "Language of the linguasoft": "Langue du logiciel linguistique",
+  "Knowledge skill of the knowsoft": "Compétence de connaissance du logiciel",
+  "e.g. Japanese": "ex. Japonais",
+  "e.g. Corporate Security": "ex. Sécurité corporatiste",
+  "{item}: choose its skill": "{item} : choisissez sa compétence",
+  "{item}: an activesoft is an active skill, not a Magic or Resonance one": "{item} : un réflexogiciel est une compétence active, ni de Magie ni de Résonance",
+  "Implant only: goes into the Cyberdeck headware (SR5 p. 452)": "Implant uniquement : va dans le céphaloware Cyberdeck (SR5 p. 452)"
 }

@@ -395,6 +395,21 @@ function unitTests() {
 
 // Implant subsystems: cybereye enhancements in cybereyes (capacity, no Essence; SR5 p. 451-456)
 // Vehicle modifications at creation (Rigger 5.0 p. 151-152 slots; SR5 p. 94 availability 12), shop rules.
+// Skillsofts: the skill is picked with the chip (SR5 p. 442); built running.
+function skillsoftTests() {
+  console.log('• skillsofts');
+  const d = clone(legal);
+  d.gear = [d.gear[0], { id: 'g-soft', ref: id('gear', 'Activesoft'), file: 'gear', qty: 2, rating: 3 }];
+  ok(hasError(d, /choose its skill/), 'activesoft without a skill');
+  d.gear[1].choice = 'spellcasting';
+  ok(hasError(d, /not a Magic or Resonance/), 'no magic activesoft');
+  d.gear[1].choice = 'pistols';
+  const r = compute(d, ctx);
+  ok(!r.errors.some((e) => /soft/i.test(e.text)) && r.gearLines.find((l) => l.row.id === 'g-soft')!.qty === 1, 'activesoft Pistols: valid, one chip');
+  const g = buildActor(d, ctx, {}).actor.gear.find((x) => x.catalogId === id('gear', 'Activesoft'))!;
+  ok(g.choice === 'pistols' && g.active === true && g.qty === 1, 'built with its skill, running');
+}
+
 function vehicleModTests() {
   console.log('• vehicle modifications');
   const car = { id: 'g-car', ref: id('vehicles', 'Ford Americar (Sedan)'), file: 'vehicles', qty: 1 };
@@ -541,6 +556,22 @@ function subsystemTests() {
   const wrong = clone(legal);
   wrong.gear = [d.gear[0], arm, deck('g-deck', 'g-arm')];
   ok(hasError(wrong, /its implant is no longer in the purchases/), 'a deck straight in the arm: refused (it needs a deck implant)');
+  // Evo Sublime (Kill Code p. 62-63): a full deck of gear.json, only inside the Cyberdeck implant.
+  const evoCat = INDEX.get(id('gear', 'Evo Sublime'))!.item;
+  const evoSt = (evoCat.stats || {}) as { implant?: boolean; attributeArray?: number[]; deviceRating?: number; programs?: number };
+  ok(evoCat.category === 'Cyberdecks' && evoSt.implant === true && evoSt.attributeArray?.join() === '7,6,5,5' && evoSt.deviceRating === 4 && evoSt.programs === 4, 'Evo Sublime: rating 4, 7/6/5/5, 4 programs, implant only');
+  const evo = (rowId: string, target?: string) => ({ id: rowId, ref: evoCat.id, file: 'gear', qty: 1, ...(target ? { target } : {}) });
+  const ev = clone(legal);
+  ev.priorities.resources = 'A';
+  ev.gear = [d.gear[0], arm, deckImp, evo('g-evo', 'g-dimp')];
+  const re = compute(ev, ctx);
+  ok(!re.errors.some((e) => /Evo Sublime/.test(e.text)) && re.gearLines.find((l) => l.row.id === 'g-evo')?.target?.rowId === 'g-dimp', `Evo Sublime in the Cyberdeck implant: ${re.errors.map((e) => e.text).join(' | ')}`);
+  const evb = buildActor(ev, ctx, {}).actor;
+  const evoGear = evb.gear.find((g) => g.catalogId === evoCat.id)!;
+  ok(!!evoGear?.implantId && evb.matrix?.gearId === evoGear.id, 'built: the Evo Sublime is the Matrix device, in its implant');
+  const alone = clone(ev);
+  alone.gear = [d.gear[0], evo('g-evo')];
+  ok(hasError(alone, /only goes into an implant/), 'Evo Sublime alone: refused (implant only)');
 }
 
 // Metavariants (Run Faster p. 89-104, Chummer metatypes.xml / priorities.xml)
@@ -756,6 +787,7 @@ async function serverTests() {
 unitTests();
 subsystemTests();
 vehicleModTests();
+skillsoftTests();
 metavariantTests();
 i18nTests();
 await serverTests();

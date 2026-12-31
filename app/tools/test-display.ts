@@ -130,6 +130,18 @@ try {
   await rejects(gm.send('display/update', { displayId: dId, patch: { vision: 'nobody' } }), /Character not found/, 'vision must be a PC');
   await gm.send('display/update', { displayId: dId, patch: { vision: 'party' } });
 
+  // ----- the chase in place of the map -----
+  ok(disp.state.display?.chase === true, 'the chase takes the map pane by default');
+  await gm.send('display/update', { displayId: dId, patch: { chase: false } });
+  await settle();
+  ok(disp.state.display?.chase === false, 'the GM can keep the map');
+  const car = await gm.send<string>('actor/addItem', { actorId: 'pcA', list: 'vehicles', item: { name: 'Car', body: 10, armor: 6, seats: 4 } });
+  const van = await gm.send<string>('actor/addItem', { actorId: 'spy', list: 'vehicles', item: { name: 'Spy van', body: 16, armor: 6, seats: 6 } });
+  await gm.send('chase/start', { environment: 'speed', vehicles: [{ actorId: 'pcA', vehicleId: car, role: 'quarry' }, { actorId: 'spy', vehicleId: van, role: 'pursuer', range: 'long', hidden: true }] });
+  await settle();
+  ok(disp.state.chase?.vehicles.map((x) => x.name).join() === 'Car' && !JSON.stringify(disp.state).includes('Spy van'), 'display: the road without the hidden vehicle');
+  await gm.send('chase/end', {});
+
   // ----- read-only -----
   await rejects(disp.send('chat/send', { text: 'hello' }), /read-only/, 'a display cannot chat');
   await rejects(disp.send('maps/moveToken', { mapId, tokenId: 'tA', x: 3, y: 1 }), /read-only/, 'a display cannot move tokens');

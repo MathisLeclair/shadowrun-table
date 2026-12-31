@@ -2,9 +2,10 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, NumberInput, TextInput, Toggle, Markdown, Select } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
-import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
+import { attr, SKILL_BY_ID, isMagicSkill } from '/shared/sr5.ts';
+import { softState, softKind, type SoftState } from '/shared/skillsofts.ts';
 import { rollDevices } from '/shared/matrix.ts';
-import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName, localizeNote } from '../../lib/i18n.ts';
+import { t, tk, tIfKnown, attrShort, fmtNuyen, itemName, localizeNote, skillLabel } from '../../lib/i18n.ts';
 import { fmtDate, fmtNum, signed, itemLabel, itemTitle, categoryLabel, containerLabel, deviceLabel } from './common.tsx';
 import { containerOf, isGrenade, usesAmmo } from './inventory.ts';
 import { AmmoCell, ReadyToggle } from './weapon-ui.tsx';
@@ -29,7 +30,7 @@ import { HomeButton, CityPlaceButton } from './home.tsx';
 import { useSubsView, SubsToggle, SubsCaret, SubsBlock, SubRow, AccessoryRows, subsLabel, type SubsView } from './subrows.tsx';
 import { RunFields, emptyRunDraft, runPayload, runDraftOk, type RunDraft } from './tab-runs.tsx';
 import { worldDateLabel } from '../clock/Clock.tsx';
-import type { Actor, ActorMatrix, Augmentation, ComplexForm, GameView, Quality } from '../../../shared/types.ts';
+import type { Actor, ActorMatrix, Augmentation, ComplexForm, Gear, GameView, Quality } from '../../../shared/types.ts';
 import type { AnyItem, SheetCtx, SheetModifier } from './types.ts';
 import { ItemRef, RuleRef } from '../books/BookRef.tsx';
 
@@ -286,8 +287,27 @@ function WeaponsSection({ s, sv }: { s: SheetCtx; sv: SubsView }) {
   </>;
 }
 
+/** A skillsoft's skill and whether the skilljack runs it (shared/skillsofts.ts, SR5 p. 442, 452, 455). */
+function SoftStatus({ g, state }: { g: Gear; state: SoftState }) {
+  const skill = g.choice ? (SKILL_BY_ID[g.choice] ? skillLabel(g.choice) : g.choice) : '';
+  const working = state.working.find((w) => w.gearId === g.id);
+  const idle = state.idle.find((w) => w.gearId === g.id);
+  const why: Record<string, string> = {
+    'no-jack': t('no skilljack'),
+    'no-wires': t('needs skillwires'),
+    'over-capacity': t('skilljack full ({used}/{cap})', { used: state.used, cap: state.jack?.capacity ?? 0 }),
+    'no-skill': t('no skill chosen (GM)'),
+  };
+  return <div className="small">
+    {skill ? <span className="badge badge-cyan">{skill}</span> : null}
+    {working ? <>{' '}<span className="muted">{t('rating {n} in rolls', { n: working.rating })}</span></> : null}
+    {idle ? <>{' '}<span className="badge badge-amber">{why[idle.reason]}</span></> : null}
+  </div>;
+}
+
 export function GearTab({ s }: { s: SheetCtx }) {
   const { actor, d, dm, edit, own } = s;
+  const softs = softState(actor, isMagicSkill);
   const upItem = (list: string, id: string, patch: AnyItem) => send('actor/updateItem', { actorId: actor.id, list, itemId: id, patch }).catch(() => {});
   const armor = actor.armor || [];
   const augs = actor.augmentations || [];
@@ -383,7 +403,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
       ? <div className="sh-list">
         {gear.map(
           (g) => <Fragment key={g.id}><div className={'sh-list-row' + (g.active ? ' on' : '')}>
-            {gearHasEffects(g, s.lookup) ? (own ? <Toggle value={!!g.active} onChange={(v) => upItem('gear', g.id, { active: v })} title={t('Worn / switched on: its effects count in rolls')} /> : <span className={'badge ' + (g.active ? 'badge-cyan' : '')}>{g.active ? t('active') : t('inactive')}</span>) : null}
+            {gearHasEffects(g, s.lookup) || softKind(g) ? (own ? <Toggle value={!!g.active} onChange={(v) => upItem('gear', g.id, { active: v })} title={softKind(g) ? t('Running in the skilljack: its skill counts in rolls (SR5 p. 452)') : t('Worn / switched on: its effects count in rolls')} /> : <span className={'badge ' + (g.active ? 'badge-cyan' : '')}>{g.active ? t('active') : t('inactive')}</span>) : null}
             <div className="grow">
               <SubsCaret sv={sv} id={g.id} count={(g.options || []).length} />
               <b title={itemTitle(g)}>{itemLabel(g)}</b>
@@ -398,6 +418,7 @@ export function GearTab({ s }: { s: SheetCtx }) {
                 return host ? <>{' '}<span className="badge badge-cyan">{t('in {name}', { name: itemLabel(host) })}</span></> : null;
               })()}
               {gearHasEffects(g, s.lookup) ? <ItemEffects mods={g.active ? s.mods : collectModifiers({ gear: [{ ...g, active: true }] }, s.lookup)} list="gear" itemId={g.id} /> : null}
+              {softKind(g) ? <SoftStatus g={g} state={softs} /> : null}
               {own
                 ? <TextInput className="sh-inline-note" value={g.notes || ''} placeholder={t('Notes…')} onChange={(v) => upItem('gear', g.id, { notes: v })} />
                 : g.notes

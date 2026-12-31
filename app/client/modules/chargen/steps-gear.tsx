@@ -4,8 +4,11 @@ import { Button, Select, NumberInput, Panel, IconButton, Toggle, SearchBox, Empt
 import { STORE_SECTIONS, quote, allowedGrades, GRADES, clampRating, fold, targetList, upgradeAvail, MOUNT_LABELS, armorCapacity, evalFormula, vehicleVars, vehicleModMaxRating, type Quote } from '../shop/rules.ts';
 import { statRows } from '../shop/ItemDetail.tsx';
 import { CREATION_GRADES, CREATION_UPGRADES, LIMITS, rowId, canHostWare, isWareSubsystem, wareCapacity, type GearLine } from '/shared/chargen.ts';
-import { canHoldGear, isDeviceGear, needsParent, hasOwnCapacity } from '/shared/implants.ts';
-import { t, itemName, compare, fmtNumber } from '../../lib/i18n.ts';
+import { canHoldGear, isDeviceGear, needsParent, implantOnlyGear, hasOwnCapacity } from '/shared/implants.ts';
+import { softKind } from '/shared/skillsofts.ts';
+import { SoftSkillPicker } from '../shop/SoftSkillPicker.tsx';
+import { t, itemName, compare, fmtNumber, skillLabel } from '../../lib/i18n.ts';
+import { SKILL_BY_ID } from '/shared/sr5.ts';
 import { Budget, StepIssues, nuyen } from './common.tsx';
 import type { ArmorStats, DraftData } from '../../../shared/types.ts';
 import type { LooseCatalogItem, ShopEntry, StepProps } from './types.ts';
@@ -175,7 +178,7 @@ export function StepGear({ data, update, result, issues, rc, isGM }: StepProps) 
         </div>
         <div className="cg-gear-side">
           {sel && selEntry && (
-            <GearDetail key={sel} entry={selEntry} essence={r.essence} lines={gearLines} isGM={!!isGM} onClose={() => setSel(null)} onAdd={(line) => update((d) => d.gear.push({ id: rowId('g'), ...line }))} />
+            <GearDetail key={sel} entry={selEntry} essence={r.essence} lines={gearLines} isGM={!!isGM} knowledge={data.knowledge || []} onClose={() => setSel(null)} onAdd={(line) => update((d) => d.gear.push({ id: rowId('g'), ...line }))} />
           )}
           <Panel title={t('Purchases ({n})', { n: data.gear.length })} pad={false}>
             <table className="sr cg-cart">
@@ -220,6 +223,7 @@ export function StepGear({ data, update, result, issues, rc, isGM }: StepProps) 
                             l.quote?.grade && l.quote.grade !== 'standard' && GRADE_DEFS[l.quote.grade] ? t(GRADE_DEFS[l.quote.grade].label) : '',
                             l.essence ? t('ess. {n}', { n: fmtNumber(l.essence) }) : '',
                             l.quote ? l.quote.avail : '',
+                            row.choice ? (SKILL_BY_ID[row.choice] ? skillLabel(row.choice) : row.choice) : '',
                             l.target ? (l.file === 'cyberware' ? t('in {target} (capacity {n})', { target: targetName(l), n: l.capacity ?? 0 }) : l.file === 'gear' ? t('in {target}', { target: targetName(l) }) : t('on {target}', { target: targetName(l) })) : '',
                             l.mount && MOUNTS[l.mount] ? t(MOUNTS[l.mount]) : '',
                           ]
@@ -339,9 +343,14 @@ interface GearDetailProps {
   onClose: () => void;
   /** The GM can add an item above the creation limits (availability, beta / delta grade) as an exception. */
   isGM?: boolean;
+  /** The draft's knowledge skills (knowsoft / linguasoft suggestions). */
+  knowledge?: Array<{ name: string; type: string }>;
 }
-function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }: GearDetailProps) {
+function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false, knowledge = [] }: GearDetailProps) {
   const item = entry.item;
+  // Skillsoft: its skill, picked with it (SR5 p. 442).
+  const soft = entry.file === 'gear' ? softKind(item) : null;
+  const [softSkill, setSoftSkill] = useState('');
   const ware = entry.file === 'cyberware' || entry.file === 'bioware';
   // Weapon accessory / armor mod: installed on a weapon / armor already in the cart (price and fit depend on it).
   const up = UPGRADES[entry.file] || null;
@@ -360,6 +369,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
   const holders = entry.file === 'gear' ? lines.filter((l) => l.file === 'cyberware' && l.quote && !l.misfit && canHoldGear(l.item, item) && !(device && lines.some((x) => x.target?.rowId === l.row.id && x.file === 'gear' && isDeviceGear(x.item)))) : [];
   const [holderRow, setHolderRow] = useState(holders[0]?.row.id || '');
   const hd = holders.find((l) => l.row.id === holderRow) || null;
+  const gearOnlyIn = entry.file === 'gear' && implantOnlyGear(item); // the Evo Sublime: only inside its Cyberdeck implant
   const grades: string[] = ware ? allowedGrades(item).filter((g) => isGM || (CREATION_GRADES as string[]).includes(g)) : [];
   const [gmOk, setGmOk] = useState(false);
   const [rating, setRating] = useState<number | null>(item.rating ? item.rating.min : null);
@@ -426,7 +436,7 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
               <Select
                 value={holderRow}
                 onChange={setHolderRow}
-                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: ((x) => (x?.item ? itemName(x.item) : l.target!.name))(lines.find((y) => y.row.id === l.target!.rowId)) })})` : '') })), { value: '', label: t('Carried (not implanted)') }]}
+                options={[...holders.map((l) => ({ value: l.row.id, label: itemName(l.item) + (l.target ? ` (${t('in {target}', { target: ((x) => (x?.item ? itemName(x.item) : l.target!.name))(lines.find((y) => y.row.id === l.target!.rowId)) })})` : '') })), ...(gearOnlyIn ? [] : [{ value: '', label: t('Carried (not implanted)') }])]}
               />
             </Field>
           )}
@@ -435,7 +445,10 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
               <Select value={grade} onChange={setGrade} options={grades.map((g) => ({ value: g, label: t(GRADE_DEFS[g].label) }))} />
             </Field>
           )}
-          {!ware && !up && !(hd && device) && (
+          {soft && (
+            <SoftSkillPicker kind={soft} value={softSkill} onChange={setSoftSkill} suggestions={knowledge.filter((k) => (soft === 'language') === (k.type === 'language')).map((k) => k.name)} />
+          )}
+          {!ware && !up && !(hd && device) && !soft && (
             <Field label={t('Quantity')}>
               <NumberInput value={qty} min={1} max={99} onChange={setQty} />
             </Field>
@@ -479,26 +492,27 @@ function GearDetail({ entry, essence, lines = [], onAdd, onClose, isGM = false }
             <strong className="mono amber">{item.costRange ? t('Variable price') : nuyen(qt.unitCost * qty)}</strong>
           </div>
         )}
-        {onlyIn && !hosts.length && <div className="cg-note warn">{t('Only goes into an implant: add the implant it fits in first.')}</div>}
+        {((onlyIn && !hosts.length) || (gearOnlyIn && !holders.length)) && <div className="cg-note warn">{t('Only goes into an implant: add the implant it fits in first.')}</div>}
         {over && qt && <div className={'cg-note ' + (excepted ? 'warn' : 'err')}>{t('Availability {avail}: above {max}, not allowed at creation.', { avail: qt.avail, max: LIMITS.maxAvail })}</div>}
         {isGM && (over || badGrade) && (
           <Toggle value={gmOk} onChange={setGmOk} label={t('GM exception')} title={t('Allow this item above the creation limits (availability, grade)')} />
         )}
         <Button
           variant="primary"
-          disabled={!qt || ((over || badGrade) && !excepted) || (!!up && !tl) || (capped && need > hostFree) || (onlyIn && !hl)}
+          disabled={!qt || ((over || badGrade) && !excepted) || (!!up && !tl) || (capped && need > hostFree) || (onlyIn && !hl) || (gearOnlyIn && !hd) || (!!soft && !softSkill.trim())}
           onClick={() =>
             onAdd({
               ref: item.id,
               file: entry.file as GearLineInput['file'],
               name: item.name,
-              qty: ware || up || (hd && device) ? 1 : qty,
+              qty: ware || up || (hd && device) || soft ? 1 : qty,
               rating: item.rating ? rating : null,
               grade: ware ? (grade as GearLineInput['grade']) : null,
               ...(up ? { target: targetRow, ...(mount ? { mount } : {}) } : {}),
               ...(hl ? { target: hl.row.id } : {}),
               ...(hd ? { target: hd.row.id } : {}),
               ...(excepted ? { gmAllowed: true } : {}),
+              ...(soft ? { choice: softSkill.trim() } : {}),
             })
           }
         >

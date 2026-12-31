@@ -20,6 +20,7 @@ import { t, tk, tn, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
 import { openInterior } from '../sheet/interior.tsx';
+import ChaseView, { ChaseBar } from '../chase/ChaseView.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
 import { setTarget, setAimPoint, PENDING } from '../combat/attack-common.ts';
 import { cellDistance, rangeFor, rangeClass, rangeReport, PRONE_STATUS, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
@@ -115,7 +116,22 @@ function grenadeReach(actor: ViewActor | undefined): number {
   return blastReach(blastOf(round || w, actor));
 }
 
+/** The Map tab: the table map, or the chase while one runs (each user can switch back to the map; the map returns when it ends). */
 export default function MapView({ game }: GameProps) {
+  const ui = useUI();
+  const c = game.chase;
+  if (!c?.active) return <TableMap game={game} />;
+  const id = c.startedAt || 1;
+  const map = ui.chaseMap === id;
+  return (
+    <div className="chase-host">
+      <ChaseBar game={game} map={map} onSwitch={(on) => setUI({ chaseMap: on ? id : null })} />
+      <div className="chase-body">{map ? <TableMap game={game} /> : <ChaseView game={game} />}</div>
+    </div>
+  );
+}
+
+function TableMap({ game }: GameProps) {
   const ui = useUI();
   const isGM = game.me.role === 'gm';
   const maps = game.maps || {};

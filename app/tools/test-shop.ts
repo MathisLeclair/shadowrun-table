@@ -639,9 +639,24 @@ try {
     ok(dk?.implantId === impAug.id && jx.matrix?.gearId === dk.id, 'the deck is in its implant and is the Matrix device');
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: impAug.id } }] }), /already holds a device/, 'one deck per implant');
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: cyberN.id, target: { itemId: armAug.id } }] }), /cannot go into/, 'a deck needs a deck implant');
+    // Evo Sublime (Kill Code p. 62): implant only, never carried alone.
+    const evo = find('gear', 'Evo Sublime');
+    await rejects(gm.send('shop/give', { actorId: 'pc_jane', ref: evo.id }), /only goes into an implant/, 'Evo Sublime alone: refused');
     // Obvious Full Arm: capacity 15, the deck implant uses 4 → 11 left; three more deck implants (12) do not fit.
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [0, 1, 2].map(() => ({ ref: deckImp.id, target: { itemId: armAug.id } })) }), /Not enough capacity in .*: 4 needed, 3 free/, 'capacity of the arm, cart lines counted together');
     await rejects(gm.send('shop/give', { actorId: 'pc_jane', items: [{ ref: deckImp.id, target: { itemId: impAug.id } }] }), /cannot go into/, 'a deck implant holds no subsystem');
+  }
+
+  console.log('• skillsofts: skill picked at purchase (SR5 p. 442)');
+  {
+    const act = find('gear', 'Activesoft');
+    const lin = find('gear', 'Linguasoft');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: act.id, rating: 2 }] }), /choose its skill/, 'activesoft without a skill');
+    await rejects(gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: act.id, rating: 2, choice: 'spellcasting' }] }), /not a Magic or Resonance/, 'no magic activesoft');
+    await gm.send('shop/give', { actorId: 'pc_bricks', items: [{ ref: act.id, rating: 2, choice: 'pistols', qty: 3 }, { ref: act.id, rating: 2, choice: 'blades' }, { ref: lin.id, rating: 3, choice: 'Japanese' }] });
+    await settle();
+    const softs = A(gm, 'pc_bricks').gear.filter((g) => g.catalogId === act.id || g.catalogId === lin.id);
+    ok(softs.length === 3 && softs.some((g) => g.choice === 'pistols' && g.qty === 1) && softs.some((g) => g.choice === 'blades') && softs.some((g) => g.choice === 'Japanese'), 'one chip per skill, its skill kept');
   }
 
   console.log('• cyberlimb parts, cybergun accessories, included subsystems (issues #224, #225)');

@@ -14,13 +14,14 @@ import {
   vehicleModFit, installMount, mountQuote, optionsQuote, vehicleModStats, vehicleModMaxRating, martialKarma, lowersRent, upgradeAvail,
   AVAIL_TEST_MODES, availTestable, needsAvailTest, availBaseHours, availOutcome, durationText, matchAvailTests, clampOverpay, overpaySurcharge, applyDiscounts,
 } from '../../client/modules/shop/rules.ts';
-import { rollDice, skillPool, derive } from '../../shared/sr5.ts';
+import { rollDice, skillPool, derive, SKILL_BY_ID, isMagicSkill } from '../../shared/sr5.ts';
+import { softKind } from '../../shared/skillsofts.ts';
 import { addFactoryMounts, mountCode, mountFrom, mountMisfit, mountTraits, releaseWeapons, vehicleMounts, weaponOnMount } from '../../shared/mounts.ts';
 import { PLACE_ID_RE } from '../../shared/mount-places.ts';
 import { BOOK_NAMES, VEHICLE_BOOKS } from '../../shared/garage.ts';
 import { vehicleBooks } from '../lib/books/vehicle-books.ts';
 import { catalogWeapon } from '../lib/vehicles.ts';
-import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems, lacksIncluded } from '../../shared/implants.ts';
+import { hostProblem, canHoldGear, isDeviceGear, wareCapacity, needsParent, implantOnlyGear, oncePerHost, customizes, addsToParentEssence, ownedCapacityUsed, capacityHost, builtInSubsystems, lacksIncluded } from '../../shared/implants.ts';
 import { contactSheet } from '../../shared/contacts.ts';
 import { performRoll } from './10-characters.ts';
 import { HOME_LAYOUTS, homeLayout, homeMoveCost } from '../../shared/home.ts';
@@ -67,6 +68,8 @@ interface CartLine {
   grade?: string;
   price?: number;
   setMatrix?: boolean;
+  /** Skillsoft: its skill (active skill id, or the knowledge / language skill's name). */
+  choice?: string;
   /** Upgrades: weapon / armor / vehicle / lifestyle id. Cyberware / gear: the owned implant it goes into (shared/implants.ts). */
   target?: { itemId?: string };
   targetId?: string;
@@ -503,8 +506,8 @@ function resolveLine(ctx: ActionContext, raw: CartLine, actor: ShopActor, sim: S
     }
     return line;
   }
-  // Limb-only parts and cybergun accessories never go alone.
-  if (file === 'cyberware' && needsParent(item)) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: biName(item) });
+  // Limb-only parts, cybergun accessories and implant-only decks (Evo Sublime) never go alone.
+  if ((file === 'cyberware' && needsParent(item)) || (file === 'gear' && implantOnlyGear(item))) ctx.fail('{item} only goes into an implant: pick it in « Installed in ».', { item: biName(item) });
   if (ware && raw.grade && !allowedGrades(item).includes(raw.grade)) ctx.fail('Grade « {grade} » not available for {item}', { grade: GRADES[raw.grade as keyof typeof GRADES] ? { t: GRADES[raw.grade as keyof typeof GRADES].label } : raw.grade, item: biName(item) });
   const q = quote(item, { rating: raw.rating, grade: raw.grade, markup: file === 'lifestyles' ? 0 : store.markup, price: raw.price });
   const line: OrderLine = {
@@ -550,6 +553,15 @@ function resolveLines(ctx: ActionContext, actor: ShopActor, raws: CartLine[], st
   return raws.map((raw) => {
     const l = resolveLine(ctx, raw || {}, actor, sim, store);
     if (raw?.setMatrix) l.setMatrix = true;
+    // A skillsoft carries its skill, picked at purchase (SR5 p. 442).
+    const kind = l.file === 'gear' ? softKind({ name: l.catalogId ? INDEX.get(l.catalogId)?.item?.name : l.name }) : null;
+    if (kind) {
+      const choice = str(raw?.choice, 60).trim();
+      if (!choice) ctx.fail('{item}: choose its skill', { item: l.name });
+      if (kind === 'active' && (!(SKILL_BY_ID as Record<string, unknown>)[choice] || isMagicSkill(choice))) ctx.fail('{item}: an activesoft is an active skill, not a Magic or Resonance one', { item: l.name });
+      l.choice = choice;
+      l.qty = 1;
+    }
     return l;
   });
 }
@@ -897,7 +909,7 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
     // Held by an implant of the character (the cyberdeck in its cyberdeck implant…).
     const holder = line.target?.list === 'augmentations' ? (actor.augmentations || []).find((a: Loose) => a?.id === line.target!.itemId) : undefined;
     if (line.target?.list === 'augmentations' && !holder) return ctx.fail('Target item not found');
-    const same = !isDevice && !holder && actor.gear.find((g: Loose) => !g.implantId && (line.catalogId ? g.catalogId === line.catalogId : !g.catalogId && g.name === line.name) && (g.rating ?? null) === (line.rating ?? null));
+    const same = !isDevice && !holder && !line.choice && actor.gear.find((g: Loose) => !g.implantId && !g.choice && (line.catalogId ? g.catalogId === line.catalogId : !g.catalogId && g.name === line.name) && (g.rating ?? null) === (line.rating ?? null));
     let gearItem: Loose;
     if (same) {
       const oldQty = Number(same.qty) || 0;
@@ -910,6 +922,7 @@ function addLine(ctx: ActionContext, actor: ShopActor, line: OrderLine, { paid }
       if (unitPaid !== undefined) gearItem.paid = unitPaid;
       if (line.rating) gearItem.rating = line.rating;
       if (holder) gearItem.implantId = holder.id;
+      if (line.choice) gearItem.choice = line.choice; // a skillsoft's skill
       if (item.category === 'Foci') gearItem.bonded = false; // to bond with karma (47-magic / training, SR5 p. 318)
       actor.gear.push(gearItem);
     }

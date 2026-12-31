@@ -305,8 +305,8 @@
   },
   {
    "name": "gear",
-   "count": 1264,
-   "bytes": 356951,
+   "count": 1265,
+   "bytes": 357207,
    "categories": [
     {
      "name": "Alchemical Preperations",
@@ -405,7 +405,7 @@
     },
     {
      "name": "Cyberdecks",
-     "count": 47
+     "count": 48
     },
     {
      "name": "Cyberterminals",
@@ -629,8 +629,8 @@
   },
   {
    "name": "gearoptions",
-   "count": 21,
-   "bytes": 6088,
+   "count": 20,
+   "bytes": 5914,
    "categories": [
     {
      "name": "Ammunition",
@@ -641,10 +641,6 @@
      "name": "Audio Enhancements",
      "nameFr": "Appareils auditifs",
      "count": 4
-    },
-    {
-     "name": "Cyberdecks",
-     "count": 1
     },
     {
      "name": "Electronic Modification",

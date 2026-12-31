@@ -11,6 +11,7 @@ import { Button, IconButton, NumberInput, Toggle, promptText } from '../../lib/u
 import { canPin, findPin, togglePin } from './pinned.ts';
 import { send, loadCatalog } from '../../lib/net.ts';
 import { attr, skillPool, SKILL_BY_ID, ATTR_LABELS, skillDefaultLimit, skillEn, parseDamage } from '/shared/sr5.ts';
+import { knowledgeRoll } from '/shared/skillsofts.ts';
 import { rollContext, derivedWithModifiers, checkedTest, woundsApply, TEST_BY_LABEL, ROLL_TESTS, MATRIX_LIMIT_SKILLS } from '/shared/modifiers.ts';
 import { t, tk, tn, tIfKnown, attrShort, attrLabel, limitLabel } from '../../lib/i18n.ts';
 import { Overlay, DiceFaces, RollBadges, isGM, ownsActor, skillName, rollLabel } from './common.tsx';
@@ -28,14 +29,14 @@ import { COMBAT_ACTIONS, actionsForWeapon, ACTION_BY_ID, isAreaWeapon, rangeFor,
   maxMultipleAttacks, MULTI_ATTACK_ACTIONS, splitPool, multipleOpponentBonus } from '/shared/combat.ts';
 import { createVisionContext, tokenVision } from '/shared/vision.ts';
 import { CALLED_SHOT_BY_ID, VEHICLE_CALLED_SHOTS } from '/shared/vehicles.ts';
-import { targetCandidates, attackMap, tokenOfActor, turnInfo, aboardToken } from '../combat/attack-common.ts';
+import { targetCandidates, attackMap, tokenOfActor, turnInfo, candidateOf, chaseRide, chaseRoad, isChaseTarget, peopleInside } from '../combat/attack-common.ts';
 import { isLauncherProfile, launcherRounds } from './inventory.ts';
-import type { Actor, FireInfo, GameView, ViewActor, Weapon } from '../../../shared/types.ts';
+import type { Actor, FireInfo, GameView, KnowledgeType, ViewActor, Weapon } from '../../../shared/types.ts';
 import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.ts';
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
 import { panMaster, panDevices, rollDevices, isMatrixDevice, connectionOf, wirelessOn, type GearMatrixStats, type RollDevice } from '/shared/matrix.ts';
 import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
-import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, aimCap, ignoresRecoil } from '/shared/recoil.ts';
+import { hasGyroMount, deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, aimCap, ignoresRecoil } from '/shared/recoil.ts';
 import { vehicleStats } from '/shared/vehicles.ts';
 
 type TargetCandidate = ReturnType<typeof targetCandidates>[number];
@@ -55,6 +56,8 @@ export interface PoolPreview {
   defaultLimit: string | null;
   spec: string;
   impossible: boolean;
+  /** Rolled with a skillsoft: no Edge (SR5 p. 442). */
+  soft?: boolean;
 }
 
 const MATRIX_LIMIT_LABELS: Record<string, string> = { attack: tk('Attack'), sleaze: tk('Sleaze'), dataProcessing: tk('Data Processing'), firewall: tk('Firewall') };
@@ -86,14 +89,16 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
   let defaultLimit: string | null = null;
   let spec = '';
   let impossible = false;
+  let soft = false; // a skillsoft replaces the skill: no Edge (SR5 p. 442)
   if (actor && preset.skillId) {
     const sk = (actor.skills || []).find((s) => s.id === preset.skillId || s.name === preset.skillId);
-    const kno = !sk ? (actor.knowledge || []).find((k) => k.id === preset.skillId) : undefined;
+    const kno = !sk ? knowledgeRoll(actor, preset.skillId) : null;
     if (kno) {
-      const at = preset.attr || knowledgeAttr(kno.type);
-      pool = (Number(kno.rating) || 0) + attr(actor, at);
-      parts.push([kno.name, kno.rating || 0], [attrShort(at), attr(actor, at)]);
-      spec = kno.spec || '';
+      const at = preset.attr || knowledgeAttr(kno.type as KnowledgeType);
+      pool = kno.rating + attr(actor, at);
+      parts.push([kno.viaSoft ? `${kno.name} (${kno.type === 'language' ? 'Linguasoft' : 'Knowsoft'})` : kno.name, kno.rating], [attrShort(at), attr(actor, at)]);
+      spec = kno.spec;
+      if (kno.viaSoft) soft = true;
       if (useSpec && kno.spec) {
         pool += 2;
         parts.push([t('spec. {spec}', { spec: kno.spec }), 2]);
@@ -105,8 +110,12 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
       const r = skillPool(actor, preset.skillId, { useSpec, attrOverride: preset.attr || undefined });
       impossible = !!r.impossible;
       pool = r.pool;
-      spec = sk?.spec || '';
-      if (r.defaulting) parts.push([attrShort(at), attr(actor, at)], [t('defaulting'), -1]);
+      spec = r.soft ? '' : sk?.spec || '';
+      if (r.soft) {
+        // Activesoft above the skill (SR5 p. 442): its rating, no specialization, no Edge.
+        parts.push([`${skillName(sk, preset.skillId)} (Activesoft)`, r.soft.rating], [attrShort(at), attr(actor, at)]);
+        soft = true;
+      } else if (r.defaulting) parts.push([attrShort(at), attr(actor, at)], [t('defaulting'), -1]);
       else {
         parts.push([skillName(sk, preset.skillId), sk?.rating ?? 0], [attrShort(at), attr(actor, at)]);
         if (useSpec && sk?.spec) parts.push([t('spec. {spec}', { spec: sk?.spec }), 2]);
@@ -129,7 +138,7 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
     pool += b.value;
     parts.push([tIfKnown(b.label), b.value]);
   }
-  return { pool, parts, defaultLimit, spec, impossible };
+  return { pool, parts, defaultLimit, spec, impossible, ...(soft ? { soft } : {}) };
 }
 
 /** Label sent to the server and stored in the log: UI key or stored name (each viewer translates it with rollLabel()). */
@@ -137,7 +146,7 @@ export function presetLabel(actor: Actor | null | undefined, preset: RollPreset)
   if (preset.label) return preset.label;
   if (preset.skillId) {
     const sk = (actor?.skills || []).find((s) => s.id === preset.skillId);
-    const kno = (actor?.knowledge || []).find((k) => k.id === preset.skillId);
+    const kno = knowledgeRoll(actor, preset.skillId); // knowledge skill, or a knowsoft on its own (soft:<gear id>)
     // SR5 skills: their English name (a dictionary key); custom and knowledge skills: as named.
     return SKILL_BY_ID[preset.skillId] ? skillEn(preset.skillId) : sk?.name || kno?.name || preset.skillId;
   }
@@ -153,7 +162,7 @@ export function presetDisplayLabel(actor: Actor | null | undefined, preset: Roll
   if (preset.label) return rollLabel(preset.label);
   if (preset.skillId) {
     const sk = (actor?.skills || []).find((s) => s.id === preset.skillId);
-    const kno = (actor?.knowledge || []).find((k) => k.id === preset.skillId);
+    const kno = knowledgeRoll(actor, preset.skillId);
     if (sk || !kno) return skillName(sk, preset.skillId);
     return kno.name;
   }
@@ -216,11 +225,11 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const candidates: TargetCandidate[] = canTarget && sheet ? targetCandidates(game, sheet.id, weapon, sheet) : [];
   const [targetId, setTargetId] = useState(() => {
     const want: string | null | undefined = initialPreset.targetTokenId ?? ui.targetTokenId;
-    return want && candidates.some((c) => c.token.id === want) ? want : '';
+    return candidateOf(game, candidates, want)?.token.id || '';
   });
   const target = candidates.find((c) => c.token.id === targetId) || null;
   // A vehicle with people aboard: shoot the vehicle, or one of them through it (SR5 p. 205; server 33-attacks passengerId).
-  const aboard = target?.token.vehicleId ? aboardToken(game, target.token) : [];
+  const aboard = target?.token.vehicleId ? peopleInside(game, target.token) : [];
   const [passengerPick, setPassengerPick] = useState('');
   const passengerId = aboard.some((a) => a.actorId === passengerPick) ? passengerPick : '';
   // Multiple Attacks (SR5 p. 196): the weapon at several targets, the pool split; at most half the weapon's skill.
@@ -261,26 +270,31 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   // Superior Position (Run & Gun p. 119): a melee attack at a character this one holds / clinches, +2 dice.
   const holdsTarget = (actorId: string | null | undefined) => !!(actorId && sheet && weapon?.kind === 'melee' && holdBy(game.attacks?.holds, sheet.id, actorId));
   const superior = !(multiOk && multiOn) && holdsTarget(target?.token.actorId);
-  const amap = canTarget ? attackMap(game) : null;
+  // A vehicle of the chase: the road between the two vehicles stands for the map (same computation as the server).
+  const [roadMeters, setRoadMeters] = useState<number | null>(null); // GM
+  const road = target && sheet && isChaseTarget(target.token.id) ? chaseRoad(game, sheet.id, weapon, target.token.id, gm ? roadMeters : null) : null;
+  const ride = canTarget && sheet ? chaseRide(game, sheet.id, weapon) : null;
+  const targetTok = road?.to || target?.token || null;
+  const amap = canTarget ? road?.map || attackMap(game) : null;
   // A mounted weapon fires from its vehicle's token when the vehicle is on the map.
-  const myToken = amap && sheet ? (weapon?.vehicleId ? (amap.tokens || []).find((x) => x.actorId === sheet.id && x.vehicleId === weapon.vehicleId) : null) || tokenOfActor(amap, sheet.id) : null;
+  const myToken = road ? road.from : amap && sheet ? (weapon?.vehicleId ? (amap.tokens || []).find((x) => x.actorId === sheet.id && x.vehicleId === weapon.vehicleId) : null) || tokenOfActor(amap, sheet.id) : null;
   const area = !!weapon && isAreaWeapon(weapon);
   const aim = area && ui.aimPoint && amap && ui.aimPoint.mapId === amap.id ? ui.aimPoint : null;
   const [useAim, setUseAim] = useState(true);
-  const point = area ? (aim && useAim ? { x: aim.x, y: aim.y } : target ? { x: target.token.x, y: target.token.y } : null) : null;
+  const point = area ? (aim && useAim ? { x: aim.x, y: aim.y } : targetTok ? { x: targetTok.x, y: targetTok.y } : null) : null;
   // Grenade launcher: the round fired (sheet profile, else catalog minigrenade; the loaded one first) gives DV / AP / blast.
   const rounds = weapon && sheet && rangeClass(weapon) === 'grenadeLauncher' && !isLauncherProfile(weapon) ? launcherRounds(sheet, weapon) : [];
   const [profileId, setProfileId] = useState(() => rounds[0]?.id || '');
   const round = rounds.find((r) => r.id === profileId) || rounds[0] || null;
   const profile = round?.w || null;
   const blast = area ? blastOf(profile || weapon, sheet) : null;
-  const aimAt = point || (target ? { x: target.token.x, y: target.token.y } : null);
+  const aimAt = point || (targetTok ? { x: targetTok.x, y: targetTok.y } : null);
   const range = weapon && weapon.kind !== 'melee' && myToken && aimAt && amap ? rangeFor(weapon, sheet, cellDistance(myToken, aimAt, Number(amap.metersPerCell) || 1)) : null;
   // Environmental modifier (SR5 p. 175, same computation as the server): range + light at the target + weather + smoke / flash-pak.
   const litRatio = useMemo(() => (amap && (amap.lighting || 'bright') !== 'bright' ? createVisionContext(amap).litRatio : null), [amap]);
-  const env = weapon && weapon.kind !== 'melee' && myToken && aimAt && amap
+  const env = weapon && weapon.kind !== 'melee' && (myToken || road) && aimAt && amap
     ? environmentFor({
-      map: amap, from: myToken, to: aimAt, meters: range?.meters ?? cellDistance(myToken, aimAt, Number(amap.metersPerCell) || 1),
+      map: amap, from: myToken, to: aimAt, meters: range?.meters ?? (myToken ? cellDistance(myToken, aimAt, Number(amap.metersPerCell) || 1) : 0), light: road ? road.light : null,
       rangeIndex: range ? RANGE_BANDS.findIndex((b) => b.id === range.id) : null, litRatio,
       blasts: activeBlasts((game.attacks?.blasts || []).filter((b) => b.mapId === amap.id), game.combat, Date.now()),
       senses: attackSenses(sheet, tokenVision(myToken, sheet, lookup), weapon),
@@ -402,6 +416,12 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
     if (env.value) extraParts.push([t('environment'), env.value]);
   } else if (range?.mod) extraParts.push([`${t(range.label)} (${range.meters} m)`, range.mod]);
   if (action?.dice) extraParts.push([t(action.name), action.dice]);
+  // A handheld weapon fired out of a chase vehicle: −2, a gyro mount takes it back (SR5 p. 205, 432; the server's rule).
+  const attackRoll = canTarget && (!!targetId || !!point || !!actionId || !!cShot || !!multi);
+  if (attackRoll && ride && !ride.crashed && weapon && !weapon.vehicleId) {
+    extraParts.push([t('Firing from a vehicle in a chase'), -2]);
+    if (hasGyroMount(weapon)) extraParts.push([t('Gyro mount'), 2]);
+  }
   if (vShot) extraParts.push([t(vShot.label), vShot.mod]);
   for (const l of shotLines) extraParts.push([l.technique ? l.label : t(l.label), l.value]);
   // Sharpshooter (Run & Gun p. 127): −1 on the ranged attacks without a called shot (the server's rule).
@@ -415,10 +435,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   const total = Math.max(0, prev.pool + pm.total + soakArmor + modifier + woundMod + extra + (explode ? edgeMax : 0));
   const label = presetLabel(actor, preset);
   const shownLabel = presetDisplayLabel(actor, preset);
-  const canEdge = !!live && ownsActor(game, live.id) && edgeLeft > 0 && !!live.attributes;
+  const canEdge = !!live && ownsActor(game, live.id) && edgeLeft > 0 && !!live.attributes && !prev.soft;
   const edgeNeeded = (action?.edge || 0) + (explode ? 1 : 0);
   const edgeShort = edgeNeeded > 0 && edgeLeft < edgeNeeded;
-  const attackRoll = canTarget && (!!targetId || !!point || !!actionId || !!cShot || !!multi);
   // Each attack's share, its own Superior Position counted (the server computes every target's pool apart).
   const shares = multi ? multi.map((id, i) => splitPool(total + (holdsTarget(candidates.find((c) => c.token.id === id)?.token.actorId) ? SUPERIOR_POSITION : 0), multi.length, i)) : [];
 
@@ -474,7 +493,9 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         if (preset.holdId) payload.holdId = preset.holdId;
         if (round) payload.profileId = round.id;
         if (gas && !gasFixed) payload.toxinId = toxinId;
-        if (gm && amap) payload.mapId = amap.id;
+        if (road) {
+          if (gm && roadMeters !== null) payload.meters = roadMeters;
+        } else if (gm && amap) payload.mapId = amap.id;
       }
       const r = await send<ShownRoll>(attackRoll ? 'attack/roll' : 'dice/roll', payload);
       setResult(r);
@@ -590,11 +611,11 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         </div>}
         {!(multiOk && multiOn) && <div className="row wrap gap-s">
           <span className="field-label">{area ? t('Target / aimed point') : t('Target')}</span>
-          <Select value={targetId} onChange={setTargetId} options={[{ value: '', label: candidates.length ? t('— none —') : t('— no token on the map —') }, ...candidates.map((c) => ({ value: c.token.id, label: c.name + (c.meters !== null ? ` · ${c.meters} m` : '') + (c.range ? ` · ${t(c.range.label)}${c.range.mod ? ` ${c.range.mod}` : ''}` : '') }))]} />
+          <Select value={targetId} onChange={(id) => { setTargetId(id); setRoadMeters(null); }} options={[{ value: '', label: candidates.length ? t('— none —') : t('— no token on the map —') }, ...candidates.map((c) => ({ value: c.token.id, label: (isChaseTarget(c.token.id) ? '🏁 ' : '') + c.name + (c.meters !== null ? ` · ${c.meters} m` : '') + (c.range ? ` · ${t(c.range.label)}${c.range.mod ? ` ${c.range.mod}` : ''}` : '') }))]} />
         </div>}
         {aboard.length > 0 && !(multiOk && multiOn) && !area && <div className="row wrap gap-s">
           <span className="field-label">{t('Aim at')}</span>
-          <Select value={passengerId} onChange={setPassengerPick} options={[{ value: '', label: t('the vehicle') }, ...aboard.map((a) => ({ value: a.actorId, label: t('{name} (aboard)', { name: a.name }) }))]} />
+          <Select value={passengerId} onChange={setPassengerPick} options={[{ value: '', label: t('the vehicle') }, ...aboard.map((a) => ({ value: a.actorId, label: a.name ? t('{name} (aboard)', { name: a.name }) : t('the driver') }))]} />
           {passengerId && <span className="faint small">{t('Through the vehicle: Good Cover +4, cramped −2, its Armor on the soak')} <BookRef source="SR5" page={205} /></span>}
         </div>}
         {target?.token.vehicleId && weapon && !passengerId && <div className="row wrap gap-s">
@@ -647,7 +668,12 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
             ? <span>{t(TOXIN_BY_ID[heldGas]?.name || 'CS/Tear Gas')} · {t('power {n}', { n: TOXIN_BY_ID[heldGas]?.power ?? 8 })}</span>
             : <Select value={toxinId} onChange={setToxinId} options={TOXINS.filter((x) => !x.vector.includes('injection')).map((x) => ({ value: x.id, label: `${t(x.name)} · ${t('power {n}', { n: x.power })}` }))} />}
         </div>}
-        {!myToken && (targetId || point) && weapon?.kind !== 'melee' && <div className="faint small">{t('This character has no token on the map: range not computed.')}</div>}
+        {road && gm && <div className="row wrap gap-s">
+          <span className="field-label">{t('Distance (m)')}</span>
+          <NumberInput small value={roadMeters ?? road.meters ?? 0} min={0} max={2000} onChange={setRoadMeters} />
+          <span className="faint small">{roadMeters === null && road.meters !== null ? t('From the Chase Range') : ''}</span>
+        </div>}
+        {!myToken && (targetId || point) && weapon?.kind !== 'melee' && <div className="faint small">{road ? t('The chase gives no distance between these two: the range modifier is up to the GM.') : t('This character has no token on the map: range not computed.')}</div>}
       </div>}
       <RollModifiersPanel lines={lines} switches={switches} toggles={toggles} onToggle={setToggle} onIgnore={setIgnore} gm={gm} />
       <div className="sh-rd-grid">
@@ -672,6 +698,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
         {dm && dm.woundModifier < 0 && (gm
           ? <Toggle value={wounds} onChange={setWounds} label={t('Wound modifier ({n})', { n: dm.woundModifier })} />
           : wounds ? <span className="muted small">{t('Wound modifier ({n})', { n: dm.woundModifier })}</span> : null)}
+        {prev.soft && <div className="muted small">{t('Skillsoft: no Edge on this test (SR5 p. 442).')}</div>}
         {canEdge && <div className="row gap-s">
           <Toggle value={explode} onChange={setExplode} label={t('Push the Limit (+{n} dice, rule of six) — Edge {left}/{max}', { n: edgeMax, left: edgeLeft, max: edgeMax })} />
           <RuleRef rule="edge" />

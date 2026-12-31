@@ -25,6 +25,8 @@ import { spendInitiative, combatTurnKey, loseInitiative } from './30-combat.ts';
 import { recordAction, actionHooks } from '../lib/combat-actions.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } from '../lib/vehicles.ts';
 import { aboardOf, occupantsOf, vehicleMoving } from '../lib/interiors.ts';
+import { chaseTargetFor, chaseVehicleOf, chaseVehicleOfToken, rideOf, targetKey } from '../lib/chase-targets.ts';
+import { CHASE_TARGET, chaseField, rideInChase } from '../../shared/chase.ts';
 import { CALLED_SHOT_BY_ID, controlLimit, controlOf, gunneryPlan, vehicleDefensePlan, vehicleDestroyed, vehicleMonitor, vehicleStats, withBreakdown, NO_CONTROLLER } from '../../shared/vehicles.ts';
 import type { PlanLine } from '../../shared/vehicles.ts';
 import { handOnlyMount, vehicleStrength } from '../../shared/mounts.ts';
@@ -1464,8 +1466,10 @@ type AttackRollPayload = RollPayload & {
   holdId?: unknown;
   /** Multiple Attacks (SR5 p. 196): the target tokens (2 or more) sharing the pool. */
   targets?: unknown;
-  /** With a vehicle token as the target: shoot this person aboard instead of the vehicle (SR5 p. 205). */
+  /** With a vehicle as the target: shoot this person aboard instead (SR5 p. 205); 'driver' = whoever is at the wheel. */
   passengerId?: unknown;
+  /** GM, target of a chase: the distance in metres. */
+  meters?: unknown;
 };
 type AttackIdPayload = { attackId?: unknown };
 type DefendPayload = { attackId?: unknown; options?: unknown; situations?: unknown; modifier?: unknown; explode?: unknown; vehicleArmor?: unknown };
@@ -1506,6 +1510,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   delete payload.breakWhat;
   delete payload.holdId;
   delete payload.passengerId;
+  delete payload.meters;
   pruneExpired(ctx.state, ctx.now);
   pruneHolds(ctx.state, ctx.now);
   delete payload.mapId;
@@ -1538,11 +1543,27 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   }
   const laterMulti = !!multi && multi.index > 0;
   // Target: a token on the map (players: not a hidden one), or an actor (GM, no map).
-  const map = mapFor(ctx, p.mapId);
+  // A vehicle of the running chase (shared/chase.ts chaseField): the road between the two vehicles stands for the map. So does the
+  // token of such a vehicle when the shooter is in the chase too: during a chase the map is scenery.
+  let map = mapFor(ctx, p.mapId);
+  let targetId = p.targetTokenId ? str(p.targetTokenId, 60) : '';
+  const ride = gun ? chaseVehicleOf(ctx.state, actor.id, gun.vehicle.id) : rideInChase(ctx.state, actor.id);
+  let chased = chaseTargetFor(ctx.state, targetId, ctx.isGM);
+  if (targetId.startsWith(CHASE_TARGET) && !chased) ctx.fail('Target not found');
+  if (ride && !chased) {
+    const tok = (map?.tokens || []).find((t) => t.id === targetId) || null;
+    if (ctx.isGM || !tok?.hidden) chased = chaseVehicleOfToken(ctx.state, tok);
+  }
+  const road = chased ? chaseField(ctx.state.chase!, { actorId: actor.id, ride }, chased, ctx.isGM && p.meters !== undefined && p.meters !== null ? int(p.meters, 0, 2000) : null) : null;
+  if (road) {
+    map = road.map;
+    targetId = road.to.id;
+  }
+  const mapId = road ? null : map?.id || null; // of the records: the road is no map of the table
   let targetToken: Token | null = null;
   let target: Actor | null = null;
-  if (p.targetTokenId) {
-    targetToken = (map?.tokens || []).find((t) => t.id === str(p.targetTokenId, 60)) || null;
+  if (targetId) {
+    targetToken = (map?.tokens || []).find((t) => t.id === targetId) || null;
     if (!targetToken || (!ctx.isGM && targetToken.hidden)) ctx.fail('Target not found on the map');
     if (targetToken.actorId) target = ctx.state.actors[targetToken.actorId] || null;
   } else if (p.targetActorId) {
@@ -1554,15 +1575,21 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   let targetVehicle = targetToken?.vehicleId && target ? vehicleOf(target, targetToken.vehicleId) : null;
   if (targetToken?.vehicleId && !targetVehicle) ctx.fail('Vehicle not found');
   if (p.passengerId && targetVehicle && target) {
-    const ab = aboardOf(ctx.state, str(p.passengerId, 60));
-    if (!ab || ab.owner.id !== target.id || ab.vehicle.id !== targetVehicle.id || (!ctx.isGM && ab.token.hidden)) ctx.fail('{name} is not aboard {vehicle}', { name: ctx.state.actors[str(p.passengerId, 60)]?.name || '?', vehicle: targetVehicle.name });
-    target = ctx.state.actors[ab.token.actorId as ActorId];
+    const wheel = str(p.passengerId, 60) === 'driver';
+    const pid = wheel ? driverOf(ctx.state, target, targetVehicle)?.id || '' : str(p.passengerId, 60);
+    const ab = rideOf(ctx.state, pid);
+    if (!ab || ab.owner.id !== target.id || ab.vehicle.id !== targetVehicle.id || (!ctx.isGM && ab.hidden)) {
+      if (wheel) ctx.fail('{vehicle}: nobody at the wheel', { vehicle: targetVehicle.name });
+      ctx.fail('{name} is not aboard {vehicle}', { name: ctx.state.actors[pid]?.name || '?', vehicle: targetVehicle.name });
+    }
+    target = ctx.state.actors[pid];
     targetVehicle = null;
   }
   // Someone aboard shot at from outside their vehicle: cover, moving vehicle, cramped, the vehicle's Armor (SR5 p. 205).
   const attackerAboard = aboardOf(ctx.state, actor.id);
-  const targetAboard = target && !targetVehicle ? aboardOf(ctx.state, target.id) : null;
-  const passenger: Attack['passenger'] | null = targetAboard && targetAboard.map.id !== attackerAboard?.map.id
+  const attackerRide = rideOf(ctx.state, actor.id);
+  const targetAboard = target && !targetVehicle ? rideOf(ctx.state, target.id) : null;
+  const passenger: Attack['passenger'] | null = targetAboard && targetAboard.vehicle.id !== attackerRide?.vehicle.id
     ? { ownerId: targetAboard.owner.id, vehicleId: targetAboard.vehicle.id, name: targetAboard.vehicle.name, armor: vehicleStats(targetAboard.vehicle).armor, moving: vehicleMoving(ctx.state, targetAboard.owner, targetAboard.vehicle) }
     : null;
   if (target && target.id === actor.id && !targetVehicle) ctx.fail('You can\'t target yourself');
@@ -1618,11 +1645,11 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   // Broken Grip (Run & Gun p. 113): −1 per injured arm on Subduing and Clinch.
   const grip = action?.id === 'subduing' || action?.id === 'clinch' ? (actor.afflictions || []).find((a) => a.kind === 'brokenGrip' && stillActive(a.until, ctx.state.combat, ctx.now)) : null;
   // Target lock of the firing vehicle (SR5 p. 184) and Target Device of its rigger (Rigger 5.0 p. 30).
-  const lock = gun && targetToken ? (ctx.state.rigging?.locks || []).find((l) => l.actorId === actor.id && l.vehicleId === gun.vehicle.id && l.targetTokenId === targetToken!.id) || null : null;
+  const lock = gun && targetToken ? (ctx.state.rigging?.locks || []).find((l) => l.actorId === actor.id && l.vehicleId === gun.vehicle.id && targetKey(ctx.state, l.targetTokenId) === targetKey(ctx.state, targetToken!.id)) || null : null;
   const turnKey = combatTurnKey(ctx.state);
-  const designation = gun && targetToken ? (ctx.state.rigging?.designations || []).find((d) => d.riggerId === actor.id && d.targetTokenId === targetToken!.id && (d.turn === null || d.turn === turnKey)) || null : null;
+  const designation = gun && targetToken ? (ctx.state.rigging?.designations || []).find((d) => d.riggerId === actor.id && targetKey(ctx.state, d.targetTokenId) === targetKey(ctx.state, targetToken!.id) && (d.turn === null || d.turn === turnKey)) || null : null;
   // A mounted weapon fires from its vehicle's token when the vehicle is on the map; so does someone aboard.
-  const attackerToken = (gun ? vehicleToken(map, actor.id, gun.vehicle.id) : null) || tokenOf(map, actor.id)
+  const attackerToken = road ? road.from : (gun ? vehicleToken(map, actor.id, gun.vehicle.id) : null) || tokenOf(map, actor.id)
     || (attackerAboard ? vehicleToken(map, attackerAboard.owner.id, attackerAboard.vehicle.id) : null);
   const mpc = Number(map?.metersPerCell) || 1;
   const area = weapon && isAreaWeapon(weapon);
@@ -1644,10 +1671,12 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   if (weapon && weapon.kind !== 'melee' && !area && action?.kind !== 'test' && attackerToken && targetToken && !targetToken.vehicleId && !passenger && map) {
     cover = coverBetween(map, attackerToken, targetToken, { targetProne: (targetToken.status || []).includes(PRONE_STATUS), metersPerCell: mpc });
   }
-  if (weapon && weapon.kind !== 'melee' && attackerToken && aimAt) {
-    range = rangeFor(weapon, actor, cellDistance(attackerToken, aimAt, mpc));
+  // In a chase without a known distance (two pursuers): the light and the weather still count, the GM adds the range.
+  if (weapon && weapon.kind !== 'melee' && (attackerToken || road) && aimAt) {
+    const meters = attackerToken ? cellDistance(attackerToken, aimAt, mpc) : 0;
+    range = attackerToken ? rangeFor(weapon, actor, meters) : null;
     env = environmentFor({
-      map, from: attackerToken, to: aimAt, meters: range?.meters ?? cellDistance(attackerToken, aimAt, mpc),
+      map, from: attackerToken, to: aimAt, meters: range?.meters ?? meters, light: road ? road.light : null,
       rangeIndex: range ? RANGE_BANDS.findIndex((b) => b.id === range!.id) : null,
       litRatio: (map!.lighting || 'bright') !== 'bright' ? createVisionContext(map!).litRatio : null,
       blasts: activeBlasts(slice(ctx.state).blasts.filter((b) => b.mapId === map!.id), ctx.state.combat, ctx.now),
@@ -1664,8 +1693,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   }
   if (action?.dice) bonus.push({ label: action.name, value: action.dice });
   // A handheld weapon fired out of a vehicle in a chase, at someone outside it: −2 (SR5 p. 205).
-  if (attackerAboard && !gun && weapon && ctx.state.chase?.active && targetAboard?.map.id !== attackerAboard.map.id
-    && ctx.state.chase.vehicles.some((cv) => cv.actorId === attackerAboard.owner.id && cv.vehicleId === attackerAboard.vehicle.id && !cv.crashed)) {
+  if (ride && !ride.crashed && !gun && weapon && targetAboard?.vehicle.id !== ride.vehicleId) {
     bonus.push({ label: tk('Firing from a vehicle in a chase'), value: -2 });
     // A gyro mount neutralizes up to 6 points of movement modifiers (SR5 p. 432).
     if (hasGyroMount(weapon)) bonus.push({ label: tk('Gyro mount'), value: Math.min(2, GYRO_MOVEMENT) });
@@ -1755,7 +1783,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
   const gmOnly = !!roll.secret || !!(actor.type === 'npc' && actor.hidden);
   const s = slice(ctx.state);
   const base = {
-    ts: ctx.now, mapId: map?.id || null, attackerId: actor.id, attackerName: actor.name, attackLogId: roll.logId, hits: roll.hits,
+    ts: ctx.now, mapId, attackerId: actor.id, attackerName: actor.name, attackLogId: roll.logId, hits: roll.hits,
     weaponName: source ? biName(source) : null, ...(action ? { actionId: action.id, actionName: action.name } : {}), ...(gmOnly ? { gmOnly: true } : {}),
   };
   // Trick Shot (SR5 p. 196): out of combat, the hits become bonus dice on the next Intimidation test — no attack on anybody.
@@ -1846,13 +1874,13 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
           // Area attacks damage the vehicle (and its passengers, who have their own tokens or are the GM's call — SR5 p. 205).
           if (!hitVehicle) continue;
           const atk = addVehicleSoak(ctx, {
-            owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), attacker: actor, weaponName: biName(source), mapId: map.id, tokenId: tok.id,
+            owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), attacker: actor, weaponName: biName(source), mapId, tokenId: tok.id,
             gmOnly: gmOnly || (victim.type === 'npc' && !!victim.hidden),
           });
           if (blast.type === 'S') atk.type = 'S';
           hits.push({ actorId: victim.id, tokenId: tok.id, name: hitVehicle.name, dv, meters: m, attackId: atk.id });
           addPassengerSoaks(ctx, {
-            owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), type: blast.type, weaponName: biName(source), attacker: actor, mapId: map.id,
+            owner: victim, vehicle: hitVehicle, dv, ap: blast.ap + (action?.ap || 0), type: blast.type, weaponName: biName(source), attacker: actor, mapId,
             gmOnly: gmOnly || (victim.type === 'npc' && !!victim.hidden),
           });
           continue;
@@ -1912,7 +1940,7 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     ...(location && loadedAmmo.some((a) => HIT_THE_SPOT_AMMO.includes(a)) ? { hitTheSpot: true } : {}),
     ...(multi ? { multi: { index: multi.index, of: multi.of } } : {}),
     status: roll.hits > 0 ? 'defense' : 'missed', ...(roll.hits > 0 ? {} : { resolvedTs: ctx.now }),
-    ...(target.type === 'npc' && target.hidden ? { gmOnly: true } : {}),
+    ...((target.type === 'npc' && target.hidden) || chased?.hidden ? { gmOnly: true } : {}),
   }, MAX_ATTACKS);
   // The openings this attack used (Run & Gun p. 111-112).
   if (feintOn || counter) s.openings = (s.openings || []).filter((o) => o !== feintOn && o !== counter);
@@ -1948,6 +1976,7 @@ function rollMultiple(ctx: ActionContext, p: AttackRollPayload) {
   if (targets.length > max) ctx.fail('{name} can make {n} attacks at most (half the combat skill)', { name: actor.name, n: max });
   const map = mapFor(ctx, p.mapId);
   for (const id of targets) {
+    if (chaseTargetFor(ctx.state, id, ctx.isGM)) continue;
     const tok = (map?.tokens || []).find((t) => t.id === id);
     if (!tok || (!ctx.isGM && tok.hidden) || !tok.actorId || !ctx.state.actors[tok.actorId]) ctx.fail('Target not found on the map');
     if (tok.actorId === actor.id && !tok.vehicleId) ctx.fail('You can\'t target yourself');

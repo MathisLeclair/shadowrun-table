@@ -44,6 +44,8 @@ Pilot Sensor Seats Armor`; `stats.targetCost: true` flags them.
 - `cyberware`: `stats.capacity` (« 15 » / « Rating * 4 » = a host's capacity, « [2] » / « [Rating] » = capacity a
   subsystem uses, « [-Rating] » gives some back) and `stats.allowGear { categories?, names? }` (Chummer `<allowgear>`,
   « Custom » dropped: the deck in a cyberdeck implant, a commlink in a commlink implant, drugs in an auto-injector…);
+  `gear` `stats.implant` (`implantOnlyGear`): a deck that only exists inside the Cyberdeck implant (Evo Sublime, Kill
+  Code p. 62; Chummer `<requireparent />` on a cyberdeck), refused alone by the shop and the creator;
   `subsystems` (`<allowsubsystems>` categories), `requireParent` (`<requireparent />`, kept since #224), `parent {
   names?, contains?, categories?, optional? }` (`<required><parentdetails>`; `optional`: `<NONE />`, also without a host), `includes [{ id, name, rating? }]` (`<subsystems>`),
   `addToParentCapacity`, `addToParentEssence`, `customizes: 'STR'|'AGI'` (customization: rating 4 – 10 / 7,

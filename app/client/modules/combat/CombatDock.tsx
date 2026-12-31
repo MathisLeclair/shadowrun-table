@@ -6,7 +6,7 @@ import { useUI, setUI, openSheet, toast, isNarrow } from '../../lib/ui-store.ts'
 import { t, tn, tk } from '../../lib/i18n.ts';
 import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safeDerive, MonitorBar, rollTooltip, parseDamageInput } from './combat-common.tsx';
 import ActionCounter from './ActionCounter.tsx';
-import ChasePanel from './ChasePanel.tsx';
+import ChaseDock from '../chase/ChaseDock.tsx';
 import { openLoot } from '../shop/loot-open.ts';
 import { CalledShotSettings } from './Holds.tsx';
 import { GearDockMenu } from '../sheet/gear-actions.tsx';
@@ -43,7 +43,7 @@ function Idle({ game, isGM, selected }: { game: GameView; isGM: boolean; selecte
   if (!isGM) {
     return (
       <div className="cbt">
-        <ChasePanel game={game} />
+        <ChaseDock game={game} />
         <div className="cbt-start">
           <h3>{t('Initiative')}</h3>
           <div className="muted">{t('No combat in progress. Enjoy the calm, chummer.')}</div>
@@ -63,7 +63,7 @@ function Idle({ game, isGM, selected }: { game: GameView; isGM: boolean; selecte
   };
   return (
     <div className="cbt">
-      <ChasePanel game={game} />
+      <ChaseDock game={game} />
       <div className="cbt-start">
         <h3>{t('New combat')}</h3>
         <div className="small muted">
@@ -507,7 +507,7 @@ export default function CombatDock({ game }: GameProps) {
       )}
 
       {isGM && shotSettings && <CalledShotSettings game={game} />}
-      <ChasePanel game={game} />
+      <ChaseDock game={game} />
       {myCurrent && <YourTurn e={myCurrent} />}
       {myToRoll.map((e) => (
         <RollBanner key={'roll-' + e.id} e={e} actor={e.actorId ? game.actors?.[e.actorId] : undefined} />
