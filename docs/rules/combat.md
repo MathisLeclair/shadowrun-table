@@ -35,6 +35,17 @@ Run rate = AGI × 4 m per Combat Turn, enforced for players' tokens on the map (
 Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.monitors` override of 0 = no such track
 (grunts, drones: stun damage goes to Physical; hosts), see [modifiers-stacking.md](modifiers-stacking.md#monitors).
 
+## Implant weapons in a cyberlimb (SR5 p. 456)
+
+A cyberlimb has its own Strength and Agility: 3 each, a customization (its Rating is the new value), + its Agility /
+Strength enhancements; no other augmentation counts for it. A cyber implant weapon (`weapon.augId`) whose implant is, or
+sits in, a cyberlimb (hand razors in a cyberforearm, spurs, a cybergun…) attacks with the limb's Agility and hits with
+its Strength in a « (STR+n) » damage code, like Chummer5a (the attributes of the cyberware the weapon sits in).
+`shared/cyberlimbs.ts` (`weaponLimb`, `attackerFor`: the limb's values replace the character's, without its augmentation
+bonus; armor encumbrance still applies) is used by the server roll (`10-characters` performRoll, `33-attacks`
+weaponDamage) and by the previews (sheet Combat tab, roll dialog, NPC stat block). Limbs and their parts are found by
+name (English or French), so hand-typed and imported implants count too. Hand razors in a natural hand use the body's.
+
 ## Fire modes, ammunition and reloading
 
 - Rounds per fire mode (`FIRE_OPTIONS`, SR5 p. 179): SS / SA 1, SB semi-auto burst 3, BF 3, LB long burst 6, FA 6

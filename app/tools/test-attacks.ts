@@ -15,6 +15,9 @@ import {
 import type { EnvironmentInput, WeaponLike } from '../shared/combat.ts';
 import type { ActorLike, EffectUntil } from '../shared/types.ts';
 import { strikeOf } from '../shared/strikes.ts';
+import { weaponLimb, limbAttributes, attackerFor } from '../shared/cyberlimbs.ts';
+import { attr } from '../shared/sr5.ts';
+import { readFileSync } from 'node:fs';
 
 const srv = await startServer({ port: Number(process.env.SR_TEST_PORT) || 3291, env: { SR_ATTACK_TEST: '1' } });
 let failures = 0;
@@ -53,6 +56,28 @@ try {
     assert.equal(k('x', { categoryEn: 'Carbines' }), 'butt', 'categoryEn');
     assert.equal(strikeOf({ id: 'b', kind: 'melee', skill: 'blades', category: 'Blades' } as never)?.house, true, 'pommel: house rule');
     assert.equal(strikeOf({ id: 'c', kind: 'melee', skill: 'clubs', category: 'Clubs' } as never), null);
+  });
+
+  await test('cyberlimbs (SR5 p. 456): an implant weapon in a limb uses its Strength / Agility, not the body\'s', () => {
+    const aug = (id: string, name: string, more: Record<string, unknown> = {}) => ({ id, name, kind: 'cyberware', grade: 'standard', essence: 0, ...more });
+    const augs = [
+      aug('arm', 'Obvious Lower Arm'), aug('cs', 'Customized Strength', { parentId: 'arm', rating: 5 }), aug('ea', 'Enhanced Agility', { parentId: 'arm', rating: 2 }),
+      aug('es', 'Enhanced Strength', { parentId: 'arm', rating: 1 }), aug('raz', 'Hand Razors', { parentId: 'arm' }),
+      aug('hand', 'Main cybernétique synthétique', { nameEn: 'Synthetic Hand' }), aug('spur', 'Spur', { parentId: 'hand' }),
+      aug('nat', 'Hand Razors'), aug('mt', 'Muscle Toner', { rating: 2 }),
+    ];
+    const actor = { attributes: { STR: 4, AGI: 5 }, augmented: { AGI: 2 }, augmentations: augs } as unknown as ActorLike;
+    assert.deepEqual(limbAttributes(augs[0], augs), { STR: 6, AGI: 5 }, 'customized 5 + enhanced 1; base 3 + enhanced 2');
+    assert.deepEqual(limbAttributes(augs[5], augs), { STR: 3, AGI: 3 }, 'a plain limb: 3 / 3');
+    assert.equal(weaponLimb(actor, { augId: 'raz' })?.limb.id, 'arm');
+    assert.equal(weaponLimb(actor, { augId: 'spur' })?.limb.id, 'hand', 'French limb name');
+    assert.equal(weaponLimb(actor, { augId: 'nat' }), null, 'hand razors in a natural hand');
+    assert.equal(weaponLimb(actor, {}), null, 'not an implant weapon');
+    const w = attackerFor(actor, { augId: 'raz' });
+    assert.deepEqual([attr(w, 'STR'), attr(w, 'AGI')], [6, 5], 'the limb, without the body\'s augmentation bonus');
+    assert.equal(attackerFor(actor, { augId: 'nat' }), actor);
+    augs[0] = { ...augs[0], parentId: 'raz' } as (typeof augs)[number];
+    assert.equal(weaponLimb({ augmentations: augs } as unknown as ActorLike, { augId: 'raz' })?.limb.id, 'arm', 'a parent loop ends');
   });
 
   await test('range bands: heavy pistol 10 m = medium −1, 70 m beyond', () => {
@@ -686,6 +711,37 @@ try {
     const pa = gm.state.attacks.list.find((x) => x.id === p.attackId)!;
     assert.deepEqual([pa.kind, pa.type, pa.dv], ['melee', 'S', 7], 'pommel: (STR+1)S');
     await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: MAINS + '~strike', targetTokenId: d.token.id }), /Weapon not found/);
+  });
+
+  await test('hand razors in a cyberforearm attack with its Agility and hit with its Strength (SR5 p. 456)', async () => {
+    const cyber = JSON.parse(readFileSync(new URL('../data/catalog/cyberware.json', import.meta.url), 'utf8')) as Array<{ id: string; name: string }>;
+    const ref = (name: string) => cyber.find((x) => x.name === name)!.id;
+    const d = await dummy(8, 8);
+    const augsOf = () => gm.state.actors.pc_anthony.augmentations || [];
+    const before = new Set(augsOf().map((a) => a.id));
+    await gm.send('shop/give', { actorId: 'pc_anthony', ref: ref('Obvious Lower Arm') });
+    await settle();
+    const arm = augsOf().find((a) => !before.has(a.id))!;
+    await gm.send('shop/give', { actorId: 'pc_anthony', items: [
+      { ref: ref('Enhanced Agility'), rating: 3, target: { itemId: arm.id } },
+      { ref: ref('Enhanced Strength'), rating: 2, target: { itemId: arm.id } },
+      { ref: ref('Hand Razors'), target: { itemId: arm.id } },
+    ] });
+    await settle();
+    const razors = gm.state.actors.pc_anthony.weapons.find((w) => w.augId && augsOf().find((a) => a.id === w.augId)?.parentId === arm.id)!;
+    assert.ok(razors, 'the hand razors weapon');
+    try {
+      await dice(ALL6);
+      const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: razors.id, targetTokenId: d.token.id });
+      assert.match(r.breakdown, /AGI 6 \(Obvious Lower Arm\)/, 'limb Agility 3 + 3 (body: 5)');
+      await settle();
+      const a = gm.state.attacks.list.find((x) => x.id === r.attackId)!;
+      assert.equal(a.dv, 6, 'limb Strength 3 + 2, + 1 (body: 6 + 1)');
+    } finally {
+      for (const a of augsOf().filter((x) => !before.has(x.id)).reverse()) await gm.send('actor/removeItem', { actorId: 'pc_anthony', list: 'augmentations', itemId: a.id }).catch(() => {});
+      await settle();
+    }
+    assert.ok(!gm.state.actors.pc_anthony.weapons.some((w) => w.id === razors.id), 'cleaned up');
   });
 
   await test('Vitals: −4 dice, +2 DV; Harder Knock needs a Stun weapon, Knock Down a melee weapon', async () => {

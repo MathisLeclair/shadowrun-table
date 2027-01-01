@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Button } from '../../lib/ui.tsx';
 import { SKILL_BY_ID, attr, skillPool, parseDamage, armorWorn, armorDisplay } from '/shared/sr5.ts';
+import { attackerFor, weaponLimb } from '/shared/cyberlimbs.ts';
 import { t, tn, tk, attrShort, skillLabel, localizeNote } from '../../lib/i18n.ts';
 import { accuracyLimit, signed, itemLabel, itemTitle, categoryLabel, modeLabel, damageLabel } from './common.tsx';
 import { RollStat } from './tab-summary.tsx';
@@ -149,7 +150,10 @@ export function CombatTab({ s }: { s: SheetCtx }) {
               {weapons.map((w) => {
                 const def = SKILL_BY_ID[w.skill];
                 const sk = (actor.skills || []).find((x) => x.id === w.skill);
-                const pool = skillPool(actor, w.skill || 'exotic_weapon');
+                // An implant weapon in a cyberlimb: the limb's Agility / Strength (SR5 p. 456, shared/cyberlimbs.ts).
+                const wielder = attackerFor(actor, w);
+                const limb = wielder !== actor ? weaponLimb(actor, w) : null;
+                const pool = skillPool(wielder, w.skill || 'exotic_weapon');
                 const wm = weaponWithMods(actor, w, accuracyLimit);
                 // Unconditional modifiers of the actor (skill / group / category dice, Accuracy qualities) — situational ones in the roll dialog.
                 const rctx = rollContext(actor, { skillId: w.skill || 'exotic_weapon', weaponId: w.id });
@@ -163,7 +167,8 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                 const accMods = acc.lines.filter((l) => l.state === 'applied');
                 const accTitle = [wm.mods.accuracy ? t('Accuracy {base} {mod} (accessories)', { base: wm.baseAccuracy ?? w.accuracy, mod: signed(wm.mods.accuracy) }) : '',
                   ...accMods.map((l) => `${sourceName(l.mod.source)} : ${effectText(l.mod)}`)].filter(Boolean).join('\n');
-                const poolTitle = [`${def ? skillLabel(def.id) : w.skill} + ${attrShort(sk?.attr || def?.attr || 'AGI')}`, ...pm.lines.filter((l) => l.state === 'applied').map((l) => `${sourceName(l.mod.source)} : ${effectText(l.mod)}`)].join('\n');
+                const wAttr = sk?.attr || def?.attr || 'AGI';
+                const poolTitle = [`${def ? skillLabel(def.id) : w.skill} + ${attrShort(wAttr)}`, ...(limb && (wAttr === 'AGI' || wAttr === 'STR') ? [t('{attr} {n} of {limb} (SR5 p. 456)', { attr: attrShort(wAttr), n: limb[wAttr], limb: itemLabel(limb.limb as Parameters<typeof itemLabel>[0]) })] : []), ...pm.lines.filter((l) => l.state === 'applied').map((l) => `${sourceName(l.mod.source)} : ${effectText(l.mod)}`)].join('\n');
                 // RC with its accessories (shared/recoil.ts: best of each group; a bipod / tripod only deployed — « 2 (4) » as the book).
                 const rcv = weaponRc(w);
                 const dep = deployableOf(w);
@@ -200,7 +205,7 @@ export function CombatTab({ s }: { s: SheetCtx }) {
                   <td className={'num-cell' + (wm.mods.accuracy || accMods.length ? ' cyan' : '')} title={accTitle}>
                     {acc.total ?? wm.accuracy ?? w.accuracy ?? '—'}
                   </td>
-                  <td className="mono" title={w.damage}>{damageLabel(damageText(actor, w.damage))}</td>
+                  <td className="mono" title={limb ? t('{damage}: Strength {str} of {limb}', { damage: w.damage, str: limb.STR, limb: itemLabel(limb.limb as Parameters<typeof itemLabel>[0]) }) : w.damage}>{damageLabel(damageText(wielder, w.damage))}</td>
                   <td className="num-cell">{w.ap ?? 0}</td>
                   <td className="small" title={w.mode || ''}>{modeLabel(w.mode)}</td>
                   <td className={'num-cell' + (rcv.total !== rcv.base ? ' cyan' : '')} title={rcTitle}>{rcv.total}{rcv.deployedTotal !== rcv.total ? <span className="faint"> ({rcv.deployedTotal})</span> : null}</td>

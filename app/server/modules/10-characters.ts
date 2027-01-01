@@ -57,6 +57,7 @@ import type {
 import { panMaster, panDevices, rollDevices, connectionOf as matrixConnection, wirelessOn } from '../../shared/matrix.ts';
 import { gearMatrixStats } from '../lib/gear-stats.ts';
 import { findWeapon, STRIKE_SUFFIX } from '../../shared/strikes.ts';
+import { attackerFor, weaponLimb } from '../../shared/cyberlimbs.ts';
 
 /**
  * Sheet items handled generically by list name (`a[list][idx]`, nested sub-items) and untrusted payload objects
@@ -1459,19 +1460,23 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
       defaultLimit = 'mental';
     } else {
       const def = (SKILL_BY_ID as Record<string, Loose | undefined>)[skillId];
-      const res = skillPool(actor, skillId, { useSpec: !!payload.useSpec, attrOverride: A1 || undefined } as { useSpec: boolean });
+      // An implant weapon in a cyberlimb attacks with the limb's Agility / Strength (SR5 p. 456, shared/cyberlimbs.ts).
+      const roller = weapon ? attackerFor(actor, weapon) : actor;
+      const limb = roller !== actor ? weaponLimb(actor, weapon) : null;
+      const res = skillPool(roller, skillId, { useSpec: !!payload.useSpec, attrOverride: A1 || undefined } as { useSpec: boolean });
       if (res.impossible) ctx.fail('{skill} cannot be used untrained', { skill: def ? { t: skillKey(skillId) } : sk?.name || skillId });
       const at: AttrKey = A1 || sk?.attr || def?.attr || 'AGI';
       pool = res.pool;
+      const atPart = `${at} ${attr(roller, at)}${limb && (at === 'AGI' || at === 'STR') ? ` (${limb.limb.name})` : ''}`;
       // SR5 skills in English (dictionary keys: each viewer reads their language), custom skills as named.
       if (res.soft) {
         // Activesoft above the skill (SR5 p. 442): its rating, no specialization, no Edge.
-        parts.push(`${def ? skillEn(skillId) : sk?.name || skillId} ${res.soft.rating} (Activesoft)`, `${at} ${attr(actor, at)}`);
+        parts.push(`${def ? skillEn(skillId) : sk?.name || skillId} ${res.soft.rating} (Activesoft)`, atPart);
         softUsed = true;
         activeSoft = true;
-      } else if (res.defaulting) parts.push(`${at} ${attr(actor, at)}`, 'defaulting −1');
+      } else if (res.defaulting) parts.push(atPart, 'defaulting −1');
       else {
-        parts.push(`${def ? skillEn(skillId) : sk?.name || skillId} ${sk!.rating}`, `${at} ${attr(actor, at)}`);
+        parts.push(`${def ? skillEn(skillId) : sk?.name || skillId} ${sk!.rating}`, atPart);
         if (payload.useSpec && sk!.spec) parts.push('spec. +2');
       }
       if (!label) {

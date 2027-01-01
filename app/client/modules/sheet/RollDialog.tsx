@@ -36,6 +36,7 @@ import type { DerivedMods, RollPreset, SheetModifier, ShownRoll } from './types.
 import { BookRef, SkillRef, RuleRef } from '../books/BookRef.tsx';
 import { panMaster, panDevices, rollDevices, isMatrixDevice, connectionOf, wirelessOn, type GearMatrixStats, type RollDevice } from '/shared/matrix.ts';
 import { findWeapon, strikeOf, strikeWeapon, STRIKE_SUFFIX } from '/shared/strikes.ts';
+import { attackerFor } from '/shared/cyberlimbs.ts';
 import { hasGyroMount, deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, aimCap, ignoresRecoil } from '/shared/recoil.ts';
 import { vehicleStats } from '/shared/vehicles.ts';
 import { gunPortRc } from '/shared/chase-gear.ts';
@@ -108,17 +109,19 @@ export function previewPool(actor: Actor | null | undefined, preset: RollPreset,
     } else {
       const def = SKILL_BY_ID[preset.skillId];
       const at = preset.attr || sk?.attr || def?.attr || 'AGI';
-      const r = skillPool(actor, preset.skillId, { useSpec, attrOverride: preset.attr || undefined });
+      // An implant weapon in a cyberlimb attacks with the limb's Agility (SR5 p. 456, shared/cyberlimbs.ts), like the server.
+      const roller = preset.weaponId ? attackerFor(actor, findWeapon(actor, preset.weaponId)) : actor;
+      const r = skillPool(roller, preset.skillId, { useSpec, attrOverride: preset.attr || undefined });
       impossible = !!r.impossible;
       pool = r.pool;
       spec = r.soft ? '' : sk?.spec || '';
       if (r.soft) {
         // Activesoft above the skill (SR5 p. 442): its rating, no specialization, no Edge.
-        parts.push([`${skillName(sk, preset.skillId)} (Activesoft)`, r.soft.rating], [attrShort(at), attr(actor, at)]);
+        parts.push([`${skillName(sk, preset.skillId)} (Activesoft)`, r.soft.rating], [attrShort(at), attr(roller, at)]);
         soft = true;
-      } else if (r.defaulting) parts.push([attrShort(at), attr(actor, at)], [t('defaulting'), -1]);
+      } else if (r.defaulting) parts.push([attrShort(at), attr(roller, at)], [t('defaulting'), -1]);
       else {
-        parts.push([skillName(sk, preset.skillId), sk?.rating ?? 0], [attrShort(at), attr(actor, at)]);
+        parts.push([skillName(sk, preset.skillId), sk?.rating ?? 0], [attrShort(at), attr(roller, at)]);
         if (useSpec && sk?.spec) parts.push([t('spec. {spec}', { spec: sk?.spec }), 2]);
       }
       defaultLimit = skillDefaultLimit(def, at);

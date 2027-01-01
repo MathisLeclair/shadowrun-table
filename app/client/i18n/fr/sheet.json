@@ -2031,5 +2031,7 @@
   "Click a seat to move there, or drag your runner; whoever sits in the driver’s seat drives.": "Clique sur un siège pour t’y déplacer, ou fais glisser ton runner ; celui qui est à la place du conducteur conduit.",
   "50¥ (Rigger 5.0 p. 161), to pay yourself": "50 ¥ (Rigger 5.0 p. 161), à payer vous-même",
   "Put new road strips in it, bought apart": "Y mettre de nouveaux pièges, achetés à part",
-  "Refill": "Remplir"
+  "Refill": "Remplir",
+  "{damage}: Strength {str} of {limb}": "{damage} : Force {str} de {limb}",
+  "{attr} {n} of {limb} (SR5 p. 456)": "{attr} {n} de {limb} (SR5 p. 456)"
 }
