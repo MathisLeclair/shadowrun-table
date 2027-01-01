@@ -3,6 +3,7 @@
 // Rolls go through the characters module's performRoll (same modifiers, log entries and Edge as « dice/roll »).
 // State: attacks: { list: [Attack] (newest first, max 60), blasts: [Blast] (max 12), turn: { [actorId]: { key, defended, boosts, once } } }.
 import { parseDamage, attr, armorTotal } from '../../shared/sr5.ts';
+import { attackerFor } from '../../shared/cyberlimbs.ts';
 import {
   ACTION_BY_ID, isUnlocked, rangeFor, rangeClass, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, pruneExpired, areaEffectOf,
   LASTING_EFFECTS, TOXIN_BY_ID, heldToxin, toxinOutcome, toxinProtection, untilFor, AFFLICTIONS,
@@ -770,9 +771,10 @@ function resolveGrapple(ctx: ActionContext, atk: Attack, target: Actor): void {
 
 /** Damage Value and type of a weapon (or a launcher's ammunition profile) for this actor: { dv: number|null, type }. */
 function weaponDamage(actor: Actor, w: Loose | null): { dv: number | null; type: DamageType } {
-  // A melee weapon on a vehicle hits with the vehicle's Body for Strength (shared/mounts.ts).
+  // A melee weapon on a vehicle hits with the vehicle's Body for Strength (shared/mounts.ts); an implant weapon in a
+  // cyberlimb with the limb's Strength (SR5 p. 456, shared/cyberlimbs.ts).
   const v = w?.vehicleId ? vehicleOf(actor, w.vehicleId) : null;
-  const p = parseDamage(w?.damage, v ? ({ attributes: { STR: vehicleStrength(v) } } as unknown as Actor) : actor);
+  const p = parseDamage(w?.damage, v ? ({ attributes: { STR: vehicleStrength(v) } } as unknown as Actor) : attackerFor(actor, w as { augId?: string } | null));
   return { dv: Number.isFinite(p.value) ? p.value : null, type: p.type as DamageType };
 }
 const apOf = (w: { ap?: unknown } | null | undefined): number => {

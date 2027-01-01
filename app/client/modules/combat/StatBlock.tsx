@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Badge, Stat, Markdown } from '../../lib/ui.tsx';
 import { t, attrShort, skillLabel, metatypeLabel, fmtNumber, getLang, localizeNote } from '../../lib/i18n.ts';
 import { attr, SKILL_BY_ID } from '/shared/sr5.ts';
+import { attackerFor } from '/shared/cyberlimbs.ts';
 import { safeDerive, poolFor, damageText, initials, avatarStyle, signed, npcKindLabel, dispoLabel, DISPO_BADGE, initModeLabel, type Derived } from './combat-common.tsx';
 import type { ActorLike } from './types.ts';
 import type { ActorMatrix, AttrKey, Spell } from '../../../shared/types.ts';
@@ -138,7 +139,9 @@ function WeaponsTable({ tpl, d }: { tpl: ActorLike; d: Derived | null }) {
           </thead>
           <tbody>
             {ws.map((w, i) => {
-              const pool = poolFor(tpl, w.skill);
+              // An implant weapon in a cyberlimb: the limb's Agility / Strength (shared/cyberlimbs.ts).
+              const wielder = attackerFor(tpl, w);
+              const pool = poolFor(wielder, w.skill);
               const skName = w.skill ? skillName(tpl, w.skill, '') : '';
               const acc = w.accuracy === null || w.accuracy === undefined || w.accuracy === '' ? (d ? `${d.limits.physical}*` : '—') : w.accuracy;
               return (
@@ -165,7 +168,7 @@ function WeaponsTable({ tpl, d }: { tpl: ActorLike; d: Derived | null }) {
                   <td className="mono" title={typeof acc === 'string' && acc.endsWith('*') ? t('Physical Limit') : ''}>
                     {acc}
                   </td>
-                  <td className="mono">{damageText(w, tpl) || '—'}</td>
+                  <td className="mono">{damageText(w, wielder) || '—'}</td>
                   <td className="mono">{w.ap ? signed(w.ap) : '—'}</td>
                   <td className="mono">{w.mode || '—'}</td>
                   <td className="mono">{w.rc || '—'}</td>
