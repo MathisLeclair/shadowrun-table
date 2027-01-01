@@ -40,7 +40,7 @@ import { uid } from '../../shared/util.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, Autosoft, ChaseEnvironment, ChasePending, ChaseRange, ChaseRoad, ChaseRoadAhead, ChaseState, ChaseVehicle, GameMap, GameView, I18nMessage, I18nParams,
-  MapDoor, RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo, Spell,
+  ItemBase, MapDoor, RiggingState, ServerModule, SessionUser, TableState, Token, Vehicle, VehicleBreakdowns, VehicleControl, VehicleMod, VehicleRollInfo, Spell,
 } from '../../shared/types.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -622,10 +622,25 @@ function filterView(view: GameView, user: SessionUser, state: TableState): void 
   if (!c) return;
   const { made: _made, ...open } = c;
   const ahead = c.ahead?.map((r) => (r?.shown ? r : null));
-  const vehicles = onTheRoad(state, (c.vehicles || []).filter((x) => !x.hidden)).map((x) => (state.actors?.[x.actorId]?.type === 'npc' ? withoutSecrets(x) : x));
+  const shown = (c.vehicles || []).filter((x) => !x.hidden);
+  const driven = drivenBy(user, state, shown);
+  const secret = (x: ChaseVehicle) => state.actors?.[x.actorId]?.type === 'npc' && !driven[x.id];
+  const vehicles = onTheRoad(state, shown).map((x) => (secret(x) ? withoutSecrets(x) : x));
   const ids = new Set(vehicles.map((x) => x.id));
-  const mine = new Set((c.approvals || []).filter((a) => vehicles.some((x) => x.id === a.chaseVehicleId && state.actors?.[x.actorId]?.type !== 'npc')));
-  view.chase = { ...open, ...(c.approvals ? { approvals: [...mine] } : {}), ...(ahead ? { ahead } : {}), vehicles, pending: (c.pending || []).filter((p) => ids.has(p.chaseVehicleId)), events: (c.events || []).filter((e) => !e.gmOnly) };
+  const mine = new Set((c.approvals || []).filter((a) => vehicles.some((x) => x.id === a.chaseVehicleId && !secret(x))));
+  view.chase = { ...open, ...(Object.keys(driven).length ? { driven } : {}), ...(c.approvals ? { approvals: [...mine] } : {}), ...(ahead ? { ahead } : {}), vehicles, pending: (c.pending || []).filter((p) => ids.has(p.chaseVehicleId)), events: (c.events || []).filter((e) => !e.gmOnly) };
+}
+/** The NPCs' vehicles a user's characters drive: what the driving actions need, without what the GM or the shop wrote on them. */
+function drivenBy(user: SessionUser, state: TableState, list: ChaseVehicle[]): Record<string, Vehicle> {
+  const out: Record<string, Vehicle> = {};
+  for (const cv of list) {
+    const owner = state.actors?.[cv.actorId];
+    const v = vehicleOf(owner, cv.vehicleId);
+    if (owner?.type !== 'npc' || !v?.driverId || !(user.characterIds || []).includes(v.driverId)) continue;
+    const bare = <T extends ItemBase & { paid?: number | null }>({ notes: _notes, loot: _loot, paid: _paid, ...x }: T) => x;
+    out[cv.id] = { ...bare(v), ...(v.mods ? { mods: v.mods.map(bare) } : {}) } as Vehicle;
+  }
+  return out;
 }
 /** What an NPC driver gained this turn is the GM's business; Speed, terrain and Handling show on the road. */
 function withoutSecrets(cv: ChaseVehicle): ChaseVehicle {

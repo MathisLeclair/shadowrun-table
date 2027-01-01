@@ -87,6 +87,27 @@ export function setToken(t: string | null | undefined): boolean {
   }
 }
 
+// The character picked on the login screen. A player keeps every character they ever picked: this one is who they play now.
+const PLAYED_KEY = `sr.played.${TABLE || ''}`;
+let memPlayed = '';
+export function playedCharacter(): string {
+  try {
+    return localStorage.getItem(PLAYED_KEY) || memPlayed;
+  } catch {
+    return memPlayed;
+  }
+}
+/** '' = none picked (GM, or a player who logs in without choosing). */
+export function setPlayedCharacter(id: string): void {
+  memPlayed = id;
+  try {
+    if (id) localStorage.setItem(PLAYED_KEY, id);
+    else localStorage.removeItem(PLAYED_KEY);
+  } catch {
+    // kept in memory until the reload
+  }
+}
+
 export function logout() {
   setToken(null);
   socket?.disconnect();

@@ -114,6 +114,11 @@ export function rideInChase(w: ChaseWorld, actorId: ActorId | null | undefined):
     return !!v && cv.leftBy !== actorId && controlOf(v) === 'manual' && (v.driverId || cv.actorId) === actorId;
   }) || null;
 }
+/** The vehicles a player's characters are in, the one of the character picked at login first. */
+export function ridesOf(w: ChaseWorld, characterIds: ActorId[], played: ActorId | null = null): ChaseVehicle[] {
+  const ids = played && characterIds.includes(played) ? [played, ...characterIds.filter((id) => id !== played)] : characterIds;
+  return ids.map((id) => rideInChase(w, id)).filter((x) => !!x);
+}
 /** The out-of-control vehicle an actor is in. */
 export function unstableVehicle(w: ChaseWorld, actorId: ActorId | null | undefined): ChaseVehicle | null {
   const cv = rideInChase(w, actorId);

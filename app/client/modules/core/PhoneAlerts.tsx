@@ -3,7 +3,7 @@
 // waits for your defense / damage resistance. Docs: docs/modules/workspace.md (« Phone »).
 import { useEffect, useRef, useState } from 'react';
 import { useWakeLock, buzz } from '../../lib/wake-lock.ts';
-import { ownsActorId, PENDING } from '../combat/attack-common.ts';
+import { answersAttack, PENDING } from '../combat/attack-common.ts';
 import { useNarrow } from './Workspace.tsx';
 import type { GameProps } from '../../lib/net.ts';
 
@@ -53,8 +53,8 @@ export default function PhoneAlerts({ game }: GameProps) {
   }, [myTurnKey]);
 
   // You must defend / resist: a new attack waiting for one of your characters.
-  const player = game.me.role !== 'gm'; // ownsActorId is true for every actor for the GM
-  const waiting = (player ? game.attacks?.list || [] : []).filter((a) => PENDING.has(a.status) && ownsActorId(game, a.targetId)).map((a) => a.id + ':' + a.status);
+  const player = game.me.role !== 'gm'; // answersAttack is true for every actor for the GM
+  const waiting = (player ? game.attacks?.list || [] : []).filter((a) => PENDING.has(a.status) && answersAttack(game, a)).map((a) => a.id + ':' + a.status);
   const seen = useRef(new Set(waiting));
   useEffect(() => {
     if (waiting.some((k) => !seen.current.has(k))) buzz(BUZZ_DEFEND);

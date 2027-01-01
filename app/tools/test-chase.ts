@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { startServer, login, client } from './test-client.ts';
-import { chaseField, chaseMeters, chaseTargetId, chaseThreshold, drivenThisTurn, endOfTurn, hitOdds, rangesLeft, rideInChase, roadLines, unstableModifiers, vehicleShape } from '../shared/chase.ts';
+import { chaseField, chaseMeters, chaseTargetId, chaseThreshold, drivenThisTurn, endOfTurn, hitOdds, rangesLeft, rideInChase, ridesOf, roadLines, unstableModifiers, vehicleShape } from '../shared/chase.ts';
 import { poolModifiers } from '../shared/modifiers.ts';
 import { vehicleStats } from '../shared/vehicles.ts';
 import type { Actor, ChaseState, ChaseVehicle, GameMap, Vehicle } from '../shared/types.ts';
@@ -99,6 +99,16 @@ await test('shapes of the road', () => {
   assert.equal(vehicleShape({ name: 'Dodge Scoot', categoryEn: 'Bikes', seats: 1, body: 4 }), 'bike');
   assert.equal(vehicleShape({ name: 'GMC Bulldog', categoryEn: 'Trucks', seats: 8, body: 16 }), 'truck');
   assert.equal(vehicleShape({ name: 'Doberman', drone: true, body: 4 }), 'drone');
+});
+await test('a player with several characters: the vehicle of the one picked at login comes first', () => {
+  const car = (id: string) => ({ id, name: id, vehicles: [{ id: 'v', name: 'Car' }] }) as unknown as Actor;
+  const w = { chase: { active: true, vehicles: ['jane', 'bricks'].map((id) => ({ id: `cv_${id}`, actorId: id, vehicleId: 'v', name: id })) } as unknown as ChaseState, actors: { jane: car('jane'), bricks: car('bricks'), anthony: car('anthony') }, maps: {} };
+  const ids = ['anthony', 'jane', 'bricks'];
+  const first = (played?: string) => ridesOf(w, ids, played).map((x) => x.id);
+  assert.deepEqual(first('bricks'), ['cv_bricks', 'cv_jane']);
+  assert.deepEqual(first(), ['cv_jane', 'cv_bricks']);
+  assert.deepEqual(first('anthony'), ['cv_jane', 'cv_bricks'], 'in no vehicle: the others, as before');
+  assert.deepEqual(first('stranger'), ['cv_jane', 'cv_bricks'], 'no longer theirs');
 });
 await test('a passenger of another vehicle is not at the wheel of their own', () => {
   const inside = { id: 'm', tokens: [{ id: 't', actorId: 'a' }], interior: { actorId: 'b', vehicleId: 'w' } } as unknown as GameMap;
@@ -447,6 +457,29 @@ try {
     await gm.send('chase/set', { id: pursuer().id, patch: { crashed: false } });
     await settle();
     assert.equal(seen().wrecked, undefined);
+  });
+  await test('the driver of an NPC\'s vehicle has that vehicle, and nothing else of the NPC; only they may roll for it', async () => {
+    const id = pursuer().id;
+    await gm.send('actor/updateItem', { actorId: NPC, list: 'vehicles', itemId: CAR, patch: { notes: 'GM secret' } });
+    await settle();
+    assert.equal(jane.state.chase!.driven, undefined);
+    await rejects(jane.send('vehicle/roll', { actorId: NPC, vehicleId: CAR, test: 'control' }), /not your vehicle/);
+    await gm.send('vehicle/control', { actorId: NPC, vehicleId: CAR, driverId: 'pc_jane' });
+    await settle();
+    assert.deepEqual(Object.keys(jane.state.chase!.driven!), [id]);
+    const v = jane.state.chase!.driven![id];
+    assert.deepEqual([v.id, v.driverId, v.notes, vehicleStats(v)], [CAR, 'pc_jane', undefined, vehicleStats(npcCar())]);
+    assert.ok(!('vehicles' in jane.state.actors[NPC]) && !('attributes' in jane.state.actors[NPC]));
+    assert.equal(mat.state.chase!.driven, undefined, 'the other players: nothing');
+    await jane.send('vehicle/roll', { actorId: NPC, vehicleId: CAR, test: 'control' });
+    await rejects(mat.send('vehicle/roll', { actorId: NPC, vehicleId: CAR, test: 'control' }), /not your vehicle/);
+    await gm.send('chase/set', { id, patch: { hidden: true } });
+    await settle();
+    assert.equal(jane.state.chase!.driven, undefined, 'hidden: not even its driver');
+    await gm.send('chase/set', { id, patch: { hidden: false } });
+    await gm.send('vehicle/control', { actorId: NPC, vehicleId: CAR, driverId: null });
+    await settle();
+    assert.equal(jane.state.chase!.driven, undefined, 'gone with the wheel');
   });
   await test('a target lock on a chase vehicle; gone with the chase', async () => {
     let r = await jane.send('vehicle/lock', { actorId: 'pc_jane', vehicleId: SAAB, targetTokenId: target(), modifier: 25 });

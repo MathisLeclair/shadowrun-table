@@ -4,9 +4,10 @@ import { setUI, getUI, type UIState } from '../../lib/ui-store.ts';
 import { cellDistance, rangeFor } from '/shared/combat.ts';
 import { CHASE_TARGET, chaseField, chaseTarget, chaseToken, rideInChase, type ChaseField } from '/shared/chase.ts';
 import { attackLines } from '/shared/chase-r5.ts';
+import { drivesVehicle } from '../sheet/vehicle-known.ts';
 import { skillRating } from '/shared/advancement.ts';
 import { controlOf, type PlanLine } from '/shared/vehicles.ts';
-import type { ActorId, ActorLike, AttackStatus, AttackTurnRecord, ChaseVehicle, GameMap, GameView, MapId, Token, Vehicle, ViewActor, Weapon } from '../../../shared/types.ts';
+import type { ActorId, ActorLike, Attack, AttackStatus, AttackTurnRecord, ChaseVehicle, GameMap, GameView, MapId, Token, Vehicle, ViewActor, Weapon } from '../../../shared/types.ts';
 
 /** Map the user is looking at: players the shown map, the GM their viewed map (falls back to the active one). */
 export function currentMap(game: GameView, ui: UIState = getUI()): GameMap | null {
@@ -145,6 +146,8 @@ export function candidateOf(game: GameView, candidates: TargetCandidate[], id: s
 /** Can the user act for this actor (GM: every actor; players: their characters)? */
 export const ownsActorId = (game: GameView, id: ActorId | null | undefined): boolean =>
   game.me?.role === 'gm' || (!!id && (game.me?.characterIds || []).includes(id));
+/** The user answers this attack: for its target, or at the controls of the vehicle it aims at (server: mayControl). */
+export const answersAttack = (game: GameView, a: Attack): boolean => ownsActorId(game, a.targetId) || (!!a.vehicle && drivesVehicle(game, a.targetId, a.vehicle.vehicleId));
 
 /** Current Combat Turn key (same as the server's combatTurnKey) or null. */
 export function turnKey(game: GameView): string | null {

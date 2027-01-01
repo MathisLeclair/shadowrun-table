@@ -4774,6 +4774,8 @@ export interface ChaseState {
   road?: { id: string; name: string } | null;
   /** Roads of the next turn and of the one after (null: nothing planned; for players also: not shown yet). */
   ahead?: (ChaseRoadAhead | null)[];
+  /** Player views only: the NPCs' vehicles this user's characters drive, by chase vehicle id (nothing else of the NPC's sheet). */
+  driven?: Record<string, Vehicle>;
   /** NPCs created for this chase (GM only): the GM may delete them when it ends. */
   made?: ActorId[];
   round: number;
