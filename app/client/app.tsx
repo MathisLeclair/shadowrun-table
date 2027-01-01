@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button, Badge, Modal, Tabs, LangSwitch } from './lib/ui.tsx';
-import { connect, getToken, setToken, useGame, useConnected, logout, api, send, TABLE, DISPLAY_TOKEN, type GameProps } from './lib/net.ts';
+import { connect, getToken, setToken, setPlayedCharacter, useGame, useConnected, logout, api, send, TABLE, DISPLAY_TOKEN, type GameProps } from './lib/net.ts';
 import { useUI, getUI, setUI, toast, useLang, setMainTabGuard } from './lib/ui-store.ts';
 import { t, tn, errorText, getLang, setLang, isLang, storedLang, storeLang, browserLang, expectUserLang, loadDictionaries } from './lib/i18n.ts';
 import { mainTabs, dockTabs, paneTabs, SheetView, globalComponents, popoutGlobalComponents } from './modules/registry.ts';
@@ -151,6 +151,7 @@ function Login({ onDone }: { onDone: () => void }) {
       const res = await api<{ token: string }>('/api/login', { method: 'POST', body });
       if (INVITE) forgetInviteParam();
       if (mode === 'player') lsSet('sr.lastName', name);
+      setPlayedCharacter(mode === 'player' ? characterId : '');
       if (!setToken(res.token)) toast(t('Browser storage is blocked: your session will not survive a reload'), 'warn');
       onDone();
     } catch (e2) {

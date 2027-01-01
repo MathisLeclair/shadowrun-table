@@ -11,7 +11,7 @@ import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
 import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, PASSENGER_REPLACES, defenseLines, isUnlocked, unlockNames, isFullDefense, defenseOptionValue, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
 import { HoldsPanel, myHolds } from './Holds.tsx';
-import { ownsActorId, turnInfo, PENDING } from './attack-common.ts';
+import { answersAttack, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
 import { VehicleAttackDialog, FeedbackDialog } from './VehicleAttack.tsx';
 import './combat.css';
@@ -110,18 +110,18 @@ export default function AttackTray({ game }: GameProps) {
     () =>
       list.filter((a) => {
         if (hidden.has(a.id)) return false;
-        const involved = gm || mine.has(a.targetId) || mine.has(a.attackerId);
+        const involved = gm || mine.has(a.attackerId) || answersAttack(game, a);
         if (!involved) return false;
         if (PENDING.has(a.status)) return true;
         return !!a.resolvedTs && now - a.resolvedTs < RECENT_MS;
       }),
-    [list, hidden, gm, game.me, now]
+    [list, hidden, gm, game.me, game.actors, game.chase, now]
   );
   const open = dialog ? list.find((a) => a.id === dialog.attackId) : null;
   const holds = myHolds(game);
   if (!rows.length && !open && !holds.length) return null;
   const hide = (id: string) => setHidden(new Set([...hidden, id]));
-  const toAct = rows.filter((a) => PENDING.has(a.status) && ownsActorId(game, a.targetId));
+  const toAct = rows.filter((a) => PENDING.has(a.status) && answersAttack(game, a));
   const pendingCount = toAct.length;
   const collapsed = userCollapsed ?? !pendingCount;
 
@@ -150,7 +150,7 @@ export default function AttackTray({ game }: GameProps) {
       {!collapsed && (
         <div className="atk-tray-list">
           {rows.map((a) => {
-            const canAct = PENDING.has(a.status) && ownsActorId(game, a.targetId);
+            const canAct = PENDING.has(a.status) && answersAttack(game, a);
             const isMineAtk = mine.has(a.attackerId) || gm;
             const target = a.targetName;
             return (

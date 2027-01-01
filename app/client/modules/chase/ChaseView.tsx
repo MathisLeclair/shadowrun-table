@@ -23,8 +23,9 @@ import { Card, Odds } from './ActionCard.tsx';
 import { Drops, GearBadges, GmEffects, Magic } from './Gear.tsx';
 import { hasRamPlate } from '/shared/chase-gear.ts';
 import { R5Actions, R5Approvals, R5Flags, R5People, R5Speed, R5Turn } from './R5Actions.tsx';
-import { RoadFields, act, STUCK_LABEL, canDrive, needsDriving, onAutopilot, rideOf, roadName, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
+import { RoadFields, act, STUCK_LABEL, canDrive, myRides, needsDriving, onAutopilot, rideOf, roadName, roadText, sheetOf, vehicleIn } from './chase-common.tsx';
 import type { Actor, ChaseState, ChaseVehicle, GameView, Vehicle, Weapon } from '../../../shared/types.ts';
+import { vehicleKnown } from '../sheet/vehicle-known.ts';
 import type { RollPreset } from '../sheet/types.ts';
 import './chase.css';
 
@@ -34,8 +35,8 @@ export default function ChaseView({ game }: { game: GameView }) {
   const targetId = useUI().targetTokenId;
   const [sel, setSel] = useState<string | null>(null);
   const mine = game.me.characterIds || [];
-  const rides = mine.map((id) => rideOf(game, id)).filter((x) => !!x);
-  // The vehicle whose panel is shown: the one picked, else the one my runner is in (GM: the first NPC's).
+  const rides = myRides(game);
+  // The vehicle whose panel is shown: the one picked, else the one my runner is in, the runner I logged in with first (GM: the first NPC's).
   const own = rides[0] || (gm ? c.vehicles.find((x) => game.actors?.[x.actorId]?.type === 'npc') || c.vehicles[0] : c.vehicles.find((x) => canDrive(game, x))) || null;
   const cv = c.vehicles.find((x) => x.id === sel && (gm || canDrive(game, x) || rides.includes(x))) || own;
   const idle = gm ? c.vehicles.filter((x) => needsDriving(game, x)) : [];
@@ -110,8 +111,9 @@ function Inside({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
 }
 
 function VehiclePanel({ game, cv }: { game: GameView; cv: ChaseVehicle }) {
-  const owner = sheetOf(game, cv.actorId);
-  const v = vehicleIn(game, cv);
+  const known = vehicleKnown(game, cv.actorId, cv.vehicleId);
+  const owner = known?.owner || sheetOf(game, cv.actorId);
+  const v = known?.v;
   const drives = canDrive(game, cv);
   return <>
     <PanelHead game={game} cv={cv} v={v} />

@@ -8,6 +8,7 @@ import { send, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, goTab, openSheet } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { categoryLabel, itemLabel } from './common.tsx';
+import { vehicleKnown } from './vehicle-known.ts';
 import { MapCanvas, type MapHandlers } from '../map/MapCanvas.tsx';
 import { seatAt } from '/shared/interiors.ts';
 import type { MapRenderer, MapScene } from '../map/renderer.ts';
@@ -38,8 +39,9 @@ export function vehicleInside(game: GameView, actorId: string, vehicleId: string
   const owner = game.actors?.[actorId];
   if (!owner) return null;
   const shownMap = Object.values(game.interiors || {}).find((m) => m.interior?.actorId === actorId && m.interior.vehicleId === vehicleId);
-  const vehicle = ('vehicles' in owner ? (owner.vehicles || []).find((v) => v?.id === vehicleId) : null)
-    || (shownMap ? { id: vehicleId, name: shownMap.name, interiorMapId: shownMap.id } as Vehicle : null);
+  const seated = shownMap?.interior?.seated; // the one in the driver's seat, for those aboard who don't have the vehicle
+  const vehicle = vehicleKnown(game, actorId, vehicleId)?.v
+    || (shownMap ? { id: vehicleId, name: shownMap.name, interiorMapId: shownMap.id, ...(seated ? { driverId: seated } : {}) } as Vehicle : null);
   return vehicle ? { owner, vehicle } : null;
 }
 

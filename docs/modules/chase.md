@@ -15,10 +15,12 @@ back when the chase ends. The Map tab carries 🏁. Map-only pop-ups and floatin
 - **Road** (`RoadStrip`): Extreme → Short, the quarry at the right; condition, out of control, crashed, lost, hidden (GM), an
   amber dot = not driven yet this turn. The picture is the vehicle pack's (`vehicleLooks.tokens['chase:<id>']`), else a shape
   drawn from `ChaseVehicle.shape`. `shape` and `wrecked` exist in views only (`onTheRoad` in `34-vehicles.ts`): the
-  sheet of an NPC's vehicle never reaches the players. HTML and CSS only, no canvas; reduced motion stops it.
+  sheet of an NPC's vehicle never reaches the players, except to the one who drives it: `chase.driven` holds that vehicle alone
+  (no notes, nothing else of the NPC), read with `vehicleKnown()` (`client/modules/sheet/vehicle-known.ts`). HTML and CSS only, no canvas; reduced motion stops it.
 - **Click a vehicle**: players target it (`ui.targetTokenId` = `chaseTargetId`), or open its panel when it is theirs. The GM
   opens its panel, then a click on a range moves it (`chase/set`); the GM targets with 🎯.
-- **Panel** of the vehicle my runner is in (else the one I drive): chase actions, weapons, the mounted ones too. GM: any
+- **Panel** of the vehicle my runner is in (the runner picked at login first, `playedCharacter()` in `lib/net.ts`, when a player has
+  several; else the one I drive): chase actions, weapons, the mounted ones too. GM: any
   vehicle, with the state toggles, the exact distance, Crash, Remove, and a suggested action (amber border) for an NPC driver
   who has not driven yet. It is never rolled by itself.
 - **Odds** (`hitOdds`, binomial with the limit): only for one's own tests against a known threshold. Catch-up and break away

@@ -1,10 +1,11 @@
 // Shared bits of the chase screens (chase view in the Map tab, dock line, setup): labels, the road's settings, who may drive.
 import { Select } from '../../lib/ui.tsx';
-import { send } from '../../lib/net.ts';
+import { playedCharacter, send } from '../../lib/net.ts';
+import { vehicleKnown } from '../sheet/vehicle-known.ts';
 import { goTab, setUI } from '../../lib/ui-store.ts';
 import { t, tk } from '../../lib/i18n.ts';
 import { TERRAINS, VEHICLE_THRESHOLDS, controlOf, vehicleDestroyed, vehicleDisabled } from '/shared/vehicles.ts';
-import { DEFAULT_MANEUVER, DEFAULT_STUNT, drivenThisTurn, rideInChase, isStarterRoad } from '/shared/chase.ts';
+import { DEFAULT_MANEUVER, DEFAULT_STUNT, drivenThisTurn, rideInChase, ridesOf, isStarterRoad } from '/shared/chase.ts';
 import { R5_TERRAINS, isR5 } from '/shared/chase-r5.ts';
 import { OR_ADVANCED_DRIVING, houseRule } from '/shared/house-rules.ts';
 import { ENV_LEVEL_LABELS } from '/shared/combat.ts';
@@ -17,8 +18,8 @@ export const sheetOf = (game: GameView, id: string | null | undefined): Actor | 
   const a = id ? game.actors?.[id] : null;
   return a && 'attributes' in a ? a : null;
 };
-/** The vehicle on its owner's sheet: undefined for an NPC's in a player's view. */
-export const vehicleIn = (game: GameView, cv: ChaseVehicle): Vehicle | undefined => sheetOf(game, cv.actorId)?.vehicles?.find((x) => x.id === cv.vehicleId);
+/** The vehicle on its owner's sheet: undefined for an NPC's in a player's view, unless one of their characters drives it. */
+export const vehicleIn = (game: GameView, cv: ChaseVehicle): Vehicle | undefined => vehicleKnown(game, cv.actorId, cv.vehicleId)?.v;
 
 /** Why a vehicle is out of the pursuit without a crash (Rigger 5.0). */
 export const STUCK_LABEL: Record<ChaseStuck, string> = { pinned: tk('pinned'), swamped: tk('swamped'), stalled: tk('stalled'), landed: tk('landed'), offline: tk('rebooting') };
@@ -37,8 +38,10 @@ export function canDrive(game: GameView, cv: ChaseVehicle): boolean {
   return !!v?.driverId && own.includes(v.driverId);
 }
 /** The chase vehicle an actor is in, with the maps this user has. */
-export const rideOf = (game: GameView, actorId: ActorId): ChaseVehicle | null =>
-  rideInChase({ chase: game.chase, actors: game.actors, maps: { ...game.maps, ...game.interiors } }, actorId);
+export const rideOf = (game: GameView, actorId: ActorId): ChaseVehicle | null => rideInChase(worldOf(game), actorId);
+/** The vehicles the user's characters are in, the one of the character they logged in with first. */
+export const myRides = (game: GameView): ChaseVehicle[] => ridesOf(worldOf(game), game.me.characterIds || [], playedCharacter());
+const worldOf = (game: GameView) => ({ chase: game.chase, actors: game.actors, maps: { ...game.maps, ...game.interiors } });
 
 /** Goes out of control at the end of the turn unless somebody drives it (SR5 p. 202). */
 export function needsDriving(game: GameView, cv: ChaseVehicle): boolean {

@@ -8,6 +8,7 @@ import { t, tn, attrShort } from '../../lib/i18n.ts';
 import { attr } from '/shared/sr5.ts';
 import { controlOf, controlRigRating, previewDriverPool, vehicleDefensePlan, vehicleStats } from '/shared/vehicles.ts';
 import { Overlay, DiceFaces, RollBadges, itemLabel } from '../sheet/common.tsx';
+import { vehicleKnown } from '../sheet/vehicle-known.ts';
 import { BookRef } from '../books/BookRef.tsx';
 import type { Actor, Attack, GameView, Vehicle } from '../../../shared/types.ts';
 import type { ShownRoll } from '../sheet/types.ts';
@@ -18,9 +19,9 @@ const sheet = (game: GameView, id: string | null | undefined): Actor | null => {
   return a && 'attributes' in a ? a : null;
 };
 function vehicleOf(game: GameView, atk: Attack): { owner: Actor; v: Vehicle; driver: Actor | null } | null {
-  const owner = sheet(game, atk.targetId);
-  const v = owner?.vehicles?.find((x) => x.id === atk.vehicle?.vehicleId);
-  if (!owner || !v) return null;
+  const known = vehicleKnown(game, atk.targetId, atk.vehicle?.vehicleId);
+  if (!known) return null;
+  const { owner, v } = known;
   const driver = controlOf(v) === 'auto' ? null : sheet(game, v.driverId) || owner;
   return { owner, v, driver };
 }
