@@ -48,6 +48,7 @@
 
 /* context menu */
 .map-menu { position: absolute; z-index: 20; min-width: 200px; max-width: 290px; max-height: calc(100% - 12px); overflow: auto; padding: 5px; background: rgba(18, 23, 29, .98); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 16px 40px #000c, 0 0 0 1px #3fd6d011; display: flex; flex-direction: column; gap: 1px; }
+.map-menu.fixed { position: fixed; z-index: 130; } /* over the interior window (120) and the sheet modal (100) */
 .map-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 7px; font-weight: 700; color: var(--cyan); border-bottom: 1px solid var(--line); margin-bottom: 3px; font-size: 13px; }
 .map-menu-item { background: none; border: none; color: var(--text); text-align: left; padding: 7px 9px; border-radius: 6px; cursor: pointer; font: 13px var(--sans); }
 .map-menu-item:hover { background: var(--panel3); color: var(--cyan); }

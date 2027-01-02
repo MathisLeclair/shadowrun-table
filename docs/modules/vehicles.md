@@ -117,8 +117,12 @@ show nothing. The interior window lists the vehicle's upgrades. Seats come from 
   on the driver's seat is put at the controls (`syncDriverSeat`: `driverId`, cleared when the seat empties).
 - Players receive `view.interiors` (`interiorsFor`): their runners' vehicles, those they are aboard, and NPC vehicles the GM
   shows, without GM notes, hidden tokens, GM regions or locked-door states.
+- `maps/placePCs` (« Place PCs ») puts the **vehicle** of the runners aboard on the map instead of a second token for them,
+  one token per vehicle; for a chosen PC with `move`, the vehicle already there moves.
 - Client: the interior window (`InteriorWindow`, a global component) floats over any tab and opens from a vehicle token's
   double-click, the « Interior » button of the vehicle card, or the 🚘 button of a chase row: no street map needed.
+  Right-click (touch: long press) someone aboard for their token menu (`InteriorTokenMenu`; menu, disposition and status
+  chips shared with the map in `client/modules/map/TokenMenu.tsx`): the map's entries that work inside, plus « Get out ».
 
 Passenger rules (cover, vehicle armor on the soak, blasts, rams and crashes for everyone aboard): [rules](../rules/vehicles.md#passengers-sr5-p-189-205).
 

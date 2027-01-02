@@ -8,8 +8,8 @@ import chargen from './15-chargen.ts';
 import { catalogLootItems } from './40-shop.ts';
 import combat, { addEntries, combatHooks, combatTurnKey } from './30-combat.ts';
 import { pushAttack, addPassengerSoaks, addVehicleSoak, damageVehicle, logAttack, safetyOf } from './33-attacks.ts';
-import { normalizeMap, placeActorToken, putTokenNear, refreshFog } from './20-maps.ts';
-import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior } from '../lib/interiors.ts';
+import { normalizeMap, placeActorToken, putTokenNear, refreshFog, vehiclePlacedHooks } from './20-maps.ts';
+import { aboardOf, interiorInput, interiorMapOf, interiorMaps, interiorShownTo, interiorsFor, occupantsOf, syncDriverSeat, vehicleOfInterior, vehicleTokenFields } from '../lib/interiors.ts';
 import { t as tr } from '../lib/i18n.ts';
 import { cabinOf, placesOf } from '../lib/vehicle-packs/looks.ts';
 import type { Cabin } from '../../shared/interiors.ts';
@@ -293,6 +293,11 @@ function syncDroneEntry(ctx: ActionContext, owner: Actor, v: Vehicle): void {
     else if (tok) addEntries(ctx, c, { tokenIds: [tok.id] });
   } else if (existing && !existing.out) existing.out = true;
 }
+/** A vehicle token was put on a map: a vehicle on autopilot joins the fight that runs there. */
+function vehiclePlaced(ctx: ActionContext, map: GameMap, owner: Actor, v: Vehicle): void {
+  if (ctx.state.combat?.active && ctx.state.combat.mapId === map.id) syncDroneEntry(ctx, owner, v);
+}
+vehiclePlacedHooks.push(vehiclePlaced);
 
 /**
  * Next Combat Turn of the chase: control is settled for the turn that ends (SR5 p. 202), then the counters of the turn start
@@ -1092,14 +1097,8 @@ const mod: ServerModule = {
         if (!near && !ctx.isGM) ctx.fail('Your character must be on the map');
         const x = ctx.isGM && p.x !== undefined ? int(p.x, 0, map.width - 1) : near ? near.x : Math.floor(map.width / 2);
         const y = ctx.isGM && p.y !== undefined ? int(p.y, 0, map.height - 1) : near ? near.y : Math.floor(map.height / 2);
-        // Size on the grid: drones 1 cell, other vehicles 2 (big ones 3).
-        const body = vehicleStats(vehicle).body;
-        const size = isDrone(vehicle) ? 1 : body >= 16 ? 3 : 2;
-        const tok = placeActorToken(ctx.state, map, owner, x, y, {
-          vehicleId: vehicle.id, name: vehicle.name, size, ...(vehicle.img ? { img: vehicle.img } : {}), ...(near ? { disposition: near.disposition, hidden: near.hidden } : {}),
-          ...(vehicleDestroyed(vehicle) ? { status: ['détruit'] } : {}),
-        });
-        if (ctx.state.combat?.active && ctx.state.combat.mapId === map.id) syncDroneEntry(ctx, owner, vehicle);
+        const tok = placeActorToken(ctx.state, map, owner, x, y, { ...vehicleTokenFields(vehicle), ...(near ? { disposition: near.disposition, hidden: near.hidden } : {}) });
+        vehiclePlaced(ctx, map, owner, vehicle);
         return { tokenId: tok.id };
       },
     },
