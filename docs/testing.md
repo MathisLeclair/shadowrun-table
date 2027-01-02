@@ -68,7 +68,7 @@ run at the same time.
 | `test-maplib.ts` | 3910-3912 | [map-library](modules/map-library.md) |
 | `test-maplib-campaign.ts` | 3940-3941 | [map-library](modules/map-library.md) |
 | `test-maps.ts` | 3201 | [maps](modules/maps.md) |
-| `test-map-tools.ts` | no server (ruler range bands, line of sight and cover) | [maps](modules/maps.md#ruler) |
+| `test-map-tools.ts` | no server (ruler range bands, line of sight and cover, resolution while panning) | [maps](modules/maps.md#ruler) |
 | `test-map-drawings.ts` | 3202 | [maps](modules/maps.md#drawings) |
 | `test-maptrace.ts` | no server (3900-3909 stay free) | `tools/maptrace/` |
 | `test-layout.ts` | no server | [workspace](modules/workspace.md) |

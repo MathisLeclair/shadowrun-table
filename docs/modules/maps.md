@@ -116,6 +116,12 @@ the map canvas is redrawn when the scene or overlay changed (`dirty`), when the 
 second on maps with machinery (its LEDs blink in the map layer). Panels over the canvas use no `backdrop-filter`: the
 blur would be recomputed every frame.
 
+Every canvas the map is drawn on or from gets its context from `gpuContext()` (`willReadFrequently: false`). Left out,
+Chrome may move a canvas to the CPU, and one is enough to make a pan several times slower: use it for any new layer.
+A pan or zoom redraws the whole map every frame, so while the view moves both canvases drop to at most 2.6 million
+pixels each (`motionDpr` in `resolution.ts`, never below 0.75 pixel per CSS pixel); the map is redrawn at full
+resolution once the view has been still for 180 ms. Smaller canvases keep their resolution.
+
 ## Vision
 
 `shared/vision.ts`, maps module: line of sight from a token's cell; closed doors and opaque tiles block. Light:
