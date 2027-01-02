@@ -6,7 +6,8 @@
 .sh-avatar { border-radius: 10px; object-fit: cover; flex: none; border: 2px solid var(--av, var(--cyan)); background: var(--bg2); box-shadow: 0 0 10px color-mix(in srgb, var(--av, var(--cyan)) 35%, transparent); }
 .sh-avatar-init { display: inline-grid; place-items: center; font-weight: 800; letter-spacing: 1px; color: var(--av, var(--cyan)); font-family: var(--mono);
   background: linear-gradient(135deg, color-mix(in srgb, var(--av, var(--cyan)) 22%, var(--bg2)), var(--bg2)); }
-.sh-overlay { z-index: 160; }
+/* Overlay dialogs and core Modals are siblings on <body>: above the sheet modal (100), and a Modal opened later goes in front. */
+.sh-overlay, .sh-overlay ~ .modal-backdrop { z-index: 160; }
 .sh-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
 .sh-clickable { cursor: pointer; }
 

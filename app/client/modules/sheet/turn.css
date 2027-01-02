@@ -17,12 +17,12 @@
 .turn-big-label { font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
 .turn-init-status { font-weight: 700; }
 
-/* Big touch targets: monitor boxes, Edge pips, buttons. */
+/* Big touch targets: monitor boxes, Edge pips, buttons. .turn-dialog = the dialogs opened from here (rendered on <body>). */
 .turn .sh-box { min-width: 30px; min-height: 30px; }
 .turn .sh-pip { width: 26px; height: 26px; }
-.turn .btn { min-height: 40px; }
-.turn .btn-sm { min-height: 36px; }
-.turn .icon-btn { width: 40px; height: 40px; }
+.turn .btn, .turn-dialog .btn { min-height: 40px; }
+.turn .btn-sm, .turn-dialog .btn-sm { min-height: 36px; }
+.turn .icon-btn, .turn-dialog .icon-btn { width: 40px; height: 40px; }
 
 .turn-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .turn-pin { display: flex; flex-direction: column; gap: 4px; }

@@ -1,7 +1,8 @@
 /* 3D dice overlay (Dice3D.js). The layer is the camera (perspective, looking straight down at the table = the screen);
    Dice3D.js drives every die each frame: .d3-die translate3d (z = height above the table), .d3-cube matrix3d,
    .d3-shade opacity (lighting), .d3-shadow. --s = die size, --die = roller colour. */
-.d3-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; perspective: 1400px; transition: opacity 0.35s ease; }
+/* Above the roll dialog (.sh-overlay 160), which stays open on the result; below the book drawer (170). */
+.d3-layer { position: fixed; inset: 0; z-index: 165; pointer-events: none; perspective: 1400px; transition: opacity 0.35s ease; }
 .d3-layer.out { opacity: 0; }
 .d3-stage { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
 

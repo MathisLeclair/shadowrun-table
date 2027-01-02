@@ -203,8 +203,10 @@ interface RollDialogProps {
   actor: ViewActor | null | undefined;
   preset?: RollPreset;
   onClose: () => void;
+  /** Extra class on the dialog (it is rendered on <body>, outside the caller's markup). */
+  className?: string;
 }
-export function RollDialog({ game, actor: viewActor, preset: initialPreset = {}, onClose }: RollDialogProps) {
+export function RollDialog({ game, actor: viewActor, preset: initialPreset = {}, onClose, className }: RollDialogProps) {
   const gm = isGM(game);
   const actor = viewActor && 'attributes' in viewActor ? viewActor : null; // full sheet (pool preview, label)
   const sheet = actor && !('status' in actor && actor.status) && actor.attributes ? actor : null;
@@ -532,7 +534,7 @@ export function RollDialog({ game, actor: viewActor, preset: initialPreset = {},
   };
   const pinButton = pinnable ? <IconButton icon="📌" className={'sh-rd-pin' + (pinned ? ' on' : '')} aria-pressed={!!pinned} title={pinned ? t('Unpin this roll') : t('Pin this roll (one tap on the phone « My turn » screen)')} onClick={pin} /> : null;
 
-  return <Overlay title={t('Roll — {label}', { label: shownLabel })} onClose={onClose} width={480} actions={pinButton}>
+  return <Overlay title={t('Roll — {label}', { label: shownLabel })} onClose={onClose} width={480} actions={pinButton} className={className}>
     <div className="sh-rd">
       {(actor || preset.skillId || testRef) && <div className="row wrap gap-s muted small">
         {actor ? <span>{actor.name}</span> : null}{preset.skillId ? <SkillRef id={preset.skillId} /> : null}{testRef ? <BookRef source={testRef.source} page={testRef.page} /> : null}
