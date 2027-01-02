@@ -271,6 +271,18 @@ export function catalogToItem(catalog: string, entry: CatalogEntryData, rating?:
   }
 }
 
+/**
+ * Thrown weapons of the gear catalog (grenades, Molotov cocktails, throwing knives: Chummer files them as gear) shaped like weapons.json
+ * entries, for the weapon pickers. `fromGear`: added as gear on a sheet, the server moves them to the weapons (thrownGearToWeapons) and
+ * stacks them.
+ */
+export function thrownWeaponEntries<T extends { stats?: object }>(gear: T[] | null | undefined): Array<T & { fromGear: true }> {
+  return (gear || []).flatMap((e) => {
+    const w = (e?.stats as { weapon?: { skill?: string } } | undefined)?.weapon;
+    return w?.skill === 'throwing_weapons' ? [{ ...e, stats: w, fromGear: true as const }] : [];
+  });
+}
+
 const field = (entry: CatalogEntryData, k: string): RawData => entry?.stats?.[k] ?? entry?.[k];
 
 /**

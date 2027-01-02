@@ -6,7 +6,7 @@ import { toast } from '../../lib/ui-store.ts';
 import { SKILLS } from '/shared/sr5.ts';
 import { t, tk, getLang, itemName, skillLabel, fmtNuyen, compare } from '../../lib/i18n.ts';
 import { Overlay, categoryLabel, itemLabel, tRich } from './common.tsx';
-import { catalogToItem, LIST_LABELS, KNOWLEDGE_TYPES, SUB_LISTS, SUB_LABELS, LIFESTYLE_BASES } from './sheet-data.ts';
+import { catalogToItem, thrownWeaponEntries, LIST_LABELS, KNOWLEDGE_TYPES, SUB_LISTS, SUB_LABELS, LIFESTYLE_BASES } from './sheet-data.ts';
 import { SubEditor } from './sublists.tsx';
 import type { Actor, CatalogItem } from '../../../shared/types.ts';
 import type { AnyItem, CatalogConversion, FieldDef } from './types.ts';
@@ -235,10 +235,11 @@ export function CatalogPicker({ actor, list, catalogs, onClose, onPick, only }: 
     let alive = true;
     setData(null);
     setCategory('');
-    loadCatalog<CatalogItem>(cat)
-      .then((d) => {
+    // Weapons: grenades and throwing knives too (they are in the gear catalog).
+    Promise.all([loadCatalog<CatalogItem>(cat), cat === 'weapons' ? loadCatalog<CatalogItem>('gear').catch(() => []) : []])
+      .then(([d, gear]) => {
         if (!alive) return;
-        const all = Array.isArray(d) ? d : [];
+        const all = [...(Array.isArray(d) ? d : []), ...thrownWeaponEntries(Array.isArray(gear) ? gear : [])];
         const fit = only?.length ? all.filter((e) => only.includes(e.category)) : [];
         setData(fit.length ? fit : all);
       })
@@ -258,12 +259,14 @@ export function CatalogPicker({ actor, list, catalogs, onClose, onPick, only }: 
   }, [data, q, category]);
   const add = async (e: CatalogItem) => {
     const r = e.rating && e.rating.max ? ratings[e.id] || e.rating.min || 1 : undefined;
-    const conv = catalogToItem(cat, e, r) as CatalogConversion | null;
+    const conv = catalogToItem('fromGear' in e ? 'gear' : cat, e, r) as CatalogConversion | null;
     if (!conv) return;
     if (onPick) return onPick(conv, e);
     try {
       await send('actor/addItem', { actorId: actor.id, list: conv.list, item: conv.item, adjustEssence: conv.list === 'augmentations' && essence });
-      toast(t('{item} added to {name}', { item: itemLabel(conv.item), name: actor.name }), 'success');
+      // Grenades picked in the Gear tab land in the weapons: say where.
+      const thrown = conv.list === 'gear' && ('fromGear' in e || thrownWeaponEntries([e]).length > 0);
+      toast(t(thrown ? tk('{item} added to the weapons of {name} (Combat tab)') : tk('{item} added to {name}'), { item: itemLabel(conv.item), name: actor.name }), 'success');
     } catch {}
   };
   const listLabel = (LIST_LABELS as Record<string, string>)[list] ? t((LIST_LABELS as Record<string, string>)[list]) : '';
