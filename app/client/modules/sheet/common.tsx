@@ -1,5 +1,6 @@
 // Shared bits of the sheet module: permissions, overlay dialog, dice faces, condition tracks, Edge pips.
 import { Fragment, useEffect, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton } from '../../lib/ui.tsx';
 import { send } from '../../lib/net.ts';
 import { derive, attr, SKILL_BY_ID } from '/shared/sr5.ts';
@@ -103,6 +104,8 @@ interface OverlayProps {
 /**
  * Dialog usable inside the sheet modal: Escape closes only this dialog (capture listener stops the event
  * before the global Modal sees it). Same look as the core Modal.
+ * Rendered on <body> like it: inside a workspace pane (isolated stacking context) the dock would cover the dialog.
+ * So it inherits nothing from the sheet: no --pc, no parent-scoped CSS.
  */
 export function Overlay({ title, onClose, width = 560, children, actions, className = '' }: OverlayProps) {
   useEffect(() => {
@@ -115,7 +118,7 @@ export function Overlay({ title, onClose, width = 560, children, actions, classN
     window.addEventListener('keydown', k, true);
     return () => window.removeEventListener('keydown', k, true);
   }, [onClose]);
-  return <div className="modal-backdrop sh-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+  return createPortal(<div className="modal-backdrop sh-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
     <div className={'modal ' + className} style={{ width: `min(${width}px, calc(100vw - 24px))` }} role="dialog" aria-label={typeof title === 'string' ? title : undefined}>
       <header className="modal-head">
         <h2>{title}</h2>
@@ -123,7 +126,7 @@ export function Overlay({ title, onClose, width = 560, children, actions, classN
       </header>
       <div className="modal-body">{children}</div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 // Roll labels and breakdowns are stored as text ('Defense', 'Agility + Logic', 'Pistols 4 + AGI 5 + spec. +2', older French

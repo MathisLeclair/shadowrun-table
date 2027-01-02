@@ -1,6 +1,6 @@
 /* Roll drama overlay (RollDrama.tsx): glitch, critical glitch and Edge sting. CSS keyframes only; the layer never
    takes pointer events. --pc = the roller's colour. Each effect lasts as long as DURATION in RollDrama.tsx. */
-.rd-root { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 95; }
+.rd-root { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 166; /* above the 3D dice (165) */ }
 .rd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rd-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 

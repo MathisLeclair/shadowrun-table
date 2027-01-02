@@ -119,7 +119,7 @@ function magazineLines(w: Weapon): string[] {
 }
 
 /** Reload chooser: compatible ammunition in the inventory (with where it is), spare clip / speed loader, action type; GM « free » reload. */
-export function ReloadDialog({ actor, w, gm, houseRules, onClose }: { actor: Actor; w: Weapon; gm: boolean; houseRules?: HouseRules | null; onClose: () => void }) {
+export function ReloadDialog({ actor, w, gm, houseRules, onClose, className }: { actor: Actor; w: Weapon; gm: boolean; houseRules?: HouseRules | null; onClose: () => void; className?: string }) {
   const sources = reloadSources(actor, w);
   const clip = spareClip(actor, w, 'clip');
   const loader = w.ammoType === 'cy' ? spareClip(actor, w, 'loader') : null;
@@ -134,7 +134,7 @@ export function ReloadDialog({ actor, w, gm, houseRules, onClose }: { actor: Act
   // Loose rounds, one action's worth: how many actions fill the weapon from what is loaded now.
   const missing = Math.max(0, (Number(w.ammoMax) || 0) - (Number(w.ammoLoaded) || 0));
   const actions = !plan.swap && Number.isFinite(plan.perAction) ? Math.ceil(missing / plan.perAction) : 0;
-  return <Overlay title={loading ? t('Load — {weapon}', { weapon: itemLabel(w) }) : t('Reload — {weapon}', { weapon: itemLabel(w) })} onClose={onClose} width={460}>
+  return <Overlay title={loading ? t('Load — {weapon}', { weapon: itemLabel(w) }) : t('Reload — {weapon}', { weapon: itemLabel(w) })} onClose={onClose} width={460} className={className}>
     <div className="col gap-s">
       <div className="row wrap gap-s">
         <span className="badge badge-cyan mono">{w.ammoLoaded ?? 0}/{w.ammoMax}</span>

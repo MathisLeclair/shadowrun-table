@@ -249,8 +249,8 @@ function Turn({ game, actor }: { game: GameView; actor: Actor }) {
         </section>
       )}
 
-      {preset && <RollDialog key={preset._k} game={game} actor={actor} preset={preset} onClose={() => setPreset(null)} />}
-      {reload && <ReloadDialog actor={actor} w={reload} gm={false} houseRules={game.houseRules} onClose={() => setReload(null)} />}
+      {preset && <RollDialog key={preset._k} game={game} actor={actor} preset={preset} onClose={() => setPreset(null)} className="turn-dialog" />}
+      {reload && <ReloadDialog actor={actor} w={reload} gm={false} houseRules={game.houseRules} onClose={() => setReload(null)} className="turn-dialog" />}
     </div>
   );
 }
