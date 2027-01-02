@@ -37,6 +37,7 @@ run at the same time.
 |---|---|---|
 | `test-adventure-packs.ts` | no server (runs `tools/adventure-packs.ts build` in a temp folder) | [quest-packs](modules/quest-packs.md#packs-from-your-rulebooks-adventures) |
 | `test-assistant.ts` | 3990-3999 (uses 3990-3991) | [assistant](modules/assistant.md) |
+| `test-group-attack.ts` | 3327 (`SR_TEST_PORT`) | [attacks](modules/attacks.md#group-attack) |
 | `test-attacks.ts` | 3291 — same as `test-restore-lifestyles.ts` | [attacks](modules/attacks.md) |
 | `test-audio.ts` | 3912 — same as `test-maplib.ts` | [audio](modules/audio.md) |
 | `test-bank.ts` | 3276 | [contacts-sins](modules/contacts-sins.md#bank-accounts) |

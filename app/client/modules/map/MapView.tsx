@@ -22,7 +22,7 @@ import { RollDialog } from '../sheet/RollDialog.tsx';
 import { openInterior } from '../sheet/interior.tsx';
 import ChaseView, { ChaseBar } from '../chase/ChaseView.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
-import { setTarget, setAimPoint, PENDING } from '../combat/attack-common.ts';
+import { setTarget, setAimPoint, openGroupAttack, PENDING } from '../combat/attack-common.ts';
 import { cellDistance, rangeFor, rangeClass, rangeReport, PRONE_STATUS, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
 import { isUnarmed, isLauncherProfile, launcherRounds } from '../sheet/inventory.ts';
 import type { Actor, Blast, DrawingKind, DrawingLayer, GameMap, GameView, MapDoor, MapDrawing, Template, Token, ViewActor, Weapon, WallDoor, DoorState } from '../../../shared/types.ts';
@@ -434,6 +434,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
   const attackerTok = isGM
     ? (map.tokens || []).find((tt) => selected.has(tt.id) && tt.id !== targetTok?.id && tt.actorId && hasSheet(actors[tt.actorId])) || null
     : (map.tokens || []).find((tt) => ownsToken(tt)) || null;
+  // GM: the selected NPCs, for a group attack.
+  const groupIds = isGM ? (map.tokens || []).filter((tt) => selected.has(tt.id) && tt.id !== targetTok?.id && !tt.vehicleId && tt.actorId && actors[tt.actorId]?.type === 'npc').map((tt) => tt.id) : [];
   const mpc = Number(map.metersPerCell) || 1;
   const targetMeters: number | null = targetTok && attackerTok ? cellDistance(attackerTok, targetTok, mpc) : null;
   // Line of sight and cover of the target (shared/vision.ts coverBetween) on this viewer's map: a player's masked map reveals nothing
@@ -1495,6 +1497,11 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
                 ⚔ {isGM ? t('Attack with {name}', { name: attackerTok.name }) : t('verb::Attack')}
               </button>
             )}
+            {groupIds.length > 1 && targetTok && (
+              <button className="map-banner-btn" onClick={() => openGroupAttack({ mapId, tokenIds: groupIds, target: `t:${targetTok.id}` })} title={t('Group attack: several NPCs on one target')}>
+                ⚔ {t('Group attack ({n})', { n: groupIds.length })}
+              </button>
+            )}
             {isGM && !attackerTok && targetTok && <span className="faint small">{t('select the attacker')}</span>}
             <button
               className="map-banner-x"
@@ -1636,6 +1643,16 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           {!multi && tok.actorId && (
             <button className="map-menu-item" onClick={act(() => setTarget(tok.id))} title={t('Target of the selected token\'s attacks')}>
               {ui.targetTokenId === tok.id ? t('Stop targeting') : '🎯 ' + t('verb::Target')}
+            </button>
+          )}
+          {!multi && tok.actorId && (
+            <button className="map-menu-item" onClick={act(() => openGroupAttack({ mapId, target: `t:${tok.id}` }))}>
+              ⚔ {t('Attacked by a group…')}
+            </button>
+          )}
+          {multi && groupIds.length > 0 && (
+            <button className="map-menu-item" onClick={act(() => openGroupAttack({ mapId, tokenIds: groupIds, target: targetTok ? `t:${targetTok.id}` : undefined }))}>
+              ⚔ {t('Group attack…')}
             </button>
           )}
           {targets.some((tt) => tt.actorId && actors[tt.actorId]?.type === 'npc') && (

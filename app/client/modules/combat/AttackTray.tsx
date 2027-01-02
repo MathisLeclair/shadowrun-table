@@ -60,7 +60,7 @@ function attackSummary(a: Attack): string {
   return bits.join(' · ');
 }
 
-function outcomeText(a: Attack): string {
+export function outcomeText(a: Attack): string {
   if (a.status === 'cancelled') return t('cancelled');
   if (a.kind === 'spell' && a.spell?.mode === 'direct') {
     if (a.status === 'missed') return a.defenseHits !== undefined ? t('resisted ({a} vs {d})', { a: a.hits, d: a.defenseHits }) : t('missed');

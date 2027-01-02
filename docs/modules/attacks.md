@@ -5,7 +5,7 @@
 | server | `server/modules/33-attacks.ts` (owner of `state.attacks`) |
 | shared | `shared/combat.ts` (range bands, scatter, blast, special actions, defense options) |
 | client | `client/modules/combat/AttackTray.tsx` (global) + `attack-common.ts`; RollDialog; map overlays (`renderer.drawCombatMarks`) |
-| tests | `node tools/test-attacks.ts` (port 3291, `SR_TEST_PORT` overrides) |
+| tests | `node tools/test-attacks.ts` (port 3291, `SR_TEST_PORT` overrides), `node tools/test-group-attack.ts` (port 3327) |
 
 Targeted attacks resolved step by step. Every roll goes through the characters module's `performRoll(ctx, payload,
 internal)` ([dice.md](dice.md)) and the damage through `applyDamage(ctx, actor, n, type)` (body of `actor/damage`).
@@ -111,11 +111,30 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
   ends Bleedout. 30-combat: a Buckled character can't Stand Up.
 - Test hook: `SR_ATTACK_TEST=1` enables `attack/testDice { rolls: [[faces]…] }`: the next attack / defense / soak rolls of
   this module use these dice (one list per roll, cycled).
+- `attack/group` (GM) `{ attackers: [{ actorId, weaponId?, fireMode? }], targetTokenId? | targetActorId?, mapId?, resolve?, endTurns? }`:
+  see [Group attack](#group-attack).
 - GM: `attack/auto` (defense then soak without options, the cover situation of `coverSituation` ticked), `attack/resolve { outcome: 'missed'|'damage', amount, type }`,
   `attack/clear { all?, blasts? }`, `attack/removeBlast` (also in the GM's cell menu), `attack/removeAffliction {
   actorId, afflictionId }`; attacker or GM: `attack/cancel`.
 - `pruneExpired` (shared/combat.ts) drops ran-out blasts and afflictions at each attack, new Combat Turn and combat end;
   the sheet's Combat tab lists the afflictions (GM ✕).
+
+## Group attack
+
+The GM sends several NPCs at one target in one click. SR5 has no mob roll: each NPC makes its own `rollAttack`, one after the
+other, so range, cover, ammunition, recoil, the action counter and the target's −1 per previous defense apply as usual.
+- Plan: `client/modules/combat/group-plan.ts` (pure, used by the dialog and the server). `groupOptions(actor, { meters, adjacent })`
+  lists the ready weapons and their fire modes, best first: (pool + range − 3 for a gun in melee) / 3 + DV, the weapon's first mode.
+  No area weapon, no mounted weapon, no suppressive fire. Blocked ones come last with the reason (out of range, magazine empty…).
+  `groupRow` adds who can't attack (`block`: down, no usable weapon, a player character) and who is left out by default but can be
+  ticked (`warn`: already acted this pass, no Initiative left, no line of sight).
+- Server: at most `MAX_GROUP` (30) attackers; without `weaponId` the plan's first weapon. An NPC that can't attack is skipped with its
+  reason, the others go on. Returns `{ attacks: [{ id, attackerId, status }], skipped: [{ actorId, name, reason }] }`.
+  `resolve`: defense and soak at once without options (as `attack/auto`), stopping once the target drops, plus a summary log line.
+  Otherwise each attack waits for its defense. `endTurns`: the attackers' tracker entries are marked `acted`, except the current one.
+- Client: `GroupAttack.tsx` (global, `openGroupAttack({ mapId, tokenIds, target })`), from the map (menu of a multiple selection
+  « Group attack… », menu of a token « Attacked by a group… », target banner) and ⚔ in the initiative dock. Without a selection: the
+  NPCs of the other side. `resolve` is off by default against a player's character, on against an NPC.
 
 ## Vehicles
 
