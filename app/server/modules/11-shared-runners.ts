@@ -4,7 +4,7 @@
 // State: `actor.runnerLink` (the hub version this copy last synced with), `state.sharedRequests`.
 import { currentTable } from '../store.ts';
 import { uid } from '../../shared/util.ts';
-import { mergeRunner, portableSheet, sameValue, type MergeResult, type MergeSide } from '../../shared/runner-merge.ts';
+import { mergeRunner, portableSheet, raisedTwice, sameValue, type MergeResult, type MergeSide } from '../../shared/runner-merge.ts';
 import { runnerSummary, runnerDiff } from '../../shared/runner-sync.ts';
 import { normalizeActor } from '../../client/modules/sheet/sheet-data.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
@@ -262,6 +262,7 @@ const mod: ServerModule<unknown, unknown> = {
           conflicts: r.conflicts,
           history: { taken: newLines(local, hub.sheet), sent: newLines(hub.sheet, local) },
           after: { karma: r.actor.karma, karmaTotal: r.actor.karmaTotal, nuyen: r.actor.nuyen },
+          twice: base ? raisedTwice(base, local, hub.sheet) : [],
           noBase: !base,
         };
       },

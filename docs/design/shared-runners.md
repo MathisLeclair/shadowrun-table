@@ -47,7 +47,7 @@ Files and fields, as built: [modules/shared-runners.md](../modules/shared-runner
   local value stays (`QUIET_PATHS`).
 
 The merge knows no game rule: the server normalizes the sheet afterwards (one primary lifestyle, costs, references to
-removed items). Left for the sync dialog (step 3) to show: nuyen below 0 when both tables spent the same money, and the
+removed items). The sync window points out: nuyen below 0 when both tables spent the same money, and the
 same skill raised to the same rating at both tables (one raise, paid twice).
 
 ## Never synced (per table)
@@ -82,7 +82,7 @@ No server-wide accounts are needed: the code is the proof that you hold the runn
 |---|---|---|
 | 1 | the merge: `shared/runner-merge.ts`, `tools/test-runner-merge.ts` | done |
 | 2 | server: [hub store, share code, bring request + GM approval, preview / sync / undo / unlink, images](../modules/shared-runners.md) | done |
-| 3 | client: sheet badge, Bring a runner, sync dialog, i18n | |
+| 3 | client: [sheet bar, Bring a runner, sync window](../modules/shared-runners.md#on-screen), i18n | done |
 | 4 | admin list, table deletion / archival, docs | |
 
 One pull request per step. The feature is usable after 3.

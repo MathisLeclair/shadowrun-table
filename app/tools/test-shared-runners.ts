@@ -114,6 +114,8 @@ try {
 
   await test('conflict: refused until settled; a hub that moved asks for a new look', async () => {
     const loyal = async (cl: C, actorId: string, n: number) => cl.send('actor/updateItem', { actorId, list: 'contacts', itemId: 'c1', patch: { loyalty: n } });
+    await a.send('actor/update', { actorId: A, patch: { attributes: { AGI: 5 } } });
+    await b.send('actor/update', { actorId: B, patch: { attributes: { AGI: 5 } } });
     await loyal(a, A, 3);
     await loyal(b, B, 5);
     const stale = await pb.send<SharedSyncPreview>('shared/preview', { actorId: B });
@@ -121,6 +123,7 @@ try {
     await rejects(pb.send('shared/sync', { actorId: B, version: stale.version }), /meanwhile/);
     const p = await pb.send<SharedSyncPreview>('shared/preview', { actorId: B });
     assert.deepEqual(p.conflicts.map((x) => [x.path, x.local, x.incoming]), [['contacts.c1.loyalty', 5, 3]]);
+    assert.deepEqual(p.twice, [['attributes', 'AGI']]);
     await rejects(pb.send('shared/sync', { actorId: B, version: p.version }), /Settle every conflict/);
     await sync(pb, B, { 'contacts.c1.loyalty': 'incoming' });
     assert.equal(at(b, B).contacts[0].loyalty, 3);

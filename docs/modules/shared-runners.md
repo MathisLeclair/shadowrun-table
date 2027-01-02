@@ -1,8 +1,23 @@
 # Shared runners
 
 One runner at several tables of the same server: each table has its own copy, and the copies sync on demand. Plan and
-decisions: [design/shared-runners.md](../design/shared-runners.md). The sheet has no buttons for it yet (step 3): the
-actions below work, nothing calls them.
+decisions: [design/shared-runners.md](../design/shared-runners.md).
+
+## On screen
+
+- **Sheet** (owner and GM): « Play at another table » gives a link code. Once linked, the bar shows the other tables,
+  « Changes at another table » or « Changes to send », and Sync, Undo the last sync, Link code, Unlink. « Update from a
+  runner file » goes away.
+- **Bring a runner**: on « My sheet » for a player (the request waits there, and can be withdrawn), on the Characters
+  page for the GM, who picks the player. The GM approves players' requests on the Characters page.
+- **Sync window**: conflicts first, one choice each (or all at once), then what comes and what goes, and the karma and
+  nuyen after. It warns when both tables spent the same money, and when both raised the same rating (one raise, paid
+  twice: the GM may refund it). It refreshes when either side changes meanwhile.
+
+## Code
+
+- `client/modules/sheet/shared-runner.tsx`: all of the above (French in `client/i18n/fr/sheet.json`). Its windows are
+  drawn on the page itself, else the dock covers them on « My sheet ».
 
 - `server/modules/11-shared-runners.ts`: the actions. `server/lib/runner-hub.ts`: the hub's files, link codes, images.
 - `shared/runner-merge.ts`: the three-way merge ([rules](../design/shared-runners.md#merge-rules)).
@@ -26,7 +41,7 @@ actions below work, nothing calls them.
 | `shared/bring { code, userId? }` | anyone | GM: `{ actorId }` at once. Player: `{ requestId }`, the GM approves |
 | `shared/bringResolve { requestId, approve }` | GM | creates the copy and gives it to the player |
 | `shared/bringCancel { requestId }` | its player, GM | withdraws the request |
-| `shared/preview { actorId, picks? }` | owner, GM | `SharedSyncPreview`: what comes, what goes, conflicts, karma and nuyen after |
+| `shared/preview { actorId, picks? }` | owner, GM | `SharedSyncPreview`: what comes, what goes, conflicts, ratings raised twice, karma and nuyen after |
 | `shared/sync { actorId, version, picks }` | owner, GM | merges the hub into the copy, then publishes the result. `version`: the previewed one |
 | `shared/undo { actorId }` | owner, GM | takes back this table's last sync. What happened here since stays |
 | `shared/unlink { actorId }` | owner, GM | a plain character again. The last copy deletes the hub |

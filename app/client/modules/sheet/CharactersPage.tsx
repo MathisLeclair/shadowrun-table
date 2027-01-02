@@ -13,6 +13,7 @@ import { worldDateLabel } from '../clock/Clock.tsx';
 import type { GameProps } from '../../lib/net.ts';
 import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
+import { BringRunner, SharedRequestsPanel } from './shared-runner.tsx';
 import { RunnerImportDialog, RunnerRequestsPanel, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
 import { openInvite } from '../invites/Invites.tsx';
 
@@ -231,10 +232,12 @@ export default function CharactersPage({ game }: GameProps) {
         <Button variant="ghost" onClick={() => fileRef.current?.click()} title={t('Runner file (.runner.json, from « Export runner »), Chummer5a sheet (.chum5) or JSON sheet export')}>
           {t('Import a runner')}
         </Button>
+        <BringRunner game={game} />
         <input ref={fileRef} type="file" accept=".chum5,.json,.xml" hidden onChange={importFile} />
       </div>
     </div>
     <ChummerGmPanel game={game} />
+    <SharedRequestsPanel game={game} />
     <RunnerRequestsPanel game={game} />
     {runnerFile && <RunnerImportDialog game={game} file={runnerFile} onClose={() => setRunnerFile(null)} />}
     <h3 className="section-title">{t('Runners ({n})', { n: pcs.length })}</h3>

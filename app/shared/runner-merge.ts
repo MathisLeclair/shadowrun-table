@@ -190,6 +190,23 @@ function mergeList(w: Walk, path: string[], label: string[], base: Item[], local
   return out;
 }
 
+/** Ratings both sides raised to the same value since `base` (labels): one raise in the merge, paid at both tables. */
+export function raisedTwice(base: Actor, local: Actor, incoming: Actor): string[][] {
+  const out: string[][] = [];
+  const up = (label: string[], b: unknown, l: unknown, i: unknown) => {
+    if (typeof l === 'number' && l === i && l > (Number(b) || 0)) out.push(label);
+  };
+  for (const k of Object.keys(local.attributes || {}) as Array<keyof Actor['attributes']>) {
+    if (k !== 'ESS') up(['attributes', k], base.attributes?.[k], local.attributes[k], incoming.attributes?.[k]);
+  }
+  for (const list of ['skills', 'skillGroups', 'knowledge'] as const) {
+    const byId = (a: Actor) => new Map((a[list] || []).map((x) => [x.id, x]));
+    const b = byId(base), i = byId(incoming);
+    for (const l of local[list] || []) up([list, l.id], b.get(l.id)?.rating, l.rating, i.get(l.id)?.rating);
+  }
+  return out;
+}
+
 const byTime = (a: { ts?: unknown }, b: { ts?: unknown }) => (Number(a.ts) || 0) - (Number(b.ts) || 0);
 
 /** Every line of both ledgers once, in time order (a ledger is never rewritten, so no base is needed). */

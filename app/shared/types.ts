@@ -4830,6 +4830,8 @@ export interface SharedSyncPreview {
   history: { taken: number; sent: number };
   /** Karma and nuyen after the sync (nuyen may be below 0: both tables spent it). */
   after: { karma: number; karmaTotal: number; nuyen: number };
+  /** Ratings raised to the same value here and there: kept once, while the karma of both raises is spent. */
+  twice: string[][];
   /** No common version to compare with (first link, table restored from a backup): every difference is a conflict. */
   noBase: boolean;
 }

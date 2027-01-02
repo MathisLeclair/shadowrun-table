@@ -1,7 +1,7 @@
 // Three-way merge of a runner played at several tables (shared/runner-merge.ts). No server.
 //   node tools/test-runner-merge.ts
 import assert from 'node:assert/strict';
-import { mergeRunner, sameValue } from '../shared/runner-merge.ts';
+import { mergeRunner, raisedTwice, sameValue } from '../shared/runner-merge.ts';
 import type { Actor } from '../shared/types.ts';
 
 let fails = 0;
@@ -91,6 +91,9 @@ check('same field changed on both sides: a conflict, settled by a pick', () => {
 });
 
 check('same change on both sides: no conflict', () => {
+  const raised = (n: number) => but((a) => { a.skills[0].rating = n; });
+  assert.deepEqual(raisedTwice(sheet(), raised(4), raised(4)), [['skills', 'pistols']]);
+  assert.deepEqual(raisedTwice(sheet(), raised(4), raised(5)), []);
   const up = but((a) => { a.skills[0].rating = 4; });
   assert.equal(mergeRunner(sheet(), up, structuredClone(up)).conflicts.length, 0);
 });
