@@ -3,13 +3,17 @@
 // needed). Players drag their runner to a seat; the driver's seat puts its sitter at the controls (server: 34-vehicles
 // vehicle/board, vehicle/leave, maps/moveToken; server/lib/interiors.ts). The GM furnishes the map in the Maps tab.
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Button, Select, Toggle, confirmAction } from '../../lib/ui.tsx';
+import { Badge, Button, Select, Toggle, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
-import { useUI, setUI, goTab, openSheet } from '../../lib/ui-store.ts';
+import { useUI, setUI, goTab, openSheet, toast } from '../../lib/ui-store.ts';
 import { t } from '../../lib/i18n.ts';
 import { categoryLabel, itemLabel } from './common.tsx';
 import { vehicleKnown } from './vehicle-known.ts';
-import { MapCanvas, type MapHandlers } from '../map/MapCanvas.tsx';
+import { MapCanvas, type MapHandlers, type MapPointerInfo } from '../map/MapCanvas.tsx';
+import { dispoLabel } from '../map/renderer.ts';
+import { ContextMenu, DispositionChips, PLAYER_STATUSES, STATUSES, StatusChips, TORCH, updateTokens } from '../map/TokenMenu.tsx';
+import { openSocial } from '../social/common.tsx';
+import { openLoot } from '../shop/loot-open.ts';
 import { seatAt } from '/shared/interiors.ts';
 import type { MapRenderer, MapScene } from '../map/renderer.ts';
 import type { GameMap, GameView, Token, Vehicle, ViewActor } from '../../../shared/types.ts';
@@ -179,7 +183,7 @@ function Panel({ game, owner, vehicle }: InsideProps) {
 
 /**
  * The interior map: drag your own tokens (GM: any) from cell to cell, or click one then a seat or free floor (a player with one
- * runner aboard: just the seat); double-click a token for its sheet.
+ * runner aboard: just the seat); double-click a token for its sheet, right-click (touch: long press) for its menu.
  */
 function InteriorCanvas({ game, map }: { game: GameView; map: GameMap }) {
   const gm = game.me.role === 'gm';
@@ -187,6 +191,12 @@ function InteriorCanvas({ game, map }: { game: GameView; map: GameMap }) {
   const rRef = useRef<MapRenderer | null>(null);
   const dragRef = useRef<Token | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; tokenId: string } | null>(null);
+  const menuTok = menu ? map.tokens.find((x) => x.id === menu.tokenId) : null;
+  const openMenu = (info: MapPointerInfo) => {
+    const tok = rRef.current?.tokenAt(info.fx, info.fy);
+    setMenu(tok ? { x: info.clientX, y: info.clientY, tokenId: tok.id } : null);
+  };
   const own = map.tokens.filter((x) => x.actorId && !x.vehicleId && (gm || mine.has(x.actorId)));
   const chosen = own.find((x) => x.id === picked) || (!gm && own.length === 1 ? own[0] : null);
   const scene = useMemo((): MapScene => ({
@@ -228,9 +238,51 @@ function InteriorCanvas({ game, map }: { game: GameView; map: GameMap }) {
       const tok = rRef.current?.tokenAt(info.fx, info.fy);
       if (tok?.actorId && game.actors?.[tok.actorId]) openSheet(tok.actorId);
     },
+    onContext: openMenu,
+    onLongPress: openMenu,
   };
   return <div className="vi-canvas">
     <MapCanvas key={`${map.id}:${map.width}x${map.height}`} rendererRef={rRef} scene={scene} handlers={handlers} />
     <button className="vi-fit" title={t('Re-center')} onClick={() => rRef.current?.fit()}>⤢</button>
+    {menu && menuTok && <ContextMenu menu={menu} fixed onClose={() => setMenu(null)}>
+      <InteriorTokenMenu game={game} map={map} tok={menuTok} onClose={() => setMenu(null)} />
+    </ContextMenu>}
   </div>;
+}
+
+/** The menu of a token aboard: the map's (MapView.tsx) without what needs the street (aim, sneak, target), plus « Get out ». */
+function InteriorTokenMenu({ game, map, tok, onClose }: { game: GameView; map: GameMap; tok: Token; onClose: () => void }) {
+  const gm = game.me.role === 'gm';
+  const mine = !!tok.actorId && (game.me.characterIds || []).includes(tok.actorId);
+  const actor = tok.actorId ? game.actors?.[tok.actorId] : null;
+  const person = !!actor && !tok.vehicleId;
+  const item = (label: string, fn: () => unknown, danger = false) => (
+    <button className={'map-menu-item' + (danger ? ' danger' : '')} onClick={() => { onClose(); fn(); }}>{label}</button>
+  );
+  const patch = (p: Record<string, unknown>) => updateTokens(map.id, [tok.id], p);
+  const rename = async () => {
+    const name = await promptText(t('Token name'), tok.name);
+    if (name?.trim()) patch({ name: name.trim() });
+  };
+  return <>
+    <div className="map-menu-head">
+      {tok.name}
+      {gm && <Badge color={({ pc: 'cyan', ally: 'green', neutral: 'amber', hostile: 'red' } as Record<string, string>)[tok.disposition] || 'dim'}>{dispoLabel(tok.disposition)}</Badge>}
+    </div>
+    {actor && item(t('Open the sheet'), () => openSheet(actor.id))}
+    {person && !mine && item('💬 ' + t('Social test'), () => openSocial({ targetActorId: actor.id }))}
+    {gm && person && actor.type === 'npc' && item('💰 ' + t('Loot…'), () => openLoot([actor.id]))}
+    {gm && item(tok.hidden ? t('Show to players') : t('Hide from players'), () => patch({ hidden: !tok.hidden }))}
+    {gm && <>
+      <div className="map-menu-label">{t('Disposition')}</div>
+      <DispositionChips mapId={map.id} targets={[tok]} />
+      <div className="map-menu-label">{t('Status')}</div>
+    </>}
+    {(gm || mine) && <StatusChips mapId={map.id} targets={[tok]} statuses={gm ? STATUSES : PLAYER_STATUSES} />}
+    {(gm || mine) && item(tok.light?.radius ? t('Turn off the light') : t('Turn on a flashlight'), () => patch({ light: tok.light?.radius ? null : TORCH }))}
+    {gm && actor && item(t('Add to combat'), () => send('combat/add', { tokenIds: [tok.id] }).then(() => toast(t('Added to combat'), 'success'), quiet))}
+    {gm && item(t('Rename…'), rename)}
+    {person && (gm || mine) && item('⏏ ' + t('Get out'), () => send('vehicle/leave', { passengerId: actor.id }).catch(quiet))}
+    {gm && !person && item(t('Remove from the map'), () => send('maps/removeToken', { mapId: map.id, tokenId: tok.id }).catch(quiet), true)}
+  </>;
 }

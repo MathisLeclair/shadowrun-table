@@ -9,7 +9,7 @@ import { IN_COVER_STATUS, holdOn } from '../../shared/combat.ts';
 import { sprintMeters } from '../../shared/running.ts';
 import { foldDeployed } from '../../shared/recoil.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
-import { aboardOf, interiorShownTo, syncDriverSeat } from '../lib/interiors.ts';
+import { aboardOf, interiorShownTo, syncDriverSeat, vehicleTokenFields, type Aboard } from '../lib/interiors.ts';
 import { displayEyes } from '../../shared/display.ts';
 import { cleanDoorLock, playerLock } from '../../shared/locks.ts';
 import { pathHeading } from '../../shared/heading.ts';
@@ -21,7 +21,7 @@ import {
 import type {
   ActionContext, ActionDef, Actor, Disposition, DoorKind, DoorLock, DoorState, GameMap, GameView, InitOptions, Lighting, MapBackground, MapDoor,
   MapDrawing, MapId, MapLight, MapNote, MapRegion, MapTheme, MapWall, Point, ServerModule, SessionUser, SfxId, TableState, Token, TokenVision,
-  UserId, WallDoor,
+  UserId, Vehicle, WallDoor,
 } from '../../shared/types.ts';
 
 /** Untrusted map-like objects (payloads, imports, seeds, old saves) sanitized field by field; generic CRUD payloads. */
@@ -471,6 +471,34 @@ function freeCellsNear(map: GameMap, x: number, y: number, count: number, extraO
   }
   return out;
 }
+
+/** Cells covered by the tokens of a map (a vehicle covers several). */
+function coveredCells(map: GameMap): number[] {
+  const out: number[] = [];
+  for (const t of map.tokens) {
+    const s = Math.max(1, t.size || 1);
+    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) if (t.x + dx < map.width && t.y + dy < map.height) out.push((t.y + dy) * map.width + t.x + dx);
+  }
+  return out;
+}
+
+/** Cell nearest (x, y) where a token of `size` cells fits without covering a wall or a token; else the nearest free cell. */
+function freeSpotNear(map: GameMap, x: number, y: number, size: number): Point | null {
+  const cells = freeCellsNear(map, x, y, map.width * map.height);
+  const { w, h, move } = buildGrid(map);
+  const covered = new Set(coveredCells(map));
+  const fits = (c: Point) => {
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      const i = (c.y + dy) * w + c.x + dx;
+      if (c.x + dx >= w || c.y + dy >= h || move[i] || covered.has(i)) return false;
+    }
+    return true;
+  };
+  return cells.find(fits) || cells[0] || null;
+}
+
+/** Run when a vehicle token is put on a map by « Place PCs » (34-vehicles: initiative of a vehicle on autopilot). */
+export const vehiclePlacedHooks: Array<(ctx: ActionContext, map: GameMap, owner: Actor, vehicle: Vehicle) => void> = [];
 
 function entryPoint(map: GameMap): Point {
   const r = map.regions.find((x) => ENTRY_RE.test(x.name));
@@ -1026,19 +1054,47 @@ const mod: ServerModule = {
         return out;
       },
     },
-    // Drop a token for every active PC not yet on the map, near (x, y) or the entry region / map center.
+    // Drop a token for every active PC not yet on the map, near (x, y) or the entry region / map center. Runners aboard a
+    // vehicle stay in it: the vehicle is placed instead. Returns the ids of the new tokens.
     'maps/placePCs': {
       role: 'gm',
-      // payload: { mapId, x?, y?, actorIds?: [pc ids] (default: every active PC), move?: bool (PCs already on the map are moved to x,y) }
+      // payload: { mapId, x?, y?, actorIds?: [pc ids] (default: every active PC), move?: bool (PCs already on the map, or the vehicle they are in, are moved to x,y) }
       handler(ctx: ActionContext, { mapId, x, y, actorIds, move }: PlacePCsPayload) {
         const map = getMap(ctx, mapId);
         const only = Array.isArray(actorIds) ? new Set<string>(actorIds.map(String).slice(0, 50)) : null;
         const chosen = Object.values(ctx.state.actors || {}).filter((a) => a && a.type === 'pc' && !a.retired && (!only || only.has(a.id)));
         if (only && !chosen.length) ctx.fail('Character not found');
         const at = x != null && y != null && Number.isFinite(Number(x)) && Number.isFinite(Number(y)) ? { x: Number(x), y: Number(y) } : entryPoint(map);
+        const ids: string[] = [];
+        // Runners aboard a vehicle stay in it (their token is on its interior: no second token on the street).
+        const rides = new Map<MapId, Aboard>();
+        const walkers = chosen.filter((a) => {
+          if (map.interior || map.tokens.some((t) => t.actorId === a.id && !t.vehicleId && !t.astral)) return true;
+          const ab = aboardOf(ctx.state, a.id);
+          if (ab && !rides.has(ab.map.id)) rides.set(ab.map.id, ab);
+          return !ab;
+        });
+        for (const { owner, vehicle, token } of rides.values()) {
+          const there = map.tokens.find((t) => t.actorId === owner.id && t.vehicleId === vehicle.id);
+          if (there && !(move && only)) continue;
+          const fields = vehicleTokenFields(vehicle);
+          const saved = map.tokens;
+          map.tokens = saved.filter((t) => t !== there); // the cells of the vehicle being moved are free
+          const c = freeSpotNear(map, at.x, at.y, there?.size || fields.size || 1);
+          map.tokens = saved;
+          if (!c) ctx.fail('No free cell to place the characters');
+          if (there) {
+            Object.assign(there, c);
+            continue;
+          }
+          const t = cleanToken(tokenFromActor(owner, { ...fields, disposition: token.disposition, ...c }), map);
+          map.tokens.push(t);
+          ids.push(t.id);
+          for (const fn of vehiclePlacedHooks) fn(ctx, map, owner, vehicle);
+        }
         if (move && only) {
           // Move the chosen PCs' existing tokens first, then place the missing ones.
-          const present = chosen.filter((a) => map.tokens.some((t) => t.actorId === a.id && !t.vehicleId));
+          const present = walkers.filter((a) => map.tokens.some((t) => t.actorId === a.id && !t.vehicleId));
           if (present.length) {
             const tokens = present.map((a) => map.tokens.find((t) => t.actorId === a.id && !t.vehicleId) as Token);
             const others = map.tokens.filter((t) => !tokens.includes(t));
@@ -1050,15 +1106,13 @@ const mod: ServerModule = {
             tokens.forEach((t, i) => Object.assign(t, spots[i] || spots[spots.length - 1]));
           }
         }
-        // Runners aboard a vehicle stay in it (their token is on its interior: no second token on the street).
-        const pcs = chosen.filter((a) => !map.tokens.some((t) => t.actorId === a.id && !t.vehicleId) && (map.interior || !aboardOf(ctx.state, a.id)));
+        const pcs = walkers.filter((a) => !map.tokens.some((t) => t.actorId === a.id && !t.vehicleId));
         if (!pcs.length) {
           refreshFog(ctx.state, map);
-          return [];
+          return ids;
         }
-        const cells = freeCellsNear(map, at.x, at.y, pcs.length);
+        const cells = freeCellsNear(map, at.x, at.y, pcs.length, coveredCells(map));
         if (!cells.length) ctx.fail('No free cell to place the characters');
-        const ids: string[] = [];
         pcs.forEach((a, i) => {
           const c = cells[i] || cells[cells.length - 1];
           const t = cleanToken(tokenFromActor(a, { x: c.x, y: c.y }), map);

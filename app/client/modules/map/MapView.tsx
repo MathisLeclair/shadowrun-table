@@ -12,10 +12,12 @@ import {
   buildGrid, findPath, pathLength, computeVisibility, createVisionContext, viewersForUser, decodeBits, orBits, isPcToken, coverBetween, wallMidpoint,
   pointSegmentDistance, type VisionContext, type CoverInfo,
 } from '/shared/vision.ts';
+import { ContextMenu, DispositionChips, PLAYER_STATUSES, STATUSES, StatusChips, TORCH, updateTokens } from './TokenMenu.tsx';
+import { pcOnMap, placePCs } from './place-pcs.ts';
 import { LockDialog, type LockDoor } from './locks.tsx';
 import { DRAW_COLORS, DRAW_WIDTHS, FILLABLE, MAX_RAW_POINTS, MAX_TEXT, canErase, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
-import { DISPO, STATUS_GLYPHS, isImageMap, lightingOptions, dispoLabel, statusText, getTileStyle, setTileStyle, type TileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
+import { isImageMap, lightingOptions, dispoLabel, getTileStyle, setTileStyle, type TileStyle, type MapRenderer, type MapScene, type FogMasks, type CombatMarks, type CombatLineMark, type ZoneMark, type Point } from './renderer.ts';
 import { t, tk, tn, compare } from '../../lib/i18n.ts';
 import { tRich, itemLabel } from '../sheet/common.tsx';
 import { RollDialog } from '../sheet/RollDialog.tsx';
@@ -31,12 +33,9 @@ import './map.css';
 
 void rangeFor; // imported by the original module (kept for parity), unused
 
-// Stored status values (French, shown with statusText()).
-const STATUSES = ['à terre', 'inconscient', 'mort', 'étourdi', 'en feu', 'à couvert', 'caché', 'saignement'];
 const DOOR_LABEL: Record<string, string> = { open: tk('fem::Open'), closed: tk('Closed'), locked: tk('Locked') };
 const doorLabel = (s: string | undefined) => (s && DOOR_LABEL[s] ? t(DOOR_LABEL[s]) : '');
 const NEXT_DOOR_STATE: Record<string, DoorState> = { open: 'closed', closed: 'locked', locked: 'open' };
-const TORCH = { radius: 6, color: '#fff1cc' };
 
 /** Full sheet (not an NPC stub). */
 const hasSheet = (a: ViewActor | undefined | null): a is Actor => !!a && 'attributes' in a && !!a.attributes;
@@ -649,7 +648,6 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
     );
   };
   const doorAt = (x: number, y: number) => (map.doors || []).find((d) => d.x === x && d.y === y);
-  const updateTokens = (ids: string[], patch: Record<string, unknown>) => Promise.all(ids.map((tokenId) => send('maps/updateToken', { mapId, tokenId, patch }).catch(quiet)));
   const targetsFor = (tok: Token) => (selected.has(tok.id) && selected.size > 1 ? map.tokens.filter((tt) => selected.has(tt.id)) : [tok]);
 
   // Movement already spent this combat turn (server-side budget on the token, see 20-maps doMove).
@@ -1242,10 +1240,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           <span className="map-tb-sep"></span>
           <Button
             small
-            onClick={() =>
-              send<string[]>('maps/placePCs', { mapId }).then((ids) => toast(ids?.length ? t('{n} PC(s) placed', { n: ids.length }) : t('All PCs are already on the map')), quiet)
-            }
-            title={t('Place a token for every PC missing from the map')}
+            onClick={() => placePCs(mapId)}
+            title={t('Place a token for every PC missing from the map (their vehicle for those inside one)')}
           >
             {t('Place PCs')}
           </Button>
@@ -1557,7 +1553,6 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       const ids = targets.map((tt) => tt.id);
       const multi = targets.length > 1;
       const hasTorch = !!tok.light?.radius;
-      const st = tok.status || [];
       if (!isGM) {
         if (!ownsToken(tok)) {
           return (
@@ -1601,17 +1596,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
             <button className="map-menu-item" onClick={act(() => send('maps/updateToken', { mapId, tokenId: tok.id, patch: { light: hasTorch ? null : TORCH } }).catch(quiet))}>
               {hasTorch ? t('Turn off the light') : t('Turn on a flashlight')}
             </button>
-            <div className="map-menu-row">
-              {['à terre', 'à couvert'].map((s) => ( // stored status values (French)
-                <button
-                  key={s}
-                  className={'chip' + (st.includes(s) ? ' on' : '')}
-                  onClick={() => send('maps/updateToken', { mapId, tokenId: tok.id, patch: { status: st.includes(s) ? st.filter((v) => v !== s) : [...st, s] } }).catch(quiet)}
-                >
-                  {STATUS_GLYPHS[s] || ''} {statusText(s)}
-                </button>
-              ))}
-            </div>
+            <StatusChips mapId={mapId} targets={[tok]} statuses={PLAYER_STATUSES} />
             <button className="map-menu-item" onClick={act(() => ping({ fx: menu.fx, fy: menu.fy }))}>
               {t('Ping here')}
             </button>
@@ -1661,44 +1646,14 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
               💰 {multi ? t('Loot the bodies…') : t('Loot…')}
             </button>
           )}
-          <button className="map-menu-item" onClick={act(() => updateTokens(ids, { hidden: !allHidden }))}>
+          <button className="map-menu-item" onClick={act(() => updateTokens(mapId, ids, { hidden: !allHidden }))}>
             {allHidden ? t('Show to players') : t('Hide from players')}
           </button>
           <div className="map-menu-label">{t('Disposition')}</div>
-          <div className="map-menu-row">
-            {Object.entries(DISPO).map(([k, d]) => (
-              <button
-                key={k}
-                className={'chip' + (targets.every((tt) => tt.disposition === k) ? ' on' : '')}
-                style={{ '--chip': d.color } as CSSProperties}
-                onClick={() => updateTokens(ids, { disposition: k })}
-              >
-                {t(d.label)}
-              </button>
-            ))}
-          </div>
+          <DispositionChips mapId={mapId} targets={targets} />
           <div className="map-menu-label">{t('Status')}</div>
-          <div className="map-menu-row">
-            {STATUSES.map((s) => {
-              const on = targets.every((tt) => (tt.status || []).includes(s));
-              return (
-                <button
-                  key={s}
-                  className={'chip' + (on ? ' on' : '')}
-                  onClick={() =>
-                    Promise.all(
-                      targets.map((tt) =>
-                        send('maps/updateToken', { mapId, tokenId: tt.id, patch: { status: on ? (tt.status || []).filter((v) => v !== s) : [...new Set([...(tt.status || []), s])] } }).catch(quiet)
-                      )
-                    )
-                  }
-                >
-                  {STATUS_GLYPHS[s] || ''} {statusText(s)}
-                </button>
-              );
-            })}
-          </div>
-          <button className="map-menu-item" onClick={act(() => updateTokens(ids, { light: hasTorch ? null : TORCH }))}>
+          <StatusChips mapId={mapId} targets={targets} statuses={STATUSES} />
+          <button className="map-menu-item" onClick={act(() => updateTokens(mapId, ids, { light: hasTorch ? null : TORCH }))}>
             {hasTorch ? t('Turn off the flashlight') : t('Flashlight (6 m)')}
           </button>
           <button className="map-menu-item" onClick={act(() => send('combat/add', { tokenIds: ids }).then(() => toast(t('Added to combat'), 'success'), quiet))}>
@@ -1795,9 +1750,8 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
           <>
             <button
               className="map-menu-item"
-              onClick={act(() =>
-                send<string[]>('maps/placePCs', { mapId, x, y }).then((ids) => toast(ids?.length ? t('{n} PC(s) placed', { n: ids.length }) : t('All PCs are already on the map')), quiet)
-              )}
+              title={t('Place a token for every PC missing from the map (their vehicle for those inside one)')}
+              onClick={act(() => placePCs(mapId, { x, y }))}
             >
               {t('Place PCs here')}
             </button>
@@ -1806,16 +1760,20 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
                 <div className="map-menu-label">{t('Place a PC here')}</div>
                 <div className="map-menu-row">
                   {pcList.map((a) => {
-                    const onMap = (map.tokens || []).some((tk) => tk.actorId === a.id);
+                    const { onMap, riding } = pcOnMap(game, map, a.id);
+                    const title = riding
+                      ? onMap ? t('Move the vehicle {name} is in here', { name: a.name }) : t('Place the vehicle {name} is in here', { name: a.name })
+                      : onMap ? t('Move {name} here', { name: a.name }) : t('Place {name} here', { name: a.name });
                     return (
                       <button
                         key={a.id}
                         className="chip"
                         style={a.color ? ({ '--chip': a.color } as CSSProperties) : undefined}
-                        title={onMap ? t('Move {name} here', { name: a.name }) : t('Place {name} here', { name: a.name })}
+                        title={title}
                         onClick={act(() => send('maps/placePCs', { mapId, x, y, actorIds: [a.id], move: true }).catch(quiet))}
                       >
                         {onMap ? '↦ ' : '＋ '}
+                        {riding && '🚘 '}
                         {a.name}
                       </button>
                     );
@@ -1899,40 +1857,6 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       </>
     );
   }
-}
-
-interface ContextMenuProps {
-  menu: MenuState;
-  onClose: () => void;
-  children?: ReactNode;
-}
-
-function ContextMenu({ menu, onClose, children }: ContextMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: menu.x, top: menu.y });
-  useEffect(() => {
-    const el = ref.current;
-    const parent = el?.parentElement;
-    if (!el || !parent) return;
-    const pw = parent.clientWidth, ph = parent.clientHeight;
-    const w = el.offsetWidth, h = el.offsetHeight;
-    setPos({ left: Math.max(6, Math.min(menu.x, pw - w - 6)), top: Math.max(6, Math.min(menu.y, ph - h - 6)) });
-  }, [menu.x, menu.y]);
-  useEffect(() => {
-    const away = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const tt = setTimeout(() => window.addEventListener('pointerdown', away), 0);
-    return () => {
-      clearTimeout(tt);
-      window.removeEventListener('pointerdown', away);
-    };
-  }, [onClose]);
-  return (
-    <div className="map-menu" ref={ref} style={{ left: pos.left + 'px', top: pos.top + 'px' }} onContextMenu={(e) => e.preventDefault()}>
-      {children}
-    </div>
-  );
 }
 
 interface BestiaryDrawerProps {

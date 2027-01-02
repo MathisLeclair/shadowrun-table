@@ -1,7 +1,7 @@
 // Vehicle interiors tests: the starting layouts (shared/interiors.ts), the passenger defense lines (shared/combat.ts), and the
 // server flows — interior maps, boarding / leaving (token kept), the driver's seat, players' interiors, attacks on someone
 // aboard (cover, moving, cramped, the vehicle's Armor on the soak), the manual « passenger » tick, crashes, blasts, and
-// boarding when the runner and the vehicle have tokens on several maps.
+// boarding when the runner and the vehicle have tokens on several maps, « Place PCs » with runners aboard (their vehicle).
 // Run: node tools/test-interiors.ts   (port 3296, SR_TEST_PORT overrides)
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
@@ -142,6 +142,34 @@ try {
     await mat.send('maps/moveToken', { mapId: inside, tokenId: anthonyTok, x: other.x, y: other.y });
     await settle();
     assert.equal(gm.state.actors.pc_jane.vehicles!.find((v) => v.id === SAAB)!.driverId, undefined);
+  });
+
+  await test('« Place the PCs » on a map without the car: the car is placed (once, for both aboard), then it is what moves', async () => {
+    await jane.send('vehicle/board', { actorId: 'pc_jane', vehicleId: SAAB, passengerId: 'pc_jane' });
+    const other = await gm.send('maps/create', { name: 'Arrival', width: 30, height: 20 });
+    await gm.send('maps/addToken', { mapId: other, token: { name: 'Crate', x: 11, y: 10 } });
+    const actorIds = ['pc_jane', 'pc_anthony', 'pc_bricks'];
+    const placed = await gm.send('maps/placePCs', { mapId: other, x: 10, y: 10, actorIds });
+    await settle();
+    const on = () => gm.state.maps[other].tokens;
+    const car = () => on().find((t) => t.vehicleId === SAAB)!;
+    assert.equal(placed.length, 2, 'the car, and Bricks on foot');
+    assert.equal(on().filter((t) => t.vehicleId === SAAB).length, 1);
+    assert.equal(car().size, 2);
+    assert.equal(car().disposition, 'pc');
+    assert.ok(!on().some((t) => !t.vehicleId && (t.actorId === 'pc_jane' || t.actorId === 'pc_anthony')), 'nobody aboard on the street');
+    assert.equal(interior().tokens.filter((t) => t.actorId === 'pc_jane' || t.actorId === 'pc_anthony').length, 2, 'still in their seats');
+    for (const t of on()) if (t !== car()) assert.ok(t.x < car().x || t.y < car().y || t.x >= car().x + 2 || t.y >= car().y + 2, `${t.name} is not under the car`);
+    assert.deepEqual(await gm.send('maps/placePCs', { mapId: other, x: 10, y: 10, actorIds }), [], 'all there');
+    // One PC « here »: their vehicle moves.
+    const id = car().id;
+    assert.deepEqual(await gm.send('maps/placePCs', { mapId: other, x: 20, y: 5, actorIds: ['pc_anthony'], move: true }), []);
+    await settle();
+    assert.deepEqual([car().id, car().x, car().y], [id, 20, 5]);
+    await gm.send('maps/delete', { mapId: other });
+    await jane.send('vehicle/leave', { passengerId: 'pc_jane' });
+    await settle();
+    assert.ok(street().tokens.some((t) => t.id === janeTok), 'back on the street');
   });
 
   console.log('Server: attacks on someone aboard');

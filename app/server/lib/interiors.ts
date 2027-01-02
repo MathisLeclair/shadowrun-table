@@ -3,7 +3,7 @@
 // created by 34-vehicles (normalizeMap), its starting layout comes from shared/interiors.ts.
 import { appCatalog } from './chummer/data.ts';
 import { vehicleOf } from './vehicles.ts';
-import { controlOf, isDrone, vehicleStats } from '../../shared/vehicles.ts';
+import { controlOf, isDrone, vehicleDestroyed, vehicleStats } from '../../shared/vehicles.ts';
 import { rideInChase } from '../../shared/chase.ts';
 import type { Actor, ActorId, GameMap, SessionUser, TableState, Token, Vehicle } from '../../shared/types.ts';
 
@@ -26,6 +26,14 @@ export function interiorInput(v: Vehicle) {
   return {
     name: v.name, nameEn: v.nameEn, category: v.categoryEn || cat.category || '', categoryEn: v.categoryEn,
     seats: own > 0 ? own : cat.seats ?? 2, body: vehicleStats(v).body, drone: isDrone(v),
+  };
+}
+
+/** What a vehicle's token carries besides its owner. Size on the grid: drones 1 cell, other vehicles 2 (big ones 3). */
+export function vehicleTokenFields(v: Vehicle): Partial<Token> {
+  return {
+    vehicleId: v.id, name: v.name, size: isDrone(v) ? 1 : vehicleStats(v).body >= 16 ? 3 : 2,
+    ...(v.img ? { img: v.img } : {}), ...(vehicleDestroyed(v) ? { status: ['détruit'] } : {}),
   };
 }
 

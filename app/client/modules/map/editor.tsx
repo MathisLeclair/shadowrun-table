@@ -7,6 +7,7 @@ import { Button, IconButton, Select, Toggle, Badge, Field, TextInput, NumberInpu
 import { send, upload } from '../../lib/net.ts';
 import { setUI, toast, openSheet } from '../../lib/ui-store.ts';
 import { TILE_INFO, type TileInfo } from '/shared/vision.ts';
+import { placePCs } from './place-pcs.ts';
 import { MapCanvas, type MapHandlers, type MapPointerInfo } from './MapCanvas.tsx';
 import { themeOptions, lightingOptions, DISPO, tileSwatch, getImage, wallKind, type MapRenderer, type MapOverlay, type MapScene, type Point, type Rect } from './renderer.ts';
 import { t, tk, compare } from '../../lib/i18n.ts';
@@ -1107,9 +1108,7 @@ export function MapEditor({ game, map, onBack }: MapEditorProps) {
           <Toggle label={t('Hidden from players')} value={tokenOpts.hidden} onChange={(v) => setTokenOpts({ ...tokenOpts, hidden: v })} />
           <Button
             small
-            onClick={() =>
-              send<string[]>('maps/placePCs', { mapId }).then((ids) => toast(ids?.length ? t('{n} PC(s) placed', { n: ids.length }) : t('All PCs are already on the map')), quiet)
-            }
+            onClick={() => placePCs(mapId)}
           >
             {t('Place all PCs')}
           </Button>
