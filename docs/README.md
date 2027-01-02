@@ -83,6 +83,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [design/vehicle-packs.md](design/vehicle-packs.md) | 3D vehicle packs: goal, steps (pictures, 3D view, mounts, custom packs, release), decisions |
 | [design/magic.md](design/magic.md) | magic flow (issue #7, built in #12–#23): plan, decisions, sub-issues |
 | [design/relations.md](design/relations.md) | relationship board (issue #112, sub-issues #113–#119): plan, decisions, data model |
+| [design/shared-runners.md](design/shared-runners.md) | one runner at several tables of a server: linked copies, three-way merge, steps, decisions |
 
 ## SR5 rules
 
