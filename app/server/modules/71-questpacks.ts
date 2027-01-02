@@ -105,7 +105,7 @@ export function applyPack(ctx: ActionContext, pack: QuestPack, opts: ImportOptio
   // NPC actors (never PCs, never spirits).
   for (const raw of pack.actors) {
     if (raw.type !== 'npc' || raw.spirit) continue;
-    const { id: oldId, type: _type, name, templateId, runnerId: _r, runnerSync: _s, ...fields } = raw as Actor & Raw;
+    const { id: oldId, type: _type, name, templateId, runnerId: _r, runnerSync: _s, runnerLink: _l, ...fields } = raw as Actor & Raw;
     const a = actorFrom(ctx, 'npc', name || 'NPC', { ...fields, templateId: templateId ? idOf('tpl', templateId) || null : null });
     for (const v of a.vehicles || []) delete v.interiorMapId;
     st.actors[a.id] = a;

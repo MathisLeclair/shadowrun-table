@@ -30,6 +30,7 @@ import { RUN_OUTCOMES, MAX_RUN_MOMENTS, RUN_LIMITS } from '../../shared/runs.ts'
 import { actorModifiers, deriveFull } from '../lib/modifiers.ts';
 import { fillActorRefs } from '../lib/bookrefs.ts';
 import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from '../lib/runner-file.ts';
+import { dropCopy, isLiveTable } from '../lib/runner-hub.ts';
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
 import { syncSpiritControl } from '../../shared/magic.ts';
 import { COMPLEX_FORMS, FORM_TARGETS } from '../../shared/chargen.ts';
@@ -95,7 +96,7 @@ export function requireOwn(ctx: ActionContext, actorId: unknown): void {
 }
 
 /** Keep condition boxes within the monitors (overflow may reach BOD + 1 = dead). */
-function clampCondition(a: Actor): void {
+export function clampCondition(a: Actor): void {
   const d = deriveFull(a);
   const c = a.condition;
   c.physical = clampInt(c.physical, 0, d.physicalMonitor);
@@ -211,7 +212,7 @@ function runnerFileOf(ctx: ActionContext, file: unknown): { actor: Record<string
 }
 
 /** The file's bound spirits as new characters of `summonerId`. */
-function addSpirits(ctx: ActionContext, summonerId: ActorId, spirits: Array<Record<string, unknown>>): number {
+export function addSpirits(ctx: ActionContext, summonerId: ActorId, spirits: Array<Record<string, unknown>>): number {
   for (const sp of spirits) {
     const { id: _sid, type: st, name: sn, ...sf } = sp;
     const s = actorFrom(ctx, st, sn, sf);
@@ -221,6 +222,17 @@ function addSpirits(ctx: ActionContext, summonerId: ActorId, spirits: Array<Reco
   return spirits.length;
 }
 
+/** Tokens show the new name / portrait where they showed the old ones. */
+export function renameTokens(state: TableState, was: Actor, a: Actor): void {
+  for (const m of Object.values<GameMap>(state.maps || {})) {
+    for (const tok of m?.tokens || []) {
+      if (tok.actorId !== a.id) continue;
+      if (tok.name === was.name) tok.name = a.name;
+      if (was.portrait && tok.img === was.portrait) tok.img = a.portrait || tok.img;
+    }
+  }
+}
+
 /**
  * Update a runner from its file (same runnerId): the character comes from the file; kept from this table: its id, player,
  * tokens, GM notes, retired / hidden, and its run stamps' quest / session links. History and run log are merged (by id,
@@ -228,6 +240,7 @@ function addSpirits(ctx: ActionContext, summonerId: ActorId, spirits: Array<Reco
  */
 function runnerUpdate(ctx: ActionContext, target: Actor, f: { actor: Record<string, unknown>; spirits: Array<Record<string, unknown>>; from: string }): ActorId {
   if (!target.runnerId || f.actor.runnerId !== target.runnerId) return ctx.fail('This file is another runner');
+  if (target.runnerLink) return ctx.fail('This runner is linked to another table: sync it instead, or unlink it first');
   const { id: _id, type: _type, name, ...fields } = f.actor;
   const a = actorFrom(ctx, target.type, name, fields);
   a.id = target.id;
@@ -253,14 +266,7 @@ function runnerUpdate(ctx: ActionContext, target: Actor, f: { actor: Record<stri
   a.runs = [...runs, ...(target.runs || []).filter((r) => !inFile.has(r.id))];
   addHistory(a, f.from ? { text: tk('Updated from {table}'), i18n: { key: 'Updated from {table}', params: { table: f.from } } } : { text: tk('Updated from a runner file') }, ctx.now);
   a.runnerSync = { at: ctx.now, from: f.from || '', summary: runnerSummary(a) };
-  // Tokens show the new name / portrait where they showed the old ones.
-  for (const m of Object.values<GameMap>(ctx.state.maps || {})) {
-    for (const tok of m?.tokens || []) {
-      if (tok.actorId !== a.id) continue;
-      if (tok.name === target.name) tok.name = a.name;
-      if (target.portrait && tok.img === target.portrait) tok.img = a.portrait || tok.img;
-    }
-  }
+  renameTokens(ctx.state, target, a);
   // Bound spirits: the file's replace the ones here.
   for (const sp of Object.values(ctx.state.actors)) if (sp?.spirit?.summonerId === a.id && sp.spirit.bound) removeActor(ctx.state, sp.id);
   ctx.state.actors[a.id] = a;
@@ -276,7 +282,7 @@ export function actorFrom(ctx: ActionContext, type: unknown, name: unknown, fiel
   const a = blankActor(type === 'pc' ? 'pc' : 'npc', cleanName.slice(0, 80)) as unknown as Actor;
   a.id = ctx.uid(a.type);
   for (const [k, v] of Object.entries(fields)) {
-    if (BAD_KEYS.has(k) || k === 'id' || k === 'type' || k === 'name') continue;
+    if (BAD_KEYS.has(k) || k === 'id' || k === 'type' || k === 'name' || k === 'runnerLink') continue;
     if (MERGE_KEYS.includes(k) && isObj(v)) loose(a)[k] = { ...(loose(a)[k] || {}), ...v };
     else if (v !== undefined) loose(a)[k] = sanitizeTop(k, v, a, ctx);
   }
@@ -293,7 +299,7 @@ function applyPatch(ctx: ActionContext, a: Actor, patch: unknown): void {
     if (bad.length) ctx.fail('You can\'t change that yourself ({fields}) — ask the GM, or use the shop or training.', { fields: bad.join(', ') });
   }
   for (const [k, v] of Object.entries(patch)) {
-    if (BAD_KEYS.has(k)) continue;
+    if (BAD_KEYS.has(k) || k === 'runnerLink') continue;
     if (MERGE_KEYS.includes(k)) {
       if (v === null) {
         if (['condition', 'edge', 'attributes'].includes(k)) ctx.fail('Required field');
@@ -435,7 +441,7 @@ function sanitizeSub(ctx: ActionContext, sub: string, x: unknown, partial = fals
 const subList = (ctx: ActionContext, list: string, items: unknown, sub: string): Loose[] => (Array.isArray(items) ? items.slice(0, 60).map((x) => ({ ...sanitizeSub(ctx, sub, x), id: str(x?.id, 60) || ctx.uid('sub') })) : []);
 
 /** Lifestyles: derived monthly cost (shared/lifestyle.js) and a single primary lifestyle. */
-function settleLifestyles(a: Actor, primaryId?: string | null): void {
+export function settleLifestyles(a: Actor, primaryId?: string | null): void {
   if (!Array.isArray(a.lifestyles)) return;
   if (primaryId && a.lifestyles.some((l) => l.id === primaryId)) for (const l of a.lifestyles) l.primary = l.id === primaryId;
   for (const l of a.lifestyles) normalizeLifestyle(l, a); // baseCost pinned to the level's fixed cost
@@ -1958,6 +1964,7 @@ const mod: ServerModule<ExpressApp> = {
         const f = runnerFileOf(ctx, file);
         if (JSON.stringify(file).length > 8e6) return ctx.fail('File too large ({n} MB at most)', { n: 8 });
         if (!a.runnerId || f.actor.runnerId !== a.runnerId) return ctx.fail('This file is another runner');
+        if (a.runnerLink) return ctx.fail('This runner is linked to another table: sync it instead, or unlink it first');
         const list = (ctx.state.runnerRequests ||= []);
         ctx.state.runnerRequests = list.filter((r) => !(r.status === 'pending' && r.actorId === a.id));
         const req: RunnerRequest = {
@@ -2023,6 +2030,8 @@ const mod: ServerModule<ExpressApp> = {
         let n = 0;
         for (const id of ids) {
           if (id && ctx.state.actors[id as ActorId]) {
+            const gone = ctx.state.actors[id as ActorId];
+            if (gone.runnerLink && gone.runnerId && isLiveTable(ctx)) dropCopy(gone.runnerId, ctx.tableId, gone.id);
             removeActor(ctx.state, id as ActorId);
             n++;
           }
@@ -2045,6 +2054,7 @@ const mod: ServerModule<ExpressApp> = {
         a.runs = []; // stamps belong to the original runner
         delete a.runnerId; // a copy is another runner (runner files)
         delete a.runnerSync;
+        delete a.runnerLink;
         addHistory(a, { text: `Copy of ${src.name}`, i18n: { key: 'Copy of {name}', params: { name: src.name } } }, ctx.now);
         normalizeActor(a, uid);
         ctx.state.actors[a.id] = a;

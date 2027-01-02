@@ -107,7 +107,7 @@ export interface ExportOptions {
 /** An NPC actor as a pack carries it: nothing that only makes sense on this table. */
 function portableNpc(src: Actor): Actor {
   const a = clone(src);
-  for (const k of ['runnerId', 'runnerSync', 'history', 'runs', 'sins', 'lifestyles'] as const) delete (a as unknown as Record<string, unknown>)[k];
+  for (const k of ['runnerId', 'runnerSync', 'runnerLink', 'history', 'runs', 'sins', 'lifestyles'] as const) delete (a as unknown as Record<string, unknown>)[k];
   if (a.magic) {
     delete a.magic.sustaining;
     delete a.magic.spellEffects;

@@ -70,6 +70,7 @@ read the one you need, not all of them. Repo rules and commands: [AGENTS.md](../
 | [modules/chummer.md](modules/chummer.md) | `.chum5` import / export / 3-way merge |
 | [modules/foundry.md](modules/foundry.md) | Foundry VTT world import, uploads, nested-item mapping |
 | [modules/assistant.md](modules/assistant.md) | GM assistant (Claude): auth, budget, tools, proposals |
+| [modules/shared-runners.md](modules/shared-runners.md) | one runner at several tables: link codes, sync, undo, the hub's files |
 | [modules/multi-table.md](modules/multi-table.md) | table registry, migration, setup wizard (first run), auth, admin API, zips |
 | [modules/demo-table.md](modules/demo-table.md) | public demo table: logins, refusals, caps, resets |
 | [modules/invites.md](modules/invites.md) | player invitations: invite links and QR codes that fill in the login (name, character), the address in the links |

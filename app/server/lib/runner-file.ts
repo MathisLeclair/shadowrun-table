@@ -33,6 +33,7 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export function portableActor(src: Actor, gm: boolean): Actor {
   const a = clone(src);
   if (!gm) delete a.gmNotes;
+  delete a.runnerLink; // a link belongs to the table's copy (11-shared-runners)
   if (a.magic) {
     delete a.magic.sustaining;
     delete a.magic.spellEffects;
@@ -41,10 +42,10 @@ export function portableActor(src: Actor, gm: boolean): Actor {
   return a;
 }
 
-/** Upload URLs of this table found in any text of the runner (portrait, images in notes / bio / history). */
+/** Upload URLs of this table (not another's: `/t/x/uploads/…` holds the legacy `/uploads/…`) found in any text of the runner (portrait, images in notes / bio / history). */
 export function uploadRefs(data: unknown, uploadUrl: string): string[] {
   const esc = uploadUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`${esc}/[^\\s"'()<>\\\\]+`, 'g');
+  const re = new RegExp(`(?<![\\w-])${esc}/[^\\s"'()<>\\\\]+`, 'g');
   return [...new Set(JSON.stringify(data).match(re) || [])];
 }
 
