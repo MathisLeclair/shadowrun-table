@@ -1,0 +1,23 @@
+/* Shared runners (shared-runner.tsx): the link bar of the sheet, the code and sync dialogs, the GM's requests. */
+.shr-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin: 0 0 6px; }
+.shr-more { display: flex; justify-content: center; margin: 24px 0 8px; }
+.shr-body { display: flex; flex-direction: column; gap: 14px; }
+.shr-body h3 { margin: 0 0 6px; font-size: 14px; }
+.shr-body p { margin: 0; }
+.shr-code { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.shr-code code { font-size: 22px; letter-spacing: 2px; padding: 6px 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg2); user-select: all; }
+.shr-warn { padding: 8px 10px; border: 1px solid var(--amber); border-radius: 6px; background: color-mix(in srgb, var(--amber) 10%, transparent); }
+.shr-list { list-style: none; margin: 0; padding: 0; }
+.shr-list li { padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.shr-list li:first-child { border-top: none; }
+.shr-conflict { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 8px; min-width: 0; }
+.shr-conflict.open { border-color: var(--amber); }
+.shr-conflict legend { padding: 0 4px; font-weight: 600; overflow-wrap: anywhere; }
+.shr-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shr-side { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; min-width: 0; }
+.shr-side:hover { border-color: var(--line2); }
+.shr-side.on { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 10%, transparent); }
+.shr-side > span { min-width: 0; overflow-wrap: anywhere; }
+.shr-side small { display: block; color: var(--muted, inherit); }
+.shr-text { display: block; max-height: 110px; overflow: auto; white-space: pre-wrap; }
+@media (max-width: 560px) { .shr-sides { grid-template-columns: 1fr; } }

@@ -27,17 +27,7 @@ sheet. Each table copy remembers the hub version it last synced with (its **base
 - Sync = pull then push. If only one side changed, it is a fast-forward with nothing to decide.
 - Hub versions are kept (last 20), so a bad sync can be undone.
 
-Stored server-wide, beside the table registry:
-
-```
-<runtime>/runners/<runnerId>/hub.json        { version, sheet, updatedAt, updatedBy: { tableId, userName } }
-<runtime>/runners/<runnerId>/versions/<n>.json
-<runtime>/runners/index.json                 { [runnerId]: { name, copies: [{ tableId, actorId, baseVersion, lastSync }] } }
-```
-
-On the table side the actor already has `runnerId`. The base sheet is read from the hub's version files (no copy in the
-table state), so a version still used as a base is never pruned. `runnerSync` holds only a summary (karma, item names):
-enough to count changes, not to merge.
+Files and fields, as built: [modules/shared-runners.md](../modules/shared-runners.md#data).
 
 ## Merge rules
 
@@ -53,24 +43,24 @@ enough to count changes, not to merge.
 - **No base** (never synced): every difference is a conflict, and items on one side only are all kept.
 - Nothing is saved while `unresolved` > 0.
 
-Left to the caller (step 2), because the merge knows no game rule:
-- Run `normalizeActor` and the lifestyle settling after a merge: two tables may each have set a primary lifestyle, and
-  the derived `monthlyCost` may show up as a conflict when both changed the same lifestyle (recompute it, don't ask).
-- References to removed items (`bankPrimary`, containers, `matrix.gearId`).
-- Nuyen may end below 0 when both tables spent the same money: show it.
-- The same skill raised to the same rating at both tables is one raise paid twice: show it.
+- **Stocks** (`gear.*.qty`) add up like karma, never below 0. What is in a magazine and derived costs never ask: the
+  local value stays (`QUIET_PATHS`).
+
+The merge knows no game rule: the server normalizes the sheet afterwards (one primary lifestyle, costs, references to
+removed items). The sync window points out: nuyen below 0 when both tables spent the same money, and the
+same skill raised to the same rating at both tables (one raise, paid twice).
 
 ## Never synced (per table)
 
 `LOCAL_KEYS` and `LOCAL_PATHS` of the merge: damage, current Edge, afflictions, running effects, doses taken, treatment,
-training, GM notes, hidden / retired, pinned rolls, Foundry link, sustained spells, and the table map of a home. Tokens,
+training, GM notes, hidden / retired, pinned rolls, Foundry link, stored Chummer file, sustained spells, and the table map of a home. Tokens,
 combat and shop orders are not on the sheet. Portraits and other uploads are copied into the receiving table's uploads,
 and their URLs rewritten before the merge (else they would look changed).
 
 ## Bringing a runner to another table
 
 1. On table A, the owner (or A's GM) clicks **Share this runner** on the sheet: the runner gets a hub (version 1) and a
-   short **link code** (valid 24 h).
+   short **link code** (valid 24 h, works once).
 2. On table B, a logged-in player clicks **Bring a runner** and enters the code. B's GM gets a request and approves it
    (the GM of B decides who plays at B).
 3. The copy is created on B from the hub, assigned to that player, with the same `runnerId` and hub version 1 as its base.
@@ -91,8 +81,8 @@ No server-wide accounts are needed: the code is the proof that you hold the runn
 | step | what | state |
 |---|---|---|
 | 1 | the merge: `shared/runner-merge.ts`, `tools/test-runner-merge.ts` | done |
-| 2 | server: hub store, share code, bring request + GM approval (reuse `runnerRequests`), sync / undo / unlink, upload copying | |
-| 3 | client: sheet badge, Bring a runner, sync dialog, i18n | |
+| 2 | server: [hub store, share code, bring request + GM approval, preview / sync / undo / unlink, images](../modules/shared-runners.md) | done |
+| 3 | client: [sheet bar, Bring a runner, sync window](../modules/shared-runners.md#on-screen), i18n | done |
 | 4 | admin list, table deletion / archival, docs | |
 
 One pull request per step. The feature is usable after 3.

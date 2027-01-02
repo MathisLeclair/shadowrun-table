@@ -105,7 +105,7 @@ export function demoUploadError(t: Table, ext: string, bytes: number): { key: st
 }
 
 // Socket actions refused on a demo table: anything that reads the server's files or writes outside the table.
-const DENIED_ACTIONS = [/^foundry\//, /^maps\/(?:publishToLibrary|fromLibrary)$/];
+const DENIED_ACTIONS = [/^foundry\//, /^shared\//, /^maps\/(?:publishToLibrary|fromLibrary)$/];
 const actionLimiters = new WeakMap<SocketEntry, { n: number; first: number }>(); // socket entry -> { n, first }
 
 /**

@@ -7,6 +7,7 @@ data/assets/foundry/
 data/assets/music/
 data/music-inbox/
 data/tables/
+data/runners/
 data/server.json*
 data/deleted/
 data/tmp/

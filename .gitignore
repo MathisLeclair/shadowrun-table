@@ -20,6 +20,7 @@ app/data/assets/foundry/
 Shadowrun/
 # Multi-table runtime data (round 3)
 app/data/tables/
+app/data/runners/
 app/data/server.json*
 app/data/deleted/
 app/data/tmp/
