@@ -10,6 +10,7 @@ import { uid, deepClone } from '/shared/util.ts';
 import { findTradition, sortTraditions, traditionFromDef, DRAIN_ATTRS, type TraditionDef } from '/shared/magic.ts';
 import { storedCategory, storedNames } from '/shared/names.ts';
 import { categoryLabel, itemLabel, type NamedItem } from '../sheet/common.tsx';
+import { thrownWeaponEntries } from '../sheet/sheet-data.ts';
 import { useTraditionName } from '../magic/common.tsx';
 import { npcKindOptions, initModeOptions, dispoLabel, poolFor, safeDerive } from './combat-common.tsx';
 import StatBlock from './StatBlock.tsx';
@@ -206,7 +207,10 @@ type LooseCatalogItem = CatalogItem<Record<string, any>>;
 
 /** Catalog picker (weapons / armor). Catalogs may be empty during development. */
 function CatalogPicker({ name, onPick, onClose }: { name: PickerCatalog; onPick: (it: LooseCatalogItem) => void; onClose: () => void }) {
-  const items = useCatalog<LooseCatalogItem>(name);
+  const catalog = useCatalog<LooseCatalogItem>(name);
+  const gear = useCatalog<LooseCatalogItem>('gear');
+  // Weapons: grenades and throwing knives too (they are in the gear catalog).
+  const items = useMemo(() => (name === 'weapons' ? [...(catalog || []), ...thrownWeaponEntries(gear)] : catalog || []), [name, catalog, gear]);
   const [q, setQ] = useState('');
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -254,7 +258,7 @@ function weaponFromCatalog(it: LooseCatalogItem): Partial<Weapon> {
     ...storedCategory(it),
     kind: s.type === 'melee' ? 'melee' : 'ranged',
     skill: s.skill || (s.type === 'melee' ? 'clubs' : 'pistols'),
-    accuracy: n(s.accuracy),
+    accuracy: n(s.accuracy) ?? (s.accuracy || null), // « Physical » (grenades, throwing knives): the limit's name is kept
     damage: String(s.damage || ''),
     ap: n(s.ap) || 0,
     mode: s.mode || '',

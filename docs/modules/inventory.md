@@ -44,7 +44,8 @@ Grenades (`isGrenade` = `isThrownExplosive`: throwing skill or none, name / cate
 a magazine — Chummer's « <ammo>1</ammo> » is dropped): a throw uses one `qty` (default 1), the last one removes the
 weapon (`roll.fire.item`). Launcher profiles (`isLauncherProfile`: « Minigrenade: … » entries, never offered as a
 weapon) and grenade launchers are not single-use (the launcher's magazine is used). Thrown weapons added as gear
-(catalog gear with throwing-weapon stats: grenades, Molotovs, throwing knives — shop, sheet, bestiary templates) are
+(catalog gear with throwing-weapon stats: grenades, Molotovs, throwing knives — shop, sheet, bestiary templates; the GM's
+weapon pickers list them too, `sheet-data.ts thrownWeaponEntries`) are
 moved to `weapons` with their qty (`thrownGearToWeapons`: on add / boot / spawn / shop delivery; same weapon → qty
 grows).
 

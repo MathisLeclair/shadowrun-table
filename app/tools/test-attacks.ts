@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { startServer, login, client, settle } from './test-client.ts';
 import { launcherRounds } from '../client/modules/sheet/inventory.ts';
+import { thrownWeaponEntries } from '../client/modules/sheet/sheet-data.ts';
 import { combineEnv, environmentFor, toxinOutcome, TOXIN_BY_ID, stillActive, untilFor, areaEffectOf, pruneExpired, heldToxin, toxinOfGear } from '../shared/combat.ts';
 import { collectModifiers, poolModifiers, rollContext, derivedWithModifiers } from '../shared/modifiers.ts';
 import { rollScatter, blastOf, blastDvAt, blastReach, rangeFor, defenseLines, actionsForWeapon, unlockedActions, finalDamageType, fullDefenseChoices } from '../shared/combat.ts';
@@ -549,6 +550,14 @@ try {
     await settle();
     assert.equal(gm.state.maps[mapId].weather, undefined);
     await gm.send('attack/clear', { all: true });
+  });
+  await test('weapon pickers list the thrown weapons of the gear catalog, with their weapon stats', () => {
+    const gear = JSON.parse(readFileSync(new URL('../data/catalog/gear.json', import.meta.url), 'utf8'));
+    const thrown = thrownWeaponEntries<{ name: string; stats?: object }>(gear);
+    const molo = thrown.find((e) => e.name === 'Grenade: Molotov Cocktail')!;
+    assert.equal((molo.stats as WeaponLike).damage, '8P (-4/m)');
+    assert.ok(thrown.every((e) => e.fromGear && (e.stats as WeaponLike).skill === 'throwing_weapons'));
+    assert.ok(!thrown.some((e) => /^minigrenade/i.test(e.name)), 'launcher rounds are not thrown');
   });
   await test('a Molotov added as gear becomes a throwable weapon (qty), thrown like a grenade', async () => {
     await gm.send('actor/addItem', { actorId: npcId, list: 'gear', item: { name: 'Cocktails Molotov', catalogId: '3b0f2e22-827d-448e-95df-be872963bc23', qty: 2 } });

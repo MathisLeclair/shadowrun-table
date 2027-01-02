@@ -39,6 +39,7 @@
   "{hits} hits vs {th}: meeting arranged (about 4D6 hours)": "{hits} succès contre {th} : rencontre arrangée (environ 4D6 heures)",
   "{hits} hits vs {th}: they won’t meet (yet)": "{hits} succès contre {th} : la personne ne veut pas (encore) rencontrer",
   "{item} added to {name}": "{item} ajouté à {name}",
+  "{item} added to the weapons of {name} (Combat tab)": "{item} ajouté aux armes de {name} (onglet Combat)",
   "{item} is empty": "{item} est vide",
   "{item} is out of reach ({place})": "{item} est hors de portée ({place})",
   "{item} stowed: it no longer counts (not ready, worn or active).": "{item} rangé : il ne compte plus (ni prêt, ni porté, ni actif).",
