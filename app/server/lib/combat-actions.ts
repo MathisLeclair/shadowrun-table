@@ -3,11 +3,29 @@
 // and matrix modules can record the cost of what they resolve without importing each other (no import cycle).
 import { phaseUsage, overPhase, stillActive } from '../../shared/combat.ts';
 import { uid } from '../../shared/util.ts';
-import type { ActionContext, ActorId, CombatEntry, I18nMessage, PhaseActionType, SpentAction } from '../../shared/types.ts';
+import type { ActionContext, ActorId, AttackTurnRecord, TableState, CombatEntry, I18nMessage, PhaseActionType, SpentAction } from '../../shared/types.ts';
 
 /** Most actions kept per entry and pass (a GM spamming the menu must not grow the state forever). */
 export const MAX_SPENT = 12;
 const tk = (s: string): string => s;
+
+/** Key of the current Combat Turn (« once per turn » actions, defenses already made this turn) or null outside combat. */
+export function combatTurnKey(state: TableState): string | null {
+  const c = state.combat;
+  return c?.active ? `${c.startedAt || 0}:${c.round || 1}` : null;
+}
+/**
+ * An actor's record of the current Combat Turn (state.attacks.turn, read by the defense tests of 33-attacks): defenses made, Full
+ * Defense, prepaid Dodge. Here so that the tracker's interrupt buttons (30-combat) write the same record. null outside combat.
+ */
+export function turnRecord(state: TableState, actorId: ActorId): AttackTurnRecord | null {
+  const key = combatTurnKey(state);
+  if (!key || !state.attacks) return null;
+  const turn = (state.attacks.turn ||= {});
+  let t = turn[actorId];
+  if (!t || t.key !== key) t = turn[actorId] = { key, defended: 0, boosts: [], once: [] };
+  return t;
+}
 
 /** Who took the action: an actor (first entry of that actor still in the fight) or an entry (Matrix entries have no actor). */
 export type ActionTaker = { actorId?: ActorId | null; entryId?: string | null; matrixKey?: string | null };

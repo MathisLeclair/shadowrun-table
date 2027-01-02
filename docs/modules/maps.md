@@ -331,4 +331,5 @@ map.background = { url, opacity: 1, mode: 'image' | 'underlay', x: 0, y: 0, w: w
   drops NPC entries whose token is on the shown map but not visible to that player.
 - Players can only switch the standard torch (radius 6) on their token (`light` patch); radius is GM-only.
 - In combat, `maps/moveToken` enforces the run rate ([rules/combat.md](../rules/combat.md#movement-sr5-p-161)) per
-  combat turn for players (`token.moveBudget`).
+  combat turn for players (`token.moveBudget`). Over the Walk rate, `moveBudget.running` is set until the end of the turn
+  ([running](../rules/combat.md#movement-sr5-p-161)).

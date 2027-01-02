@@ -7,11 +7,12 @@ import { send, type GameProps } from '../../lib/net.ts';
 import { openSheet } from '../../lib/ui-store.ts';
 import { attr, derive } from '/shared/sr5.ts';
 import { derivedWithModifiers } from '/shared/modifiers.ts';
+import { isRunning, isSprinting } from '/shared/running.ts';
 import { t, tn, getLang, attrShort } from '../../lib/i18n.ts';
 import { useModifiers } from '../sheet/modifiers-ui.tsx';
-import { DEFENSE_OPTIONS, DEFENSE_SITUATIONS, PASSENGER_REPLACES, defenseLines, isUnlocked, unlockNames, isFullDefense, defenseOptionValue, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
+import { bestActiveDefense, cellDistance, proneSituation, DEFENSE_OPTIONS, DEFENSE_SITUATIONS, PASSENGER_REPLACES, defenseLines, isUnlocked, unlockNames, isFullDefense, defenseOptionValue, finalDamageType, TOXIN_BY_ID, AFFLICTIONS, coverSituation, IN_COVER_STATUS, CALLED_SHOT_DEF_BY_ID, holdOn, holdsOn, HIT_LOCATION_BY_ID, HIT_EFFECTS, type HitEffectId } from '/shared/combat.ts';
 import { HoldsPanel, myHolds } from './Holds.tsx';
-import { answersAttack, turnInfo, PENDING } from './attack-common.ts';
+import { answersAttack, tokenOfActor, turnInfo, PENDING } from './attack-common.ts';
 import type { Actor, Attack, BiName, GameView, RollRecord } from '../../../shared/types.ts';
 import { VehicleAttackDialog, FeedbackDialog } from './VehicleAttack.tsx';
 import './combat.css';
@@ -349,10 +350,19 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   const targetStatus = (atk.mapId ? game.maps?.[atk.mapId]?.tokens || [] : []).find((x) => x.id === atk.targetTokenId)?.status || [];
   const coverDefault = coverSituation(atk.cover, targetStatus);
   const coverHint = atk.cover && atk.cover.level !== 'none' && !coverDefault && !targetStatus.includes(IN_COVER_STATUS) ? atk.cover.level : null;
-  const [options, setOptions] = useState<Set<string>>(() => new Set());
+  // A Dodge / Parry / Block already paid from the tracker: the best one is ticked.
+  const [options, setOptions] = useState<Set<string>>(() => new Set(turn.prepaid && actor ? [bestActiveDefense(actor, atk.kind === 'melee' && !atk.ram).id] : []));
   // A subdued defender counts as prone (SR5 p. 195), like the server's auto defense.
   const subdued = holdOn(game.attacks?.holds, atk.targetId)?.kind === 'subdue';
-  const [situations, setSituations] = useState<Set<string>>(() => new Set([...(coverDefault ? [coverDefault] : []), ...(subdued ? ['prone'] : [])]));
+  // Running until the end of the Combat Turn: ticked by default (SR5 p. 190), like the server's auto defense.
+  const running = !atk.passenger && isRunning(game, { actorId: atk.targetId, tokenId: atk.targetTokenId });
+  const sprinting = running && isSprinting(game, { actorId: atk.targetId, tokenId: atk.targetTokenId });
+  // Prone: against melee attacks and ranged ones from 5 m or less (SR5 p. 190).
+  const map = atk.mapId ? game.maps?.[atk.mapId] : null;
+  const from = atk.attackerId ? tokenOfActor(map, atk.attackerId) : null;
+  const to = (map?.tokens || []).find((x) => x.id === atk.targetTokenId);
+  const prone = subdued || proneSituation(atk.kind, targetStatus, from && to ? cellDistance(from, to, Number(map?.metersPerCell) || 1) : null);
+  const [situations, setSituations] = useState<Set<string>>(() => new Set([...(coverDefault ? [coverDefault] : []), ...(running ? [sprinting ? 'sprinting' : 'running'] : []), ...(prone ? ['prone'] : [])]));
   const [modifier, setModifier] = useState(0);
   const [explode, setExplode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -370,7 +380,7 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
   const melee = atk.kind === 'melee';
   // A pinned defender: −2 on every defense test (Run & Gun p. 112), as the server counts it.
   const pinned = holdsOn(game.attacks?.holds, atk.targetId).some((h) => h.kind === 'pin');
-  const plan = defenseLines(actor, atk, { options: [...options], situations: [...situations], prior: turn.defended, turnBoosts: turn.boosts, pinned });
+  const plan = defenseLines(actor, atk, { options: [...options], situations: [...situations], prior: turn.defended, turnBoosts: turn.boosts, prepaid: turn.prepaid, pinned });
   let wound = 0;
   try {
     wound = derive(actor).woundModifier || 0;
@@ -427,7 +437,7 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
                       {instead ? <span className="faint small"> · {t('Full defense {n} instead of Willpower', { n: signed(defenseOptionValue(actor, o)) })}</span> : null}
                     </span>
                     <span className="faint small">
-                      {paid ? t('active this turn') : fullTaken ? t('full defense already active') : t('−{n} init.', { n: o.ini })}
+                      {!o.turn && turn.prepaid ? t('already paid') : paid ? t('active this turn') : fullTaken ? t('full defense already active') : t('−{n} init.', { n: o.ini })}
                       {o.turn ? ` · ${t('whole turn')}` : ''}
                       {locked ? ` · ${t('not unlocked')}` : ''}
                     </span>
@@ -525,6 +535,7 @@ export function DefenseDialog({ game, atk, onClose }: DialogProps) {
                 <span>{tn(result.roll.hits, 'one::hit', 'other::hits')}</span>
               </div>
               <div className="grow col gap-s">
+                {result.roll.pool === 0 ? <div className="small muted">{t('Dice pool of zero: automatic failure')}</div> : null}
                 <DiceFaces roll={result.roll} />
                 <RollBadges roll={result.roll} />
               </div>
@@ -561,6 +572,7 @@ function SoakResult({ result, a, hit, onClose }: { result: RollReply; a: Attack;
           <span>{tn(result.roll.hits, 'one::hit', 'other::hits')}</span>
         </div>
         <div className="grow col gap-s">
+          {result.roll.pool === 0 ? <div className="small muted">{t('Dice pool of zero: automatic failure')}</div> : null}
           <DiceFaces roll={result.roll} />
           <RollBadges roll={result.roll} />
         </div>

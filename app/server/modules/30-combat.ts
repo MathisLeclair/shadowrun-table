@@ -11,8 +11,9 @@ import { readBestiaryText, applyTemplateText } from '../lib/bestiary-lang.ts';
 import { actorTradition } from '../lib/traditions.ts';
 import { DRAIN_ATTRS, SPELL_CATEGORIES } from '../../shared/magic.ts';
 import { uid, clamp, deepClone } from '../../shared/util.ts';
-import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS, PRONE_STATUS, holdOn, stillActive } from '../../shared/combat.ts';
-import { recordAction } from '../lib/combat-actions.ts';
+import { pruneExpired, PHASE_ACTION_BY_ID, PHASE_ACTION_TYPES, phaseUsage, overPhase, IN_COVER_STATUS, PRONE_STATUS, holdOn, stillActive, INTERRUPT_BY_ID, isFullDefense, fullDefenseChoices } from '../../shared/combat.ts';
+import { maxSprints, sprintPerHit } from '../../shared/running.ts';
+import { recordAction, combatTurnKey, turnRecord } from '../lib/combat-actions.ts';
 import { vehicleOf } from '../lib/vehicles.ts';
 import { controlOf, droneInitiative, vehicleDestroyed } from '../../shared/vehicles.ts';
 import { nameTemplateItems, thrownGearToWeapons, performRoll } from './10-characters.ts';
@@ -37,8 +38,6 @@ const INIT_MODES: readonly unknown[] = ['physical', 'astral', 'ar', 'cold', 'hot
 /** Marks a translatable key for tools/i18n-check.ts (English in client/i18n/en/combat.json). */
 const tk = (s: string): string => s;
 const INIT_MODE_LABELS: Record<string, string> = { physical: tk('physical'), astral: tk('astral'), ar: tk('AR'), cold: tk('Cold-sim VR'), hot: tk('Hot-sim VR') };
-/** Interrupt-action labels sent by the combat dock (French keys, translated by the client in the log). */
-const ADJUST_LABELS = new Set([tk('Dodge / parry'), tk('Full defense')]);
 // Tiles a token may stand on (see the tile legend). 'D' is handled separately (door state).
 const PASSABLE = new Set(['.', ',', 's', 'e', 'g', 'r', 'x', 't', '_', 'h']);
 const AUTHOR = 'Initiative';
@@ -473,6 +472,17 @@ function sortEntries(state: TableState, c: CombatState): void {
   c.turn = idx;
 }
 
+/** Take the cost of an interrupt off an entry's score: counted on its action list, logged. */
+function payInitiative(ctx: ActionContext, c: CombatState, e: CombatEntry, n: number, label: string, how: { auto?: boolean; actionId?: string }): SpentAction | null {
+  syncActors(ctx.state, c);
+  e.score -= n;
+  e.adjust = (e.adjust || 0) - n;
+  const rec = recordAction(ctx, { entryId: e.id }, { type: 'interrupt', label: { t: label }, cost: n, ...how });
+  logCombat(ctx, tk('{name}: {label} ({delta} initiative → {score})'), { name: e.name, label: { t: label }, delta: `-${n}`, score: e.score }, { gmOnly: !!e.hidden });
+  sortEntries(ctx.state, c);
+  return rec?.action || null;
+}
+
 /**
  * Pay an initiative cost (interrupt actions, R&G Finishing Move…) for an actor in the running combat: score − cost, logged.
  * Returns the new score, or null when the actor is not in an active combat (nothing to pay). `label` = French key.
@@ -483,12 +493,7 @@ export function spendInitiative(ctx: ActionContext, actorId: ActorId, cost: unkn
   if (!c?.active || !n) return null;
   const e = c.entries.find((x) => x.actorId === actorId && !x.out);
   if (!e || e.toRoll) return null;
-  syncActors(ctx.state, c);
-  e.score -= n;
-  e.adjust = (e.adjust || 0) - n;
-  recordAction(ctx, { entryId: e.id }, { type: 'interrupt', label: { t: label }, cost: n, auto: true });
-  logCombat(ctx, tk('{name}: {label} ({delta} initiative → {score})'), { name: e.name, label: { t: label }, delta: `-${n}`, score: e.score }, { gmOnly: !!e.hidden });
-  sortEntries(ctx.state, c);
+  payInitiative(ctx, c, e, n, label, { auto: true });
   return e.score;
 }
 
@@ -510,11 +515,7 @@ export function loseInitiative(ctx: ActionContext, actorId: ActorId, cost: unkno
   return e.score;
 }
 
-/** Key of the current Combat Turn (« once per turn » actions, defenses already made this turn) or null outside combat. */
-export function combatTurnKey(state: TableState): string | null {
-  const c = state.combat;
-  return c?.active ? `${c.startedAt || 0}:${c.round || 1}` : null;
-}
+export { combatTurnKey };
 
 function ownersOf(state: TableState, actorId: ActorId | null): UserId[] {
   return Object.values(state.users || {})
@@ -724,6 +725,8 @@ function newCombatTurn(ctx: ActionContext, c: CombatState): void {
     e.blitz = false;
     e.adjust = 0;
     e.spent = [];
+    delete e.ranPass; // running (and sprinting) lasts until the end of the Combat Turn
+    delete e.sprint;
     if (e.kind === 'pc' || isPC(ctx.state, e)) {
       e.toRoll = true;
       e.score = 0;
@@ -889,6 +892,7 @@ type EntryPayload = { entryId?: string };
 type CombatRollPayload = { entryId?: string; blitz?: boolean };
 type RollAllPayload = { npcOnly?: boolean; reroll?: boolean };
 type SetScorePayload = { entryId?: string; score?: unknown };
+type InterruptPayload = { entryId?: string; interrupt?: unknown };
 type AdjustPayload = { entryId?: string; delta?: unknown; label?: unknown };
 type SetModePayload = { entryId?: string; mode?: InitMode };
 type RevealPayload = { entryId?: string; token?: boolean };
@@ -896,15 +900,26 @@ type SetOutPayload = { entryId?: string; out?: boolean };
 type SpendPayload = { entryId?: string; actionId?: unknown; type?: unknown; label?: unknown };
 type UnspendPayload = { entryId?: string; actionId?: unknown };
 
-/** The « à couvert » status of an entry's token on the fight's map (Take Cover, SR5 p. 166). */
+/** The token of an entry on the fight's map. */
+function entryToken(ctx: ActionContext, c: CombatState, e: CombatEntry): Token | undefined {
+  const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
+  return (map?.tokens || []).find((t) => (e.tokenId ? t.id === e.tokenId : !!e.actorId && t.actorId === e.actorId && !t.vehicleId));
+}
+/** Put the entry's token on the ground or back up. Returns false when nothing changed (no token, already so). */
+function setProne(ctx: ActionContext, c: CombatState, e: CombatEntry, on: boolean): boolean {
+  const tok = entryToken(ctx, c, e);
+  if (!tok || (tok.status || []).includes(PRONE_STATUS) === on) return false;
+  const status = (tok.status || []).filter((x) => x !== PRONE_STATUS);
+  tok.status = on ? [...status, PRONE_STATUS] : status;
+  return true;
+}
 /**
  * Stand Up (SR5 p. 166): the token is no longer prone. A wounded character first needs a Body + Willpower (2) test, wound
- * modifiers applied (SR5 p. 166, Run & Gun p. 110); on a failure it stays down (the action is spent).
+ * modifiers applied (SR5 p. 166, Run & Gun p. 110); on a failure it stays down (the action is spent). Returns true once up.
  */
-function standUp(ctx: ActionContext, c: CombatState, e: CombatEntry): void {
-  const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
-  const tok = (map?.tokens || []).find((t) => (e.tokenId ? t.id === e.tokenId : !!e.actorId && t.actorId === e.actorId && !t.vehicleId));
-  if (!tok || !(tok.status || []).includes(PRONE_STATUS)) return;
+function standUp(ctx: ActionContext, c: CombatState, e: CombatEntry): boolean {
+  const tok = entryToken(ctx, c, e);
+  if (!tok || !(tok.status || []).includes(PRONE_STATUS)) return false;
   const actor = e.actorId ? ctx.state.actors[e.actorId] : null;
   if (actor && derive(actor).woundModifier < 0) {
     const roll = performRoll(ctx, {
@@ -912,15 +927,51 @@ function standUp(ctx: ActionContext, c: CombatState, e: CombatEntry): void {
     }, { logExtra: { labelI18n: { key: tk('Stand up (BOD + WIL, threshold 2)') } } });
     if (roll.hits < 2) {
       logCombat(ctx, tk('{name} fails to stand up ({n} hit(s), threshold 2): still prone.'), { name: e.name, n: roll.hits }, { gmOnly: !!e.hidden });
-      return;
+      return false;
     }
   }
-  tok.status = (tok.status || []).filter((x) => x !== PRONE_STATUS);
+  return setProne(ctx, c, e, false);
 }
 
+/** Why this character cannot sprint now (SR5 p. 162; Slowed: Run & Gun p. 112), or null. */
+function sprintBlock(ctx: ActionContext, c: CombatState, e: CombatEntry, actor: Actor): [string, I18nParams] | null {
+  if ((actor.afflictions || []).some((a) => a?.kind === 'slowed' && stillActive(a.until, c, ctx.now))) return [tk('{name} is slowed: no Sprint'), { name: e.name }];
+  const max = maxSprints(Number((actor.skills || []).find((s) => s.id === 'running')?.rating) || 0);
+  return (e.sprint?.tests || 0) >= max ? [tk('{name} cannot sprint again this Combat Turn (half the Running skill: {n})'), { name: e.name, n: max }] : null;
+}
+/**
+ * Sprint (SR5 p. 162): Running + STR [Physical], each hit adds 2 m (dwarfs, trolls: 1 m) to the Run rate of this Combat Turn
+ * (20-maps doMove). The character is sprinting until its end: +4 to defend (shared/running.ts).
+ */
+function sprint(ctx: ActionContext, e: CombatEntry, actor: Actor): void {
+  const roll = performRoll(ctx, { actorId: actor.id, skillId: 'running', label: 'Sprint', ...(e.hidden && ctx.isGM ? { secret: true } : {}) }, { zeroOk: true, logExtra: { labelI18n: { key: tk('Sprint (Running + STR)') } } });
+  const meters = roll.hits * sprintPerHit(actor.metatype);
+  e.sprint = { tests: (e.sprint?.tests || 0) + 1, meters: (e.sprint?.meters || 0) + meters };
+  logCombat(ctx, tk('{name} sprints: +{n} m to the Run rate this Combat Turn.'), { name: e.name, n: meters }, { gmOnly: !!e.hidden });
+}
+
+/** Take back an interrupt paid from the tracker: its initiative returns, unless a defense test already used it. */
+function refundInterrupt(ctx: ActionContext, c: CombatState, e: CombatEntry, a: SpentAction): void {
+  const turn = e.actorId ? turnRecord(ctx.state, e.actorId) : null;
+  if (a.actionId === 'full-defense' && turn) {
+    if (turn.defended > (a.prior || 0)) ctx.fail('This defense was already used: it cannot be taken back');
+    turn.boosts = turn.boosts.filter((id) => !isFullDefense(id));
+  }
+  if (a.actionId === 'active-defense' && turn) {
+    if (!turn.prepaid) ctx.fail('This defense was already used: it cannot be taken back');
+    turn.prepaid -= 1;
+  }
+  const n = a.cost || 0;
+  syncActors(ctx.state, c);
+  e.score += n;
+  e.adjust = (e.adjust || 0) + n;
+  logCombat(ctx, tk('{name} takes back: {label} ({delta} initiative → {score})'), { name: e.name, label: a.label, delta: `+${n}`, score: e.score }, { gmOnly: !!e.hidden });
+  sortEntries(ctx.state, c);
+}
+
+/** The « à couvert » status of an entry's token on the fight's map (Take Cover, SR5 p. 166). */
 function setCoverStatus(ctx: ActionContext, c: CombatState, e: CombatEntry, on: boolean): void {
-  const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
-  const tok = (map?.tokens || []).find((t) => (e.tokenId ? t.id === e.tokenId : !!e.actorId && t.actorId === e.actorId && !t.vehicleId));
+  const tok = entryToken(ctx, c, e);
   if (!tok) return;
   const status = (tok.status || []).filter((x) => x !== IN_COVER_STATUS);
   tok.status = on ? [...status, IN_COVER_STATUS] : status;
@@ -1261,18 +1312,54 @@ const mod: ServerModule = {
         // Buckled by a hit to the genitals (Run & Gun p. 113): down for some Combat Turns.
         const buckled = def?.id === 'stand-up' && e.actorId ? (ctx.state.actors[e.actorId]?.afflictions || []).some((a) => a?.kind === 'buckled' && stillActive(a.until, c, ctx.now)) : false;
         if (buckled) ctx.fail('{name} is buckled: it stays down for now', { name: e.name });
+        const runner = def?.id === 'sprint' && e.actorId ? ctx.state.actors[e.actorId] : null;
+        const noSprint = runner ? sprintBlock(ctx, c, e, runner) : null;
+        if (noSprint) ctx.fail(...noSprint);
         const res = recordAction(ctx, { entryId: e.id }, { type: kind, label: def ? { t: def.name } : text || { t: PHASE_ACTION_TYPES[kind] }, attack: !!def?.attack, ...(def ? { actionId: def.id } : {}), ...(def && (def.id.startsWith('fire-') || def.id === 'quick-draw') ? { fire: true } : {}) });
         if (!res) ctx.fail('Roll your initiative first');
         // Take Cover (SR5 p. 166): the token is « in cover » until it moves (20-maps) — the defense then counts the map's cover.
         if (def?.id === 'take-cover') setCoverStatus(ctx, c, e, true);
-        if (def?.id === 'stand-up') standUp(ctx, c, e);
+        if (def?.id === 'stand-up' && standUp(ctx, c, e)) res.action.applied = true;
+        if (def?.id === 'drop-prone' && setProne(ctx, c, e, true)) res.action.applied = true;
+        // Running lasts until the end of the Combat Turn (SR5 p. 161, shared/running.ts), map or not.
+        if (def?.id === 'run' && !e.ranPass) e.ranPass = c.pass || 1;
         const params = { name: e.name, action: res.action.label, type: { t: TYPE_LOG_LABELS[kind] } };
         if (res.reason) logCombat(ctx, tk('{name}: {action} ({type}) — {reason}'), { ...params, reason: { t: res.reason } }, { gmOnly: !!e.hidden });
         else logCombat(ctx, tk('{name}: {action} ({type})'), params, { gmOnly: !!e.hidden });
+        if (runner) sprint(ctx, e, runner);
         return { spent: e.spent, over: !!res.reason };
       },
     },
-    // Owner or GM: take back a counted action (a misclick, an action finally not taken). { entryId, actionId }
+    // Owner or GM: an interrupt action paid now (SR5 p. 190-194). { entryId, interrupt: 'active-defense'|'full-defense'|'intercept' }.
+    // Full Defense adds its dice to every defense test of the Combat Turn, a Dodge / Parry / Block to the next one that ticks it.
+    'combat/interrupt': {
+      role: 'any',
+      handler(ctx: ActionContext, { entryId, interrupt }: InterruptPayload = {}) {
+        const c = combatOf(ctx);
+        const e = getEntry(ctx, c, entryId);
+        requireOwner(ctx, e);
+        if (e.toRoll) ctx.fail('Roll your initiative first');
+        if (e.out) ctx.fail('This participant is out of the fight');
+        const def = INTERRUPT_BY_ID[str(interrupt, 40)];
+        if (!def) ctx.fail('Unknown action');
+        const actor = e.actorId ? ctx.state.actors[e.actorId] : null;
+        const turn = actor ? turnRecord(ctx.state, actor.id) : null;
+        if (!actor || !turn) ctx.fail('This participant has no sheet');
+        let label = def.name;
+        const prior = turn.defended;
+        if (def.id === 'full-defense') {
+          if (turn.boosts.some(isFullDefense)) ctx.fail('{name} is already on full defense this Combat Turn', { name: e.name });
+          const best = fullDefenseChoices(actor)[0].def;
+          turn.boosts.push(best.id);
+          label = best.name;
+        } else if (def.id === 'active-defense') turn.prepaid = (turn.prepaid || 0) + 1;
+        const action = payInitiative(ctx, c, e, def.ini, label, { actionId: def.id });
+        if (action && def.id === 'full-defense') action.prior = prior;
+        return { score: e.score };
+      },
+    },
+    // Owner or GM: take back a counted action (a misclick, an action finally not taken). An interrupt paid by hand gives its
+    // initiative back. { entryId, actionId }
     'combat/unspend': {
       role: 'any',
       handler(ctx: ActionContext, { entryId, actionId }: UnspendPayload = {}) {
@@ -1282,9 +1369,12 @@ const mod: ServerModule = {
         const list = e.spent || [];
         const i = list.findIndex((a) => a.id === actionId);
         if (i < 0) ctx.fail('Unknown action');
+        if (list[i].type === 'interrupt' && !list[i].auto && list[i].cost) refundInterrupt(ctx, c, e, list[i]);
         const [gone] = list.splice(i, 1);
         reflagSpent(list);
         if (gone.actionId === 'take-cover' && !list.some((a) => a.actionId === 'take-cover')) setCoverStatus(ctx, c, e, false);
+        if (gone.applied) setProne(ctx, c, e, gone.actionId === 'stand-up');
+        if (gone.actionId === 'run' && e.ranPass === (c.pass || 1) && !list.some((a) => a.actionId === 'run')) delete e.ranPass;
         return { spent: list };
       },
     },
@@ -1309,7 +1399,7 @@ const mod: ServerModule = {
         return { score: s };
       },
     },
-    // Owner or GM. { entryId, delta, label? } — interrupt actions (−5 esquive/parade/blocage, −10 défense totale…).
+    // Owner or GM. { entryId, delta, label? } — a free initiative change (the dodge and full defense are 'combat/interrupt').
     'combat/adjust': {
       role: 'any',
       handler(ctx: ActionContext, { entryId, delta, label }: AdjustPayload = {}) {
@@ -1323,9 +1413,9 @@ const mod: ServerModule = {
         e.score += d;
         e.adjust = (e.adjust || 0) + d;
         const what = str(label, 40).trim();
-        if (d < 0) recordAction(ctx, { entryId: e.id }, { type: 'interrupt', label: what ? (ADJUST_LABELS.has(what) ? { t: what } : what) : { t: tk('Initiative cost') }, cost: -d });
+        if (d < 0) recordAction(ctx, { entryId: e.id }, { type: 'interrupt', label: what || { t: tk('Initiative cost') }, cost: -d });
         const ap = { name: e.name, delta: `${d > 0 ? '+' : ''}${d}`, score: e.score };
-        if (what) logCombat(ctx, tk('{name}: {label} ({delta} initiative → {score})'), { ...ap, label: ADJUST_LABELS.has(what) ? { t: what } : what }, { gmOnly: !!e.hidden });
+        if (what) logCombat(ctx, tk('{name}: {label} ({delta} initiative → {score})'), { ...ap, label: what }, { gmOnly: !!e.hidden });
         else logCombat(ctx, tk('{name}: ({delta} initiative → {score})'), ap, { gmOnly: !!e.hidden });
         sortEntries(ctx.state, c);
         return { score: e.score };

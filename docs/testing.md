@@ -88,6 +88,7 @@ run at the same time.
 | `test-onboarding.ts` | 3984 | [onboarding](modules/onboarding.md) |
 | `test-phone.ts` | 3977 | [workspace](modules/workspace.md#phone-narrow-screens--900px) |
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
+| `test-running.ts` | 3713 (`SR_TEST_PORT`) | [rules/combat](rules/combat.md#movement-sr5-p-161) |
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |
 | `test-runner-file.ts` | 3278 | [characters](modules/characters.md#runner-files) |
 | `test-shared-runners.ts` | 3295 | [shared-runners](modules/shared-runners.md) |
@@ -115,6 +116,7 @@ run at the same time.
 | `test-interiors.ts` | 3296 | [vehicles](modules/vehicles.md#interiors) |
 | `test-wireless.ts` | 3717 | [matrix](modules/matrix.md#wireless-icons-sheet-summary) |
 | `test-player-log.ts` | 3718 | [dice](modules/dice.md#player-log) |
+| `test-pass-actions.ts` | 3719 (`SR_TEST_PORT`) | [combat](modules/combat.md#behaviour) |
 | `smoke.ts` | 3998 | — |
 
 ## Integration checks

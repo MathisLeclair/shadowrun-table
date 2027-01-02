@@ -1659,6 +1659,10 @@ export interface SpentAction {
   actionId?: string;
   /** It went over what the Action Phase allows (kept, shown as a warning). */
   over?: boolean;
+  /** Drop Prone / Stand Up changed the token's status: taking the action back undoes it. */
+  applied?: boolean;
+  /** Full Defense: defense tests already made this turn when it was paid (no refund once one used it). */
+  prior?: number;
 }
 
 /** One line of the initiative tracker. Players lose the roll details of entries they do not own. */
@@ -1695,6 +1699,10 @@ export interface CombatEntry {
    * Any other action (a Free one too) loses them; the attack uses them up (shared/recoil.ts aimBonus).
    */
   aim?: number;
+  /** Pass in which the « Run » action was first counted this Combat Turn: running until its end (shared/running.ts). */
+  ranPass?: number;
+  /** Sprint actions of this Combat Turn (SR5 p. 162): tests made, metres added to the Run rate. */
+  sprint?: { tests: number; meters: number };
   acted: boolean;
   delayed: boolean;
   /** GM only until revealed. */
@@ -1919,6 +1927,8 @@ export interface AttackTurnRecord {
   boosts: string[];
   /** Once-per-turn action ids used. */
   once: string[];
+  /** Dodge / Parry / Block paid in advance from the tracker: the next ones cost nothing. */
+  prepaid?: number;
 }
 
 /** `state.attacks`. */
@@ -2161,8 +2171,8 @@ export interface Token {
   status?: string[];
   /** Last move path as [x, y] cells (players see only its visible tail). */
   lastMove?: { path: Array<[number, number]>; ts: Timestamp };
-  /** Combat movement used this Combat Turn, in metres. */
-  moveBudget?: { key: string; meters: number };
+  /** Combat movement used this Combat Turn, in metres. `running`: over the Walk rate, until the end of the turn (shared/running.ts). */
+  moveBudget?: { key: string; meters: number; running?: boolean };
   /** Astral form (projecting magician, spirit on the astral plane): seen only by astral viewers (47-magic filter). */
   astral?: boolean;
   /** A vehicle / drone of `actorId` (its owner): `actor.vehicles[].id` (34-vehicles). */
@@ -4487,7 +4497,7 @@ export interface Effect {
 }
 
 /** Modifier types: catalog effect types plus the ones shared/modifiers.ts makes (weapon accessories, afflictions). */
-export type ModifierType = EffectType | 'weaponPool' | 'woundFactor' | 'actionTests';
+export type ModifierType = EffectType | 'weaponPool' | 'woundFactor' | 'actionTests' | 'runningTests';
 
 /** A modifier collected from an actor's items (collectModifiers). */
 export interface Modifier {

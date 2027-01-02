@@ -19,6 +19,7 @@ import { usesAmmo, isUnarmed } from './inventory.ts';
 import { rollPin, pinPreset, savePins } from './pinned.ts';
 import ActionCounter from '../combat/ActionCounter.tsx';
 import ChaseDock from '../chase/ChaseDock.tsx';
+import { isRunning } from '../../../shared/running.ts';
 import type { Actor, GameView, PinnedRoll, Weapon } from '../../../shared/types.ts';
 import type { RollPreset, ShownRoll } from './types.ts';
 import './turn.css';
@@ -124,13 +125,23 @@ function Turn({ game, actor }: { game: GameView; actor: Actor }) {
               <div className={'turn-init-status' + (myTurn ? ' cyan' : '')}>
                 {myTurn ? t('Your turn!') : entry.toRoll ? t('Initiative not rolled yet') : entry.acted ? t('Already acted this pass') : t('Waiting for your turn')}
               </div>
-              <div className="muted small">{t('Combat Turn {round} · Pass {pass}', { round: combat.round, pass: combat.pass })}</div>
+              <div className="muted small">
+                {t('Combat Turn {round} · Pass {pass}', { round: combat.round, pass: combat.pass })}
+                {isRunning(game, entry) && (
+                  <>
+                    {' '}
+                    <span className="badge badge-amber" title={entry.sprint ? t('Sprinting this Combat Turn: −2 dice on actions (not melee attacks or Sprint), +4 to defend, {n} m more to run (SR5 p. 162)', { n: entry.sprint.meters }) : t('Running until the end of the Combat Turn: −2 dice on actions (not melee attacks or Sprint), +2 to defend (SR5 p. 161-162, 190)')}>
+                      {entry.sprint ? t('state::Sprinting') : t('state::Running')}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
             <Button small variant="ghost" onClick={() => setUI({ dockTab: 'combat', dockOpen: true })}>
               {t('Order')}
             </Button>
           </div>
-          <ActionCounter e={entry} canControl menu />
+          <ActionCounter game={game} e={entry} canControl menu />
         </section>
       )}
 

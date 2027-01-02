@@ -87,12 +87,16 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
     the hold (`escapeTestOf`: Unarmed Combat + STR, Escape Artist + AGI, BOD + STR Simple); hits ≥ the hold's net hits end it
     (`escaped` in the reply). `actionId: 'reversal'` (interrupt, −7 Initiative): hits ≥ the grapple's net hits (Defiant
     Dance −1 against a subdue hold) swap it (`reversed`).
+- A defense or soak test left with no dice is an automatic failure: 0 hits, and the attack goes on (`RollInternal.zeroOk`).
 - `attack/defend` (owner of the target, GM for NPCs) `{ attackId, options: ['dodge'|'parry'|'block'|'full'|'agile'|
   'acrobatic'|'perceptive'|'pretty'], situations: ['cover-partial'|'cover-good'|'running'|'prone'|'in-melee'|'vehicle'],
   modifier, explode }`: net ≤ 0 → `missed` (net 0 with a cover chip: « the shot hits the cover » log note); no damage
   code → `done`; else `soak` with DV + net hits. Defense prefill: `coverSituation(atk.cover, target token status)`
   (shared/combat.ts) — the cover chip is ticked by default when the target took cover (« à couvert ») or is prone at
-  20 m+; the client sends the chips as usual (the defender may untick them). A hit by a
+  20 m+; « running » (or « sprinting ») is ticked while the target runs (`isRunning`, shared/running.ts), « prone » when its
+  token is prone and the attack is melee or from 5 m or less (`proneSituation`), and a Dodge / Parry / Block paid from the tracker
+  (`turn.prepaid`) is ticked, at no cost; the client sends the chips as usual (the
+  defender may untick them). A hit by a
   natural attack logs its element (SR5 170-171) and Engulf's follow-up rule; a melee hit on a materialized critter with
   Energy Aura adds a `soak` attack against the attacker (DV MAG × 2, AP −MAG, « Energy Aura », SR5 396).
   After the defense: the called shot's effect on a hit (`applyCharacterShot`: Break Weapon's barrier roll, Disarm, Entanglement,

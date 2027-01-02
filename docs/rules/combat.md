@@ -30,6 +30,22 @@ header cites range SR5 p. 185, scatter p. 182, blast p. 435, defense modifiers p
 
 Run rate = AGI × 4 m per Combat Turn, enforced for players' tokens on the map ([maps](../modules/maps.md#segment-walls-and-image-backgrounds)).
 
+**Running** (p. 161-162, `shared/running.ts`): a character who exceeds their Walk rate (AGI × 2 m, every pass added up) is
+running until the end of the Combat Turn, even without moving in the later passes. Set by the token's movement, or by the
+« Run » action of the tracker (fight without a map). Not for vehicle tokens or astral forms, nor a GM move with Alt
+(through walls, not counted).
+
+- −2 dice on their skill tests (p. 162, 178), not on Running tests (Sprint), nor on melee attacks: the charge ignores it
+  (p. 186-187). The Charging Attack's +2 is still chosen by the attacker. Resistance, knowledge and attribute-only tests
+  are not actions. Pools computed apart (driving, a medkit alone) do not
+  count it.
+- +2 to defend (p. 190): « Defender running » ticked by default in the defense prompt and counted in the automatic
+  defense; also on a Defense test rolled from the sheet.
+- **Sprint** (p. 162, Complex Action of the tracker): Running + STR [Physical], each hit +2 m (dwarfs, trolls +1 m) to the Run rate of
+  the Combat Turn; at most half the Running skill tests per turn (minimum 1); refused while Slowed (Run & Gun p. 112). The
+  character is running, and « Defender sprinting » +4 replaces the +2.
+- Not automated: the Free Action per pass while running, and the fatigue of long sprints (p. 172).
+
 ## Damage (SR5 p. 169)
 
 Stun overflow rolls into Physical; Physical overflow into `overflow`. An `actor.monitors` override of 0 = no such track

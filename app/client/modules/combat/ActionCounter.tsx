@@ -1,15 +1,14 @@
-// Action counter of a tracker entry (SR5 p. 163): what it used this Initiative Pass, what is left, and a menu to count an
-// action by hand. Attacks, reloads and Matrix actions are counted by the server (server/lib/combat-actions.ts).
-import type { ChangeEvent } from 'react';
+// Action counter of a tracker entry (SR5 p. 163): what it used this Initiative Pass, what is left, the defenses paid this turn, and
+// the « + Action » menu (ActionMenu.tsx). Attacks, spells, reloads, Matrix actions… are counted by the server (server/lib/combat-actions.ts).
 import { send } from '../../lib/net.ts';
-import { promptText } from '../../lib/ui.tsx';
 import { t, tk } from '../../lib/i18n.ts';
-import { PHASE_ACTIONS, PHASE_ACTION_TYPES, phaseUsage, phaseLeft, PHASE_LIMITS } from '../../../shared/combat.ts';
-import type { CombatEntry, PhaseActionType, SpentAction } from '../../../shared/types.ts';
+import { PHASE_ACTION_TYPES, phaseUsage, phaseLeft, PHASE_LIMITS, DEFENSE_BY_ID, isFullDefense } from '../../../shared/combat.ts';
+import ActionMenu from './ActionMenu.tsx';
+import { turnInfo } from './attack-common.ts';
+import type { CombatEntry, GameView, PhaseActionType, SpentAction } from '../../../shared/types.ts';
 
 /** One-letter tag of each category (« G » Gratuite in French). */
 const TYPE_ABBR: Record<PhaseActionType, string> = { free: tk('abbr::F'), simple: tk('abbr::S'), complex: tk('abbr::C'), interrupt: tk('abbr::I') };
-const MENU_TYPES = ['free', 'simple', 'complex'] as const;
 
 const labelOf = (a: SpentAction): string => (typeof a.label === 'string' ? a.label : t(a.label.t, a.label.params));
 
@@ -33,40 +32,8 @@ function Pips({ spent }: { spent: SpentAction[] }) {
   );
 }
 
-/** Native select with groups: « + Action… », then the common actions of each category and « Other … ». */
-function ActionMenu({ e }: { e: CombatEntry }) {
-  const onChange = async (ev: ChangeEvent<HTMLSelectElement>) => {
-    const v = ev.target.value;
-    ev.target.value = '';
-    if (!v) return;
-    const [kind, id] = v.split(':');
-    if (kind === 'id') return send('combat/spend', { entryId: e.id, actionId: id }).catch(() => {});
-    const type = id as PhaseActionType;
-    const label = await promptText(t('What does {name} do? ({type})', { name: e.name, type: t(PHASE_ACTION_TYPES[type]) }), '');
-    if (label === null || label === undefined) return;
-    send('combat/spend', { entryId: e.id, type, label: String(label).trim() }).catch(() => {});
-  };
-  return (
-    <select className="input cbt-actmenu" value="" onChange={onChange} onClick={(ev) => ev.stopPropagation()} title={t('Count an action of this pass')}>
-      <option value="">{t('+ Action…')}</option>
-      {MENU_TYPES.map((type) => (
-        <optgroup key={type} label={t(PHASE_ACTION_TYPES[type])}>
-          {PHASE_ACTIONS.filter((a) => a.type === type)
-            .map((a) => ({ id: a.id, name: t(a.name), ref: `${a.source} ${a.page}` }))
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((a) => (
-              <option key={a.id} value={'id:' + a.id} title={a.ref}>
-                {a.name}
-              </option>
-            ))}
-          <option value={'other:' + type}>{t('Other…')}</option>
-        </optgroup>
-      ))}
-    </select>
-  );
-}
-
 interface ActionCounterProps {
+  game: GameView;
   e: CombatEntry;
   /** Owner or GM: may count / take back actions. */
   canControl: boolean;
@@ -74,8 +41,11 @@ interface ActionCounterProps {
   menu?: boolean;
 }
 /** The counter line: pips, the actions taken (click one to take it back), the menu. */
-export default function ActionCounter({ e, canControl, menu = false }: ActionCounterProps) {
+export default function ActionCounter({ game, e, canControl, menu = false }: ActionCounterProps) {
   const spent = e.spent || [];
+  // Known to the owner and the GM only.
+  const turn = e.actorId ? turnInfo(game, e.actorId) : null;
+  const full = turn?.boosts.find((id) => isFullDefense(id));
   const undo = (a: SpentAction) => send('combat/unspend', { entryId: e.id, actionId: a.id }).catch(() => {});
   return (
     <div className="cbt-acts" onClick={(ev) => ev.stopPropagation()}>
@@ -106,7 +76,9 @@ export default function ActionCounter({ e, canControl, menu = false }: ActionCou
       })}
       {e.aim ? <span className="cbt-state badge badge-cyan" title={t('Take Aim (SR5 p. 166): bonus for the next ranged attack; any other action loses it.')}>{t('aim ×{n}', { n: e.aim })}</span> : null}
       {e.recoil ? <span className="cbt-state badge badge-amber" title={t('Rounds fired since the last action other than shooting (progressive recoil, SR5 p. 175).')}>{t('recoil {n}', { n: e.recoil })}</span> : null}
-      {menu && canControl && <ActionMenu e={e} />}
+      {full ? <span className="cbt-state badge badge-cyan" title={t('On full defense until the end of the Combat Turn: the dice are added to every defense test (SR5 p. 191)')}>{t(DEFENSE_BY_ID[full].name)}</span> : null}
+      {turn?.prepaid ? <span className="cbt-state badge badge-cyan" title={t('Dodge, parry or block already paid: it costs nothing on the next defense test (SR5 p. 191)')}>{t('defense paid ×{n}', { n: turn.prepaid })}</span> : null}
+      {menu && canControl && <ActionMenu game={game} e={e} />}
     </div>
   );
 }

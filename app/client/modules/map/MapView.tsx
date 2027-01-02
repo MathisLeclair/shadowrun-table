@@ -24,6 +24,7 @@ import ChaseView, { ChaseBar } from '../chase/ChaseView.tsx';
 import { useEffectsLookup } from '../sheet/modifiers-ui.tsx';
 import { setTarget, setAimPoint, openGroupAttack, PENDING } from '../combat/attack-common.ts';
 import { cellDistance, rangeFor, rangeClass, rangeReport, PRONE_STATUS, isAreaWeapon, blastOf, blastReach, activeBlasts, TOXIN_BY_ID, type RangeReportLine } from '/shared/combat.ts';
+import { sprintMeters } from '/shared/running.ts';
 import { isUnarmed, isLauncherProfile, launcherRounds } from '../sheet/inventory.ts';
 import type { Actor, Blast, DrawingKind, DrawingLayer, GameMap, GameView, MapDoor, MapDrawing, Template, Token, ViewActor, Weapon, WallDoor, DoorState } from '../../../shared/types.ts';
 import './map.css';
@@ -663,7 +664,7 @@ function LiveMap({ game, map, ui, isGM }: LiveMapProps) {
       try {
         const mv = derive(actor).movement;
         walk = mv.walk;
-        run = mv.run;
+        run = mv.run + (moveKey ? sprintMeters({ combat }, { actorId: tok.actorId, tokenId: tok.id }) : 0);
       } catch {}
     }
     const spent = used ? ' ' + t('(incl. {m} m already moved)', { m: Math.round(used * 10) / 10 }) : '';

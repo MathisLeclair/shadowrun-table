@@ -8,7 +8,7 @@ import { blankActor, normalizeActor } from '../../client/modules/sheet/sheet-dat
 import { deriveFull } from '../lib/modifiers.ts';
 import { spiritDef, spiritDefs } from '../lib/spirits.ts';
 import { placeActorToken } from './20-maps.ts';
-import { cellDistance, isAdjacent } from '../../shared/combat.ts';
+import { cellDistance, isAdjacent, PHASE_ACTION_BY_ID } from '../../shared/combat.ts';
 import { hasLineOfSight } from '../../shared/vision.ts';
 import {
   isAwakened, DRAIN_ATTRS, drainAttr, drainValue, spellDrainType, spellReach, isAreaSpell, spellCategory, maxForce, RECKLESS_DV,
@@ -21,6 +21,7 @@ import { essenceSpellModifier } from '../../shared/healing.ts';
 import { checkMagicHeal, checkMagicStabilize, healSpellKind, magicHeal, magicStabilize } from './34-heal.ts';
 import { addSpellAttack, addAstralAttack } from './33-attacks.ts';
 import { combatHooks, addEntries } from './30-combat.ts';
+import { recordAction } from '../lib/combat-actions.ts';
 import { chaseSpells } from './34-vehicles.ts';
 import { chaseSpellKind } from '../../shared/chase-gear.ts';
 import { actorTradition, traditionDef } from '../lib/traditions.ts';
@@ -31,7 +32,7 @@ import { MAX_BACKGROUND_COUNT } from '../../shared/clock.ts';
 import { performRoll, applyDamage, removeActor } from './10-characters.ts';
 import type { PerformedRoll } from './10-characters.ts';
 import type {
-  ActionContext, ActionDef, Actor, ActorId, ActorSpirit, AdeptPower, AttrKey, BiName, GameMap, I18nParams, MagicLogInfo, MagicSettings, MagicState, PendingDrain,
+  ActionContext, ActionDef, Actor, ActorId, ActorSpirit, AdeptPower, AttrKey, BiName, GameMap, I18nMessage, I18nParams, MagicLogInfo, MagicSettings, MagicState, PendingDrain,
   ServerModule, Spell, SpellEffectEntry, SustainedSpell, SustainingEntry, TableState, Token,
 } from '../../shared/types.ts';
 
@@ -337,6 +338,13 @@ function endProjection(state: TableState, actorId: ActorId): void {
     for (const t of map.tokens) if (t.actorId === actorId && t.status?.includes(STATUS_EMPTY_BODY)) t.status = t.status.filter((s) => s !== STATUS_EMPTY_BODY);
   }
   for (const e of state.combat?.entries || []) if (e.actorId === actorId && e.mode === 'astral') e.mode = 'physical';
+}
+
+/** Count a magical action on the tracker (SR5 p. 164-167). The label of a hidden caster says no more than the action's name. */
+function countAction(ctx: ActionContext, a: Actor | null | undefined, actionId: string, { label, attack }: { label?: I18nMessage; attack?: boolean } = {}): void {
+  if (!a) return;
+  const def = PHASE_ACTION_BY_ID[actionId];
+  recordAction(ctx, { actorId: a.id }, { type: def.type, label: label && !hiddenCaster(a) ? label : { t: def.name }, actionId, auto: true, ...(attack ? { attack } : {}) });
 }
 
 /** Does this user see astral forms? Their own astrally active characters (or spirits), or the GM's setting. */
@@ -746,6 +754,7 @@ const actions: Record<string, ActionDef> = {
       const aimed = p.chaseVehicleId ? (caster?.spells || []).find((x) => x.id === str(p.spellId, 80)) : null;
       if (aimed) chaseSpells.check?.(ctx, p.chaseVehicleId, aimed);
       const c = castSpell(ctx, p);
+      countAction(ctx, c.actor, p.reckless ? 'reckless-spell' : 'cast-spell', { label: { t: tk('Cast — {spell}'), params: { spell: biName(c.spell) } }, attack: spellCategory(c.spell.category) === 'combat' });
       if (healKind && c.hits > 0) {
         for (const t of c.targets) {
           if (healKind === 'heal') magicHeal(ctx, c.actor, t, c.hits);
@@ -828,7 +837,9 @@ const actions: Record<string, ActionDef> = {
     role: 'any',
     handler(ctx: ActionContext, p: SummonPayload = {}) {
       sweepDisrupted(ctx);
-      return summon(ctx, p);
+      const res = summon(ctx, p);
+      countAction(ctx, ctx.state.actors[str(p.actorId, 80)], 'summon');
+      return res;
     },
   },
 
@@ -839,6 +850,7 @@ const actions: Record<string, ActionDef> = {
       const sp = spiritOf(ctx, p.spiritId);
       const d = Math.round(Number(p.delta)) || 0;
       if (!ctx.isGM && d !== -1) ctx.fail('Only the GM can add services');
+      if (!ctx.isGM) countAction(ctx, ctx.state.actors[sp.spirit.summonerId], 'command-spirit'); // the GM's are corrections
       sp.spirit.services = Math.max(0, Math.min(30, sp.spirit.services + d));
       if (sp.spirit.services <= 0) {
         dismissSpirit(ctx, sp, tk('{name} has no service left and returns to its metaplane.'));
@@ -884,6 +896,7 @@ const actions: Record<string, ActionDef> = {
       const map = c.mapId ? ctx.state.maps?.[c.mapId] : null;
       const tok = tokenOf(map || null, sp.id);
       addEntries(ctx, c, tok ? { tokenIds: [tok.id] } : { actorIds: [sp.id] });
+      countAction(ctx, ctx.state.actors[sp.spirit.summonerId], 'command-spirit');
       if (!sp.spirit.bound) sp.spirit.services = Math.max(0, sp.spirit.services - 1);
       logMagic(ctx, ctx.state.actors[sp.spirit.summonerId] || sp, tk('{name} joins the fight (one service).'), { name: sp.name }, { event: 'spirit', actorId: sp.id }, !!sp.hidden);
       return { services: sp.spirit.services };
@@ -895,6 +908,7 @@ const actions: Record<string, ActionDef> = {
     role: 'any',
     handler(ctx: ActionContext, p: { spiritId?: unknown } = {}) {
       const sp = spiritOf(ctx, p.spiritId);
+      countAction(ctx, ctx.state.actors[sp.spirit.summonerId], 'dismiss-spirit');
       dismissSpirit(ctx, sp, tk('{summoner} releases {name}.'));
       return true;
     },
@@ -914,7 +928,9 @@ const actions: Record<string, ActionDef> = {
     role: 'any',
     handler(ctx: ActionContext, p: { actorId?: ActorId; spiritId?: unknown; explode?: unknown; modifier?: unknown } = {}) {
       sweepDisrupted(ctx);
-      return banish(ctx, p);
+      const res = banish(ctx, p);
+      countAction(ctx, ctx.state.actors[str(p.actorId, 80)], 'banish');
+      return res;
     },
   },
 
@@ -925,6 +941,7 @@ const actions: Record<string, ActionDef> = {
       const sp = spiritOf(ctx, p.spiritId);
       if (!sp.spirit.bound) ctx.fail('Only a bound spirit rests on its metaplane');
       const on = !!p.present;
+      countAction(ctx, ctx.state.actors[sp.spirit.summonerId], on ? 'call-spirit' : 'dismiss-spirit');
       sp.spirit.present = on;
       if (on) {
         const map = ctx.state.scene?.activeMapId ? ctx.state.maps?.[ctx.state.scene.activeMapId] : null;
@@ -952,6 +969,7 @@ const actions: Record<string, ActionDef> = {
       if (!sp.spirit.bound) ctx.fail('Only a bound spirit can sustain a spell');
       if (sp.spirit.present === false) ctx.fail('{name} is resting on its metaplane: call it first', { name: sp.name });
       if (sp.spirit.services <= 0) ctx.fail('{name} owes no service', { name: sp.name });
+      countAction(ctx, ctx.state.actors[s.casterId], 'command-spirit');
       sp.spirit.services -= 1;
       s.by = { kind: 'spirit', actorId: sp.id, turnsLeft: sp.spirit.force };
       syncSustained(ctx.state);
@@ -975,6 +993,8 @@ const actions: Record<string, ActionDef> = {
       if (mode === 'perceiving' && !ctx.isGM && !canPerceiveAstral(a)) ctx.fail('{name} cannot perceive the astral plane', { name: a.name });
       if (mode === 'projecting' && !ctx.isGM && !canProjectAstral(a)) ctx.fail('Only magicians can project their astral form');
       const was = m.astral[a.id]?.mode || null;
+      // Shift Perception (Simple) or Astral Projection (Complex); coming back to one's body is not listed.
+      if (mode !== was && !(was === 'projecting' && mode !== 'projecting')) countAction(ctx, a, mode === 'projecting' ? 'astral-projection' : 'shift-perception');
       if (was === 'projecting' && mode !== 'projecting') endProjection(ctx.state, a.id);
       if (!mode) {
         delete m.astral[a.id];
@@ -1023,6 +1043,7 @@ const actions: Record<string, ActionDef> = {
         attacker: a, target: t, mapId: str(p.mapId, 80) || ctx.state.scene?.activeMapId || null, hits: roll.hits, dv, type: p.damage === 'S' ? 'S' : 'P',
         soak: astralForm ? 'WIL' : 'BOD', rollLogId: roll.logId, gmOnly: secret,
       });
+      countAction(ctx, a, 'melee', { label: { t: tk('Astral combat') }, attack: true });
       return { attackId: atk.id, hits: roll.hits, dv };
     },
   },

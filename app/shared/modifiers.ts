@@ -100,6 +100,8 @@ export interface RollContext {
   knowledgeType?: KnowledgeType;
   knowledgeName?: string;
   attrs?: string[];
+  /** A melee attack: no running penalty (SR5 p. 187). */
+  melee?: boolean;
   /** Matrix action names (English, French) matched against matrixAction effects. */
   actionNames?: string[];
 }
@@ -867,6 +869,9 @@ function looseOption(lookup: ModifierLookup, g: NamedRef & { category?: string |
 // ---------------------------------------------------------------------------
 // Roll context and condition states
 // ---------------------------------------------------------------------------
+/** Skills of melee attacks (an exotic melee weapon is known by its weapon). */
+const MELEE_SKILLS = ['blades', 'clubs', 'unarmed_combat'];
+
 /**
  * What a test is about, for matching modifiers: { skillId, cat, group, linkedAttr, knowledgeType, knowledgeName, test, actionId, mode, weaponId }.
  * req = { skillId?, attr? (override / attribute test), attr2?, test? ('composure'|'judgeIntentions'|'memory'|'liftCarry'|'defense'|'soak'|…),
@@ -890,6 +895,7 @@ export function rollContext(actor: ActorLike | null | undefined, req: RollReques
       ctx.cat = def?.cat || null;
       ctx.group = sk?.group || def?.group || null;
       ctx.linkedAttr = req.attr || sk?.attr || def?.attr || 'AGI';
+      ctx.melee = MELEE_SKILLS.includes(id) || (!!req.weaponId && (actor?.weapons || []).some((w) => w?.id === req.weaponId && w.kind === 'melee'));
     }
   } else if (req.attr) {
     ctx.attrs = [req.attr, req.attr2].filter(Boolean) as string[];
@@ -968,6 +974,8 @@ export function concernsPool(m: CollectedModifier, ctx: RollContext): boolean {
       return !!(ctx.skillId || ctx.knowledgeType || ctx.attrs?.length || ctx.test) && !RESIST_TESTS.includes(ctx.test as string);
     case 'actionTests': // the tests of an action: not resistance or defense tests (Dirty Trick, SR5 p. 195)
       return !!(ctx.skillId || ctx.knowledgeType || ctx.attrs?.length || ctx.test) && !RESIST_TESTS.includes(ctx.test as string) && ctx.test !== 'defense';
+    case 'runningTests': // the actions of a running character (SR5 p. 162, shared/running.ts): skill tests but Running itself and melee attacks
+      return !!ctx.skillId && ctx.skillId !== 'running' && !ctx.melee;
     case 'matrixAction': {
       if (!ctx.actionId || !m.target) return false;
       const t = norm(m.target).replace(/[^a-z0-9]/g, '');

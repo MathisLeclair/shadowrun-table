@@ -59,9 +59,25 @@ another language, keyed by template id; stats are not repeated (`server/lib/best
   `server/lib/combat-actions.ts` appends to it (no import cycle: the characters module records reloads, attacks the
   weapon attacks, matrix the Matrix actions, `spendInitiative` / `combat/adjust` the interrupts). Over-budget actions
   are kept with `over: true`, never refused; so is a Complex Action of a Winded character (« winded: no Complex Action »,
-  Run & Gun p. 112). `actionHooks` run after each recorded action (33-attacks: Bleedout's 1P, Run & Gun p. 114). Multiple Attacks (SR5 p. 196) records its Free Action and the attack once, from the first of its rolls. Visible to every player who sees the entry. Dock:
+  Run & Gun p. 112). Spells, spirits, astral moves (47-magic `countAction`), readying a weapon, switching a focus on, jumping into
+  a vehicle are recorded too. `actionHooks` run after each recorded action (33-attacks: Bleedout's 1P, Run & Gun p. 114). Multiple Attacks (SR5 p. 196) records its Free Action and the attack once, from the first of its rolls. Visible to every player who sees the entry. Dock:
   `client/modules/combat/ActionCounter.tsx` (pips, chips — click to take back — and the « + Action » menu on the
   acting / holding / opened entry; « End my turn » glows once every Simple / Complex Action is used).
+- « + Action » menu (`client/modules/combat/ActionMenu.tsx`): an action the app can play for this character (marked ›) opens its
+  dialog or page — attack, reload / clip, spell, summoning, banishing, astral, Matrix, vehicles — and the server counts it once it
+  is done; nothing is counted if the dialog is closed. The others go through `combat/spend`. Without what it needs (no ready
+  weapon, no deck…) a › action is only counted, as before.
+- Effects of `combat/spend`: `take-aim` (`entry.aim`), `take-cover`, `drop-prone` / `stand-up` (token status), `run`
+  (`entry.ranPass`), `sprint` (rolls Running + STR, `entry.sprint`: [rules](../rules/combat.md#movement-sr5-p-161)). `combat/unspend`
+  undoes the cover, the prone status (`SpentAction.applied`) and the run; a Sprint already rolled stands.
+- Interrupts (`combat/interrupt`, `INTERRUPT_ACTIONS`; dock buttons and menu): `full-defense` adds the best Full Defense variant to
+  `attacks.turn[actor].boosts`, `active-defense` adds 1 to `attacks.turn[actor].prepaid` (the next Dodge / Parry / Block costs nothing),
+  `intercept` only costs. The record is the one the defense tests read (`turnRecord()`, server/lib/combat-actions.ts). Badges « Full
+  defense » / « defense paid » on the entry (owner and GM). `combat/unspend` on an interrupt paid by hand gives its initiative
+  back, refused once a defense test used it.
+- Running ([rules](../rules/combat.md#movement-sr5-p-161)): « Running » badge on the entry and on « My turn » (`isRunning(game, entry)`,
+  shared/running.ts). The « Run » action sets `entry.ranPass` (its pass), cleared at the new Combat Turn or when that action is taken
+  back in the same pass.
 - Damage: `actor/damage` of the characters module ([characters.md](characters.md#actions)).
 - Player view: hidden entries stay hidden until revealed; NPC entries whose token is on the shown map but not visible
   to that player are dropped.
@@ -69,7 +85,7 @@ another language, keyed by template id; stats are not repeated (`server/lib/best
 ## Actions
 
 Bestiary: `bestiary/create|update|delete|duplicate|fromActor|import|renameFolder|spawn`. Combat: `combat/start|add|
-remove|roll|rollAll|setScore|adjust|next|prev|newTurn|delay|act|seize|setMode|reveal|setOut|end`.
+remove|roll|rollAll|setScore|adjust|interrupt|next|prev|newTurn|delay|act|seize|setMode|reveal|setOut|end`.
 Action counter (owner or GM): `combat/spend` `{ entryId, actionId }` (a `PHASE_ACTIONS` id) or `{ entryId, type, label? }`
 → `{ spent, over }`, logged; `combat/unspend` `{ entryId, actionId }` (the counted action's id).
 `stand-up` clears the token's prone status, after a Body + Willpower (2) test when the character is wounded, and is refused
