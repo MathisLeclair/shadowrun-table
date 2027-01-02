@@ -67,3 +67,13 @@
   .ct-cards { grid-template-columns: 1fr; }
   .ct-favors { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* « Give a contact » dialog (contact-give.tsx) */
+.ct-give-fields .field { min-width: 180px; }
+.ct-give-pcs { display: flex; flex-direction: column; gap: 6px; }
+.ct-give-pc { --pc: var(--cyan); display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel2); }
+.ct-give-pc.on { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 12%, var(--panel2)); }
+.ct-give-pc label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.ct-give-pc.has label { cursor: default; opacity: .6; }
+.ct-give-pc .sh-avatar { --av: var(--pc); }
+.ct-give-pc input[type=checkbox] { accent-color: var(--cyan); }

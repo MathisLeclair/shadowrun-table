@@ -61,6 +61,11 @@ Rules + tables `shared/contacts.ts`, UI `client/modules/sheet/contacts.tsx` + `c
 `node tools/test-contacts.ts` (port 3962); SR5 p. 387-389.
 - Each contact (`{ id, name, connection, loyalty, notes? }`) is a dossier card (portrait / color of its sheet,
   Connection 1-12 and Loyalty 1-6 gauges with the Connection / Loyalty table texts, the owner's inline notes).
+- `'actor/giveContact' { actorIds, contact: { name, role?, connection, loyalty, notes? }, loyalty?: { [actorId]: 1-6 } }`
+  → `{ added, skipped }` (GM): one contact for several runners, each with their own copy. `loyalty` overrides the common
+  value per runner. A runner who already has a contact of that name (`hasContact`, accent / case-insensitive) is skipped
+  and left unchanged. One log line and a sound for the owners of the runners who got it. UI `contact-give.tsx`:
+  « Give a contact » on the Characters page, « Share… » on a contact card (prefilled, notes included: the GM can edit them first).
 - « Contacter » = the dossier full size + usual fee (`contactFees`: Connection × 100 ¥ info, × 1 000 ¥ goods, Loyalty ×
   10 % off) + Favor Rating table (≤ Loyalty « accepte ») + rolls.
 - `contactSheet(state, contact)` = the contact's stats from an NPC actor, else a bestiary template, of the same name
