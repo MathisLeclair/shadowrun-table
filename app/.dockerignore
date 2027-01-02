@@ -13,6 +13,7 @@ data/state.json.*
 data/server.json
 data/server.json.*
 data/tables
+data/runners/
 data/backups
 data/uploads
 data/deleted

@@ -75,6 +75,7 @@ Run: `npm start` (port 3000, or `PORT=xxxx`). A fresh install has one table « l
 |---|---|---|
 | `00-core.ts` | `core/` (Réglages), `app.tsx` | [modules/core.md](modules/core.md) |
 | `10-characters.ts` | `sheet/` | [characters](modules/characters.md), [dice](modules/dice.md), [inventory](modules/inventory.md), [lifestyles](modules/lifestyles.md), [contacts & SINs](modules/contacts-sins.md) |
+| `11-shared-runners.ts` | – | [shared runners](modules/shared-runners.md) |
 | `15-chargen.ts` | `chargen/` | [modules/chargen.md](modules/chargen.md) |
 | `20-maps.ts` | `map/` | [modules/maps.md](modules/maps.md) |
 | `22-maplib.ts` | `map/`, `admin/MaplibAdmin.tsx` | [modules/map-library.md](modules/map-library.md) |

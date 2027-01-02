@@ -1548,6 +1548,8 @@ export interface Actor {
   runnerId?: string;
   /** The runner's last export / import on this table: what it held then (shared/runner-sync.ts). */
   runnerSync?: RunnerSync;
+  /** Linked copy of a shared runner (11-shared-runners): the hub version this sheet last synced with; 0 = never. */
+  runnerLink?: { version: number };
   /** Legacy Foundry fields on old imports. */
   foundryWorld?: string;
   foundryImportedAt?: Timestamp;
@@ -4793,6 +4795,45 @@ export interface RunnerSync {
   summary: import('./runner-sync.ts').RunnerSummary;
 }
 
+/** What a view knows of a linked runner (`view.sharedRunners[actorId]`: the GM, and the player who owns it). */
+export interface SharedRunnerView {
+  /** Hub version of this copy, and the latest one: lower = another table synced something since. */
+  version: number;
+  latest: number;
+  /** Names of the other tables it is linked to. */
+  tables: string[];
+  /** The last sync made here can still be undone. */
+  canUndo: boolean;
+}
+
+/** A player brings a runner from another table with a link code: waits for the GM (`state.sharedRequests`). */
+export interface SharedRunnerRequest {
+  id: string;
+  runnerId: string;
+  /** Runner and table names, as shown to the GM. */
+  name: string;
+  from: string;
+  userId: UserId;
+  userName: string;
+  ts: Timestamp;
+}
+
+/** `shared/preview`: what a sync would do. */
+export interface SharedSyncPreview {
+  /** Hub version it was computed for: sent back with `shared/sync`. */
+  version: number;
+  /** What the other tables bring, what this one sends, what somebody must settle. */
+  taken: import('./runner-merge.ts').MergeEntry[];
+  sent: import('./runner-merge.ts').MergeEntry[];
+  conflicts: import('./runner-merge.ts').MergeConflict[];
+  /** New history lines each way. */
+  history: { taken: number; sent: number };
+  /** Karma and nuyen after the sync (nuyen may be below 0: both tables spent it). */
+  after: { karma: number; karmaTotal: number; nuyen: number };
+  /** No common version to compare with (first link, table restored from a backup): every difference is a conflict. */
+  noBase: boolean;
+}
+
 /** A player's runner file waiting for the GM (`state.runnerRequests`, 10-characters). */
 export interface RunnerRequest {
   id: string;
@@ -4848,6 +4889,8 @@ export interface TableState {
   chummer: ChummerState;
   /** Players' runner files waiting for the GM (10-characters). */
   runnerRequests?: RunnerRequest[];
+  /** Shared runners players bring from another table, waiting for the GM (11-shared-runners). */
+  sharedRequests?: SharedRunnerRequest[];
   city: CityState;
   /** Chase combat (34-vehicles). */
   chase?: ChaseState;
@@ -4981,6 +5024,10 @@ export interface GameView {
   trade?: TradeState;
   /** Runner files waiting for the GM (players: their own; never the file itself). */
   runnerRequests?: RunnerRequest[];
+  /** Shared runners waiting for the GM (players: their own requests). */
+  sharedRequests?: SharedRunnerRequest[];
+  /** Linked runners of this table, by actor id (players: their own). */
+  sharedRunners?: Record<ActorId, SharedRunnerView>;
   /** Table house rules (everyone: the client computes plans with them, e.g. reloadPlan). */
   houseRules?: HouseRules;
 }

@@ -89,6 +89,7 @@ run at the same time.
 | `test-roll-drama.ts` | no server | [dice](modules/dice.md#roll-drama) |
 | `test-runs.ts` | 3274 | [characters](modules/characters.md#run-stamps) |
 | `test-runner-file.ts` | 3278 | [characters](modules/characters.md#runner-files) |
+| `test-shared-runners.ts` | 3295 | [shared-runners](modules/shared-runners.md) |
 | `test-runner-merge.ts` | no server | [shared-runners](design/shared-runners.md#merge-rules) |
 | `test-recoil.ts` | 3279 | [rules/combat](rules/combat.md#recoil-sr5-p-175-176) |
 | `test-restore-lifestyles.ts` | 3290-3291 | [lifestyles](modules/lifestyles.md#historic-chummer-restore) |

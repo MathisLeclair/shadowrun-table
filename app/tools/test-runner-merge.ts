@@ -63,6 +63,13 @@ check('karma, nuyen, reputation: the gains and costs of both tables count', () =
   assert.equal(r.unresolved, 0);
 });
 
+check('stocks add up (never below 0); a magazine or a derived cost asks nothing', () => {
+  const s = but((a) => { a.gear[0].qty = 10; a.weapons[0].ammoLoaded = 15; a.lifestyles[0].monthlyCost = 2000; });
+  const r = mergeRunner(s, but((a) => { a.gear[0].qty = 7; a.weapons[0].ammoLoaded = 3; a.lifestyles[0].monthlyCost = 1; }, s), but((a) => { a.gear[0].qty = 4; a.weapons[0].ammoLoaded = 9; a.lifestyles[0].monthlyCost = 2; }, s));
+  assert.deepEqual([r.actor.gear[0].qty, r.actor.weapons[0].ammoLoaded, r.conflicts.length], [1, 3, 0]);
+  assert.equal(mergeRunner(s, but((a) => { a.gear[0].qty = 2; }, s), but((a) => { a.gear[0].qty = 1; }, s)).actor.gear[0].qty, 0);
+});
+
 check('items added and removed on each side', () => {
   const r = mergeRunner(sheet(), but((a) => { a.weapons.push({ id: 'w3', name: 'Ares Alpha' }); }), but((a) => { a.weapons = [a.weapons[0], { id: 'w4', name: 'Katana' }]; }));
   assert.deepEqual(ids(r.actor.weapons), ['w1', 'w3', 'w4']);
@@ -130,6 +137,13 @@ check("an item taken whole leaves the other table's map behind", () => {
   assert.deepEqual([ids(gone.actor.lifestyles), gone.conflicts.length], [[], 0]);
 });
 
+check('the order of a list is no change', () => {
+  const r = mergeRunner(sheet(), but((a) => { a.weapons.reverse(); }), sheet());
+  assert.deepEqual([ids(r.actor.weapons), r.conflicts.length, r.taken.length], [['w2', 'w1'], 0, 0]);
+  assert.ok(sameValue(but((a) => { a.weapons.reverse(); }), sheet()));
+  assert.ok(!sameValue(['a', 'b'], ['b', 'a']));
+});
+
 check('history and runs: union, in time order, own campaign links kept', () => {
   const r = mergeRunner(
     sheet(),
@@ -162,11 +176,11 @@ check('two tables syncing in turn end up with the same runner, gains counted onc
 });
 
 check('inputs untouched; ids with dots and hostile keys are safe', () => {
-  const base = sheet(), l = but((a) => { a.gear[0].id = 'g.1'; }), i = but((a) => { a.gear[0].id = 'g.1'; a.gear[0].qty = 2; });
+  const base = sheet(), l = but((a) => { a.gear[0].id = 'g.1'; }), i = but((a) => { a.gear[0].id = 'g.1'; a.gear[0].rating = 2; });
   Object.assign(i, JSON.parse('{"magic":{"__proto__":{"evil":1},"tradition":"x"}}'));
   const copies = structuredClone([base, l]);
-  const r = mergeRunner(but((a) => { a.gear[0].id = 'g.1'; a.gear[0].qty = 9; }), l, i);
-  assert.deepEqual(r.conflicts.map((c) => c.path), ['gear.g%2E1.qty']);
+  const r = mergeRunner(but((a) => { a.gear[0].id = 'g.1'; a.gear[0].rating = 9; }), l, i);
+  assert.deepEqual(r.conflicts.map((c) => c.path), ['gear.g%2E1.rating']);
   assert.equal((r.actor.magic as any).evil, undefined);
   r.actor.weapons[0].name = 'changed';
   assert.deepEqual([base, l], copies);
