@@ -15,6 +15,7 @@ import type { Actor, Campaign, GameView } from '../../../shared/types.ts';
 import './sheet.css';
 import { BringRunner, SharedRequestsPanel } from './shared-runner.tsx';
 import { RunnerImportDialog, RunnerRequestsPanel, isRunnerFile, type RunnerFileData } from './runner-file.tsx';
+import { GiveContactDialog } from './contact-give.tsx';
 import { openInvite } from '../invites/Invites.tsx';
 
 function PcCard({ game, actor }: { game: GameView; actor: Actor }) {
@@ -166,6 +167,7 @@ export function RewardsDialog({ game, onClose, preset }: { game: GameView; onClo
 
 export default function CharactersPage({ game }: GameProps) {
   const [rewards, setRewards] = useState(false);
+  const [giveContact, setGiveContact] = useState(false);
   const [showRetired, setShowRetired] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const actors = Object.values(game.actors || {}) as Actor[]; // GM page: full sheets
@@ -226,6 +228,7 @@ export default function CharactersPage({ game }: GameProps) {
       <h2>{t('Characters')}</h2>
       <div className="row wrap">
         <Button variant="primary" onClick={() => setRewards(true)}>{t('End-of-session rewards')}</Button>
+        <Button onClick={() => setGiveContact(true)} disabled={!pcs.length} title={t('Add one contact to several runners at once')}>{t('Give a contact')}</Button>
         <Button onClick={rest} title={t('Refreshes Edge, heals Stun damage')}>{t('Rest')}</Button>
         <Button onClick={() => create('pc')}>{t('+ Runner')}</Button>
         <Button onClick={() => create('npc')}>{t('+ NPC')}</Button>
@@ -274,6 +277,7 @@ export default function CharactersPage({ game }: GameProps) {
           )}
       </div>
       : <Empty>{t('No NPCs in play. Spawn enemies from the Bestiary or create an NPC.')}</Empty>}
+    {giveContact && <GiveContactDialog game={game} onClose={() => setGiveContact(false)} />}
     {rewards && <RewardsDialog game={game} onClose={() => setRewards(false)} />}
   </div>;
 }

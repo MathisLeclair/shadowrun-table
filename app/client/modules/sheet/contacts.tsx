@@ -32,6 +32,7 @@ import type { Actor, Contact, GameView } from '../../../shared/types.ts';
 import type { ShownRoll } from './types.ts';
 import './contacts.css'; // also needed by the log dock (ContactRollLine)
 import { RuleRef } from '../books/BookRef.tsx';
+import { GiveContactDialog } from './contact-give.tsx';
 
 /** Stable hue per contact name (initials avatar without a sheet). */
 function nameColor(name: string): string {
@@ -273,6 +274,7 @@ function ContactModal({ game, actor, c, gm, canRoll, onClose }: ContactModalProp
 /** The contact list of the Contacts & SIN tab (view mode). */
 export function ContactCards({ game, actor, gm, own }: { game: GameView; actor: Actor; gm: boolean; own: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<Contact | null>(null);
   const contacts = actor.contacts || [];
   if (!contacts.length) return <div className="muted small">{t('No contacts.')}</div>;
   const upItem = (id: string, patch: Partial<Contact>) => send('actor/updateItem', { actorId: actor.id, list: 'contacts', itemId: id, patch }).catch(() => {});
@@ -285,9 +287,12 @@ export function ContactCards({ game, actor, gm, own }: { game: GameView; actor: 
           : c.notes
             ? <div className="faint small">{c.notes}</div>
             : null}
-        <div className="row gap-s"><Button small onClick={() => setOpen(c.id)}>{t('verb::Contact')}</Button></div>
+        <div className="row gap-s"><Button small onClick={() => setOpen(c.id)}>{t('verb::Contact')}</Button>
+          {gm && <Button small variant="ghost" title={t('Give this contact to other runners')} onClick={() => setSharing(c)}>{t('Share…')}</Button>}
+        </div>
       </ContactCard>
     )}
     {shown && <ContactModal game={game} actor={actor} c={shown} gm={gm} canRoll={gm || own} onClose={() => setOpen(null)} />}
+    {sharing && <GiveContactDialog game={game} from={sharing} onClose={() => setSharing(null)} />}
   </div>;
 }

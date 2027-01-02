@@ -62,6 +62,26 @@ try {
   const sec = await gm.send('actor/contactRoll', { actorId: 'pc_jane', contactId: dorian.id, kind: 'legwork', secret: true });
   await settle();
   ok(!p1.state.log.some((l) => l.id === sec.logId) && gm.state.log.some((l) => l.id === sec.logId), 'GM secret roll hidden from players');
+
+  // One contact for several runners (actor/giveContact).
+  const contactsOf = (id: string, name: string) => gm.state.actors[id].contacts.filter((c) => c.name === name);
+  const give = (extra: Record<string, unknown> = {}) => ({ actorIds: ['pc_jane', 'pc_anthony'], contact: { name: ' Mr. Test ', role: 'Fixer', connection: 5, loyalty: 2, notes: 'Owes us' }, ...extra });
+  await rejects(p1.send('actor/giveContact', give()), 'give: player refused');
+  await rejects(gm.send('actor/giveContact', give({ actorIds: [] })), 'give: no runner refused');
+  await rejects(gm.send('actor/giveContact', give({ contact: { name: '  ', connection: 1, loyalty: 1 } })), 'give: blank name refused');
+  await rejects(gm.send('actor/giveContact', give({ actorIds: ['pc_jane', 'nobody'] })), 'give: unknown actor refused');
+  await settle();
+  ok(!contactsOf('pc_jane', 'Mr. Test').length, 'give: a refused call adds nothing');
+  const g1 = await gm.send('actor/giveContact', give({ actorIds: ['pc_jane', 'pc_jane'] }));
+  const g2 = await gm.send('actor/giveContact', give({ contact: { name: 'mr. TEST', connection: 99, loyalty: 2 }, loyalty: { pc_anthony: 4 } }));
+  await settle();
+  const mine = contactsOf('pc_jane', 'Mr. Test');
+  ok(g1.added.length === 1 && mine.length === 1 && mine[0].connection === 5 && mine[0].loyalty === 2 && mine[0].role === 'Fixer' && mine[0].notes === 'Owes us', 'give: added once, trimmed, all fields');
+  ok(g2.added.join() === 'pc_anthony' && g2.skipped.join() === 'pc_jane', 'give: a runner who has the contact (any case) is skipped');
+  const his = contactsOf('pc_anthony', 'mr. TEST')[0];
+  ok(his?.connection === 12 && his.loyalty === 4 && his.id !== mine[0].id, 'give: Connection clamped, own Loyalty, own id');
+  const given = (c: typeof gm) => c.state.log.filter((l) => l.i18n?.key?.startsWith('New contact for'));
+  ok(given(gm).length === 2 && given(p1).length === 1, 'give: logged for the GM and the owners only');
 } finally {
   srv.stop();
 }

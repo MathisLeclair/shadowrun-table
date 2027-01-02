@@ -73,7 +73,7 @@ below. Removing an augmentation takes its subsystems with it, at any depth (`par
 cybergun in a cyberarm…), detaches their bonuses, gives back their Essence too when `adjustEssence`, and clears the
 `implantId` of the gear it held. The sheet's edit mode lists subsystems under their implant (↳) and asks before
 removing them; the row buttons stay in view when a wide table scrolls. Rolls: [dice.md](dice.md); `weapon/*`, `inventory/*`: [inventory.md](inventory.md); `actor/sinCheck|sinBurn|
-contactRoll`: [contacts-sins.md](contacts-sins.md).
+contactRoll|giveContact`: [contacts-sins.md](contacts-sins.md).
 
 Damage: `'actor/damage'` `{ actorId, amount, type: 'P'|'S' }` (overflow rules: [rules/combat.md](../rules/combat.md#damage-sr5-p-169)). The combat UI calls it; the attacks module uses its body `applyDamage(ctx, actor, n, type, { cause? })`. After the
 boxes are filled, `damageHooks` run (34-heal: wound sets of `actor.treatment`, [healing](healing.md)).

@@ -17,7 +17,7 @@ import { normalizeLifestyle } from '../../shared/lifestyle.ts';
 import { biName, storedCategory, storedNames, storeEnglish } from '../../shared/names.ts';
 import { sanitizeHome } from '../../shared/home.ts';
 import { sanitizePlace } from '../../shared/city.ts';
-import { contactSheet, connectionOf, loyaltyOf, bribeCost, MAX_CONNECTION, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
+import { contactSheet, connectionOf, loyaltyOf, bribeCost, hasContact, MAX_CONNECTION, MAX_LOYALTY, ROLL_KINDS as CONTACT_ROLLS } from '../../shared/contacts.ts';
 import { addHistory, resolveAccount } from '../lib/history.ts';
 import { playerLog, playerActs } from '../lib/player-log.ts';
 import { checkPayment, settleCash } from '../lib/wallet.ts';
@@ -1777,6 +1777,7 @@ type AddItemPayload = { actorId: ActorId; list: string; item?: unknown; adjustEs
 type UpdateItemPayload = { actorId: ActorId; list: string; itemId?: string; index?: number; patch?: unknown };
 type SubItemPayload = { actorId: ActorId; list: string; itemId?: string; sub: string; subId?: string; item?: unknown; patch?: unknown };
 type RemoveItemPayload = { actorId: ActorId; list: string; itemId?: string; index?: number; adjustEssence?: boolean };
+type GiveContactPayload = { actorIds?: unknown; contact?: unknown; loyalty?: unknown };
 type AddContainerPayload = { actorId: ActorId; name?: unknown; kind?: string; notes?: unknown };
 type ContainerPayload = { actorId: ActorId; containerId?: string; patch?: unknown };
 type MovePayload = { actorId: ActorId; list: string; itemId?: string; location?: unknown };
@@ -2128,6 +2129,43 @@ const mod: ServerModule<ExpressApp> = {
           a.attributes.ESS = Math.max(0, Math.round((a.attributes.ESS - it.essence) * 1000) / 1000);
         }
         return it.id;
+      },
+    },
+
+    // One contact for several runners: { actorIds, contact: { name, role?, connection, loyalty, notes? }, loyalty?: { [actorId]: 1-6 } }
+    // → { added, skipped } (actor ids). A runner who already has a contact of that name is skipped, never changed.
+    'actor/giveContact': {
+      role: 'gm',
+      handler(ctx: ActionContext, { actorIds, contact, loyalty }: GiveContactPayload) {
+        const ids: unknown[] = Array.isArray(actorIds) ? [...new Set(actorIds)] : [];
+        if (!ids.length) ctx.fail('Choose at least one character');
+        if (!isObj(contact)) ctx.fail('Invalid item');
+        const c = contact as Loose;
+        const name = str(c.name, 120).trim();
+        if (!name) ctx.fail('The contact needs a name');
+        const role = str(c.role, 120).trim();
+        const notes = str(c.notes, 5000).trim();
+        const connection = clampInt(c.connection, 1, MAX_CONNECTION, 1);
+        const base = clampInt(c.loyalty, 1, MAX_LOYALTY, 1);
+        const own: Loose = isObj(loyalty) ? loyalty : {};
+        const actors = ids.map((id) => getActor(ctx, id));
+        if (actors.some((a) => a.type !== 'pc')) ctx.fail('Only runners can be given a contact');
+        const added = actors.filter((a) => !hasContact(a, name));
+        for (const a of added) {
+          if (!Array.isArray(a.contacts)) a.contacts = [];
+          const loy = Object.hasOwn(own, a.id) ? clampInt(own[a.id], 1, MAX_LOYALTY, base) : base;
+          a.contacts.push({ id: ctx.uid('itm'), name, ...(role ? { role } : {}), connection, loyalty: loy, ...(notes ? { notes } : {}) });
+        }
+        if (added.length) {
+          const owners = Object.values(ctx.state.users || {}).filter((u) => (u.characterIds || []).some((id) => added.some((a) => a.id === id))).map((u) => u.id);
+          ctx.log({
+            kind: 'system', author: 'MJ', to: [...owners, 'gm'],
+            i18n: { key: 'New contact for {names}: {contact} (Connection {connection}).', params: { names: names(added.map((a) => a.name)), contact: name, connection } },
+          });
+          if (owners.length) sfx(ctx, 'notify', owners);
+        }
+        const done = new Set(added.map((a) => a.id));
+        return { added: [...done], skipped: actors.filter((a) => !done.has(a.id)).map((a) => a.id) };
       },
     },
 

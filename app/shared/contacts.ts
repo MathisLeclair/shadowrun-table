@@ -72,6 +72,9 @@ const int = (v: unknown, lo: number, hi: number): number => clamp(Math.round(Num
 /** Lowercase, accent-free (same as shop/rules.js fold). */
 export const fold = (s: unknown): string => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
+/** Does this actor already have a contact of that name (accent / case-insensitive)? */
+export const hasContact = (a: { contacts?: ContactLike[] } | null | undefined, name: unknown): boolean => !!fold(name) && (a?.contacts || []).some((c) => fold(c?.name) === fold(name));
+
 export const connectionOf = (c: ContactLike | null | undefined): number => int(c?.connection, 0, MAX_CONNECTION);
 export const loyaltyOf = (c: ContactLike | null | undefined): number => int(c?.loyalty, 0, MAX_LOYALTY);
 
