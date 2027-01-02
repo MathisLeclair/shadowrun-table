@@ -1961,6 +1961,7 @@
   "Not on the Matrix: no icon.": "Absent de la Matrice : aucune icône.",
   "Free Action (direct neural interface)": "action gratuite (interface neurale directe)",
   "Simple Action (no direct neural interface)": "action simple (sans interface neurale directe)",
+  "Matrix condition monitor: {n}/{max}": "Moniteur matriciel : {n}/{max}",
   "Wireless icons": "Icônes sans fil",
   "Running silent: not spotted": "Mode silencieux : non repéré",
   "Switch every device’s wireless off, the commlink / deck aside (SR5 p. 421): {cost}.": "Couper le sans fil de tous les appareils, sauf le commlink / deck (SR5 p. 421) : {cost}.",

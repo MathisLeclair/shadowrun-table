@@ -2,4 +2,8 @@
 .sh-wl .sh-wl-row { gap: 8px; }
 .sh-wl .sh-wl-icon { width: 1.4em; text-align: center; }
 .sh-wl .sh-wl-off { opacity: 0.55; border-style: dashed; }
+.sh-wl .sh-wl-track { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.sh-wl .sh-wl-track i { width: 7px; height: 10px; border: 1px solid var(--line2); border-radius: 1px; }
+.sh-wl .sh-wl-track i.hit { background: var(--red); border-color: var(--red); }
+.sh-wl .sh-wl-track .mono { margin-left: 4px; }
 .sh-wl > .faint.small { margin-top: 6px; }

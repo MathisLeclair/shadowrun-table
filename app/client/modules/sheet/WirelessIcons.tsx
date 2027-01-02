@@ -1,13 +1,14 @@
 // Sheet summary « Wireless icons »: what of a character shows on the Matrix — the commlink / deck (the persona) and every
 // device with its wireless on (SR5 p. 233-235). The owner (or GM) switches devices one by one or all at once (SR5 p. 421).
+// The owner and the GM also see each device's Matrix condition monitor (SR5 p. 228); the GM repairs it.
 // Another player sees the icons only as their own characters do: a silent PAN once spotted (view.matrix.panStatus).
 import { send } from '../../lib/net.ts';
 import { Badge, Button, Toggle } from '../../lib/ui.tsx';
 import { t, tk } from '../../lib/i18n.ts';
-import { connectionOf, panMaster, panMode, wirelessDevices, wirelessSwitchAction, type PanDevice } from '/shared/matrix.ts';
-import { itemLabel } from './common.tsx';
+import { connectionOf, matrixMonitor, panMaster, panMode, wirelessDevices, wirelessSwitchAction, type PanDevice } from '/shared/matrix.ts';
+import { isGM, itemLabel } from './common.tsx';
 import { BookRef } from '../books/BookRef.tsx';
-import type { PanVisibility } from '../../../shared/types.ts';
+import type { Actor, HostDevice, PanVisibility } from '../../../shared/types.ts';
 import type { SheetCtx } from './types.ts';
 import './wireless.css';
 
@@ -30,10 +31,40 @@ const STATUS: Record<PanVisibility, { color: string; label: string; hint: string
   offline: { color: 'dim', label: tk('Offline'), hint: tk('Not on the Matrix: no icon.') },
 };
 
+const LIST_KIND = { augmentations: 'cyberware', weapons: 'weapon', gear: 'gear' } as const;
+/**
+ * Hacked devices the sheet does not list by itself: the server also reads the catalog (an imported Ares Predator V with no
+ * accessories is smart). Taken from their Matrix state, when the item is still on the sheet.
+ */
+function catalogDevices(actor: Actor, known: PanDevice[], states: Record<string, HostDevice>): PanDevice[] {
+  const out: PanDevice[] = [];
+  for (const list of ['augmentations', 'weapons', 'gear'] as const) {
+    for (const it of (actor[list] || []) as Array<{ id: string; name: string; nameFr?: string; nameEn?: string; wirelessOff?: boolean }>) {
+      const st = states[it.id];
+      if (!st || known.some((d) => d.list === list && d.id === it.id)) continue;
+      out.push({ id: it.id, kind: LIST_KIND[list], list, name: it.name, nameFr: it.nameFr, nameEn: it.nameEn, deviceRating: st.rating, ...(it.wirelessOff ? { off: true } : {}) });
+    }
+  }
+  return out;
+}
+
+/** Matrix condition monitor: 8 + half the Device Rating boxes (SR5 p. 228). */
+function MatrixTrack({ rating, damage }: { rating: number; damage: number }) {
+  const max = matrixMonitor(rating);
+  const n = Math.min(max, damage);
+  const label = t('Matrix condition monitor: {n}/{max}', { n, max });
+  return <span className="sh-wl-track" role="img" title={label} aria-label={label}>
+    {Array.from({ length: max }, (_, i) => <i key={i} className={i < n ? 'hit' : ''} />)}
+    <span className="faint small mono">{n}/{max}</span>
+  </span>;
+}
+
 export function WirelessIcons({ s }: { s: SheetCtx }) {
   const { actor, game, own } = s;
   const master = panMaster(actor);
-  const devices = wirelessDevices(actor);
+  const states: Record<string, HostDevice> = (own && game.matrix?.pans?.[actor.id]) || {};
+  const listed = wirelessDevices(actor);
+  const devices = [...listed, ...catalogDevices(actor, listed, states)];
   if (!master && !devices.length) return null;
   const vis = visibilityOf(s);
   const st = STATUS[vis];
@@ -44,6 +75,7 @@ export function WirelessIcons({ s }: { s: SheetCtx }) {
   const fail = () => {};
   const setOne = (d: PanDevice, v: boolean) => send('matrix/wireless', { actorId: actor.id, list: d.list, itemId: d.id, on: v }).catch(fail);
   const setAll = (v: boolean) => send('matrix/wirelessAll', { actorId: actor.id, on: v }).catch(fail);
+  const repair = (d: PanDevice) => send('matrix/panReset', { actorId: actor.id, deviceId: d.id }).catch(fail);
   // Other players: icons only when their characters see this PAN.
   const shown = own ? devices : vis === 'online' || vis === 'silent' ? on : [];
   return <section className="sh-wl">
@@ -66,15 +98,27 @@ export function WirelessIcons({ s }: { s: SheetCtx }) {
     {(own || vis === 'online' || vis === 'silent') && <div className="sh-list">
       {master && <div className={'sh-list-row sh-wl-row' + (vis === 'offline' ? ' sh-wl-off' : '')}>
         <span className="sh-wl-icon">📶</span>
-        <span className="grow">{master.name || t('Commlink')}</span>
+        <span className="grow">{master.name || t('Commlink')} {own && persona?.bricked && <Badge color="red">{t('bricked')}</Badge>}</span>
+        {own && <MatrixTrack rating={master.deviceRating} damage={persona?.matrixDamage || 0} />}
         <span className="faint small">{t('Persona · PAN master · DR {n}', { n: master.deviceRating })}</span>
       </div>}
-      {shown.map((d) => <div key={d.kind + d.id} className={'sh-list-row sh-wl-row' + (d.off ? ' sh-wl-off' : '')}>
+      {shown.map((d) => {
+        const hit = states[d.id];
+        const hurt = !!hit && (hit.damage > 0 || hit.bricked || hit.formatted || hit.offline);
+        return <div key={d.kind + d.id} className={'sh-list-row sh-wl-row' + (d.off ? ' sh-wl-off' : '')}>
         <span className="sh-wl-icon" title={t(KIND_LABEL[d.kind])}>{KIND_ICON[d.kind]}</span>
-        <span className="grow">{itemLabel(d)}</span>
+        <span className="grow">
+          {itemLabel(d)}{' '}
+          {hit?.bricked && <Badge color="red">{t('bricked')}</Badge>}
+          {hit && !hit.bricked && hit.formatted && <Badge color="amber">{t('formatted')}</Badge>}
+          {hit && !hit.bricked && hit.offline && <Badge color="amber">{t('offline')}</Badge>}
+        </span>
+        {own && <MatrixTrack rating={d.deviceRating} damage={hit?.damage || 0} />}
+        {hurt && isGM(game) && <Button small onClick={() => repair(d)} title={t('Clears damage, bricked, formatted, offline and control')}>{t('Repair')}</Button>}
         <span className="faint small">{d.off ? t('wireless off: not on the Matrix') : t('DR {n}', { n: d.deviceRating })}</span>
         {own && <Toggle value={!d.off} onChange={(v) => setOne(d, v)} title={t('Wireless on / off: {cost}', { cost })} />}
-      </div>)}
+      </div>;
+      })}
       {!shown.length && !master && <div className="muted small">{t('No wireless device.')}</div>}
     </div>}
     {own && <div className="faint small">{t('Switching wireless, one device or all of them: {cost} (SR5 p. 421). The GM sees each switch in the « Player » log.', { cost })}</div>}

@@ -67,7 +67,7 @@ The table plays one ladder for everyone with a device (`connectionOf`, shared/ma
   Perception, as before.
 - « Look around » (Matrix Perception with no target) offers, for the GM to pick per hit, what is within 100 m: each PAN
   (commlink, devices), each grid device, and « an icon is running silent nearby » for silent ones. Without a token the
-  NPCs of the running fight stand in for « around ». A silent icon is then found by Perception on it, opposed by
+  other characters of the running fight (player characters included, hidden NPCs aside) stand in for « around ». A silent icon is then found by Perception on it, opposed by
   Logic + Sleaze (an unowned grid device: Device Rating × 2); the first net hit finds it.
 
 ## Grid devices (outside any host)
@@ -137,12 +137,13 @@ them. A silent grid device is found like a silent persona.
   Matrix Perception on the NPC opposed by Logic + Sleaze (a commlink has no Sleaze): the first net hit spots it
   (`persona.silentSpotted`, lost when jacking out), the others go to the GM as usual. Until spotted, other actions on
   it or its devices are refused.
-- Matrix Perception on a character (SR5 p. 235, one piece of information per hit): the GM picks, for each hit, one
+- Matrix Perception on a character, NPC or player character (SR5 p. 235, one piece of information per hit): the GM picks, for each hit, one
   device not seen yet or the commlink's ratings (or answers freely). Only spotted devices can be targeted by players.
 - Defense / resistance of a slaved device: for each rating, its own or the master's, whichever is higher — owner's
   attribute or Device Rating, device's or master's Matrix attribute (devices have no Attack / Sleaze) (SR5 p. 233).
 - A mark placed on a slave is also placed on the master; a failed Sleaze action against a slave gets you a mark from
-  its owner only (SR5 p. 233). Matrix condition monitor 8 + DR/2; full = bricked.
+  its owner only (SR5 p. 233). Matrix condition monitor 8 + DR/2 (SR5 p. 228); full = bricked. The
+  owner and the GM see it on the sheet (Summary, « Wireless icons »).
 - What hacking the device does in the fiction (eyes blinded, gun ejecting its clip…) is the GM's call: the app tracks
   marks, damage, bricked / formatted / rebooted and control.
 
