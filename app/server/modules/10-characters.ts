@@ -1400,7 +1400,11 @@ export type RollInternal = {
   extraArmor?: { value: number; label: string };
 };
 /** Called after a Second Chance rerolled a logged roll (37-social: a social test's net hits follow its rolls). */
-export const secondChanceHooks: Array<(ctx: ActionContext, entry: LogEntry) => void> = [];
+export const secondChanceHooks: Array<(ctx: ActionContext, entry: LogEntry, was: number) => void> = [];
+/** Called before the Edge point of a Second Chance is spent: refuse with ctx.fail when the reroll could no longer count. */
+export const secondChanceChecks: Array<(ctx: ActionContext, entry: LogEntry) => void> = [];
+/** Test hook (33-attacks, SR_ATTACK_TEST=1): the dice of the next Second Chance. */
+export const secondChanceDice: { next?: () => (() => number) | undefined } = {};
 /** performRoll result: the stored roll plus its log entry. */
 export type PerformedRoll = RollRecord & { logId: string; entry: LogEntry };
 
@@ -2746,9 +2750,12 @@ const mod: ServerModule<ExpressApp> = {
         if (r.sinCheck) ctx.fail('Edge does not apply to a SIN check (it is the system\'s roll)');
         if (r.soft) ctx.fail('No Edge on a test made with a skillsoft (SR5 p. 442)');
         if (a.edge.current <= 0) ctx.fail('{name} has no Edge left', { name: a.name });
+        for (const check of secondChanceChecks) check(ctx, e);
         a.edge.current -= 1;
+        const was = r.hits;
         const before = [...r.dice];
-        const rerolled = before.map((d: number) => (d >= 5 ? d : 1 + Math.floor(Math.random() * 6)));
+        const rng = secondChanceDice.next?.() || Math.random;
+        const rerolled = before.map((d: number) => (d >= 5 ? d : 1 + Math.floor(rng() * 6)));
         const raw = rerolled.filter((d) => d >= 5).length;
         r.secondChance = { before };
         r.dice = rerolled;
@@ -2756,7 +2763,7 @@ const mod: ServerModule<ExpressApp> = {
         r.hits = r.limit ? Math.min(raw, r.limit) : raw;
         r.limited = !!r.limit && raw > r.limit;
         r.edge = true;
-        for (const hook of secondChanceHooks) hook(ctx, e);
+        for (const hook of secondChanceHooks) hook(ctx, e, was);
         sfx(ctx, 'dice', e.gmOnly ? 'gm' : 'all');
         return { ...r };
       },

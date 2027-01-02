@@ -1328,6 +1328,273 @@ try {
     assert.doesNotMatch(soakLog, /armor 9/);
     assert.ok((gm.state.maps[mapId].drawings || []).some((x: { kind: string; text?: string }) => x.kind === 'text' && /Fichetti/.test(x.text || '')), 'item marker');
   });
+  console.log('Second Chance on an attack’s rolls (SR5 p. 56)');
+  const edgeOf = (id: string) => gm.state.actors[id].edge.current;
+  const attackOf = (id: string) => gm.state.attacks.list.find((a) => a.id === id)!;
+  const hitsOf = (...n: number[]): number[] => [...Array(n[0]).fill(6), ...Array(40 - n[0]).fill(1)];
+  const giveEdge = async (...ids: string[]) => {
+    for (const id of ids) await gm.send('actor/update', { actorId: id, patch: { edge: { current: 5, max: 5 }, attributes: { ...gm.state.actors[id].attributes, EDG: 5 } } });
+    await settle();
+  };
+  const reroll = async (logId?: string) => {
+    const r = await gm.send('dice/secondChance', { logId });
+    await settle();
+    return r;
+  };
+  /** Refused, and the Edge point is still there, the roll untouched. */
+  const refused = async (actorId: string, logId: string | undefined, re: RegExp) => {
+    await settle();
+    const edge = edgeOf(actorId);
+    await rejects(gm.send('dice/secondChance', { logId }), re);
+    await settle();
+    assert.equal(edgeOf(actorId), edge, 'no Edge spent');
+    assert.ok(!(gm.state.log as Array<{ id: string; roll?: { secondChance?: unknown } }>).find((e) => e.id === logId)?.roll?.secondChance, 'roll untouched');
+  };
+  /** Anthony shoots `target` with the Colt for exactly `hits` hits. */
+  const shootWith = async (tokenId: string, hits: number, more: Record<string, unknown> = {}) => {
+    await reloadColt();
+    await dice(hitsOf(hits));
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: tokenId, ...more });
+    await settle();
+    assert.equal(r.hits, hits);
+    return attackOf(r.attackId);
+  };
+  const defendWith = async (attackId: string, hits: number) => {
+    await dice(hitsOf(hits));
+    await gm.send('attack/defend', { attackId });
+    await settle();
+    return attackOf(attackId);
+  };
+  const sc = await dummy(8, 6);
+  await giveEdge('pc_anthony', sc.id);
+
+  await test('attack rerolled before the defense: the attack takes the new hits, Edge spent once', async () => {
+    const a = await shootWith(sc.token.id, 1);
+    const edge = edgeOf('pc_anthony');
+    await dice(hitsOf(2));
+    const r = await reroll(a.attackLogId);
+    assert.equal(r.hits, 3, '1 kept + 2 new');
+    assert.equal(edgeOf('pc_anthony'), edge - 1);
+    assert.equal(attackOf(a.id).status, 'defense');
+    assert.equal(attackOf(a.id).hits, 3);
+    const d = await defendWith(a.id, 1);
+    assert.deepEqual([d.net, d.modifiedDv, d.status], [2, 9, 'soak'], 'DV 7 + 2');
+    await rejects(gm.send('dice/secondChance', { logId: a.attackLogId }), /already used/);
+  });
+  await test('no hit: « missed », back to the defense once the reroll hits; still missed when it does not', async () => {
+    const a = await shootWith(sc.token.id, 0);
+    assert.equal(a.status, 'missed');
+    await dice(hitsOf(2));
+    await reroll(a.attackLogId);
+    const now = attackOf(a.id);
+    assert.deepEqual([now.status, now.hits, now.resolvedTs], ['defense', 2, undefined]);
+    assert.ok(logKeys().some((k) => /^Second Chance — .*defense comes next/.test(k)));
+    assert.equal((await defendWith(a.id, 0)).modifiedDv, 9);
+    const b = await shootWith(sc.token.id, 0);
+    await dice(ALL1);
+    await reroll(b.attackLogId);
+    assert.equal(attackOf(b.id).status, 'missed');
+  });
+  await test('defense rerolled before the soak: net and DV follow, avoided at net 0; then nothing more to reroll', async () => {
+    await giveEdge('pc_anthony', sc.id);
+    const a = await defendWith((await shootWith(sc.token.id, 4)).id, 1);
+    assert.deepEqual([a.net, a.modifiedDv], [3, 10]);
+    await dice(hitsOf(1));
+    const edge = edgeOf(sc.id);
+    await reroll(a.defenseLogId);
+    const now = attackOf(a.id);
+    assert.deepEqual([now.defenseHits, now.net, now.modifiedDv, now.status], [2, 2, 9, 'soak']);
+    assert.equal(edgeOf(sc.id), edge - 1);
+    const b = await defendWith((await shootWith(sc.token.id, 2)).id, 0);
+    await dice(hitsOf(3));
+    await reroll(b.defenseLogId);
+    const avoided = attackOf(b.id);
+    assert.deepEqual([avoided.defenseHits, avoided.net, avoided.status, avoided.modifiedDv], [3, -1, 'missed', undefined]);
+    await rejects(gm.send('attack/soak', { attackId: b.id }), /not waiting/);
+    const c = await defendWith((await shootWith(sc.token.id, 1)).id, 2);
+    await refused(sc.id, c.defenseLogId, /already avoided/);
+  });
+  await test('attack rerolled after the defense: an avoided shot hits after all, a hit takes the extra DV', async () => {
+    await giveEdge('pc_anthony', sc.id);
+    const a = await defendWith((await shootWith(sc.token.id, 1)).id, 2);
+    assert.equal(a.status, 'missed');
+    await dice(hitsOf(3));
+    await reroll(a.attackLogId);
+    assert.deepEqual([attackOf(a.id).status, attackOf(a.id).net, attackOf(a.id).modifiedDv], ['soak', 2, 9]);
+    const b = await defendWith((await shootWith(sc.token.id, 2)).id, 1);
+    await dice(hitsOf(1));
+    await reroll(b.attackLogId);
+    assert.deepEqual([attackOf(b.id).status, attackOf(b.id).net, attackOf(b.id).modifiedDv], ['soak', 2, 9]);
+  });
+  await test('a Specific Target keeps its DV limit after a reroll', async () => {
+    await giveEdge('pc_anthony', sc.id);
+    const a = await defendWith((await shootWith(sc.token.id, 2, { calledShot: 'specific', location: 'jaw', modifier: 10 })).id, 1);
+    const cap = a.modifiedDv;
+    assert.equal(cap, 2, 'jaw: DV 2 at most');
+    await dice(hitsOf(2));
+    await reroll(a.attackLogId);
+    assert.deepEqual([attackOf(a.id).net, attackOf(a.id).modifiedDv], [3, cap]);
+  });
+  await test('already resolved: refused before the Edge point is spent (damage, effects, GM ruling, cleared, soak roll)', async () => {
+    await giveEdge('pc_anthony', sc.id);
+    const a = await defendWith((await shootWith(sc.token.id, 3)).id, 1);
+    await dice(ALL1);
+    await gm.send('attack/soak', { attackId: a.id });
+    await settle();
+    const done = attackOf(a.id);
+    assert.equal(done.status, 'done');
+    for (const [who, log] of [['pc_anthony', done.attackLogId], [sc.id, done.defenseLogId], [sc.id, done.soakLogId]] as const) await refused(who, log, /already resolved/);
+    assert.deepEqual(attackOf(a.id), done, 'attack unchanged');
+    // A Dirty Trick's penalty is on the target as soon as the defense fails.
+    const trick = await defendWith((await shootWith(sc.token.id, 3, { calledShot: 'dirty-trick' })).id, 1);
+    await refused(sc.id, trick.defenseLogId, /effects of this attack are already applied/);
+    await refused('pc_anthony', trick.attackLogId, /effects of this attack are already applied/);
+    const ruled = await shootWith(sc.token.id, 2);
+    await gm.send('attack/resolve', { attackId: ruled.id, outcome: 'missed' });
+    await refused('pc_anthony', ruled.attackLogId, /already resolved/);
+    const cleared = await shootWith(sc.token.id, 2);
+    await gm.send('attack/clear', { all: true });
+    await refused('pc_anthony', cleared.attackLogId, /already resolved/);
+  });
+  await test('a grenade that has landed: refused, no Edge spent', async () => {
+    const jane = gm.state.actors.pc_jane;
+    await giveEdge('pc_jane');
+    const frag = jane.weapons.find((w) => /^Grenade: /.test(w.name))!;
+    assert.ok(frag, 'Jane has a grenade');
+    await dice(hitsOf(1));
+    const r = await gm.send('attack/roll', { actorId: 'pc_jane', weaponId: frag.id, skillId: frag.skill, modifier: 15, point: { x: 30, y: 15 } });
+    assert.ok(r.blastId);
+    await refused('pc_jane', r.logId, /already landed/);
+    await gm.send('attack/clear', { all: true });
+  });
+  await test('vehicle target: its defense follows the reroll, a component shot keeps its DV limit', async () => {
+    const car = gm.state.actors.pc_jane.vehicles!.find((v) => /saab/i.test(v.name))!;
+    await gm.send('maps/addToken', { mapId, token: { actorId: 'pc_jane', vehicleId: car.id, x: 9, y: 9 } });
+    await settle();
+    const tok = gm.state.maps[mapId].tokens.find((t) => t.vehicleId === car.id)!;
+    // The vehicle's defense dice are random: shoot until one gets through by 2 or more, for the plain shot and the axle (DV 6 at most).
+    for (const [more, dvOf] of [[{}, (net: number) => 7 + net], [{ calledShot: 'axle', modifier: 10 }, () => 6]] as Array<[Record<string, unknown>, (net: number) => number]>) {
+      await giveEdge('pc_anthony', 'pc_jane');
+      let a = attackOf((await shootWith(tok.id, 6, more)).id);
+      for (let i = 0; i < 12; i++) {
+        await gm.send('attack/defend', { attackId: a.id });
+        await settle();
+        a = attackOf(a.id);
+        if (a.status === 'soak' && a.net! > 1) break;
+        a = await shootWith(tok.id, 6, more);
+      }
+      assert.equal(a.status, 'soak');
+      const net = a.net!;
+      await dice(hitsOf(1));
+      const r = await reroll(a.defenseLogId);
+      const now = attackOf(a.id);
+      assert.deepEqual([now.defenseHits, now.net, now.status, now.modifiedDv], [r.hits, 6 - r.hits, 'soak', dvOf(6 - r.hits)]);
+      assert.ok(now.net! < net);
+    }
+    await gm.send('attack/clear', { all: true });
+  });
+  /** Without wounds nor afflictions. */
+  const heal = async (...ids: string[]) => {
+    for (const id of ids) {
+      for (const x of gm.state.actors[id].afflictions || []) await gm.send('attack/removeAffliction', { actorId: id, afflictionId: x.id });
+      await gm.send('actor/update', { actorId: id, patch: { condition: { ...gm.state.actors[id].condition, physical: 0, stun: 0, overflow: 0 } } });
+    }
+    await settle();
+  };
+  await test('astral combat: the attack and its defense follow the reroll, DV + net hits', async () => {
+    await heal('pc_jane', sc.id);
+    await giveEdge('pc_jane', sc.id);
+    const skills = gm.state.actors.pc_jane.skills.filter((x) => x.id !== 'astral_combat' && x.id !== 'spellcasting');
+    await gm.send('actor/update', { actorId: 'pc_jane', patch: { skills: [...skills, { id: 'astral_combat', rating: 6 }, { id: 'spellcasting', rating: 6 }] } });
+    await gm.send('magic/astral', { actorId: 'pc_jane', mode: 'perceiving', mapId });
+    const r = await gm.send('magic/astralAttack', { actorId: 'pc_jane', targetId: sc.id, mapId, damage: 'S' });
+    await settle();
+    await dice(ALL6); // every miss becomes a hit: up to the limit
+    const after = await reroll(attackOf(r.attackId).attackLogId);
+    assert.ok(after.hits >= 3);
+    assert.deepEqual([attackOf(r.attackId).status, attackOf(r.attackId).hits], ['defense', after.hits]);
+    await gm.send('attack/defend', { attackId: r.attackId });
+    await settle();
+    const d = attackOf(r.attackId);
+    if (d.status === 'soak') { // not a lucky random defense
+      await dice(hitsOf(1));
+      const back = await reroll(d.defenseLogId);
+      const now = attackOf(r.attackId);
+      assert.equal(now.net, after.hits - back.hits);
+      assert.ok(now.net! > 0 ? now.status === 'soak' && now.modifiedDv === now.dv! + now.net! : now.status === 'missed' && now.modifiedDv === undefined);
+    }
+    await gm.send('magic/astral', { actorId: 'pc_jane', mode: null, mapId });
+    await gm.send('attack/clear', { all: true });
+  });
+  await test('combat spells: a cast without a hit reaches its targets after the reroll; a direct spell’s damage is final, an indirect one follows', async () => {
+    const spell = async (item: object) => {
+      await gm.send('actor/addItem', { actorId: 'pc_jane', list: 'spells', item });
+      await settle();
+      return gm.state.actors.pc_jane.spells.at(-1)!.id;
+    };
+    const bolt = await spell({ name: 'Manabolt', category: 'Combat', type: 'M', range: 'LOS', duration: 'I', drain: 'F-3' });
+    const acid = await spell({ name: 'Acid Stream', category: 'Combat', type: 'P', range: 'LOS', duration: 'I', drain: 'F-3' });
+    const other = await dummy(8, 14);
+    await gm.send('magic/setTradition', { actorId: 'pc_jane', tradition: 'Hermetic' });
+    await giveEdge(other.id);
+    const pool = async (): Promise<number> => {
+      const r = await gm.send('magic/cast', { actorId: 'pc_jane', spellId: bolt, force: 4, mapId, targetIds: [sc.id] });
+      await settle();
+      return (gm.state.log as Array<{ id: string; roll?: { pool: number } }>).find((e) => e.id === r.rollLogId)!.roll!.pool;
+    };
+    await heal('pc_jane', sc.id);
+    const base = await pool();
+    /** Cast with a pool of one die until it gives no hit. */
+    const castZero = async (spellId: string) => {
+      for (let i = 0; i < 30; i++) {
+        await heal('pc_jane', sc.id);
+        const r = await gm.send('magic/cast', { actorId: 'pc_jane', spellId, force: 4, mapId, targetIds: [sc.id, other.id], modifier: 1 - base });
+        if (!r.hits) return r;
+      }
+      throw new Error('no cast without a hit');
+    };
+    await giveEdge('pc_jane', sc.id);
+    for (const spellId of [bolt, acid]) {
+      const cast = await castZero(spellId);
+      await settle();
+      assert.deepEqual(cast.attackIds, [], 'nobody to roll');
+      const mine = () => gm.state.attacks.list.filter((a) => a.attackLogId === cast.rollLogId);
+      assert.deepEqual(mine().map((a) => a.status), ['missed', 'missed']);
+      await dice(ALL6);
+      await reroll(cast.rollLogId);
+      assert.deepEqual(mine().map((a) => [a.status, a.hits]), [['defense', 1], ['defense', 1]], 'both targets');
+    }
+    await gm.send('attack/clear', { all: true });
+    // Direct: the net hits are dealt with the resistance roll.
+    let direct: ReturnType<typeof attackOf> | null = null;
+    for (let i = 0; i < 20 && direct?.status !== 'done'; i++) {
+      await heal('pc_jane', sc.id);
+      const r = await gm.send('magic/cast', { actorId: 'pc_jane', spellId: bolt, force: 6, mapId, targetIds: [sc.id], modifier: 6 });
+      if (!r.attackIds.length) continue;
+      await gm.send('attack/defend', { attackId: r.attackIds[0] });
+      await settle();
+      direct = attackOf(r.attackIds[0]);
+    }
+    assert.equal(direct?.status, 'done');
+    await refused(sc.id, direct!.defenseLogId, /already resolved/);
+    await refused('pc_jane', direct!.attackLogId, /already resolved/);
+    // Indirect: dodged or soaked like a shot.
+    await heal('pc_jane', sc.id);
+    let hit: ReturnType<typeof attackOf> | null = null;
+    for (let i = 0; i < 20 && hit?.status !== 'soak'; i++) {
+      await heal('pc_jane', sc.id);
+      const r = await gm.send('magic/cast', { actorId: 'pc_jane', spellId: acid, force: 6, mapId, targetIds: [other.id], modifier: 6 });
+      if (!r.attackIds.length) continue;
+      hit = await defendWith(r.attackIds[0], 0);
+    }
+    assert.equal(hit?.status, 'soak');
+    await dice(hitsOf(1));
+    await reroll(hit!.defenseLogId);
+    const now = attackOf(hit!.id);
+    assert.equal(now.net, hit!.net! - 1);
+    assert.ok(now.net! > 0 ? now.modifiedDv === 6 + now.net! : now.status === 'missed');
+    await gm.send('attack/clear', { all: true });
+  });
 } catch (err) {
   failures++;
   console.error(err);

@@ -47,7 +47,9 @@ limit to use instead of the skill's own) and `limitBonus` (named lines added to 
 [attacks](attacks.md), the shop availability test, contact rolls and [social tests](social.md).
 
 `dice/secondChance { logId }` = Edge « Seconde chance »: reroll every die that is not a hit (refused on SIN checks and
-on rolls without hits, e.g. contact reach rolls).
+on rolls without hits, e.g. contact reach rolls). Modules follow the
+reroll with `secondChanceHooks` (`entry`, the hits before) and refuse one that comes too late, before the Edge point is spent, with
+`secondChanceChecks` ([attacks](attacks.md#second-chance)).
 
 **Pinned rolls** (#102): the roll dialog's 📌 (owner, presets that name a skill, an attribute test or a weapon, without
 caller-made pool lines) saves the preset on the actor (`actor.pinnedRolls`, cleaned by `shared/pinned-rolls.ts`, at most

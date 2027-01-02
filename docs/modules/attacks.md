@@ -119,6 +119,21 @@ Types `AttacksState`, `Attack`, `Blast`, `AttackTurnRecord`, `AttacksView` in ty
 - `pruneExpired` (shared/combat.ts) drops ran-out blasts and afflictions at each attack, new Combat Turn and combat end;
   the sheet's Combat tab lists the afflictions (GM ✕).
 
+## Second Chance
+
+`dice/secondChance` ([dice.md](dice.md)) on a roll of an attack (SR5 p. 56; the book sets no time limit, a glitch stays a glitch). The attack is
+found by `attackLogId` / `defenseLogId` / `soakLogId`: a casting roll moves every target's attack.
+- Attack roll: before the defense, `hits` follows; a `missed` attack with no defense rolled goes back to `defense`. After the defense, the
+  outcome is worked out again with the new hits (an avoided attack can hit).
+- Defense roll, before the soak: `defenseHits`, `net` and `modifiedDv` again with the same DV limits, `missed` at net ≤ 0. Same code as the
+  first time: `settleDefense`, `settleVehicleDefense`, `settleAstralDefense`, `settleSpellResistance`.
+- Refused before the Edge point is spent (`secondChanceChecks`), since nothing is taken back: damage rolled or dealt (the soak roll itself and a
+  direct spell's resistance included), a GM ruling, a cleared or cancelled attack, a blast that has landed, a defense that already avoided
+  the attack, and effects applied at the defense or at the miss (`effectsApplied`: called shots other than the damage ones, grapples,
+  pushes and throws, touch attacks, rams, Energy Aura). A new effect applied there must be added to `effectsApplied`.
+- A combat spell cast with no hit leaves `missed` attacks (not in the reply's `attackIds`), so the casting roll can be rerolled too.
+- Not linked to an attack, so only the log changes: Escape, Reversal (the special action) and Trick Shot rolls.
+
 ## Group attack
 
 The GM sends several NPCs at one target in one click. SR5 has no mob roll: each NPC makes its own `rollAttack`, one after the
