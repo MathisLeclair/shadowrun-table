@@ -668,7 +668,7 @@ try {
     const scan = pl.state.matrix.personas.pc_bricks.scans?.[npcId];
     ok(res.success && scan?.devices.map((d) => d.id).join('|') === `${eyes.id}|${gun.id}` && scan.master?.name === 'Meta Link', `GM reveals the PAN: devices + commlink (${JSON.stringify(scan?.devices.map((d) => d.name))})`);
     ok(gm.state.log.some((e) => e.kind === 'matrix' && /Bricks learns: Commlink: Meta Link, Cybereyes, Ares Predator V/.test(e.text || '')), 'log lists what was revealed');
-    ok(pl.state.matrix.pans === undefined, 'players never get the PAN states table');
+    ok(!pl.state.matrix.pans?.[npcId], 'players never get the PAN states of other characters');
 
     res = await pl.send('matrix/action', { actorId: 'pc_bricks', actionId: 'hackOnTheFly', targetId: `pan:${npcId}:${eyes.id}`, marks: 1 });
     await settle();

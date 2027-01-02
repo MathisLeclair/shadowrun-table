@@ -3853,7 +3853,7 @@ export interface MatrixState {
   settings: MatrixSettings;
   personas: Record<ActorId, Persona>;
   hosts: Record<string, Host>;
-  /** Matrix state of characters' PAN devices that were hacked (owner actor id → item id → device). GM only. */
+  /** Matrix state of characters' PAN devices that were hacked (owner actor id → item id → device). */
   pans?: Record<ActorId, Record<string, HostDevice>>;
   /** Matrix Perception / Search results waiting for the GM. Players get their own, without options. */
   reveals?: Record<string, MatrixReveal>;
@@ -3866,7 +3866,7 @@ export interface MatrixView {
   settings: MatrixSettings;
   personas: Record<ActorId, Persona>;
   hosts: Record<string, Host | PlayerHostView>;
-  /** GM only (players see their scanned devices' state in `Persona.scans`). */
+  /** GM: everyone's. Players: their own characters' only, without who controls them (others' spotted devices: `Persona.scans`). */
   pans?: Record<ActorId, Record<string, HostDevice>>;
   reveals?: Record<string, MatrixReveal>;
   /** GM: every grid device; players: the ones their characters spotted or see nearby. */

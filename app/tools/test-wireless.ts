@@ -1,4 +1,4 @@
-// Wireless switches, « Player » log, other characters' PANs: node tools/test-wireless.ts  (port 3717, exit code != 0 on failure)
+// Wireless switches, « Player » log, other characters' PANs, hacking a player character's devices: node tools/test-wireless.ts  (port 3717, exit code != 0 on failure)
 import { wirelessDevices, panDevices, hasDni, wirelessSwitchAction } from '../shared/matrix.ts';
 import type { Actor, LogEntry } from '../shared/types.ts';
 import { startServer, login, client, settle } from './test-client.ts';
@@ -37,7 +37,7 @@ ok(hasDni({ ...sheet, gear: [{ id: 'g9', name: 'Trodes' }] } as unknown as Actor
 ok(hasDni(sheet, { online: true, mode: 'hot' }) && wirelessSwitchAction(sheet, { online: true, mode: 'cold' }) === 'free', 'VR: DNI, Free Action (SR5 p. 421)');
 
 // --- Server (Lazarus table: Jane has a commlink, Bricks a deck and a datajack)
-const srv = await startServer({ port: PORT });
+const srv = await startServer({ port: PORT, env: { SR_MATRIX_TEST: '1' } });
 try {
   const gm = await client(srv.url, await login(srv.url, { role: 'gm', password: 'lazarus' }));
   const p1 = await client(srv.url, await login(srv.url, { role: 'player', name: 'Joueuse Jane', characterId: 'pc_jane' }));
@@ -99,6 +99,55 @@ try {
     await settle();
     ok(/Free Action/.test(playerLog(gm).slice(-1)[0]?.text || ''), 'datajack: Free Action');
   } else ok(false, 'Bricks has a wireless device');
+
+  // Hacking a player character's devices: Perception offers them as for an NPC (SR5 p. 235), the owner sees the monitor.
+  const eyesKey = `pan:pc_jane:${eyesId}`;
+  await gm.send('matrix/testDice', { mode: 'actor' });
+  await p2.send('matrix/connect', { actorId: 'pc_bricks', mode: 'hot' });
+  await settle();
+  const perceive = async (targetId: string): Promise<string[]> => {
+    await p2.send('matrix/action', { actorId: 'pc_bricks', actionId: 'matrixPerception', targetId });
+    await settle();
+    const rv = Object.values(gm.state.matrix.reveals || {}).sort((a, b) => b.at - a.at)[0];
+    const ids = (rv?.options || []).map((o) => o.id);
+    if (rv) await gm.send('matrix/reveal', { revealId: rv.id, optionIds: ids.filter((id) => id === eyesKey && targetId !== 'none') });
+    await settle();
+    return ids;
+  };
+  // Off the map in a fight: the other fighters, player characters included, never the decker; offline ones have no icon.
+  const mapTokens = Object.values(gm.state.maps || {}).some((m) => (m?.tokens || []).some((x) => x.actorId === 'pc_bricks'));
+  ok(!mapTokens, 'Bricks has no token: the fight stands in for « around »');
+  await gm.send('combat/start', { includeMapTokens: false });
+  await gm.send('combat/add', { actorIds: ['pc_bricks', 'pc_jane'] });
+  await settle();
+  let ids = await perceive('none');
+  ok(ids.includes(eyesKey) && !ids.some((id) => id.includes('pc_bricks')), `look around in a fight: Jane's cybereyes, not Bricks' own gear (${ids})`);
+  await p1.send('matrix/setPan', { actorId: 'pc_jane', mode: 'silent' });
+  ids = await perceive('none');
+  ok(ids.includes('silent-icon:pc_jane') && !ids.includes(eyesKey), `look around, Jane silent: only that an icon is there (${ids})`);
+  await p1.send('matrix/setPan', { actorId: 'pc_jane', mode: 'offline' });
+  ids = await perceive('none');
+  ok(!ids.some((id) => id.includes('pc_jane')), `look around, Jane offline: nothing (${ids})`);
+  await p1.send('matrix/setPan', { actorId: 'pc_jane', mode: 'online' });
+  await gm.send('combat/end', {});
+  await settle();
+
+  await rejects(p2.send('matrix/action', { actorId: 'pc_bricks', actionId: 'dataSpike', targetId: eyesKey }), /Spot this device/, 'not spotted yet: no Data Spike');
+  ids = await perceive('persona:pc_jane');
+  ok(ids.includes(eyesKey), `Matrix Perception on a player character offers the cybereyes (${ids})`);
+  ok(!p1.state.matrix.pans?.pc_jane, 'nothing hacked yet: no state for the owner');
+  await p2.send('matrix/action', { actorId: 'pc_bricks', actionId: 'dataSpike', targetId: eyesKey });
+  await settle();
+  const mine = p1.state.matrix.pans?.pc_jane?.[eyesId];
+  ok(mine?.bricked && mine.damage === 9, `the owner sees the cybereyes' monitor: 9/9, bricked (${mine?.damage})`);
+  ok(!p2.state.matrix.pans?.pc_jane && p2.state.matrix.personas.pc_bricks.scans?.pc_jane?.devices.find((d) => d.id === eyesId)?.state?.bricked, 'the decker gets it from the scan only');
+  await p2.send('matrix/action', { actorId: 'pc_bricks', actionId: 'controlDevice', targetId: eyesKey }).catch(() => {});
+  await settle();
+  ok(p1.state.matrix.pans?.pc_jane?.[eyesId]?.controlledBy === null, 'the owner is not told who controls a device');
+  await rejects(p1.send('matrix/panReset', { actorId: 'pc_jane', deviceId: eyesId }), /GM/, 'the owner cannot repair it with the GM button');
+  await gm.send('matrix/panReset', { actorId: 'pc_jane', deviceId: eyesId });
+  await settle();
+  ok(!p1.state.matrix.pans?.pc_jane?.[eyesId], 'GM repair clears it for the owner');
   for (const c of [gm, p1, p2]) c.close();
 } finally {
   srv.stop();

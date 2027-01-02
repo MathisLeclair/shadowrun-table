@@ -80,9 +80,9 @@ dialog asks what is sought (`topic`) and how available it is (`searchLevel` → 
 30 min / 12 h, 1 min inside a host) with the table's dice modifiers; reaching the threshold finds it in base time ÷ hits
 above the threshold (`searchMinutes`), a failure logs the full base time. Either way a successful test creates a pending reveal
 (`newReveal`, GM ping) instead of revealing anything. `revealOptions` lists what the decker does not know yet: on a host
-its rating and attributes, its devices, and — from inside — its active IC and files (on an IC: that IC); on an NPC its
-commlink and PAN devices; a perception with no target during a fight: the PANs of the NPCs in it (not hidden), outside a
-fight nothing (GM's answer). Perception never reveals hidden hosts: that is information, so a Matrix Search — outside a
+its rating and attributes, its devices, and — from inside — its active IC and files (on an IC: that IC); on a character
+(NPC or player character) their commlink and PAN devices; a perception with no target and no token on a map, during a
+fight: the PANs of the other characters in it (not the hidden NPCs), outside a fight nothing (GM's answer). Perception never reveals hidden hosts: that is information, so a Matrix Search — outside a
 host it offers the hidden hosts (where the data is), inside one the file that holds the answer (`answer-file:`). The GM popup (`RevealPrompt`, global component) shows the oldest pending one — perception: options pre-ticked up
 to the hits; search: topic, threshold and time, no limit, nothing pre-ticked — plus a free answer: `matrix/reveal { revealId, optionIds,
 answer }` applies them (host `known`, IC `detected`, scans, `visible`) and logs « X learns: … » to the decker's owners
@@ -98,8 +98,8 @@ door); objects already linked to a host are shown and cannot be picked twice. Fr
 Matrix Search finds it, Perception reveals its devices, Control Device / Spoof Command act on the map.
 
 ### Characters' PANs
-Rules: [rules/matrix.md](../rules/matrix.md#pans-characters-devices). Matrix Perception on an NPC persona reveals its
-PAN devices (one per hit, picked by the GM); the cockpit's « PAN spotted » panel lists them per NPC (persona = master, then the
+Rules: [rules/matrix.md](../rules/matrix.md#pans-characters-devices). Matrix Perception on a persona (NPC or player
+character) reveals its PAN devices (one per hit, picked by the GM); the cockpit's « PAN spotted » panel lists them per character (persona = master, then the
 devices with marks, state and Hack on the Fly / Control Device / Data Spike buttons) and the action dialog offers them
 as `pan:<actorId>:<itemId>` targets (🔫 smart weapon, 📟 electronics, ⚙ cyberware). Augmentations, weapons and gear
 have a GM « Wireless off » field (`wirelessOff`) that takes them out of the PAN. The GM's Deckers view lists hacked PAN devices with a Repair button (`matrix/panReset`).
@@ -113,6 +113,11 @@ and every device of `wirelessDevices(actor)` (shared: `panDevices` plus the swit
 - Cost (SR5 p. 421, Change Device Mode p. 164): `wirelessSwitchAction` = a Free Action through a direct neural
   interface (`hasDni`: trodes, datajack, implanted commlink / deck, control rig, or VR; SR5 p. 222, 452), else a Simple
   Action; one action switches one device or all of them. Recorded on the combat tracker (`recordAction`).
+- Owner or GM: the Matrix condition monitor of the commlink / deck (`persona.matrixDamage`) and of each device, with
+  bricked / formatted / offline badges, from `view.matrix.pans[actorId]` (players get their own characters' only, with
+  `controlledBy`, `notes` and `link` blanked); the GM has a Repair button (`matrix/panReset`). A hacked device that only
+  the server's catalog reads as wireless (an imported smart gun with no accessories) is listed too. Bricked gear keeps its
+  bonuses: the consequences are the GM's call.
 - Another player sees `view.matrix.panStatus[actorId]` (`PanVisibility`, computed in the filter): `online` (icons
   shown), `silent` (running silent, spotted by one of their characters: `silentSpotted`, a scan or a mark on the persona /
   a PAN device — spotting lasts until that persona jacks out, SR5 p. 235), `unspotted` (« Running silent: not spotted »,

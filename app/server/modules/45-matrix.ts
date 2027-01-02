@@ -542,8 +542,8 @@ function revealOptions(state: TableState, actor: Actor, persona: Persona, action
     return out;
   }
   // Matrix Perception = icons (SR5 p. 235): with no target, the icons within 100 m of the decker's token (silent ones as
-  // « something is there »; with autoSpot, PANs are already seen: only their commlink's ratings). No token: the NPCs of
-  // the running fight.
+  // « something is there »; with autoSpot, PANs are already seen: only their commlink's ratings). No token: the
+  // other characters of the running fight, player characters included.
   if (target.kind === 'none') {
     const near = nearbyFor(state, actor.id);
     if (near.onMap) {
@@ -567,16 +567,16 @@ function revealOptions(state: TableState, actor: Actor, persona: Persona, action
     } else if (state.combat?.active) {
       const ids = new Set((state.combat.entries || []).filter((e) => e.actorId && !e.out).map((e) => e.actorId as ActorId));
       for (const id of ids) {
-        const npc = state.actors?.[id];
-        if (!npc || npc.type !== 'npc' || npc.hidden) continue;
-        const mode = panMode(npc);
+        const who = state.actors?.[id];
+        if (!who || who.id === actor.id || (who.type === 'npc' && who.hidden) || !hasDevice(who)) continue;
+        const mode = panMode(who, slice(state).personas[who.id]);
         if (mode === 'offline') continue; // wireless off: not on the Matrix
-        if (mode === 'silent' && !(persona.silentSpotted || []).includes(npc.id)) {
+        if (mode === 'silent' && !(persona.silentSpotted || []).includes(who.id)) {
           // Running silent: a hit only tells that a silent icon is around (SR5 p. 235); the GM sees whose.
-          out.push({ id: `silent-icon:${npc.id}`, group: { t: 'Icons running silent' }, label: { t: 'An icon is running silent nearby' }, detail: npc.name });
+          out.push({ id: `silent-icon:${who.id}`, group: { t: 'Icons running silent' }, label: { t: 'An icon is running silent nearby' }, detail: who.name });
           continue;
         }
-        out.push(...panOptions(persona, npc));
+        out.push(...panOptions(persona, who));
       }
     }
     return out;
@@ -604,7 +604,7 @@ function revealOptions(state: TableState, actor: Actor, persona: Persona, action
     }
     return out;
   }
-  if (target.kind === 'persona' && target.actor && target.actor.type === 'npc') out.push(...panOptions(persona, target.actor));
+  if (target.kind === 'persona' && target.actor) out.push(...panOptions(persona, target.actor));
   return out;
 }
 
@@ -2662,7 +2662,13 @@ const mod: ServerModule = {
         }
       }
     }
-    delete m.pans;
+    // Their own hacked devices (sheet summary « Wireless icons »): the monitor and its effects, never who controls them
+    // nor the GM's notes.
+    m.pans = {};
+    for (const id of own) {
+      if (!pans[id]) continue;
+      m.pans[id] = Object.fromEntries(Object.entries(pans[id]).map(([k, d]) => [k, { ...d, controlledBy: null, notes: '', link: null }]));
+    }
     // Other characters' PANs as these characters see them (sheet summary « Wireless icons »): online icons are spotted
     // (SR5 p. 235: within 100 m, distance left to the table); a silent PAN only once one of them spotted it — Matrix
     // Perception (silentSpotted), a scan or a mark — and until that persona jacks out; offline, no icon at all.
