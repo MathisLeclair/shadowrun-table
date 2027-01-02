@@ -6,6 +6,7 @@ import path from 'node:path';
 import { uid, deepClone } from '../../shared/util.ts';
 import { derive } from '../../shared/sr5.ts';
 import { IN_COVER_STATUS, holdOn } from '../../shared/combat.ts';
+import { sprintMeters } from '../../shared/running.ts';
 import { foldDeployed } from '../../shared/recoil.ts';
 import { effectsLookup } from '../lib/modifiers.ts';
 import { aboardOf, interiorShownTo, syncDriverSeat } from '../lib/interiors.ts';
@@ -519,18 +520,25 @@ function doMove(ctx: ActionContext, map: GameMap, token: Token, x: unknown, y: u
     const meters = pathLength(pathCells, map.metersPerCell);
     const used = token.moveBudget?.key === key ? Number(token.moveBudget.meters) || 0 : 0;
     const actor = token.actorId ? ctx.state.actors?.[token.actorId] : null;
+    // Over the Walk rate: running until the end of the Combat Turn (SR5 p. 161, shared/running.ts). Not in astral form.
+    let running = token.moveBudget?.key === key && !!token.moveBudget.running;
+    if (!running && actor && !token.vehicleId && !token.astral) {
+      try {
+        running = used + meters > derive(actor).movement.walk;
+      } catch {}
+    }
     if (!ctx.isGM && actor) {
       let run: number | null = null;
       try {
         // A vehicle token: the running rate of its Speed (Movement Rates Table, SR5 p. 202).
         const v = token.vehicleId ? (actor.vehicles || []).find((x) => x?.id === token.vehicleId) : null;
-        run = v ? movementRate(vehicleStats(v).speed)[1] : derive(actor).movement.run;
+        run = v ? movementRate(vehicleStats(v).speed)[1] : derive(actor).movement.run + sprintMeters(ctx.state, { actorId: actor.id, tokenId: token.id });
       } catch {}
       if (run != null && used + meters > run) {
         ctx.fail('Too far for this turn: {step} m requested, {left} m left (max run {run} m)', { step: meters, left: Math.max(0, Math.round((run - used) * 10) / 10), run });
       }
     }
-    token.moveBudget = { key, meters: Math.round((used + meters) * 100) / 100 };
+    token.moveBudget = { key, meters: Math.round((used + meters) * 100) / 100, ...(running ? { running: true } : {}) };
   }
   // Leaving the cell leaves the cover a Take Cover action gave (SR5 p. 166).
   if ((to.x !== token.x || to.y !== token.y) && token.status?.includes(IN_COVER_STATUS)) token.status = token.status.filter((x) => x !== IN_COVER_STATUS);

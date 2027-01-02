@@ -875,6 +875,10 @@ const mod: ServerModule = {
           }
           if (control === 'auto' && !vehicleStats(vehicle).pilot && !ctx.isGM) ctx.fail('{vehicle} has no Pilot program', { vehicle: biName(vehicle) });
           if (control === 'remote' && vehicle.breakdowns?.antenna && !ctx.isGM) ctx.fail('{vehicle} has lost its antenna: no wireless link', { vehicle: biName(vehicle) });
+          // Jumping in is a Complex Action (SR5 p. 167).
+          if (control === 'rigged' && controlOf(vehicle) !== 'rigged') {
+            recordAction(ctx, { actorId: driver.id }, { type: 'complex', label: { t: tk('Jump in — {vehicle}'), params: { vehicle: biName(vehicle) } }, actionId: 'jump-in', auto: true });
+          }
           vehicle.control = control;
           if (control === 'manual') delete vehicle.control;
           syncDroneEntry(ctx, owner, vehicle);

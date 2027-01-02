@@ -52,7 +52,7 @@ function currentMap(game: GameView, viewMapId: string | null): GameMap | null {
 
 const skillRating = (a: Actor, id: string): number => (a.skills || []).find((s) => s.id === id)?.rating || 0;
 
-export default function CastModal({ game, actor, spellId, chaseVehicleId, onClose }: { game: GameView; actor: Actor; spellId?: string; /** Cast at this vehicle of the chase. */ chaseVehicleId?: string; onClose: () => void }) {
+export default function CastModal({ game, actor, spellId, reckless: startReckless = false, chaseVehicleId, onClose }: { game: GameView; actor: Actor; spellId?: string; /** Reckless casting ticked at the start. */ reckless?: boolean; /** Cast at this vehicle of the chase. */ chaseVehicleId?: string; onClose: () => void }) {
   const ui = useUI();
   const gm = isGM(game);
   const spells = actor.spells || [];
@@ -61,7 +61,7 @@ export default function CastModal({ game, actor, spellId, chaseVehicleId, onClos
   const mag = attr(actor, 'MAG');
   const fmax = maxForce(actor);
   const [force, setForce] = useState(Math.max(1, Math.min(mag, fmax)));
-  const [reckless, setReckless] = useState(false);
+  const [reckless, setReckless] = useState(startReckless);
   const [explode, setExplode] = useState(false);
   const [modifier, setModifier] = useState(0);
   const [manualDv, setManualDv] = useState(2);

@@ -241,6 +241,8 @@ export interface DefenseLineOptions {
   situations?: string[];
   prior?: number;
   turnBoosts?: string[];
+  /** Dodge / Parry / Block already paid from the tracker (AttackTurnRecord.prepaid). */
+  prepaid?: number;
   /** The defender is pinned (Called Shot: Pin, Run & Gun p. 112): −2 on every defense test. */
   pinned?: boolean;
 }
@@ -1526,6 +1528,22 @@ export const PHASE_ACTIONS: PhaseActionDef[] = [
 export const PHASE_ACTION_BY_ID: Record<string, PhaseActionDef> = Object.fromEntries(PHASE_ACTIONS.map((a) => [a.id, a]));
 /** Category labels (short, for the counter and the menu). */
 export const PHASE_ACTION_TYPES: Record<PhaseActionType, string> = { free: tk('action::Free'), simple: tk('action::Simple'), complex: tk('action::Complex'), interrupt: tk('action::Interrupt') };
+/** Interrupt actions paid from the tracker (SR5 p. 190-194): the initiative goes down at once, the defense tests then count them. */
+export interface InterruptDef {
+  id: 'active-defense' | 'full-defense' | 'intercept';
+  name: string;
+  ini: number;
+  source: string;
+  page: number;
+}
+export const INTERRUPT_ACTIONS: InterruptDef[] = [
+  // One Dodge, Parry or Block: the defender picks which on the next defense test.
+  { id: 'active-defense', name: tk('Dodge / parry'), ini: 5, source: 'SR5', page: 191 },
+  // Or the quality that replaces its Willpower, when better (fullDefenseChoices).
+  { id: 'full-defense', name: tk('Full defense'), ini: 10, source: 'SR5', page: 191 },
+  { id: 'intercept', name: tk('Intercept'), ini: 5, source: 'SR5', page: 194 },
+];
+export const INTERRUPT_BY_ID: Record<string, InterruptDef> = Object.fromEntries(INTERRUPT_ACTIONS.map((a) => [a.id, a]));
 /** What an Action Phase allows: 1 Free, 2 « slots » (Simple = 1, Complex = 2), 1 attack. */
 export const PHASE_LIMITS = { free: 1, slots: 2, attacks: 1 } as const;
 
@@ -1596,6 +1614,7 @@ export const DEFENSE_SITUATIONS: DefenseSituationDef[] = [
   { id: 'cover-partial', name: tk('Partial cover'), value: 2 },
   { id: 'cover-good', name: tk('Good cover'), value: 4 },
   { id: 'running', name: tk('Defender running'), value: 2 },
+  { id: 'sprinting', name: tk('Defender sprinting'), value: 4 }, // replaces « running » (SR5 p. 162)
   { id: 'prone', name: tk('Defender prone'), value: -2 },
   { id: 'in-melee', name: tk('In melee, targeted at range'), value: -3, ranged: true },
   { id: 'vehicle', name: tk('Inside a moving vehicle'), value: 3 },
@@ -1619,6 +1638,14 @@ export function coverSituation(cover: Pick<AttackCover, 'level' | 'reason'> | nu
   if (!cover || cover.level === 'none') return null;
   if (cover.reason !== 'prone' && !(tokenStatus || []).includes(IN_COVER_STATUS)) return null;
   return cover.level === 'good' ? 'cover-good' : 'cover-partial';
+}
+
+/**
+ * Is the defender's « prone » situation ticked by default (SR5 p. 190)? −2 against melee attacks, and ranged ones from 5 m or less.
+ */
+export function proneSituation(kind: string | null | undefined, tokenStatus: readonly string[] | null | undefined, meters: number | null | undefined): boolean {
+  if (!(tokenStatus || []).includes(PRONE_STATUS)) return false;
+  return kind === 'melee' || (kind === 'ranged' && typeof meters === 'number' && meters <= 5);
 }
 
 /** Names an actor has that may unlock an action: qualities, adept powers, martial arts and their techniques (French, English, notes « Agile Defender · RG 127 »). */
@@ -1710,6 +1737,10 @@ export function defenseOptionValue(actor: ActorLike | null | undefined, o: Defen
   }
   return skillRating(actor, o.skill);
 }
+/** The active defense (Dodge, or Parry / Block against melee) that adds the most dice. */
+export function bestActiveDefense(actor: ActorLike | null | undefined, melee: boolean): DefenseOptionDef {
+  return DEFENSE_OPTIONS.filter((o) => !o.turn && (melee || !o.melee)).sort((a, b) => defenseOptionValue(actor, b) - defenseOptionValue(actor, a))[0];
+}
 /** Pool line label of a Full Defense variant the sheet sends (the server recomputes it, `playerBonus`): « WIL » or the quality's English name. */
 export const fullDefenseLabel = (o: DefenseOptionDef): string => (o.id === 'full' ? 'WIL' : o.en);
 /**
@@ -1726,14 +1757,16 @@ export function fullDefenseChoices(actor: ActorLike | null | undefined): Array<{
 /**
  * Dice lines of a defense test besides REA + INT (the roll adds wounds and gear modifiers itself).
  * attack: { kind: 'melee'|'ranged'|'blast', defenseMod, actionDefense, reach }; opts: { options: [ids], situations: [ids], prior: n,
- * turnBoosts: [ids already paid this turn] }. Returns { lines: [{ label, value, key }], ini, paid: [ids paying initiative], unavailable }.
+ * turnBoosts: [ids already paid this turn], prepaid: n (Dodge / Parry / Block paid from the tracker) }. Returns { lines: [{ label,
+ * value, key }], ini, paid: [ids paying initiative], usedPrepaid }.
  */
 export function defenseLines(
   actor: ActorLike | null | undefined,
   attack: DefenseAttack | null | undefined,
   opts: DefenseLineOptions = {},
-): { lines: DefenseLine[]; ini: number; paid: string[] } {
+): { lines: DefenseLine[]; ini: number; paid: string[]; usedPrepaid: boolean } {
   const lines: DefenseLine[] = [];
+  let usedPrepaid = false;
   let ini = 0;
   const paid: string[] = [];
   const melee = attack?.kind === 'melee';
@@ -1759,7 +1792,8 @@ export function defenseLines(
     }
     const v = defenseOptionValue(actor, o);
     lines.push({ label: o.name, value: v, key: o.id });
-    if (!boosts.has(o.id)) {
+    if (!o.turn && num(opts.prepaid) > 0) usedPrepaid = true;
+    else if (!boosts.has(o.id)) {
       ini += o.ini;
       paid.push(o.id);
     }
@@ -1785,11 +1819,12 @@ export function defenseLines(
   for (const id of opts.situations || []) {
     const s = SITUATION_BY_ID[id];
     if (!s || (s.ranged && melee)) continue;
+    if (id === 'running' && opts.situations!.includes('sprinting')) continue;
     if (aboard && PASSENGER_REPLACES.has(id)) continue;
     lines.push({ label: s.name, value: s.value, key: id });
   }
   if (num(opts.prior) > 0) lines.push({ label: tk('previous defenses this turn'), value: -num(opts.prior), key: 'prior' });
-  return { lines: lines.filter((l) => l.value), ini, paid };
+  return { lines: lines.filter((l) => l.value), ini, paid, usedPrepaid };
 }
 
 /** Damage type after soak: Physical becomes Stun when the modified DV is lower than the modified armor (SR5 p. 168). */

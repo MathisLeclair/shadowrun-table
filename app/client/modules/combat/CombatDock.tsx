@@ -3,16 +3,17 @@ import { useState, type MouseEvent, type SyntheticEvent } from 'react';
 import { Button, IconButton, Badge, Select, confirmAction, promptText } from '../../lib/ui.tsx';
 import { send, type GameProps } from '../../lib/net.ts';
 import { useUI, setUI, openSheet, toast, isNarrow } from '../../lib/ui-store.ts';
-import { t, tn, tk } from '../../lib/i18n.ts';
+import { t, tn } from '../../lib/i18n.ts';
 import { initModeOptions, initModeLabel, dispoLabel, initials, avatarStyle, safeDerive, MonitorBar, rollTooltip, parseDamageInput } from './combat-common.tsx';
 import ActionCounter from './ActionCounter.tsx';
 import ChaseDock from '../chase/ChaseDock.tsx';
 import { openLoot } from '../shop/loot-open.ts';
 import { CalledShotSettings } from './Holds.tsx';
-import { openGroupAttack } from './attack-common.ts';
+import { openGroupAttack, turnInfo } from './attack-common.ts';
 import { GearDockMenu } from '../sheet/gear-actions.tsx';
 import { EffectIcons } from '../sheet/effects.tsx';
-import { phaseUsage, phaseLeft } from '../../../shared/combat.ts';
+import { phaseUsage, phaseLeft, isFullDefense } from '../../../shared/combat.ts';
+import { isRunning } from '../../../shared/running.ts';
 import type { ActorLike } from './types.ts';
 import type { CombatEntry, CombatState, GameView, InitMode, ViewActor } from '../../../shared/types.ts';
 import './combat.css';
@@ -193,6 +194,8 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
   const showMonitor = isGM || own;
   const d = showMonitor ? safeDerive(actor) : null;
   const isCurrent = c.currentId === e.id;
+  const running = !e.out && !matrixE && isRunning(game, e);
+  const sprinting = running && !!e.sprint;
   const spent = !e.toRoll && e.score <= 0;
   const canControl = isGM || own;
   const edge = actor?.edge?.current ?? 0;
@@ -290,6 +293,11 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
               </Badge>
             )}
             {spent && !e.out && <Badge title={t('Score ≤ 0: no more actions this turn')}>{t('Out of pass')}</Badge>}
+            {running && (
+              <Badge color="amber" title={sprinting ? t('Sprinting this Combat Turn: −2 dice on actions (not melee attacks or Sprint), +4 to defend, {n} m more to run (SR5 p. 162)', { n: e.sprint?.meters || 0 }) : t('Running until the end of the Combat Turn: −2 dice on actions (not melee attacks or Sprint), +2 to defend (SR5 p. 161-162, 190)')}>
+                {sprinting ? t('state::Sprinting') : t('state::Running')}
+              </Badge>
+            )}
             {e.down && <Badge color="red">{t('KO')}</Badge>}
             {e.out && <Badge>{t('Out')}</Badge>}
             {e.hidden && <Badge title={t('Invisible to players')}>{t('Hidden')}</Badge>}
@@ -315,7 +323,7 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
       </div>
 
       {!e.toRoll && !e.out && (isCurrent || e.delayed || open || (e.spent?.length ?? 0) > 0) && (
-        <ActionCounter e={e} canControl={canControl} menu={isCurrent || e.delayed || open} />
+        <ActionCounter game={game} e={e} canControl={canControl} menu={isCurrent || e.delayed || open} />
       )}
       {canControl && actor && !e.toRoll && !e.out && (isCurrent || e.delayed) && (
         <div className="row gear-dock-row" onClick={stop}>
@@ -378,12 +386,12 @@ function EntryRow({ e, game, c, isGM, own, open, onToggle }: EntryRowProps) {
               {t('Relaunch')}
             </Button>
           )}
-          {!e.toRoll && !matrixE && (
+          {!e.toRoll && !e.out && actor && (
             <>
-              <Button small title={t('Dodge, parry, block, intercept (−5)')} onClick={() => act('combat/adjust', { entryId: e.id, delta: -5, label: tk('Dodge / parry') })}>
+              <Button small title={t('Dodge, parry or block (−5): paid now, used by the next defense test')} onClick={() => act('combat/interrupt', { entryId: e.id, interrupt: 'active-defense' })}>
                 {t('−5 Dodge')}
               </Button>
-              <Button small title={t('Full defense (−10)')} onClick={() => act('combat/adjust', { entryId: e.id, delta: -10, label: tk('Full defense') })}>
+              <Button small disabled={turnInfo(game, actor.id).boosts.some((id) => isFullDefense(id))} title={t('Full defense (−10): + Willpower on every defense test of the Combat Turn')} onClick={() => act('combat/interrupt', { entryId: e.id, interrupt: 'full-defense' })}>
                 {t('−10 Full defense')}
               </Button>
             </>

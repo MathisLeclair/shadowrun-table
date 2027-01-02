@@ -698,6 +698,22 @@ try {
     await settle();
     return { id: id as string, token: gm.state.maps[mapId].tokens.find((t) => t.actorId === id)! };
   };
+  await test('no dice left: the defense and the soak are automatic failures (0 hits), the attack goes on to the damage', async () => {
+    const d = await dummy(24, 18);
+    await dice(ALL6);
+    const r = await gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: d.token.id });
+    const def = await gm.send('attack/defend', { attackId: r.attackId, modifier: -30 });
+    assert.equal(def.roll.pool, 0);
+    assert.equal(def.roll.hits, 0);
+    assert.equal(def.attack.status, 'soak');
+    assert.equal(def.attack.net, def.attack.hits, 'every hit is a net hit');
+    const s = await gm.send('attack/soak', { attackId: r.attackId, modifier: -30 });
+    assert.equal(s.roll.pool, 0);
+    assert.equal(s.attack.status, 'done');
+    assert.equal(s.attack.damage, def.attack.modifiedDv, 'nothing resisted');
+    await gm.send('attack/clear', { all: true });
+    await rejects(gm.send('attack/roll', { actorId: 'pc_anthony', weaponId: COLT, skillId: 'pistols', targetTokenId: d.token.id, modifier: -30 }), /zero|failure/i);
+  });
   const statusOf = (tokenId: string) => gm.state.maps[mapId].tokens.find((t) => t.id === tokenId)?.status || [];
   const reloadColt = () => gm.send('weapon/reload', { actorId: 'pc_anthony', weaponId: COLT, free: true }).catch(() => {});
 

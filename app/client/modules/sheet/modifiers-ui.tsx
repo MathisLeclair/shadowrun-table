@@ -7,6 +7,7 @@ import { t, tk, getLang, limitLabel, skillLabel, skillGroupLabel, skillCategoryL
 import { KNOWLEDGE_TYPES } from './sheet-data.ts';
 import { actorMapId, zoneModifiers } from '/shared/gear-actions.ts';
 import { unstableModifiers } from '/shared/chase.ts';
+import { isRunning, runningModifiers } from '/shared/running.ts';
 import { connectionOf, wirelessOn, panMaster, panDevices } from '/shared/matrix.ts';
 import type { Actor, ConditionState, GameView, Weapon } from '../../../shared/types.ts';
 import type { Derived, DerivedMods, EffectsLookup, SheetModifier, SourceLine } from './types.ts';
@@ -51,7 +52,7 @@ export function useEffectsLookup(): EffectsLookup {
 /** Modifiers of an actor (memoized on the actor object). opts.weaponId adds that weapon's accessories. */
 /**
  * Every modifier of an actor. opts.game adds the device zones of the map the actor stands on (a white noise generator: the
- * Perception switch, shared/gear-actions.ts zoneModifiers), as the server's actorModifiers does.
+ * Perception switch, shared/gear-actions.ts zoneModifiers) and running (shared/running.ts), as the server's actorModifiers does.
  */
 export function useModifiers(actor: Actor | null | undefined, opts: { weaponId?: string | null; game?: GameView | null } = {}): SheetModifier[] {
   const lookup = useEffectsLookup();
@@ -64,11 +65,14 @@ export function useModifiers(actor: Actor | null | undefined, opts: { weaponId?:
   const maps = chase ? game!.maps : null;
   const interiors = chase ? game!.interiors : null;
   const actors = chase ? game!.actors : null;
+  // Running this Combat Turn: −2 on actions, +2 to defend (shared/running.ts).
+  const running = !!actor && !!game?.combat?.active && isRunning(game, { actorId: actor.id });
   return useMemo<SheetModifier[]>(() => {
     if (!actor || !actor.attributes) return [];
     const mods = collectModifiers(actor, lookup, wid ? { weaponId: wid } : {});
-    return [...mods, ...(mapId ? zoneModifiers(zones, mapId) : []), ...(chase ? unstableModifiers({ chase, actors, maps: { ...maps, ...interiors } }, actor.id) : [])];
-  }, [actor, lookup, wid, zones, mapId, chase, maps, interiors, actors]);
+    return [...mods, ...(mapId ? zoneModifiers(zones, mapId) : []), ...(chase ? unstableModifiers({ chase, actors, maps: { ...maps, ...interiors } }, actor.id) : []), ...(running ? runningModifiers(game!, actor.id) : [])];
+    // `game` changes at every update: `running` stands for what is read of it.
+  }, [actor, lookup, wid, zones, mapId, chase, maps, interiors, actors, running]);
 }
 
 /**
@@ -166,6 +170,8 @@ export function effectText(m: SheetModifier): string {
       return t('{v} dice: every test', { v: v(m) });
     case 'actionTests':
       return m.source.list === 'vehicle' ? t('{v} dice: every action aboard', { v: v(m) }) : t('{v} dice: next action', { v: v(m) });
+    case 'runningTests':
+      return t('{v} dice: actions while running', { v: v(m) });
     case 'personaAttribute':
       return t('{v} {attr} (living persona)', { v: v(m), attr: MATRIX_ATTR_LABELS[tg] ? t(MATRIX_ATTR_LABELS[tg]) : tg });
     case 'accuracy':

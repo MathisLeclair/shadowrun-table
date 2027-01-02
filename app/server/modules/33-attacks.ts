@@ -8,7 +8,7 @@ import {
   ACTION_BY_ID, isUnlocked, rangeFor, rangeClass, RANGE_BANDS, environmentFor, attackSenses, activeBlasts, pruneExpired, areaEffectOf,
   LASTING_EFFECTS, TOXIN_BY_ID, heldToxin, toxinOutcome, toxinProtection, untilFor, AFFLICTIONS,
   cellDistance, isAreaWeapon, scatterDice, rollScatter, blastOf, blastDvAt, blastReach, defenseLines,
-  finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType, coverSituation, PRONE_STATUS,
+  finalDamageType, DEFENSE_BY_ID, SITUATION_BY_ID, attackActionType, coverSituation, proneSituation, bestActiveDefense, PRONE_STATUS,
   CALLED_SHOT_DEF_BY_ID, CALLED_SHOTS, calledShotBlock, beatsPhysicalLimit, knockedDown, isGelAmmo, canSplitDamage, splitDamage, holdOn, holdBy,
   SUPERIOR_POSITION, SUBDUED_STATUS, type CalledShotDef, calledShotUnlocked, calledShotLines, sharpshooterLine, HIT_LOCATION_BY_ID, hitEffectsFor, locationDv, addAffliction,
   stillActive, isGrapple, holdsOn, escapeTestOf, breakableStats, WEAPON_BARRIER, BREAK_ACCURACY_FLOOR, CALLED_SHOT_EASE, unlockNames,
@@ -22,8 +22,8 @@ import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '
 import { effectsLookup, deriveFull } from '../lib/modifiers.ts';
 import { performRoll, applyDamage, statusOf, secondChanceChecks, secondChanceDice, secondChanceHooks } from './10-characters.ts';
 import { ELEMENTS, elementLabel, hasEnergyAura, type CombatSpellProfile, type SpellElement } from '../../shared/magic.ts';
-import { spendInitiative, combatTurnKey, loseInitiative } from './30-combat.ts';
-import { recordAction, actionHooks, trackerEntry } from '../lib/combat-actions.ts';
+import { spendInitiative, loseInitiative } from './30-combat.ts';
+import { recordAction, actionHooks, trackerEntry, combatTurnKey, turnRecord } from '../lib/combat-actions.ts';
 import { ActionError } from '../errors.ts';
 import { MAX_GROUP, distanceOf, groupOptions } from '../../client/modules/combat/group-plan.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } from '../lib/vehicles.ts';
@@ -42,6 +42,7 @@ import type {
   I18nEntry, I18nMessage, I18nParams, LogEntry, Point, ServerModule, SessionUser, TableState, Token, Vehicle,
 } from '../../shared/types.ts';
 import { findWeapon } from '../../shared/strikes.ts';
+import { isRunning, isSprinting } from '../../shared/running.ts';
 import { hasGyroMount, GYRO_MOVEMENT, foldDeployed } from '../../shared/recoil.ts';
 
 /** Weapons / launcher profiles / catalog entries / player payloads of several shapes: read field by field. */
@@ -90,12 +91,8 @@ const nextRng = (): (() => number) | undefined => {
 
 /** Per-actor Combat Turn record (defenses made, turn-long defense boosts paid, once-per-turn actions used). */
 function turnOf(state: TableState, actorId: ActorId): AttackTurnRecord | null {
-  const key = combatTurnKey(state);
-  if (!key) return null;
-  const s = slice(state);
-  let t = s.turn[actorId];
-  if (!t || t.key !== key) t = s.turn[actorId] = { key, defended: 0, boosts: [], once: [] };
-  return t;
+  slice(state);
+  return turnRecord(state, actorId);
 }
 
 function getAttack(ctx: ActionContext, id: string): Attack {
@@ -960,14 +957,14 @@ function doVehicleDefend(ctx: ActionContext, atk: Attack, { options = [], modifi
     roll = performRoll(ctx, {
       actorId: driver.id, attr: 'REA', attr2: 'INT', test: 'defense', label: tk('Vehicle defense'), modifier: int(modifier, -30, 30), explode: !!explode,
     }, {
-      bonus, logExtra: { attackId: atk.id, defense: true, vehicle: vehicleInfo },
+      zeroOk: true, bonus, logExtra: { attackId: atk.id, defense: true, vehicle: vehicleInfo },
       ...(lim ? { limitAdjust: { replace: lim.limit, label: lim.label, breakdown: limitBreakdown(lim.lines) } } : {}),
     });
     if (evasive) spendInitiative(ctx, driver.id, 10, tk('evasive driving'));
   } else {
     const r = plan.roller.kind === 'pilot' ? plan.roller : { pool: 0, lines: [] };
     roll = performRoll(ctx, { label: tk('Vehicle defense'), modifier: int(modifier, -30, 30) }, {
-      bonus, basePool: { pool: r.pool, parts: r.lines.map((l) => `${l.label} ${l.value}`) }, author: vehicle.name,
+      zeroOk: true, bonus, basePool: { pool: r.pool, parts: r.lines.map((l) => `${l.label} ${l.value}`) }, author: vehicle.name,
       limitAdjust: { replace: plan.limit, label: plan.limitLabel, breakdown: limitBreakdown(plan.limitLines) },
       logExtra: { attackId: atk.id, defense: true, actorId: owner.id, vehicle: vehicleInfo },
     });
@@ -1035,7 +1032,7 @@ function doVehicleSoak(ctx: ActionContext, atk: Attack, { modifier = 0 }: Resolv
     return null;
   }
   const roll = performRoll(ctx, { label: tk('Vehicle damage resistance'), modifier: int(modifier, -30, 30), limit: null }, {
-    ...(stunt ? { bonus: [{ label: tk('Stunt'), value: stunt }] } : {}),
+    zeroOk: true, ...(stunt ? { bonus: [{ label: tk('Stunt'), value: stunt }] } : {}),
     basePool: { pool: st.body + armor, parts: [`Body ${st.body}`, `armor ${st.armor}`, ...(atk.ap ? [`AP ${atk.ap > 0 ? '+' : '−'}${Math.abs(atk.ap)}`] : [])] },
     author: vehicle.name, logExtra: { attackId: atk.id, soak: true, actorId: owner.id, vehicle: { vehicleId: vehicle.id, name: vehicle.name, test: 'soak' } },
   });
@@ -1071,7 +1068,7 @@ function doFeedbackSoak(ctx: ActionContext, atk: Attack, target: Actor, { modifi
   const fw = Math.max(0, Number(target.matrix?.firewall) || 0);
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'WIL', test: 'biofeedback', label: tk('Biofeedback'), applyWounds: false, limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
-  }, { bonus: fw ? [{ label: 'Firewall', value: fw }] : [], logExtra: { attackId: atk.id, soak: true } });
+  }, { zeroOk: true, bonus: fw ? [{ label: 'Firewall', value: fw }] : [], logExtra: { attackId: atk.id, soak: true } });
   const dv = atk.modifiedDv ?? atk.dv ?? 0;
   const boxes = Math.max(0, dv - roll.hits);
   atk.soakHits = roll.hits;
@@ -1131,19 +1128,9 @@ function doResistSpell(ctx: ActionContext, atk: Attack, target: Actor, { modifie
   const labelI18n: I18nEntry = sp.resist2
     ? { key: tk('Resist {spell} ({attr} + {attr2})'), params: { spell: atk.weaponName || '', attr: { t: sp.resist }, attr2: { t: sp.resist2 } } }
     : { key: tk('Resist {spell} ({attr})'), params: { spell: atk.weaponName || '', attr: { t: sp.resist } } };
-  let roll: PerformedRoll;
-  try {
-    roll = performRoll(ctx, {
-      actorId: target.id, attr: sp.resist, ...(sp.resist2 ? { attr2: sp.resist2 } : {}), label: tk('Resist the spell'), limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
-    }, { logExtra: { attackId: atk.id, defense: true, labelI18n } });
-  } catch (err) {
-    // A wounded target can be left with no dice: no dice means no hit, not a blocked attack.
-    if ((err as { i18nKey?: string }).i18nKey !== 'Dice pool of zero: automatic failure') throw err;
-    const zero = { pool: 0, dice: [], extra: [], hits: 0, rawHits: 0, ones: 0, glitch: false, critGlitch: false, limit: null, limited: false };
-    const rec = { ...zero, label: 'Resist the spell', labelI18n, actorId: target.id, attackId: atk.id, defense: true };
-    const entry = ctx.log({ kind: 'roll', userId: ctx.user.id, author: target.name, text: rec.label, roll: rec, ...(atk.gmOnly ? { gmOnly: true } : {}) });
-    roll = { ...rec, logId: entry.id, entry };
-  }
+  const roll = performRoll(ctx, {
+    actorId: target.id, attr: sp.resist, ...(sp.resist2 ? { attr2: sp.resist2 } : {}), label: tk('Resist the spell'), limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
+  }, { zeroOk: true, logExtra: { attackId: atk.id, defense: true, labelI18n } });
   atk.defenseHits = roll.hits;
   atk.defenseLogId = roll.logId;
   settleSpellResistance(ctx, atk, target);
@@ -1174,7 +1161,7 @@ function settleSpellResistance(ctx: ActionContext, atk: Attack, target: Actor): 
 function doAstralDefense(ctx: ActionContext, atk: Attack, target: Actor, { modifier = 0, explode = false }: ResolveOpts = {}): PerformedRoll {
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'INT', attr2: 'LOG', label: tk('Astral defense'), limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
-  }, { logExtra: { attackId: atk.id, defense: true } });
+  }, { zeroOk: true, logExtra: { attackId: atk.id, defense: true } });
   atk.defenseHits = roll.hits;
   atk.defenseLogId = roll.logId;
   settleAstralDefense(ctx, atk);
@@ -1211,14 +1198,18 @@ export function addAstralAttack(ctx: ActionContext, o: { attacker: Actor; target
   }, MAX_ATTACKS);
 }
 
-/** Defense situations ticked by default (the GM's auto defense; the defender's prompt preselects the same): the cover the map gives. */
+/** Defense situations ticked by default (the GM's auto defense; the defender's prompt preselects the same): the cover the map gives, running (SR5 p. 190). */
 function defaultSituations(ctx: ActionContext, atk: Attack): string[] {
   const map = atk.mapId ? ctx.state.maps?.[atk.mapId] || null : null;
   const tok = atk.targetTokenId ? (map?.tokens || []).find((t) => t.id === atk.targetTokenId) || null : null;
   const id = coverSituation(atk.cover, tok?.status);
   // A subdued character counts as prone for attacks against it (SR5 p. 195).
   const subdued = holdOn(slice(ctx.state).holds, atk.targetId)?.kind === 'subdue';
-  return [...(id ? [id] : []), ...(subdued ? ['prone'] : [])];
+  const who = { actorId: atk.targetId, tokenId: atk.targetTokenId };
+  const running = !atk.passenger && isRunning(ctx.state, who);
+  const from = atk.attackerId ? tokenOf(map, atk.attackerId) : null;
+  const prone = subdued || proneSituation(atk.kind, tok?.status, from && tok ? cellDistance(from, tok, Number(map?.metersPerCell) || 1) : null);
+  return [...(id ? [id] : []), ...(running ? [isSprinting(ctx.state, who) ? 'sprinting' : 'running'] : []), ...(prone ? ['prone'] : [])];
 }
 
 /** Defense test of the target (REA + INT + options), then the attack moves to soak / missed / done. Returns the roll. */
@@ -1239,15 +1230,16 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
   pruneExpired(ctx.state, ctx.now); // a Weak Side that ran out no longer counts
   const plan = defenseLines(target, atk, {
     options: options.filter((id: string) => DEFENSE_BY_ID[id]), situations: situations.filter((id: string) => SITUATION_BY_ID[id]),
-    prior: turn ? turn.defended : 0, turnBoosts: turn ? turn.boosts : [],
+    prior: turn ? turn.defended : 0, turnBoosts: turn ? turn.boosts : [], prepaid: turn?.prepaid,
     pinned: holdsOn(slice(ctx.state).holds, target.id).some((h) => h.kind === 'pin'),
   });
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'REA', attr2: 'INT', test: 'defense', label: tk('Defense'), modifier: int(modifier, -30, 30), explode: !!explode,
     secret: false,
-  }, { bonus: plan.lines.map((l: RollBonusLine) => ({ label: l.label, value: l.value })), logExtra: { attackId: atk.id, defense: true }, rng: nextRng() });
+  }, { zeroOk: true, attackDefense: true, bonus: plan.lines.map((l: RollBonusLine) => ({ label: l.label, value: l.value })), logExtra: { attackId: atk.id, defense: true }, rng: nextRng() });
   for (const id of plan.paid) spendInitiative(ctx, target.id, DEFENSE_BY_ID[id].ini, DEFENSE_BY_ID[id].name);
   if (turn) {
+    if (plan.usedPrepaid) turn.prepaid = Math.max(0, (turn.prepaid || 0) - 1);
     turn.defended += 1;
     for (const id of plan.paid) if (DEFENSE_BY_ID[id].turn && !turn.boosts.includes(id)) turn.boosts.push(id);
   }
@@ -1457,7 +1449,7 @@ function doToxin(ctx: ActionContext, atk: Attack, target: Actor, { modifier = 0,
   const roll = performRoll(ctx, {
     actorId: target.id, attr: 'BOD', attr2: 'WIL', test: 'toxinResist', label: tk('Resist toxins'), applyWounds: false, limit: null,
     modifier: int(modifier, -30, 30), explode: !!explode,
-  }, { logExtra: { attackId: atk.id, soak: true } });
+  }, { zeroOk: true, logExtra: { attackId: atk.id, soak: true } });
   const left = Math.max(0, toxin.power - roll.hits);
   const out = toxinOutcome(toxin, left, target.attributes?.WIL, attr(target, 'REA'));
   atk.soakHits = roll.hits;
@@ -1505,7 +1497,7 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
     // Astral soak: the astral body (WIL) or the dual-natured body (BOD), no armor (SR5 p. 315).
     const roll = performRoll(ctx, {
       actorId: target.id, attr: atk.astral.soak, label: tk('Soak'), applyWounds: false, limit: null, modifier: int(modifier, -30, 30), explode: !!explode,
-    }, { logExtra: { attackId: atk.id, soak: true } });
+    }, { zeroOk: true, logExtra: { attackId: atk.id, soak: true } });
     const dv = atk.modifiedDv ?? atk.dv ?? 0;
     const boxes = Math.max(0, dv - roll.hits);
     atk.soakHits = roll.hits;
@@ -1520,7 +1512,7 @@ function doSoak(ctx: ActionContext, atk: Attack, { modifier = 0, explode = false
   }
   // An ammo shot resisted with Body alone (Run & Gun p. 116-118): no armor.
   const internal: RollInternal = {
-    ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng(), ...(atk.bodyOnly ? { noArmor: true } : {}),
+    zeroOk: true, ap: atk.ap, logExtra: { attackId: atk.id, soak: true }, rng: nextRng(), ...(atk.bodyOnly ? { noArmor: true } : {}),
     // Aboard a vehicle: its chassis adds its Armor to the character's (SR5 p. 205).
     ...(atk.passenger?.armor ? { extraArmor: { value: atk.passenger.armor, label: 'vehicle armor' } } : {}),
     ...(atk.safety ? { bonus: [{ label: tk('safety systems'), value: atk.safety }] } : {}),
@@ -1575,7 +1567,7 @@ function filterView(view: GameView, user: SessionUser, state: TableState): void 
   const own = new Set<ActorId>(user.characterIds || []);
   const myTurn: NonNullable<typeof s.myTurn> = (s.myTurn = {});
   const key = combatTurnKey(state);
-  for (const [id, t] of Object.entries(state.attacks?.turn || {})) if (own.has(id) && t.key === key) myTurn[id] = { defended: t.defended, boosts: t.boosts, once: t.once };
+  for (const [id, t] of Object.entries(state.attacks?.turn || {})) if (own.has(id) && t.key === key) myTurn[id] = { defended: t.defended, boosts: t.boosts, once: t.once, ...(t.prepaid ? { prepaid: t.prepaid } : {}) };
 }
 
 /** 'attack/roll': the dice/roll payload plus the target / aimed point / special action. */
@@ -2230,9 +2222,13 @@ function rollGroup(ctx: ActionContext, p: GroupPayload) {
   return { attacks: attacks.map((a) => ({ id: a.id, attackerId: a.attackerId, status: a.status })), skipped };
 }
 
-/** The remaining steps of an attack without options: defense (cover of the map ticked), then soak. */
+/** The remaining steps of an attack without options: defense (cover of the map ticked, a Dodge / Parry / Block already paid), then soak. */
 function autoResolve(ctx: ActionContext, atk: Attack): void {
-  if (atk.status === 'defense') doDefend(ctx, atk, { situations: defaultSituations(ctx, atk) });
+  if (atk.status === 'defense') {
+    const target = ctx.state.actors[atk.targetId];
+    const prepaid = !atk.vehicle && target && turnOf(ctx.state, target.id)?.prepaid ? bestActiveDefense(target, atk.kind === 'melee' && !atk.ram) : null;
+    doDefend(ctx, atk, { situations: defaultSituations(ctx, atk), options: prepaid ? [prepaid.id] : [] });
+  }
   if (atk.status === 'soak') doSoak(ctx, atk, {});
 }
 

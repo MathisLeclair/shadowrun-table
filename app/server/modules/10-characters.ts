@@ -32,11 +32,12 @@ import { fillActorRefs } from '../lib/bookrefs.ts';
 import { buildRunnerFile, RUNNER_FORMAT, RUNNER_VERSION, RUNNER_FILES_MAX } from '../lib/runner-file.ts';
 import { dropCopy, isLiveTable } from '../lib/runner-hub.ts';
 import { runnerSummary, runnerDiff, localChanges } from '../../shared/runner-sync.ts';
-import { syncSpiritControl } from '../../shared/magic.ts';
+import { focusKind, syncSpiritControl } from '../../shared/magic.ts';
 import { COMPLEX_FORMS, FORM_TARGETS } from '../../shared/chargen.ts';
 import { recordAction, recoilEntry } from '../lib/combat-actions.ts';
 import { deployableOf, deployAction, recoilComp, recoilCount, recoilPenalty, aimBonus, ignoresRecoil } from '../../shared/recoil.ts';
 import { splitPool, fullDefenseChoices, fullDefenseLabel, areaEffectOf, heldToxin, toxinOfGear, TOXIN_BY_ID } from '../../shared/combat.ts';
+import { RUNNING_DEFENSE_ID } from '../../shared/running.ts';
 import { sanitizePinnedRolls } from '../../shared/pinned-rolls.ts';
 import { runHealthHooks } from '../lib/health-hooks.ts';
 import { appCatalog, norm as catNorm } from '../lib/chummer/data.ts';
@@ -1094,8 +1095,9 @@ const spareClipFor = (a: Actor, gear: Loose[], w: Loose, withRounds = true) => p
  * Unload (SR5 p. 163 « remove clip », a Simple Action): the rounds go back to a box of their kind; a removable clip (clip,
  * drum, belt) comes out as a spare clip for this weapon (one more on an existing one, else a new « Spare Clip (weapon) »
  * carried) and the weapon has no clip (noClip) until it is loaded. Internal magazines, cylinders…: only the rounds come out.
+ * `eject`: by the smartgun link, a Free Action (SR5 p. 164).
  */
-function unloadWeapon(ctx: ActionContext, a: Actor, w: Loose) {
+function unloadWeapon(ctx: ActionContext, a: Actor, w: Loose, { eject = false }: { eject?: boolean } = {}) {
   if (!usesAmmo(w)) ctx.fail('This weapon cannot be unloaded');
   requireReach(ctx, a, w);
   if (w.noClip) ctx.fail('{weapon} has no clip in it', { weapon: biName(w) });
@@ -1118,13 +1120,13 @@ function unloadWeapon(ctx: ActionContext, a: Actor, w: Loose) {
     w.noClip = true;
   }
   w.ammoLoaded = 0;
-  const params = { name: a.name, weapon: biName(w), n: returned, ammo: biAmmo(kind), action: { t: tk('Simple Action') } };
+  const params = { name: a.name, weapon: biName(w), n: returned, ammo: biAmmo(kind), action: { t: eject ? tk('Free Action') : tk('Simple Action') } };
   const key = removable
     ? (returned ? tk('{name} unloads {weapon}: clip out, {n} round(s) back to {ammo} — {action}') : tk('{name} unloads {weapon}: empty clip out — {action}'))
     : tk('{name} unloads {weapon}: {n} round(s) back to {ammo} — {action}');
   ctx.log({ kind: 'combat', userId: ctx.user.id, author: a.name, i18n: { key, params }, gmOnly: a.type === 'npc' ? true : undefined });
-  recordAction(ctx, { actorId: a.id }, { type: 'simple', label: { t: tk('Unload — {weapon}'), params: { weapon: biName(w) } }, auto: true });
-  return { ammoLoaded: 0, max: Number(w.ammoMax) || 0, noClip: !!w.noClip, returned, dropped, clipId, action: 'simple' };
+  recordAction(ctx, { actorId: a.id }, { type: eject ? 'free' : 'simple', label: { t: tk('Unload — {weapon}'), params: { weapon: biName(w) } }, auto: true });
+  return { ammoLoaded: 0, max: Number(w.ammoMax) || 0, noClip: !!w.noClip, returned, dropped, clipId, action: eject ? 'free' : 'simple' };
 }
 
 /**
@@ -1396,6 +1398,10 @@ export type RollInternal = {
   split?: { of: number; index: number };
   /** Soak with Body alone: armor does not count (an ammo shot's « resisted with Body », Run & Gun p. 116-118). */
   noArmor?: boolean;
+  /** The defense test of an attack (33-attacks): running is one of its situations, not a modifier. */
+  attackDefense?: boolean;
+  /** A resisted test (defense, soak): a pool of 0 is rolled as no dice = 0 hits, so the attack goes on, instead of failing the action. */
+  zeroOk?: boolean;
   /** Soak: armor added to the worn armor before AP (a passenger's vehicle chassis, SR5 p. 205). */
   extraArmor?: { value: number; label: string };
 };
@@ -1510,7 +1516,8 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
   // Modifiers of the actor's gear, qualities, powers, implants (shared/modifiers.js) — computed here, never taken from the
   // client: the client only says which situational switches are on (`conditions`, checked against the actor's modifiers)
   // and which bonuses to leave out (`ignore`: players may only drop bonuses, the GM any modifier).
-  const mods = actor && !base ? actorModifiers(actor, { weaponId: weapon?.id, state: ctx.state }) : [];
+  // (An attack's defense test counts « Defender running » among its situations: not twice.)
+  const mods = (actor && !base ? actorModifiers(actor, { weaponId: weapon?.id, state: ctx.state }) : []).filter((m) => !internal.attackDefense || m.id !== RUNNING_DEFENSE_ID);
   let conditions = cleanConditions(mods, payload.conditions);
   // A skill used through the skillwires: their « skillwires » switch (wireless +1 limit, SR5 p. 455) is on by itself.
   if (activeSoft && !conditions.includes('skillwires')) conditions.push(...cleanConditions(mods, ['skillwires']));
@@ -1643,7 +1650,7 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
       parts.push(`Take Aim +${aim.dice}`);
     }
   }
-  const explode = !!payload.explode;
+  let explode = !!payload.explode;
   if (explode && softUsed) ctx.fail('No Edge on a test made with a skillsoft (SR5 p. 442)');
   const laterSplit = !!internal.split && internal.split.index > 0; // a later attack of Multiple Attacks: the Edge point is already spent
   if (explode) {
@@ -1662,7 +1669,11 @@ export function performRoll(ctx: ActionContext, p: RollPayload | null | undefine
     if (share < pool) parts.push(`multiple attacks −${pool - share}`);
     pool = share;
   }
-  if (pool <= 0) ctx.fail('Dice pool of zero: automatic failure');
+  if (pool <= 0) {
+    if (!internal.zeroOk) ctx.fail('Dice pool of zero: automatic failure');
+    pool = 0;
+    explode = false; // still no dice with Edge: the point is not spent
+  }
   let limit = null;
   let limitLabel = null;
   let limitBreakdown = null;
@@ -2222,6 +2233,14 @@ const mod: ServerModule<ExpressApp> = {
         loose(a)[list][idx] = { ...loose(a)[list][idx], ...clean };
         for (const [k, v] of Object.entries(loose(a)[list][idx])) if (v === null) delete loose(a)[list][idx][k];
         settleItem(a, list, loose(a)[list][idx], clean.equipped === true || clean.active === true, ctx.isGM);
+        // In a fight: readying a stowed weapon (SR5 p. 165) and switching a focus on (p. 164) are Simple Actions.
+        const now = loose(a)[list][idx];
+        if (list === 'weapons' && before.equipped === false && now.equipped !== false && clean.equipped) {
+          recordAction(ctx, { actorId: a.id }, { type: 'simple', label: { t: tk('Ready — {weapon}'), params: { weapon: biName(now) } }, actionId: 'ready-weapon', auto: true });
+        }
+        if (list === 'gear' && clean.active && !before.active && now.active && focusKind(now as Gear)) {
+          recordAction(ctx, { actorId: a.id }, { type: 'simple', label: { t: tk('Activate — {item}'), params: { item: biName(now) } }, actionId: 'activate-focus', auto: true });
+        }
         if (listed(LOCATED_LISTS, list) && clean.location !== undefined) {
           noteRetrieval(ctx, a, loose(a)[list][idx], before.location);
           logMove(ctx, a, loose(a)[list][idx], before.location);
@@ -2502,12 +2521,12 @@ const mod: ServerModule<ExpressApp> = {
     // Unload (SR5 p. 163): rounds back to their box; a removable clip becomes a spare clip and the weapon has none (noClip).
     'weapon/unload': {
       role: 'any',
-      handler(ctx: ActionContext, { actorId, weaponId }: ReloadPayload) {
+      handler(ctx: ActionContext, { actorId, weaponId, eject }: ReloadPayload & { eject?: unknown }) {
         const a = getActor(ctx, actorId);
         requireOwn(ctx, actorId);
         const w = (a.weapons || []).find((x) => x && x.id === String(weaponId));
         if (!w) ctx.fail('Weapon not found');
-        const res = unloadWeapon(ctx, a, w as Loose);
+        const res = unloadWeapon(ctx, a, w as Loose, { eject: !!eject });
         logAmmo(ctx, a, w, tk('{name} unloads {weapon} ({action}).'), res);
         return res;
       },
