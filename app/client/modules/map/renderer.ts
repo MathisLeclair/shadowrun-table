@@ -13,6 +13,7 @@ import { isLibUrl, ensureLibKey, signedUrl } from './maplib-client.ts';
 import { drawDetailedMap, type CellRegion } from './tileart.ts';
 import { paintedSet, texturePattern, type PaintedTexture } from './painted.ts';
 import { REF_SCALE, LASER_HOLD_MS, LASER_FADE_MS, drawingDistance, type DrawPoint, type DrawingShape } from '/shared/drawings.ts';
+import { MOTION_HOLD_MS, motionDpr } from './resolution.ts';
 import type { FittingInfo } from '/shared/interiors.ts';
 import type { GameMap, Token, MapWall, MapDoor, MapBackground, Lighting, ViewActor, ViewMe, Role, DrawingLayer, MapDrawing } from '../../../shared/types.ts';
 
@@ -362,6 +363,14 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
   c.height = Math.max(1, Math.round(h));
   return c;
 }
+/**
+ * 2D context of a canvas the map is drawn on or from. `willReadFrequently: false` is not the same as leaving it out:
+ * without it Chrome may move a canvas to the CPU, and one such canvas (map or layer) makes every frame of a pan
+ * several times slower. Nothing here reads pixels back.
+ */
+function gpuContext(c: HTMLCanvasElement, opts: CanvasRenderingContext2DSettings = {}): CanvasRenderingContext2D {
+  return c.getContext('2d', { ...opts, willReadFrequently: false })!;
+}
 export function initials(name: string | null | undefined): string {
   const parts = String(name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';
@@ -563,7 +572,12 @@ export class MapRenderer {
   view: ViewTransform;
   cssW: number;
   cssH: number;
+  /** Canvas pixels per CSS pixel right now: `fullDpr`, or less while the view moves (setResolution()). */
   dpr: number;
+  /** Canvas pixels per CSS pixel when the view is still. */
+  fullDpr = 1;
+  /** When the view last moved (pan, zoom, animated fit). */
+  movedAt = -Infinity;
   scene: MapScene | null;
   sceneVer?: number;
   overlay: MapOverlay;
@@ -604,13 +618,13 @@ export class MapRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    this.ctx = gpuContext(canvas, { alpha: false });
     // Top layer: a sibling canvas over the map one, sized with it (resize()), never takes pointer events.
     this.top = document.createElement('canvas');
     this.top.className = 'map-canvas-top';
     this.top.setAttribute('aria-hidden', 'true');
     canvas.insertAdjacentElement('afterend', this.top);
-    this.topCtx = this.top.getContext('2d')!;
+    this.topCtx = gpuContext(this.top);
     this.view = { scale: 32, x: 0, y: 0 };
     this.cssW = 0;
     this.cssH = 0;
@@ -644,12 +658,17 @@ export class MapRenderer {
   }
 
   resize(w: number, h: number): void {
-    this.dpr = Math.min(3, window.devicePixelRatio || 1);
+    this.fullDpr = Math.min(3, window.devicePixelRatio || 1);
     this.cssW = Math.max(1, w);
     this.cssH = Math.max(1, h);
-    this.canvas.width = this.top.width = Math.round(this.cssW * this.dpr);
-    this.canvas.height = this.top.height = Math.round(this.cssH * this.dpr);
+    this.setResolution(this.fullDpr);
     if (this.fitPending && this.scene?.map) this.autoFit();
+  }
+  /** Size both canvases at `dpr` pixels per CSS pixel. This clears them: draw in the same frame. */
+  setResolution(dpr: number): void {
+    this.dpr = dpr;
+    this.canvas.width = this.top.width = Math.round(this.cssW * dpr);
+    this.canvas.height = this.top.height = Math.round(this.cssH * dpr);
     this.dirty = true;
   }
 
@@ -709,6 +728,7 @@ export class MapRenderer {
     const ct = { x: (this.cssW / 2 - tw.to.x) / tw.to.scale, y: (this.cssH / 2 - tw.to.y) / tw.to.scale };
     const c = { x: cf.x + (ct.x - cf.x) * e, y: cf.y + (ct.y - cf.y) * e };
     this.view = { scale, x: this.cssW / 2 - c.x * scale, y: this.cssH / 2 - c.y * scale };
+    this.movedAt = now;
     if (k >= 1) {
       this.view = { ...tw.to };
       this.tween = null;
@@ -731,6 +751,7 @@ export class MapRenderer {
     this.view.x = sx - (sx - this.view.x) * k;
     this.view.y = sy - (sy - this.view.y) * k;
     this.view.scale = s;
+    this.movedAt = performance.now();
     this.fitPending = false;
     this.dirty = true;
     this.onViewChange?.();
@@ -739,6 +760,7 @@ export class MapRenderer {
     this.tween = null;
     this.view.x += dx;
     this.view.y += dy;
+    this.movedAt = performance.now();
     this.fitPending = false;
     this.dirty = true;
   }
@@ -1010,7 +1032,7 @@ export class MapRenderer {
         const S = staticCellPx(map.width, map.height);
         this.staticS = S;
         const c = makeCanvas(map.width * S, map.height * S);
-        this.machinery = drawStaticMap(c.getContext('2d')!, map, S);
+        this.machinery = drawStaticMap(gpuContext(c), map, S);
         this.layers.static = c;
       }
       this.keys.light = null;
@@ -1049,7 +1071,7 @@ export class MapRenderer {
   }
   /** Ask for a sharp layer when the screen shows the tile art bigger than layers.static holds it (built in loop()). */
   trackSharp(now: number): void {
-    const need = this.view.scale * this.dpr;
+    const need = this.view.scale * this.fullDpr; // not the lower resolution of a moving view
     if (!this.staticS || need <= this.staticS * 1.15) {
       this.sharp = null;
       this.sharpWant = null;
@@ -1076,13 +1098,13 @@ export class MapRenderer {
     if (!map || !region || !this.keys.static || isImageMap(map)) return;
     const rw = region.x1 - region.x0, rh = region.y1 - region.y0;
     // screen resolution, within a canvas budget (6144 px a side, 24 M pixels)
-    const P = Math.min(256, this.view.scale * this.dpr, 6144 / rw, 6144 / rh, Math.sqrt(24e6 / (rw * rh)));
+    const P = Math.min(256, this.view.scale * this.fullDpr, 6144 / rw, 6144 / rh, Math.sqrt(24e6 / (rw * rh)));
     if (P <= this.staticS * 1.05) {
       this.sharp = null;
       return;
     }
     const c = makeCanvas(Math.round(rw * P), Math.round(rh * P));
-    const cctx = c.getContext('2d')!;
+    const cctx = gpuContext(c);
     cctx.translate(-region.x0 * P, -region.y0 * P);
     drawStaticMap(cctx, map, P, getTileStyle(), region);
     this.sharp = { canvas: c, region, P, key: this.keys.static };
@@ -1127,7 +1149,7 @@ export class MapRenderer {
     }
     if (lights.length) {
       const glow = makeCanvas(W, H);
-      const gctx = glow.getContext('2d')!;
+      const gctx = gpuContext(glow);
       const img = gctx.createImageData(W, H);
       const d = img.data;
       for (let i = 0; i < W * H; i++) {
@@ -1143,7 +1165,7 @@ export class MapRenderer {
     if (lighting !== 'bright') {
       const base = (lighting === 'dim' ? 0.42 : 0.8) * darkFactor;
       const dark = makeCanvas(W, H);
-      const dctx = dark.getContext('2d')!;
+      const dctx = gpuContext(dark);
       const img = dctx.createImageData(W, H);
       const d = img.data;
       for (let i = 0; i < W * H; i++) {
@@ -1162,7 +1184,7 @@ export class MapRenderer {
     const { visible, explored } = fog;
     const sat = makeCanvas(w * F, h * F);
     const dark = makeCanvas(w * F, h * F);
-    const sctx = sat.getContext('2d')!, dctx = dark.getContext('2d')!;
+    const sctx = gpuContext(sat), dctx = gpuContext(dark);
     const si = sctx.createImageData(w * F, h * F), di = dctx.createImageData(w * F, h * F);
     let anyMemory = false;
     for (let y = 0; y < h; y++)
@@ -1190,7 +1212,7 @@ export class MapRenderer {
   buildMaskLayer(map: GameMap, mask: Uint8Array, [r, g, b, a]: number[], invert: boolean): HTMLCanvasElement {
     const w = map.width, h = map.height;
     const c = makeCanvas(w, h);
-    const ctx = c.getContext('2d')!;
+    const ctx = gpuContext(c);
     const img = ctx.createImageData(w, h);
     for (let i = 0; i < w * h; i++) {
       const on = invert ? !mask[i] : mask[i];
@@ -1214,6 +1236,9 @@ export class MapRenderer {
     if (this.destroyed) return;
     this.raf = requestAnimationFrame(this.loop);
     if (this.tween) this.stepTween(now);
+    // Panning or zooming redraws the whole map every frame: fewer pixels while it moves, all of them once it is still.
+    const dpr = now - this.movedAt < MOTION_HOLD_MS ? motionDpr(this.cssW, this.cssH, this.fullDpr) : this.fullDpr;
+    if (dpr !== this.dpr) this.setResolution(dpr);
     if (this.sharpWant && now - this.sharpWantAt > 160) {
       this.sharpWant = null;
       try {
@@ -1914,7 +1939,7 @@ export class MapRenderer {
     const FLOORS = '.,_sgre';
     let any = false;
     const c = makeCanvas(map.width, map.height);
-    const cctx = c.getContext('2d')!;
+    const cctx = gpuContext(c);
     const img = cctx.createImageData(map.width, map.height);
     for (let y = 0; y < map.height; y++) {
       const row = map.tiles[y] || '';

@@ -1,10 +1,11 @@
 // Map tools (no server): node tools/test-map-tools.ts  (exit code ≠ 0 on failure)
 // The ruler's weapon bands (shared/combat.ts rangeReport, Range Table SR5 p. 185) and its distance (cellDistance, the value attack rolls
-// use); line of sight and cover between two cells (shared/vision.ts coverBetween, SR5 p. 189-190).
+// use); line of sight and cover between two cells (shared/vision.ts coverBetween, SR5 p. 189-190); drawing resolution while the view moves.
 import assert from 'node:assert/strict';
 import { rangeReport, cellDistance, type WeaponLike } from '../shared/combat.ts';
 import { coverBetween, type VisionMap, type VisionWall } from '../shared/vision.ts';
 import { blankActor, normalizeActor } from '../client/modules/sheet/sheet-data.ts';
+import { motionDpr, MOTION_PIXELS, MOTION_MIN_DPR } from '../client/modules/map/resolution.ts';
 import type { Actor } from '../shared/types.ts';
 
 let failures = 0;
@@ -136,6 +137,22 @@ test('prone target: good cover at 25 m, none at 10 m with no obstacle', () => {
   assert.deepEqual(cov(wide, { x: 1, y: 1 }, { x: 26, y: 1 }, { targetProne: true, metersPerCell: 1 }), ['good', 'prone', true]);
   assert.deepEqual(cov(wide, { x: 1, y: 1 }, { x: 11, y: 1 }, { targetProne: true, metersPerCell: 1 }), ['none', 'clear', true]);
   assert.deepEqual(cov(wide, { x: 1, y: 1 }, { x: 11, y: 1 }, { targetProne: true, metersPerCell: 2 }), ['good', 'prone', true], '10 cells × 2 m');
+});
+
+console.log('motionDpr');
+test('large window on a scaled screen: fewer pixels while moving, within the budget', () => {
+  const d = motionDpr(2190, 1210, 1.5);
+  assert.ok(d < 1.5 && d > 0.9, String(d));
+  assert.ok(2190 * d * 1210 * d <= MOTION_PIXELS + 1);
+});
+test('canvas within the budget: unchanged (never above the still resolution)', () => {
+  assert.equal(motionDpr(1200, 700, 1), 1);
+  assert.equal(motionDpr(1200, 700, 1.5), 1.5);
+  assert.equal(motionDpr(0, 0, 2), 2);
+});
+test('very large window: stops at the minimum, and a lower still resolution is kept', () => {
+  assert.equal(motionDpr(5000, 2800, 1), MOTION_MIN_DPR);
+  assert.equal(motionDpr(5000, 2800, 0.5), 0.5);
 });
 
 console.log(failures ? `\n${failures} failure(s)` : '\nAll map tool tests passed');
