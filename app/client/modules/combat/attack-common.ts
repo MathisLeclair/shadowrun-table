@@ -104,6 +104,19 @@ export function setAimPoint(mapId: MapId | null | undefined, x?: number, y?: num
   setUI({ aimPoint: mapId == null ? null : { mapId, x: x as number, y: y as number } });
 }
 
+/** What opens the GM's group attack dialog (GroupAttack.tsx). */
+export interface GroupAttackDraft {
+  nonce: number;
+  mapId?: MapId | null;
+  /** The group (map selection); absent: the NPCs of the other side. */
+  tokenIds?: string[];
+  /** 't:<token id>' | 'a:<actor id>' */
+  target?: string;
+}
+export function openGroupAttack(draft: Omit<GroupAttackDraft, 'nonce'> = {}) {
+  setUI({ groupAttack: { ...draft, nonce: Date.now() } });
+}
+
 export interface TargetCandidate {
   token: Token;
   name: string;

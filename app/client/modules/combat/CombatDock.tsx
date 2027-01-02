@@ -9,6 +9,7 @@ import ActionCounter from './ActionCounter.tsx';
 import ChaseDock from '../chase/ChaseDock.tsx';
 import { openLoot } from '../shop/loot-open.ts';
 import { CalledShotSettings } from './Holds.tsx';
+import { openGroupAttack } from './attack-common.ts';
 import { GearDockMenu } from '../sheet/gear-actions.tsx';
 import { EffectIcons } from '../sheet/effects.tsx';
 import { phaseUsage, phaseLeft } from '../../../shared/combat.ts';
@@ -471,6 +472,7 @@ export default function CombatDock({ game }: GameProps) {
         </div>
         {isGM && (
           <div className="cbt-tools">
+            <IconButton icon="⚔" title={t('Group attack: several NPCs on one target')} onClick={() => openGroupAttack()} />
             <IconButton icon="◎" title={t('Called shots allowed at this table')} onClick={() => setShotSettings(!shotSettings)} />
             <IconButton icon="↶" title={t('Undo the last turn change')} onClick={() => act('combat/prev')} />
             <IconButton icon="✕" title={t('End the combat')} onClick={end} />

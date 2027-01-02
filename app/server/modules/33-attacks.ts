@@ -20,10 +20,12 @@ import { MAX_MAP_DRAWINGS, DRAW_COLORS, DRAW_WIDTHS, MAX_TEXT } from '../../shar
 import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed, ON_BODY, isGrenade } from '../../client/modules/sheet/inventory.ts';
 import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '../../shared/vision.ts';
 import { effectsLookup, deriveFull } from '../lib/modifiers.ts';
-import { performRoll, applyDamage } from './10-characters.ts';
+import { performRoll, applyDamage, statusOf } from './10-characters.ts';
 import { ELEMENTS, elementLabel, hasEnergyAura, type CombatSpellProfile, type SpellElement } from '../../shared/magic.ts';
 import { spendInitiative, combatTurnKey, loseInitiative } from './30-combat.ts';
-import { recordAction, actionHooks } from '../lib/combat-actions.ts';
+import { recordAction, actionHooks, trackerEntry } from '../lib/combat-actions.ts';
+import { ActionError } from '../errors.ts';
+import { MAX_GROUP, distanceOf, groupOptions } from '../../client/modules/combat/group-plan.ts';
 import { controllerInfo, driverOf, effectiveVehicle, mayControl, vehicleOf } from '../lib/vehicles.ts';
 import { aboardOf, occupantsOf, vehicleMoving } from '../lib/interiors.ts';
 import { chaseTargetFor, chaseVehicleOf, chaseVehicleOfToken, rideOf, targetKey } from '../lib/chase-targets.ts';
@@ -1488,6 +1490,18 @@ type AttackRollPayload = RollPayload & {
   /** GM, target of a chase: the distance in metres. */
   meters?: unknown;
 };
+/** 'attack/group' (GM): NPCs attacking one target, each with its own roll. */
+type GroupPayload = {
+  /** { actorId, weaponId?, fireMode? }: without a weapon, the best ready one at that distance (group-plan.ts). */
+  attackers?: unknown;
+  targetTokenId?: unknown;
+  targetActorId?: unknown;
+  mapId?: unknown;
+  /** Roll the defense and the soak too, without options (as attack/auto); the group stops once the target drops. */
+  resolve?: unknown;
+  /** In combat: the attackers' turns of this pass are done. */
+  endTurns?: unknown;
+};
 type AttackIdPayload = { attackId?: unknown };
 type DefendPayload = { attackId?: unknown; options?: unknown; situations?: unknown; modifier?: unknown; explode?: unknown; vehicleArmor?: unknown };
 type SoakPayload = { attackId?: unknown; modifier?: unknown; explode?: unknown };
@@ -2026,6 +2040,86 @@ function rollMultiple(ctx: ActionContext, p: AttackRollPayload) {
   };
 }
 
+const isDown = (a: Actor): boolean => ['hors de combat', 'mort'].includes(statusOf(a)); // stored status values (French)
+
+/**
+ * Group attack (GM): each NPC makes its own normal attack on the target, one after the other (SR5 has no mob roll: the target's
+ * defenses add up, −1 per attack already defended, SR5 p. 189). One that can't attack is skipped with its reason, the others go on.
+ */
+function rollGroup(ctx: ActionContext, p: GroupPayload) {
+  const asked = (Array.isArray(p.attackers) ? p.attackers.slice(0, MAX_GROUP) : []).filter(isObj);
+  const attackers = [...new Map(asked.map((a) => [str(a.actorId, 60), a])).entries()];
+  if (!attackers.length) ctx.fail('Choose at least one attacker');
+  const map = mapFor(ctx, p.mapId);
+  const tokenId = p.targetTokenId ? str(p.targetTokenId, 60) : '';
+  const targetToken = tokenId ? (map?.tokens || []).find((x) => x.id === tokenId) || null : null;
+  if (tokenId && !targetToken) ctx.fail('Target not found on the map');
+  const target = actorOf(ctx, targetToken ? targetToken.actorId || '' : str(p.targetActorId, 60));
+  const person = !targetToken?.vehicleId;
+  const aimed = targetToken || tokenOf(map, target.id);
+  const wasDown = isDown(target);
+  const attacks: Attack[] = [];
+  const skipped: Array<{ actorId: string; name: string; reason: I18nMessage }> = [];
+  for (const [id, a] of attackers) {
+    const actor = ctx.state.actors[id];
+    const skip = (t: string, params?: I18nParams) => skipped.push({ actorId: id, name: actor?.name || '?', reason: params ? { t, params } : { t } });
+    if (!actor) skip(tk('Character not found'));
+    else if (actor.type !== 'npc') skip(tk('player character'));
+    else if (isDown(actor)) skip(tk('out of action'));
+    else if (p.resolve && person && !wasDown && isDown(target)) skip(tk('target already down'));
+    else {
+      const best = a.weaponId ? null : groupOptions(actor, distanceOf(map, tokenOf(map, id), aimed))[0];
+      if (!a.weaponId && (!best || best.block)) {
+        skip(best?.block || tk('no weapon ready'));
+        continue;
+      }
+      const weapon = a.weaponId ? findWeapon(actor, str(a.weaponId, 80)) : best!.weapon;
+      if (weapon && (isAreaWeapon(weapon) || weapon.vehicleId)) {
+        skip(tk('not with an area or a vehicle weapon'));
+        continue;
+      }
+      const fireMode = a.weaponId ? (a.fireMode ? str(a.fireMode, 8) : undefined) : best!.fire?.id;
+      let attackId: string | undefined;
+      try {
+        const roll = rollAttack(ctx, {
+          actorId: id, weaponId: weapon?.id || str(a.weaponId, 80), ...(fireMode ? { fireMode } : {}), label: `Attack — ${weapon?.name || ''}`, // i18n-ignore: stored label
+          mapId: p.mapId, ...(targetToken ? { targetTokenId: targetToken.id } : { targetActorId: target.id }),
+        }, null);
+        attackId = (roll as { attackId?: string }).attackId;
+      } catch (err) {
+        if (!(err instanceof ActionError)) throw err;
+        skip(err.i18nKey || err.message, err.i18nParams);
+        continue;
+      }
+      if (p.endTurns) {
+        // The one whose turn it is keeps it: the GM passes to the next as usual.
+        const e = trackerEntry(ctx, { actorId: id });
+        if (e && e.id !== ctx.state.combat!.currentId) {
+          e.acted = true;
+          e.delayed = false;
+        }
+      }
+      if (!attackId) continue;
+      const atk = getAttack(ctx, attackId);
+      if (p.resolve) autoResolve(ctx, atk);
+      attacks.push(atk);
+    }
+  }
+  if (p.resolve && attacks.length > 1) {
+    const boxes = (type: string) => attacks.reduce((n, a) => n + (a.split ? a.split[type as 'P' | 'S'] : a.damageType === type ? a.damage || 0 : 0), 0);
+    logAttack(ctx, tk('Group attack on {target}: {n} attacks, {hits} hit, {p} Physical and {s} Stun boxes.'), {
+      target: targetToken?.name || target.name, n: attacks.length, hits: attacks.filter((a) => a.status === 'done').length, p: boxes('P'), s: boxes('S'),
+    }, attacks.some((a) => a.gmOnly));
+  }
+  return { attacks: attacks.map((a) => ({ id: a.id, attackerId: a.attackerId, status: a.status })), skipped };
+}
+
+/** The remaining steps of an attack without options: defense (cover of the map ticked), then soak. */
+function autoResolve(ctx: ActionContext, atk: Attack): void {
+  if (atk.status === 'defense') doDefend(ctx, atk, { situations: defaultSituations(ctx, atk) });
+  if (atk.status === 'soak') doSoak(ctx, atk, {});
+}
+
 const actions: ServerModule['actions'] = {};
 if (process.env.SR_ATTACK_TEST === '1') {
   /** Test hook only: { rolls: [[faces], …] } loads the next rolls of this module (one list per roll, faces cycled); [] = random. */
@@ -2059,6 +2153,14 @@ const mod: ServerModule = {
       },
     },
 
+    // GM: several NPCs attack one target. { attackers: [{ actorId, weaponId?, fireMode? }], targetTokenId? | targetActorId?, mapId?, resolve?, endTurns? }
+    'attack/group': {
+      role: 'gm',
+      handler(ctx: ActionContext, p: GroupPayload = {}) {
+        return rollGroup(ctx, p);
+      },
+    },
+
     // The target's owner (or the GM) defends: { attackId, options: ['dodge'|'parry'|'block'|'full'|…], situations: [...], modifier, explode }.
     'attack/defend': {
       role: 'any',
@@ -2085,8 +2187,7 @@ const mod: ServerModule = {
     'attack/auto': {
       handler(ctx: ActionContext, p: AttackIdPayload = {}) {
         const atk = getAttack(ctx, str(p.attackId, 60));
-        if (atk.status === 'defense') doDefend(ctx, atk, { situations: defaultSituations(ctx, atk) });
-        if (atk.status === 'soak') doSoak(ctx, atk, {});
+        autoResolve(ctx, atk);
         return { attack: atk };
       },
     },

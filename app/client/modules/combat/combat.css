@@ -219,3 +219,15 @@ button.cbt-act:hover { border-color: var(--red); text-decoration: line-through; 
   /* Defend / resist: big buttons, on top of the dock and the pages. */
   .atk-card.act .atk-card-actions .btn-primary { flex: 1 1 100%; min-height: 48px; font-size: 15px; }
 }
+
+/* Group attack dialog (GM) */
+.atk-group-list { display: flex; flex-direction: column; gap: 4px; max-height: 44vh; overflow: auto; }
+.atk-group-row { display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(90px, 1fr) minmax(150px, 1.5fr) 32px; align-items: center; gap: 8px; padding: 4px 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; }
+.atk-group-row.off { opacity: .65; }
+.atk-group-row .input { min-width: 0; width: 100%; }
+.atk-group-note { color: var(--amber); }
+.atk-group-result { max-height: 24vh; overflow: auto; }
+@media (max-width: 700px) {
+  .atk-group-row { grid-template-columns: 1fr auto; gap: 4px 8px; }
+  .atk-group-where { grid-column: 1 / -1; }
+}
