@@ -776,14 +776,15 @@ const actions: Record<string, ActionDef> = {
       }
       // Combat spell (SR5 p. 283): one attack per target, resolved by the attacks module (resist / dodge, soak, damage).
       const attackIds: string[] = [];
-      if (spellCategory(c.spell.category) === 'combat' && c.hits > 0) {
+      // No hit: the attack is a miss at once, kept so a Second Chance on the casting roll can still bring it to the target.
+      if (spellCategory(c.spell.category) === 'combat') {
         const profile = combatSpellProfile(c.spell, spellCatalogInfo(c.spell));
         for (const t of c.targets) {
           const atk = addSpellAttack(ctx, {
             attacker: c.actor, target: t, mapId: str(p.mapId, 80) || null, hits: c.hits, spellName: biName(c.spell), profile, force: c.force,
             castLogId: c.logId, rollLogId: c.roll.logId, gmOnly: hiddenCaster(c.actor),
           });
-          attackIds.push(atk.id);
+          if (c.hits > 0) attackIds.push(atk.id);
         }
       }
       // Non-combat spell with an Opposed Test (SR5 pp. 285-292): each target resists from the attack tray (net hits, no damage).

@@ -20,7 +20,7 @@ import { MAX_MAP_DRAWINGS, DRAW_COLORS, DRAW_WIDTHS, MAX_TEXT } from '../../shar
 import { FIRE_BY_ID, isLauncherProfile, launcherRounds, fireOptions, usesAmmo, isUnarmed, ON_BODY, isGrenade } from '../../client/modules/sheet/inventory.ts';
 import { createVisionContext, tokenVision, coverBetween, type CoverInfo } from '../../shared/vision.ts';
 import { effectsLookup, deriveFull } from '../lib/modifiers.ts';
-import { performRoll, applyDamage, statusOf } from './10-characters.ts';
+import { performRoll, applyDamage, statusOf, secondChanceChecks, secondChanceDice, secondChanceHooks } from './10-characters.ts';
 import { ELEMENTS, elementLabel, hasEnergyAura, type CombatSpellProfile, type SpellElement } from '../../shared/magic.ts';
 import { spendInitiative, combatTurnKey, loseInitiative } from './30-combat.ts';
 import { recordAction, actionHooks, trackerEntry } from '../lib/combat-actions.ts';
@@ -39,7 +39,7 @@ import { handOnlyMount, vehicleStrength } from '../../shared/mounts.ts';
 import type { PerformedRoll, RollBonusLine, RollInternal, RollPayload } from './10-characters.ts';
 import type {
   ActionContext, Actor, ActorId, Affliction, AfflictionKind, AttrKey, Attack, AttacksState, AttackTurnRecord, Blast, BlastHit, BiName, DamageType, GameMap, GameView, Hold, Opening,
-  I18nEntry, I18nMessage, I18nParams, Point, ServerModule, SessionUser, TableState, Token, Vehicle,
+  I18nEntry, I18nMessage, I18nParams, LogEntry, Point, ServerModule, SessionUser, TableState, Token, Vehicle,
 } from '../../shared/types.ts';
 import { findWeapon } from '../../shared/strikes.ts';
 import { hasGyroMount, GYRO_MOVEMENT, foldDeployed } from '../../shared/recoil.ts';
@@ -975,7 +975,14 @@ function doVehicleDefend(ctx: ActionContext, atk: Attack, { options = [], modifi
   // A stunt of this turn: hits to avoid the attack (Rigger 5.0 p. 180).
   atk.defenseHits = roll.hits + (chaseVehicleOf(ctx.state, owner.id, vehicle.id)?.turn?.dodge || 0);
   atk.defenseLogId = roll.logId;
-  atk.net = atk.hits - atk.defenseHits;
+  settleVehicleDefense(ctx, atk);
+  return roll;
+}
+
+/** What `atk.hits` against `atk.defenseHits` does to a vehicle: avoided, or a hit waiting for the soak. */
+function settleVehicleDefense(ctx: ActionContext, atk: Attack): void {
+  const { owner, vehicle } = attackVehicle(ctx, atk);
+  atk.net = atk.hits - (atk.defenseHits || 0);
   if (atk.net <= 0) {
     atk.status = 'missed';
     atk.resolvedTs = ctx.now;
@@ -999,7 +1006,6 @@ function doVehicleDefend(ctx: ActionContext, atk: Attack, { options = [], modifi
     if (atk.ram) addPassengerSoaks(ctx, { owner, vehicle, dv: atk.modifiedDv, ap: -6, crash: true, weaponName: atk.weaponName || { fr: 'Éperonnage', en: 'Ramming' }, attackerName: atk.attackerName, mapId: atk.mapId, gmOnly: atk.gmOnly });
   }
   if (atk.ram && atk.net > 0) ramBacklash(ctx, atk);
-  return roll;
 }
 
 /**
@@ -1140,23 +1146,28 @@ function doResistSpell(ctx: ActionContext, atk: Attack, target: Actor, { modifie
   }
   atk.defenseHits = roll.hits;
   atk.defenseLogId = roll.logId;
-  atk.net = atk.hits - roll.hits;
+  settleSpellResistance(ctx, atk, target);
+  return roll;
+}
+
+/** What `atk.hits` against `atk.defenseHits` does for a resisted spell: resisted, the net hits, or the damage at once. */
+function settleSpellResistance(ctx: ActionContext, atk: Attack, target: Actor): void {
+  atk.net = atk.hits - (atk.defenseHits || 0);
   atk.resolvedTs = ctx.now;
   if (atk.net <= 0) {
     atk.status = 'missed';
     logAttack(ctx, tk('{target} resists {spell}.'), { target: atk.targetName, spell: atk.weaponName || '' }, atk.gmOnly);
-    return roll;
+    return;
   }
   atk.status = 'done';
   if (atk.noDamage) {
     logAttack(ctx, tk('{attacker}’s {spell} affects {target}: {n} net hit(s).'), { attacker: atk.attackerName, spell: atk.weaponName || '', target: atk.targetName, n: atk.net }, atk.gmOnly);
-    return roll;
+    return;
   }
   atk.damage = atk.net;
   atk.damageType = atk.type;
   applyDamage(ctx, target, atk.net, atk.type);
   checkKnockdown(ctx, atk, target, atk.net);
-  return roll;
 }
 
 /** Astral combat (SR5 p. 315): the target defends with Intuition + Logic (no active defense), then soaks. */
@@ -1166,7 +1177,13 @@ function doAstralDefense(ctx: ActionContext, atk: Attack, target: Actor, { modif
   }, { logExtra: { attackId: atk.id, defense: true } });
   atk.defenseHits = roll.hits;
   atk.defenseLogId = roll.logId;
-  atk.net = atk.hits - roll.hits;
+  settleAstralDefense(ctx, atk);
+  return roll;
+}
+
+/** What `atk.hits` against `atk.defenseHits` does in astral combat: avoided, or a hit waiting for the soak. */
+function settleAstralDefense(ctx: ActionContext, atk: Attack): void {
+  atk.net = atk.hits - (atk.defenseHits || 0);
   if (atk.net <= 0) {
     atk.status = 'missed';
     atk.resolvedTs = ctx.now;
@@ -1176,7 +1193,6 @@ function doAstralDefense(ctx: ActionContext, atk: Attack, target: Actor, { modif
     atk.modifiedDv = (atk.dv || 0) + atk.net;
     logAttack(ctx, tk('{attacker} hits {target}: DV {dv}{type}, AP {ap}.'), { attacker: atk.attackerName, target: atk.targetName, dv: atk.modifiedDv, type: atk.type, ap: 0 }, atk.gmOnly);
   }
-  return roll;
 }
 
 /**
@@ -1237,7 +1253,13 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
   }
   atk.defenseHits = roll.hits;
   atk.defenseLogId = roll.logId;
-  atk.net = atk.hits - roll.hits;
+  settleDefense(ctx, atk, target, situations);
+  return roll;
+}
+
+/** What `atk.hits` against `atk.defenseHits` does: avoided, a success without damage, or a hit waiting for the soak; then the effects. */
+function settleDefense(ctx: ActionContext, atk: Attack, target: Actor, situations: string[]): void {
+  atk.net = atk.hits - (atk.defenseHits || 0);
   const gmOnly = atk.gmOnly;
   if (atk.net <= 0) {
     atk.status = 'missed';
@@ -1281,16 +1303,109 @@ function doDefend(ctx: ActionContext, atk: Attack, { options = [], situations = 
   resolveGrapple(ctx, atk, target);
   resolveMove(ctx, atk, target);
   if (atk.net > 0) energyAuraBacklash(ctx, atk, target);
-  return roll;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Second Chance on an attack's rolls (SR5 p. 56)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Called shots at characters that change only the damage: nothing happens to the target before the soak. */
+const DAMAGE_SHOTS = ['vitals', 'harder-knock', 'split-damage', 'specific'];
+
+/**
+ * Whether the defense (or a miss) already changed something besides the attack itself: Initiative, positions, holds, afflictions,
+ * weapons, another attack to soak. Mirrors what settleDefense / settleVehicleDefense and a miss in rollAttack apply.
+ */
+function effectsApplied(ctx: ActionContext, atk: Attack): boolean {
+  const hit = (atk.net ?? atk.hits) > 0;
+  if (atk.vehicle) return hit && !!atk.ram; // a component shot without damage is « done » with damage 0
+  const move = atk.actionId ? ACTION_BY_ID[atk.actionId]?.move : undefined;
+  const grapple = atk.actionId === 'subduing' || atk.actionId === 'clinch';
+  if (atk.calledShot === 'knock-down' && atk.glitch) return true; // the attacker fell, hit or miss
+  if (!hit) return atk.calledShot === 'disarm' || (!!move && move !== 'push') || (grapple && !!atk.superior && !!atk.defenseLogId);
+  if (atk.onHit || move || grapple) return true;
+  const shot = atk.calledShot ? CALLED_SHOT_DEF_BY_ID[atk.calledShot] : null;
+  if (shot && !DAMAGE_SHOTS.includes(shot.id)) {
+    const fx = shot.fx;
+    if (!fx || fx.ini || fx.dirty || fx.fear || fx.flash || fx.blastOut !== undefined) return true;
+  }
+  const target = ctx.state.actors[atk.targetId];
+  return !!target && auraBurns(atk, target);
+}
+
+/** The attacks a logged roll belongs to (a spell's casting roll: one per target), with the side that rolled. */
+function attacksOfRoll(state: TableState, logId: string): Array<{ atk: Attack; side: 'attack' | 'defense' | 'soak' }> {
+  return slice(state).list.flatMap((atk) => {
+    const side = atk.attackLogId === logId ? 'attack' : atk.defenseLogId === logId ? 'defense' : atk.soakLogId === logId ? 'soak' : null;
+    return side ? [{ atk, side }] : [];
+  });
+}
+
+/**
+ * Refused before the Edge point is spent: the reroll could no longer change anything. Damage dealt, effects applied and blasts
+ * are not taken back; the GM settles those by hand.
+ */
+secondChanceChecks.push((ctx, entry) => {
+  const attackId = entry.roll?.attackId;
+  const rolled = attacksOfRoll(ctx.state, entry.id);
+  if (slice(ctx.state).blasts.some((b) => b.id === attackId) || rolled.some(({ atk, side }) => side === 'attack' && (atk.kind === 'blast' || atk.kind === 'toxin'))) {
+    ctx.fail('Too late for a Second Chance: the shot has already landed (no Edge spent)');
+  }
+  // A withdrawn attack does not hold back the other targets of the same spell.
+  const live = rolled.filter(({ atk }) => atk.status !== 'cancelled');
+  if (!live.length) {
+    // An attack cleared since, or a test made after it (a stun resisted, a weapon's barrier roll): it has had its effect.
+    if (attackId || rolled.length) ctx.fail('Too late for a Second Chance: this attack is already resolved (no Edge spent)');
+    return;
+  }
+  for (const { atk, side } of live) {
+    if (side === 'soak' || atk.manual || atk.damage !== undefined) ctx.fail('Too late for a Second Chance: this attack is already resolved (no Edge spent)');
+    if (atk.status === 'defense') continue;
+    if (side === 'defense' && atk.status === 'missed') ctx.fail('No need for a Second Chance: this attack is already avoided (no Edge spent)');
+    if (effectsApplied(ctx, atk)) ctx.fail('Too late for a Second Chance: the effects of this attack are already applied (no Edge spent)');
+    if (atk.vehicle) attackVehicle(ctx, atk);
+    else actorOf(ctx, atk.targetId);
+  }
+});
+
+/** The attack follows the new hits: back to the defense when none was rolled yet, else the defense's outcome again. */
+secondChanceHooks.push((ctx, entry: LogEntry, was) => {
+  const gained = entry.roll!.hits - was;
+  if (!gained) return;
+  for (const { atk, side } of attacksOfRoll(ctx.state, entry.id)) {
+    if (atk.status === 'cancelled') continue;
+    // The difference, not the roll's hits: a stunt adds hits to a vehicle's defense (Rigger 5.0 p. 180).
+    if (side === 'defense') atk.defenseHits = (atk.defenseHits || 0) + gained;
+    else atk.hits += gained;
+    const params = { attacker: atk.attackerName, target: atk.targetName, n: atk.hits };
+    delete atk.resolvedTs;
+    if (!atk.defenseLogId) {
+      atk.status = 'defense';
+      logAttack(ctx, tk('Second Chance — {attacker} against {target}: {n} hit(s) now, the defense comes next.'), params, atk.gmOnly);
+      continue;
+    }
+    logAttack(ctx, tk('Second Chance — {attacker} against {target}: {n} hit(s) against {d} now.'), { ...params, d: atk.defenseHits || 0 }, atk.gmOnly);
+    delete atk.modifiedDv;
+    if (atk.vehicle) settleVehicleDefense(ctx, atk);
+    else {
+      const target = actorOf(ctx, atk.targetId);
+      if (atk.kind === 'spell' && atk.spell?.mode === 'direct') settleSpellResistance(ctx, atk, target);
+      else if (atk.astral) settleAstralDefense(ctx, atk);
+      else settleDefense(ctx, atk, target, defaultSituations(ctx, atk));
+    }
+  }
+});
+
+/** Whether a hit burns the attacker: a melee attack on a (materialized) critter with Energy Aura. */
+const auraBurns = (atk: Attack, target: Actor): boolean =>
+  atk.kind === 'melee' && !atk.astral && !!atk.attackerId && atk.attackerId !== target.id && hasEnergyAura(target) && !(target.spirit && !target.spirit.materialized);
 
 /**
  * Energy Aura (SR5 p. 396): a melee attack that hits a critter with this power also damages the attacker, who resists
  * DV Magic × 2, AP −Magic — a soak attack against the attacker, from the critter.
  */
 function energyAuraBacklash(ctx: ActionContext, atk: Attack, target: Actor): void {
-  if (atk.kind !== 'melee' || atk.astral || !atk.attackerId || atk.attackerId === target.id || !hasEnergyAura(target)) return;
-  if (target.spirit && !target.spirit.materialized) return;
+  if (!atk.attackerId || !auraBurns(atk, target)) return;
   const attacker = ctx.state.actors[atk.attackerId];
   const mag = attr(target, 'MAG');
   if (!attacker || mag <= 0) return;
@@ -1798,7 +1913,8 @@ function rollAttack(ctx: ActionContext, p: AttackRollPayload, multi: { index: nu
     // A gun port of the vehicle they fire from (Rigger 5.0 p. 160).
     ...(!gun && weapon?.kind === 'ranged' && attackerRide && gunPortRc(attackerRide.vehicle) ? { recoilExtra: { label: tk('Gun port'), value: gunPortRc(attackerRide.vehicle) } } : {}),
     bonus: [...bonus, ...(gun?.internal.bonus || [])], rounds: action?.rounds, rng: nextRng(),
-    logExtra: { attackId: target || point ? atkId : undefined, ...(targetName ? { targetName } : {}), ...(action ? { actionName: action.name } : {}), ...(range ? { range: { band: range.id, meters: range.meters, ...(range.beyond ? { beyond: true } : {}) } } : {}) },
+    // An escape, a reversal or a trick shot makes no attack: its roll is linked to none.
+    logExtra: { attackId: (target || point) && !escapeFrom && !reverseFrom && !charShot?.outOfCombat ? atkId : undefined, ...(targetName ? { targetName } : {}), ...(action ? { actionName: action.name } : {}), ...(range ? { range: { band: range.id, meters: range.meters, ...(range.beyond ? { beyond: true } : {}) } } : {}) },
   });
   // Costs of the special action, once the roll went through.
   if (action && !laterMulti) {
@@ -2122,6 +2238,7 @@ function autoResolve(ctx: ActionContext, atk: Attack): void {
 
 const actions: ServerModule['actions'] = {};
 if (process.env.SR_ATTACK_TEST === '1') {
+  secondChanceDice.next = nextRng;
   /** Test hook only: { rolls: [[faces], …] } loads the next rolls of this module (one list per roll, faces cycled); [] = random. */
   actions['attack/testDice'] = {
     role: 'gm',
